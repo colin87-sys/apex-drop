@@ -1,14 +1,15 @@
 // The Glacier terrain: the real heightmap, sample for sample (docs: glacier-faithful PLAN 3.3 and 7.1). Pure, no three.js.
 //   decode()        base64 -> inflate -> un-planes -> un-zigzag -> 2-D prefix sum: the stored uint16 samples, lossless
 //   hfAt(px, pz)    height above the lift top (py) at a map point: rotate to world, find the cell, interpolate.
-//                   Bicubic Catmull-Rom (exact at every sample, continuous slope); bilinear behind HF_CFG.INTERP.
+//                   Bicubic Catmull-Rom (exact at every sample, continuous slope); 'tri' (two triangles per cell, diagonal from
+//                   sample (i, j) to (i + 1, j + 1), the reading the fence posts fit best) and bilinear behind HF_CFG.INTERP.
 // The grid stays axis-aligned in world x, z; nothing is resampled. Nothing else touches the height: no smoothing,
 // no noise, no terraform. Decoding is lazy (first call), so map 1's load does not pay for it.
 import { inflateZlib } from './inflate.js';
 import { HF, HF_B64 } from './layout/glacier/data/heightfield.js';
 
 export { HF };
-export const HF_CFG = { INTERP: 'bicubic' }; // 'bilinear' to compare (adaptation AD4)
+export const HF_CFG = { INTERP: 'bicubic' }; // 'bilinear' or 'tri' to compare (adaptation AD4)
 
 let S = null; // Uint16Array(nx * nz), row 0 south
 export function samples() {
@@ -62,6 +63,10 @@ export function elevationAtWorld(x, z) {
   let i = Math.floor(fx), j = Math.floor(fz);
   if (i > NX - 2) i = NX - 2; if (j > NZ - 2) j = NZ - 2;
   const u = fx - i, v = fz - j;
+  if (HF_CFG.INTERP === 'tri') {
+    const k = j * NX + i, a = s[k], b = s[k + 1], c = s[k + NX], d = s[k + NX + 1];
+    return (u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v) * SC;
+  }
   if (HF_CFG.INTERP === 'bilinear') {
     const k = j * NX + i, a = s[k], b = s[k + 1], c = s[k + NX], d = s[k + NX + 1];
     return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * SC;

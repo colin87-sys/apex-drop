@@ -4,19 +4,45 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
+process.env.JJ_MAP = 'glacier';
 const H = await import('../src/park/heightfield.js');
 const D = await import('../src/park/layout/glacier/data/features.real.js');
 const SPEC = JSON.parse(fs.readFileSync(new URL('../src/park/layout/glacier/data/feature_spec.json', import.meta.url), 'utf8'));
 
-test('data: the decoded heightfield is the pack raster, sample for sample (P1d)', () => {
+test('data: the decoded heightfield is the native raster, sample for sample (P1d)', () => {
   const s = H.samples();
-  assert.equal(s.length, 1434 * 870);
-  assert.equal(crypto.createHash('sha256').update(Buffer.from(s.buffer, s.byteOffset, s.byteLength)).digest('hex'), SPEC.terrain.source_v1_full.sample_sha256);
-  // the v2 corridor window equals the stored raster on its 915 x 375 samples (hash of that window)
-  const c = SPEC.terrain.source_v2, i0 = Math.round((c.x_min - H.HF.x0) / H.HF.spacing), j0 = Math.round((c.z_min - H.HF.z0) / H.HF.spacing);
-  const win = new Uint16Array(c.width * c.height);
-  for (let j = 0; j < c.height; j++) for (let i = 0; i < c.width; i++) win[j * c.width + i] = s[(j0 + j) * 1434 + i0 + i];
-  assert.equal(crypto.createHash('sha256').update(Buffer.from(win.buffer)).digest('hex'), c.sample_sha256);
+  const sha = (u) => crypto.createHash('sha256').update(Buffer.from(u.buffer, u.byteOffset, u.byteLength)).digest('hex');
+  assert.equal(H.HF.nx, 2868); assert.equal(H.HF.nz, 1740);
+  assert.equal(H.HF.x0, 2199.21875); assert.equal(H.HF.spacing, 0.9765625); assert.equal(H.HF.z0, -3500);
+  assert.equal(s.length, 2868 * 1740);
+  // terrain.source_native.sample_sha256 and terrain.source_2m.sample_sha256 of feature_spec.json v3
+  assert.equal(sha(s), '66e026e670d956e725ce3c33edbcc5db304212046e4518e93c0aa7d9facaed02');
+  const h2 = new Uint16Array(1434 * 870);
+  for (let j = 0; j < 870; j++) for (let i = 0; i < 1434; i++) h2[j * 1434 + i] = s[2 * j * 2868 + 2 * i];
+  assert.equal(sha(h2), 'c824d3c1dc0f509775e63e3297cb430418ce9254fe7e5748d396a6fc32645c76');
+});
+
+test('terrain: P1 every stored sample is reproduced (baseAt + 839.84), and P1e the 505 fence posts sit on it', async () => {
+  const T = await import('../src/park/terrain.js');
+  const s = H.samples(), p = [0, 0];
+  let worst = 0;
+  for (let j = 0; j < 1740; j += 3) for (let i = 0; i < 2868; i += 3) {
+    const x = H.HF.x0 + i * H.HF.spacing, z = H.HF.z0 + j * H.HF.spacing;
+    worst = Math.max(worst, Math.abs(H.elevationAtWorld(x, z) - H.HF.y0 + H.HF.y0 - s[j * 2868 + i] * H.HF.scale));
+  }
+  assert.ok(worst <= 0.002, `P1 worst ${worst}`);
+  const d = [];
+  for (const f of SPEC.features) if (f.cls === 'FENCE') for (const q of f.posts) {
+    H.worldToMap(q[0], q[2], p);
+    d.push(Math.abs(q[1] - (T.baseAt(p[0], p[1]) + H.HF.y0)));
+  }
+  assert.equal(d.length, 505);
+  d.sort((a, b) => a - b);
+  const med = d[252], p90 = d[Math.floor(0.9 * d.length)];
+  assert.ok(med <= 0.02 && p90 <= 0.05, `P1e median ${med} p90 ${p90}`);
+  H.worldToMap(0, 0, p); // ground at the map origin is py +0.14 to 0.01 (plan D1: +0.14, was 0.01)
+  const g = T.groundAt(0, 0);
+  assert.ok(g >= 0.13 && g <= 0.15, `ground at the map origin ${g}`);
 });
 
 test('data: the inflate decoder matches zlib on varied input', async () => {
@@ -51,7 +77,7 @@ test('frame: the lift top is the origin, the bottom station is at pz 1628.54 and
   assert.ok(Math.abs(mp[0][0]) < 0.02 && Math.abs(mp[0][1]) < 0.02);
   assert.ok(Math.abs(mp[1][1] - 1628.54) < 0.02 && Math.abs(mp[1][2] + 696.76) < 0.02, JSON.stringify(mp));
   // the plan's 694.8 m drop is the terrain's: the heightmap under the two stations
-  assert.ok(Math.abs(H.hfAt(0, 1628.54) + 694.81) < 0.1 && Math.abs(H.hfAt(0, 0)) < 0.1, `${H.hfAt(0, 1628.54)}`);
+  assert.ok(Math.abs(H.hfAt(0, 1628.54) + 694.81) < 0.1 && Math.abs(H.hfAt(0, 0) - 0.14) < 0.01, `${H.hfAt(0, 1628.54)}`); // D1: the corrected origin puts the terrain 0.14 m above the lift top (was 0.01));
   // the start marker is on +px, the rider's right
   assert.ok(SPEC.features.find((f) => f.id === 'SBX_START').map[0] > 100);
 });

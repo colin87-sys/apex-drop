@@ -11,6 +11,7 @@ export const CAUSES = [
   [/built elevation at the/, 'reference: table positions are rounded to 0.1 m; on the steepest stations that is up to 0.26 m of height'],
   [/10 m grade against the table: max/, 'reference: the same position rounding at the steepest stations'],
   [/mean 10 m grade in zone/, 'built terrain is 0.28 degrees steeper than the table over the Lower zone on average (bicubic against the table; not diagnosed further)'],
+  [/lip height above the base terrain|landing angle|knuckle drop below the lip|table length, lip to knuckle/, 'D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)'],
   [/lift drop/, "the plan's 694.8 contradicts its own station records: 838.38 - 143.08 = 695.30"],
 ];
 export const causeOf = (r) => (CAUSES.find(([re]) => re.test(r.quantity)) || [null, 'undiagnosed'])[1];

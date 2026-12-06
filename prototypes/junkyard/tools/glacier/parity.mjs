@@ -11,6 +11,8 @@ const DEG = Math.PI / 180;
 const dataDir = new URL('../../src/park/layout/glacier/data/', import.meta.url);
 export const SPEC = JSON.parse(fs.readFileSync(new URL('feature_spec.json', dataDir), 'utf8'));
 const PACK = JSON.parse(fs.readFileSync(new URL('pk_pack_bins.json', dataDir), 'utf8'));
+// feature_spec.json v3 terrain.source_native.sample_sha256 (D1: the native raster at x0 2199.21875)
+const NATIVE_SHA = '66e026e670d956e725ce3c33edbcc5db304212046e4518e93c0aa7d9facaed02';
 const hyp = Math.hypot;
 const stat = (a) => { const s = [...a].sort((x, y) => x - y); const n = s.length; return { n, rms: Math.sqrt(a.reduce((t, v) => t + v * v, 0) / n), p99: s[Math.floor(0.99 * (n - 1))], max: s[n - 1] }; };
 
@@ -67,7 +69,7 @@ export async function runParity(opts = {}) {
     add({ id: 'terrain', cls: 'TERRAIN', check: 'P1b', quantity: '... max', spec: 0, built: st.max, tol: 1.2 });
     // P1d: the hash
     const sha = crypto.createHash('sha256').update(Buffer.from(S.buffer, S.byteOffset, S.byteLength)).digest('hex');
-    add({ id: 'terrain', cls: 'TERRAIN', check: 'P1d', quantity: 'sha256 of the decoded samples', spec: SPEC.terrain.source_v1_full.sample_sha256.slice(0, 12), built: sha.slice(0, 12), diff: 0, tol: 0, pass: sha === SPEC.terrain.source_v1_full.sample_sha256 });
+    add({ id: 'terrain', cls: 'TERRAIN', check: 'P1d', quantity: 'sha256 of the decoded samples', spec: NATIVE_SHA.slice(0, 12), built: sha.slice(0, 12), diff: 0, tol: 0, pass: sha === NATIVE_SHA && H.HF.x0 === 2199.21875 && H.HF.spacing === 0.9765625 });
     // P1c: groundAt against an independent bicubic of the data on a 4 m grid, outside feature footprints + 2 m
     const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
     const bic = (x, z) => {

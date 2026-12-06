@@ -44,7 +44,8 @@ test('R3: the rainbow rails keep their ends from the piece transform (not the me
 // mesh measured wrongly (those were rebuilt). Cause: the runtime stamps and the grind-align deformation are not in the data, rails
 // that are mostly buried are rainbows/arches whose chord ends sit in the bank, and the position-only templates follow a two-point
 // angle the pack measured on a rail whose ends are not those points.
-const KNOWN_UNDER = new Set(['LR19', 'LR32', 'LR30', 'LR22', 'LR20', 'LR33', 'UR8', 'UR2', 'LR18', 'LR31', 'MR11', 'MR12', 'LR53', 'LR54', 'LR21', 'MR21', 'MR20', 'MR15', 'LR44', 'LR23', 'LR29',
+// D1: LR33 is no longer under the corrected terrain (moved 0.78 m); KNOWN_UNDER is deleted in D7
+const KNOWN_UNDER = new Set(['LR19', 'LR32', 'LR30', 'LR22', 'LR20', 'UR8', 'UR2', 'LR18', 'LR31', 'MR11', 'MR12', 'LR53', 'LR54', 'LR21', 'MR21', 'MR20', 'MR15', 'LR44', 'LR23', 'LR29',
   'MR14', 'MR13', 'MR5', 'MR6', 'LR14', 'LR47', 'LR48', 'LR49', 'UR7', 'LR28', 'XR4']);
 test(`R4: no rail is under the heightmap by more than ${TOL} m except the ${KNOWN_UNDER.size} listed (new ones fail; listed ones must still be there)`, () => {
   const under = new Set();

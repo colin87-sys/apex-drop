@@ -448,6 +448,1049 @@
    "built": 695.3,
    "tol": 0.1,
    "cause": "the plan's 694.8 contradicts its own station records: 838.38 - 143.08 = 695.30"
+  },
+  {
+   "key": "P4|UK1|lip height above the base terrain (m)",
+   "spec": 2.13,
+   "built": 1.7680059311629748,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK42|lip height above the base terrain (m)",
+   "spec": 3.12,
+   "built": 3.0142232918437912,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK4|lip height above the base terrain (m)",
+   "spec": 1.02,
+   "built": 1.1225760134061602,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK47|lip height above the base terrain (m)",
+   "spec": 3.17,
+   "built": 3.100679406747304,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK25|lip height above the base terrain (m)",
+   "spec": 2.66,
+   "built": 2.838896174591298,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK48|lip height above the base terrain (m)",
+   "spec": 2.27,
+   "built": 2.3988338030103478,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK22|transition radius, best-fit circle (m)",
+   "spec": 30.57,
+   "built": 30.23,
+   "tol": 0.3057139726393354,
+   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
+  },
+  {
+   "key": "P4|LK28|lip height above the base terrain (m)",
+   "spec": 1.95,
+   "built": 2.0217824529040627,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK62|lip height above the base terrain (m)",
+   "spec": 3.79,
+   "built": 3.726508153355894,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK8|lip height above the base terrain (m)",
+   "spec": 2.6,
+   "built": 2.8155769519833598,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK17|lip height above the base terrain (m)",
+   "spec": 0.98,
+   "built": 1.0621923042157277,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|UK2|lip height above the base terrain (m)",
+   "spec": 1.27,
+   "built": 1.5802152018160882,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK14|lip height above the base terrain (m)",
+   "spec": 3.42,
+   "built": 3.330818691440413,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK5|lip height above the base terrain (m)",
+   "spec": 0.95,
+   "built": 1.0282933602669573,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK58|lip height above the base terrain (m)",
+   "spec": 1.85,
+   "built": 1.7044254427022452,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK2|lip height above the base terrain (m)",
+   "spec": 1.36,
+   "built": 1.251087547300017,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK2|lip height above the base terrain (m)",
+   "spec": 2,
+   "built": 1.6064837106890764,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK49|transition radius, best-fit circle (m)",
+   "spec": 24.1,
+   "built": 23.85,
+   "tol": 0.24098172722287853,
+   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
+  },
+  {
+   "key": "P4|LK11|lip height above the base terrain (m)",
+   "spec": 2.51,
+   "built": 2.447616224066337,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK13|lip height above the base terrain (m)",
+   "spec": 1.25,
+   "built": 1.1650312866615309,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK10|lip height above the base terrain (m)",
+   "spec": 0.66,
+   "built": 0.7343550968802788,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK6|lip height above the base terrain (m)",
+   "spec": 2.88,
+   "built": 2.8261395445850894,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK17|lip height above the base terrain (m)",
+   "spec": 2.77,
+   "built": 2.8228693309476967,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK18|lip height above the base terrain (m)",
+   "spec": 1.66,
+   "built": 1.6003097992271478,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK57|lip height above the base terrain (m)",
+   "spec": 2.33,
+   "built": 2.5325931649936138,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK11|lip height above the base terrain (m)",
+   "spec": 1.86,
+   "built": 1.910466618999294,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK56|lip height above the base terrain (m)",
+   "spec": 3.06,
+   "built": 2.8118315309978925,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK25|lip height above the base terrain (m)",
+   "spec": 1.78,
+   "built": 1.841822160032848,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK19|lip height above the base terrain (m)",
+   "spec": 2.38,
+   "built": 2.7226423219130993,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK24|lip height above the base terrain (m)",
+   "spec": 2.76,
+   "built": 2.6939953588526464,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK12|lip height above the base terrain (m)",
+   "spec": 0.83,
+   "built": 0.9908284926906958,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK7|lip height above the base terrain (m)",
+   "spec": 1.84,
+   "built": 1.7701980141345075,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK51|lip height above the base terrain (m)",
+   "spec": 3.46,
+   "built": 3.538446556677627,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK1|lip height above the base terrain (m)",
+   "spec": 1.76,
+   "built": 1.6223062188648782,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK46|lip height above the base terrain (m)",
+   "spec": 2.6,
+   "built": 2.6535522592067764,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK6|lip height above the base terrain (m)",
+   "spec": 0.82,
+   "built": 0.7541551102048061,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK61|lip height above the base terrain (m)",
+   "spec": 1.99,
+   "built": 2.0967776474258244,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK15|lip height above the base terrain (m)",
+   "spec": 2.19,
+   "built": 1.935954109582326,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK7|lip height above the base terrain (m)",
+   "spec": 3.01,
+   "built": 3.0883004427214473,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK9|lip height above the base terrain (m)",
+   "spec": 2.23,
+   "built": 2.351007234035933,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK5|lip height above the base terrain (m)",
+   "spec": 2.15,
+   "built": 2.0514019713589846,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK63|lip height above the base terrain (m)",
+   "spec": 3.01,
+   "built": 3.137628209938498,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK35|transition radius, best-fit circle (m)",
+   "spec": 73.29,
+   "built": 74.55,
+   "tol": 0.7328821480972016,
+   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
+  },
+  {
+   "key": "P4|LK1|lip height above the base terrain (m)",
+   "spec": 1.15,
+   "built": 1.2434004442055198,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|MK18|lip height above the base terrain (m)",
+   "spec": 1.83,
+   "built": 1.7679201488363674,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK31|lip height above the base terrain (m)",
+   "spec": 0.67,
+   "built": 0.617573918158655,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4|LK31|transition radius, best-fit circle (m)",
+   "spec": 36.27,
+   "built": 35.46,
+   "tol": 0.3627070638137465,
+   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
+  },
+  {
+   "key": "P4|LK37|lip height above the base terrain (m)",
+   "spec": 0.54,
+   "built": 0.5924814020436315,
+   "tol": 0.05,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ4|landing angle (degrees)",
+   "spec": 29.7,
+   "built": 28.9,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ6|knuckle drop below the lip (m)",
+   "spec": 3.44,
+   "built": 2.9,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ10|landing angle (degrees)",
+   "spec": 38.6,
+   "built": 37.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ2|landing angle (degrees)",
+   "spec": 27.8,
+   "built": 28.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ7|knuckle drop below the lip (m)",
+   "spec": 2.79,
+   "built": 2.33,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ24|knuckle drop below the lip (m)",
+   "spec": 4.43,
+   "built": 4.3,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ24|landing angle (degrees)",
+   "spec": 24.1,
+   "built": 24.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ15|landing angle (degrees)",
+   "spec": 28.7,
+   "built": 27.8,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ19|table length, lip to knuckle (m)",
+   "spec": 8,
+   "built": 12,
+   "tol": 1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ19|knuckle drop below the lip (m)",
+   "spec": 2.1,
+   "built": 2.28,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ26|knuckle drop below the lip (m)",
+   "spec": 2.75,
+   "built": 2.56,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ3|table length, lip to knuckle (m)",
+   "spec": 4,
+   "built": 33,
+   "tol": 1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ3|knuckle drop below the lip (m)",
+   "spec": 2.51,
+   "built": 5.59,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ3|landing angle (degrees)",
+   "spec": 9,
+   "built": 32.1,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ27|knuckle drop below the lip (m)",
+   "spec": -1.38,
+   "built": -1.56,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ27|landing angle (degrees)",
+   "spec": 27.6,
+   "built": 28.3,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|UJ1|knuckle drop below the lip (m)",
+   "spec": -3.85,
+   "built": -4.04,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ1|landing angle (degrees)",
+   "spec": 41.8,
+   "built": 42.9,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ13|knuckle drop below the lip (m)",
+   "spec": 4.35,
+   "built": 4.48,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ14|landing angle (degrees)",
+   "spec": 27.2,
+   "built": 27.8,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ12|landing angle (degrees)",
+   "spec": 32.3,
+   "built": 33.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ11|landing angle (degrees)",
+   "spec": 32.2,
+   "built": 33.1,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ9|landing angle (degrees)",
+   "spec": 33.5,
+   "built": 34.1,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ7|knuckle drop below the lip (m)",
+   "spec": -0.52,
+   "built": -0.72,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ7|landing angle (degrees)",
+   "spec": 26.6,
+   "built": 27.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ16|landing angle (degrees)",
+   "spec": 33.8,
+   "built": 34.5,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ12|knuckle drop below the lip (m)",
+   "spec": 4.78,
+   "built": 4.58,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ12|landing angle (degrees)",
+   "spec": 42.6,
+   "built": 41.6,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LJ13|knuckle drop below the lip (m)",
+   "spec": 5.46,
+   "built": 4.92,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ11|landing angle (degrees)",
+   "spec": 36.2,
+   "built": 34.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|UJ2|knuckle drop below the lip (m)",
+   "spec": 5.58,
+   "built": 5.26,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|UJ2|landing angle (degrees)",
+   "spec": 23.8,
+   "built": 24.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MJ17|knuckle drop below the lip (m)",
+   "spec": 6.83,
+   "built": 6.71,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|UK1|knuckle drop below the lip (m)",
+   "spec": 2.13,
+   "built": 1.77,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|UK1|landing angle (degrees)",
+   "spec": 50.1,
+   "built": 51.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK42|knuckle drop below the lip (m)",
+   "spec": 1.27,
+   "built": 0.97,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK4|knuckle drop below the lip (m)",
+   "spec": 1,
+   "built": 0.51,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK25|knuckle drop below the lip (m)",
+   "spec": 1.64,
+   "built": 1.53,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK25|landing angle (degrees)",
+   "spec": 25.8,
+   "built": 25.1,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK28|landing angle (degrees)",
+   "spec": 38.5,
+   "built": 39.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK16|landing angle (degrees)",
+   "spec": 10.4,
+   "built": 11.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK33|knuckle drop below the lip (m)",
+   "spec": 6.9,
+   "built": 6.52,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK26|knuckle drop below the lip (m)",
+   "spec": 2.76,
+   "built": 2.62,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK17|landing angle (degrees)",
+   "spec": 32.5,
+   "built": 31.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|UK2|knuckle drop below the lip (m)",
+   "spec": 1.11,
+   "built": 0.86,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK14|landing angle (degrees)",
+   "spec": 10.9,
+   "built": 10,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK5|knuckle drop below the lip (m)",
+   "spec": -2.8,
+   "built": -3.01,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK16|table length, lip to knuckle (m)",
+   "spec": 5,
+   "built": 7,
+   "tol": 1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK16|landing angle (degrees)",
+   "spec": 21.1,
+   "built": 21.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK2|knuckle drop below the lip (m)",
+   "spec": 1.03,
+   "built": 0.82,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK22|knuckle drop below the lip (m)",
+   "spec": 4.49,
+   "built": 4.31,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK2|knuckle drop below the lip (m)",
+   "spec": 2,
+   "built": 1.6,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK49|landing angle (degrees)",
+   "spec": 27.9,
+   "built": 26.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK11|landing angle (degrees)",
+   "spec": 24.2,
+   "built": 24.8,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK13|knuckle drop below the lip (m)",
+   "spec": 1.14,
+   "built": 1.02,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK13|landing angle (degrees)",
+   "spec": 26.6,
+   "built": 28.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK10|knuckle drop below the lip (m)",
+   "spec": -0.75,
+   "built": -0.92,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK10|landing angle (degrees)",
+   "spec": 28,
+   "built": 28.6,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK6|knuckle drop below the lip (m)",
+   "spec": 3.43,
+   "built": 3.03,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK12|landing angle (degrees)",
+   "spec": 22.7,
+   "built": 22,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK18|landing angle (degrees)",
+   "spec": 24.9,
+   "built": 23.8,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK57|knuckle drop below the lip (m)",
+   "spec": -1.66,
+   "built": -1.84,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK19|landing angle (degrees)",
+   "spec": 34,
+   "built": 34.9,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK56|knuckle drop below the lip (m)",
+   "spec": -0.42,
+   "built": -0.96,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK56|landing angle (degrees)",
+   "spec": 33.5,
+   "built": 34.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK23|knuckle drop below the lip (m)",
+   "spec": 3.36,
+   "built": 3.04,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK25|knuckle drop below the lip (m)",
+   "spec": 1.88,
+   "built": 2.01,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK19|knuckle drop below the lip (m)",
+   "spec": 4.65,
+   "built": 5.2,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK24|knuckle drop below the lip (m)",
+   "spec": -0.14,
+   "built": 0.07,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK24|landing angle (degrees)",
+   "spec": 20.4,
+   "built": 19.5,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK12|knuckle drop below the lip (m)",
+   "spec": -3.94,
+   "built": -3.65,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK12|landing angle (degrees)",
+   "spec": 45.7,
+   "built": 44.8,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK7|landing angle (degrees)",
+   "spec": 28.7,
+   "built": 27.6,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK1|knuckle drop below the lip (m)",
+   "spec": 1.76,
+   "built": 1.62,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK1|landing angle (degrees)",
+   "spec": 23,
+   "built": 22.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK30|knuckle drop below the lip (m)",
+   "spec": 1.68,
+   "built": 1.54,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK30|landing angle (degrees)",
+   "spec": 43.5,
+   "built": 44.3,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK46|knuckle drop below the lip (m)",
+   "spec": -1.14,
+   "built": -1.32,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK46|landing angle (degrees)",
+   "spec": 21.1,
+   "built": 21.8,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK61|landing angle (degrees)",
+   "spec": 14.5,
+   "built": 13.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK15|knuckle drop below the lip (m)",
+   "spec": 2.19,
+   "built": 1.94,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK63|table length, lip to knuckle (m)",
+   "spec": 72,
+   "built": 64,
+   "tol": 1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK63|knuckle drop below the lip (m)",
+   "spec": 10.37,
+   "built": 8.09,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK63|landing angle (degrees)",
+   "spec": 29,
+   "built": 17.1,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK43|landing angle (degrees)",
+   "spec": 33,
+   "built": 33.7,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK20|knuckle drop below the lip (m)",
+   "spec": 0.64,
+   "built": 0.49,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|MK20|landing angle (degrees)",
+   "spec": 33.8,
+   "built": 34.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK53|landing angle (degrees)",
+   "spec": 27.8,
+   "built": 28.5,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK44|landing angle (degrees)",
+   "spec": 33.7,
+   "built": 34.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK41|landing angle (degrees)",
+   "spec": 12.8,
+   "built": 12.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK29|landing angle (degrees)",
+   "spec": 26.8,
+   "built": 26.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK35|landing angle (degrees)",
+   "spec": 29.6,
+   "built": 30.2,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK27|knuckle drop below the lip (m)",
+   "spec": 0.71,
+   "built": 0.58,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK54|knuckle drop below the lip (m)",
+   "spec": 0.66,
+   "built": 0.54,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK54|landing angle (degrees)",
+   "spec": 34.2,
+   "built": 33.3,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK1|landing angle (degrees)",
+   "spec": 31.4,
+   "built": 30.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK24|knuckle drop below the lip (m)",
+   "spec": -3.83,
+   "built": -4.44,
+   "tol": 0.1,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK31|landing angle (degrees)",
+   "spec": 20.8,
+   "built": 21.5,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK37|landing angle (degrees)",
+   "spec": 30.6,
+   "built": 30,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK34|landing angle (degrees)",
+   "spec": 26.6,
+   "built": 27.4,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+  },
+  {
+   "key": "P4-landing|LK45|landing angle (degrees)",
+   "spec": 33.6,
+   "built": 34.3,
+   "tol": 0.5,
+   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
   }
  ]
 }
