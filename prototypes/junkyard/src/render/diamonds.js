@@ -5,15 +5,15 @@
 // A frame flashes white-hot when it is threaded, and the whole run bursts pink and blue when every frame was.
 //
 // Cost: two meshes per frame (so each frame can flash on its own: 8 draw calls for the run), one ink hull and one
-// posts mesh. About 2.6k triangles in all.
+// posts mesh. About 3k triangles in all.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DIAMOND_RUNS } from '../park/diamonds.js';
 import { snowAt } from '../park/terrain.js';
 
 const COL = { pink: '#FF2E6E', blue: '#2F6DD5', ink: '#141826', steel: '#5d626c' };
-const DEPTH = 0.42; // m: the band's depth along the run
-const CORNER = 0.35; // m: the corners' rounding
+const DEPTH = 0.6; // m: the band's depth along the run
+const CORNER = 0.6; // m: the corners' rounding
 
 /** A square turned 45 degrees with rounded corners, half-diagonal R, as a closed path (x across, y up). */
 function diamondPath(path, R, rc, reverse = false) {
@@ -56,24 +56,30 @@ export function createDiamondFx(scene, fx = {}, runs = DIAMOND_RUNS) {
     const pinkG = band(split, R + T, DEPTH, CORNER), blueG = band(R, split, DEPTH * 0.9, CORNER * 0.9);
     const inkG = band(R - 0.05, R + T + 0.06, DEPTH + 0.06, CORNER);
     const frames = [];
-    for (const [z, y] of run.frames) {
+    const yaw = run.yaw || 0, ax = Math.cos(yaw), az = -Math.sin(yaw); // the frame's across direction (park px, pz)
+    for (const [z, x, y] of run.frames) {
       const mats = [
-        new THREE.MeshLambertMaterial({ color: pinkC, emissive: pinkC.clone().multiplyScalar(0.25) }),
-        new THREE.MeshLambertMaterial({ color: blueC, emissive: blueC.clone().multiplyScalar(0.2) }),
+        new THREE.MeshLambertMaterial({ color: pinkC, emissive: pinkC.clone().multiplyScalar(0.45) }),
+        new THREE.MeshLambertMaterial({ color: blueC, emissive: blueC.clone().multiplyScalar(0.4) }),
       ];
       const f = new THREE.Group();
-      f.position.set(run.x, y, -z);
+      f.position.set(x, y, -z);
+      f.rotation.y = -yaw; // face the flight
       f.add(new THREE.Mesh(pinkG, mats[0]), new THREE.Mesh(blueG, mats[1]));
       f.children.forEach((m) => { m.castShadow = true; m.name = `diamond:${run.id}`; });
       group.add(f);
-      frames.push({ mats, flash: 0, base: [0.25, 0.2] });
-      inks.push(inkG.clone().translate(run.x, y, -z));
-      // two posts from the side corners (R + T out) down to the snow, angled a little out
-      for (const s of [-1, 1]) {
-        const top = new THREE.Vector3(run.x + s * (R + T * 0.5), y, -z);
-        const footX = run.x + s * (R + T * 0.5 + 0.35), foot = new THREE.Vector3(footX, snowAt(footX, z) - 0.3, -z);
+      frames.push({ mats, flash: 0, base: [0.45, 0.4] });
+      f.updateMatrix();
+      inks.push(inkG.clone().applyMatrix4(f.matrix));
+      // two posts from the side corners (R + T out) down to the snow, splayed a little out
+      for (const sd of [-1, 1]) {
+        const o = R + T * 0.5, px = x + sd * o * ax, pz = z + sd * o * az;
+        const top = new THREE.Vector3(px, y, -pz);
+        const fx2 = x + sd * (o + 0.5) * ax, fz2 = z + sd * (o + 0.5) * az;
+        const foot = new THREE.Vector3(fx2, snowAt(fx2, fz2) - 0.3, -fz2);
+        if (foot.y >= top.y - 0.2) continue; // the corner is in the snow: no post
         const len = top.distanceTo(foot);
-        const c = new THREE.CylinderGeometry(0.07, 0.09, len, 6);
+        const c = new THREE.CylinderGeometry(0.1, 0.13, len, 6);
         c.translate(0, len / 2, 0);
         c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().sub(foot).normalize()));
         c.translate(foot.x, foot.y, foot.z);
@@ -96,12 +102,13 @@ export function createDiamondFx(scene, fx = {}, runs = DIAMOND_RUNS) {
 
   const burst = (run, i, n, colourOf) => {
     if (!fx.emit) return;
-    const [z, y] = run.frames[i], Rr = run.R + run.tube * 0.5;
+    const [z, x, y] = run.frames[i], Rr = run.R + run.tube * 0.5, ax = Math.cos(run.yaw || 0), az = -Math.sin(run.yaw || 0);
     for (let k = 0; k < n; k++) {
       // a point on the diamond's outline: four edges, parameter along each
-      const e = k % 4, t = ((k * 7) % n) / n, ax = [0, 1, 0, -1][e], ay = [1, 0, -1, 0][e], bx = [1, 0, -1, 0][e], by = [0, -1, 0, 1][e];
-      const px = run.x + Rr * (ax + (bx - ax) * t), py = y + Rr * (ay + (by - ay) * t);
-      fx.emit(1, px, py, -z, (px - run.x) * 1.6, (py - y) * 1.6 + 1, 0, 0.5, 0.15, colourOf(k));
+      const e = k % 4, t = ((k * 7) % n) / n, a0 = [0, 1, 0, -1][e], b0 = [1, 0, -1, 0][e], a1 = [1, 0, -1, 0][e], b1 = [0, -1, 0, 1][e];
+      const u = Rr * (a0 + (a1 - a0) * t), v = Rr * (b0 + (b1 - b0) * t);
+      const px = x + u * ax, pz = z + u * az, py = y + v;
+      fx.emit(1, px, py, -pz, u * ax * 1.2, v * 1.2 + 1, -u * az * 1.2, 0.6, 0.22, colourOf(k));
     }
   };
 
