@@ -1327,6 +1327,8 @@ export const OBJECTS = {
   RING_DEAD: 0.5, // m: a predicted miss this small gets no pull (the no-input lines thread their rings untouched)
   RIM: 0.9, // m outside the hole: a RIM
   THREAD: 400, // gap
+  DIAMOND: 100, // a diamond frame threaded (src/park/diamonds.js), each frame of the run its own entry
+  DIAMOND_RUN: 800, // gap: every frame of a diamond run in one air (DIAMOND RUN)
   RIM_POINTS: 100,
   TAP: 200, // a tap in the air (as SCORE.BONK)
   GROUND_TAP: 150, // a ground target touched on the snow
