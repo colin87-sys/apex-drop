@@ -70,6 +70,10 @@ export const SCENARIOS = {
   // a stance change on the rail under the finger: a 50-50 with a lean, then the lipslide (a mirrored stance: the feet
   // change bindings)
   railStance: { ground: { at: 33.9, dur: 3.1, steer: (t) => (t > 0.9 && t < 1.4 ? 0.3 : t >= 1.4 && t < 1.8 ? 0.8 : null) } },
+  // (P11) a tail press held on the snow, and a nose press buttered round (a flick right at 0.6 s); `extra`: outside
+  // the stored baselines (J34, J51), by --scenario only
+  pressTail: { extra: true, ground: { at: 9.0, dur: 1.6, steer: () => 0, input: (t) => (t >= 0.2 && t < 1.4 ? { pressDir: 'down' } : {}) } },
+  butterNose: { extra: true, ground: { at: 9.0, dur: 2.0, steer: () => 0, input: (t, r, st) => (t >= 0.2 && t < 1.8 ? { pressDir: 'up', butter: t >= 0.6 && !st.b1 && (st.b1 = true) ? 'right' : null } : {}) } },
   slashCarve: { ground: { at: 9.0, dur: 1.6, steer: () => 1, input: (t, r, st) => ({ slash: t >= 0.6 && !st.slashed && (st.slashed = true) }) } },
   // the pipe: 17 m/s across it at 45 deg, steer +1 held on the walls and in their airs
   pipeCarve: { ground: { at: 0.2, dur: 6, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 17, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0) } },
@@ -144,7 +148,7 @@ Object.assign(SCENARIOS, {
 });
 /** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25); FLOW_NAMES the flow windows (J26 to J34); TRICK_NAMES the trick windows. */
 export const SCENARIO_NAMES = Object.keys(SCENARIOS).filter((n) => !SCENARIOS[n].ground && !SCENARIOS[n].trick);
-export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground && !SCENARIOS[n].flow && !SCENARIOS[n].trick);
+export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground && !SCENARIOS[n].flow && !SCENARIOS[n].trick && !SCENARIOS[n].extra);
 export const FLOW_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].flow);
 export const TRICK_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].trick);
 
