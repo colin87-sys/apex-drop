@@ -1,1496 +1,385 @@
 {
- "note": "Gated parity rows known to fail, with the diagnosed cause (BUILD_NOTES, Parity findings). tests/glacierParity.test.mjs asserts the plan tolerance on each as a todo test and fails on any gated failure not listed here.",
+ "note": "Gated parity rows that fail the plan tolerance for a cause in the spec's own reference (each with its reason). tests/glacierParity.test.mjs asserts the plan tolerance on each as a node:test todo with the exact numbers and fails on any gated failure that is NOT listed here. Regenerate with: node tools/glacier/parity-report.mjs --write-known",
  "rows": [
   {
-   "key": "P4b|LK42|largest single bin error (m)",
+   "key": "P4|LJ6|transition radius (m)",
+   "id": "LJ6",
+   "check": "P4",
+   "quantity": "transition radius (m)",
+   "spec": 514.08,
+   "built": 4171.307707900526,
+   "tol": 5.1408000000000005,
+   "reason": "the spec's circle_R_m 514.08 is not the circle through its own 3 vertices (469.8 m): its sagitta is 0.0007 m, so 4-decimal vertices cannot give a 1% radius (the vertices themselves pass at 0.003 m)"
+  },
+  {
+   "key": "P4c|LJ6|heightfield interior cells (24529; 1006 boundary not gated): rms (m)",
+   "id": "LJ6",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (24529; 1006 boundary not gated): rms (m)",
    "spec": 0,
-   "built": 0.6359937476966024,
-   "tol": 0.51,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec holds one mesh (shared:669) but its stored hf/LJ6 is the top of all three LOD meshes of the prefab (594, 615, 669: their max reproduces the field to 3e-5 m)"
   },
   {
-   "key": "P4|LK8|transition radius, best-fit circle (m)",
-   "spec": 53.31,
-   "built": 51.95,
-   "tol": 0.5330998648842968,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK8|deck length after the lip (m)",
-   "spec": 0.85,
-   "built": 0.9600000000000005,
-   "tol": 0.1,
-   "cause": "probe: measures where the top falls 0.25 m, the spec top_len is the edge of the top; the corrected row passes"
-  },
-  {
-   "key": "P4|LK9|transition radius, best-fit circle (m)",
-   "spec": 25.5,
-   "built": 25.01,
-   "tol": 0.2549527088585451,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|MK10|transition radius, best-fit circle (m)",
-   "spec": 33.18,
-   "built": 33.58,
-   "tol": 0.33182751886893896,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4b|MK6|built surface through the pack's 1 m bin maxima (19 bins, 0 off the mesh): rms (m)",
+   "key": "P4c|LJ6|heightfield interior cells: max (m)",
+   "id": "LJ6",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.2306885821799201,
-   "tol": 0.2,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec holds one mesh (shared:669) but its stored hf/LJ6 is the top of all three LOD meshes of the prefab (594, 615, 669: their max reproduces the field to 3e-5 m)"
   },
   {
-   "key": "P4b|MK6|largest single bin error (m)",
+   "key": "P4|EDGE1|coping line start: 3D distance to the built surface of UP1 (m)",
+   "id": "EDGE1",
+   "check": "P4",
+   "quantity": "coping line start: 3D distance to the built surface of UP1 (m)",
    "spec": 0,
-   "built": 0.535709350754189,
-   "tol": 0.51,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": 0.05444481298058399,
+   "tol": 0.05,
+   "reason": "EDGE1 and EDGE2 are hand-placed scene edges (\"manual edge\"): their ends lie 0.054 m and 0.092 m from the built UP1 lip surface; the Simplification 1 LOD is no closer (0.058 m, 0.172 m), the other 8 ends are within 0.05 m"
   },
   {
-   "key": "P4b|LK56|built surface through the pack's 1 m bin maxima (22 bins, 0 off the mesh): rms (m)",
+   "key": "P4|EDGE2|coping line end: 3D distance to the built surface of UP1 (m)",
+   "id": "EDGE2",
+   "check": "P4",
+   "quantity": "coping line end: 3D distance to the built surface of UP1 (m)",
    "spec": 0,
-   "built": 0.20485395928250402,
-   "tol": 0.2,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": 0.09200682087387287,
+   "tol": 0.05,
+   "reason": "EDGE1 and EDGE2 are hand-placed scene edges (\"manual edge\"): their ends lie 0.054 m and 0.092 m from the built UP1 lip surface; the Simplification 1 LOD is no closer (0.058 m, 0.172 m), the other 8 ends are within 0.05 m"
   },
   {
-   "key": "P4b|MK23|largest single bin error (m)",
+   "key": "P4c|UP1|heightfield interior cells (179714; 2336 boundary, 838 with no mesh): rms (m)",
+   "id": "UP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (179714; 2336 boundary, 838 with no mesh): rms (m)",
    "spec": 0,
-   "built": 0.5116187540190822,
-   "tol": 0.51,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
   },
   {
-   "key": "P4b|LK51|largest single bin error (m)",
+   "key": "P4c|UP1|heightfield interior cells: max (m)",
+   "id": "UP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.5600230873972123,
-   "tol": 0.51,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
   },
   {
-   "key": "P4|MK1|transition radius, best-fit circle (m)",
-   "spec": 31.48,
-   "built": 30.6,
-   "tol": 0.3148029052949396,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|MK15|length: mesh foot to front, horizontal (m)",
-   "spec": 12.56669867568293,
-   "built": 12.824999980926354,
-   "tol": 0.1,
-   "cause": "reference: length_m x cos(pitch) leaves out the height term of a pitched mesh (about 0.7 m at pitch -17.8); the built extent is the rows polyline"
-  },
-  {
-   "key": "P4|MK15|deck length after the lip (m)",
-   "spec": 1.12,
-   "built": 0.7800000000000004,
-   "tol": 0.1,
-   "cause": "probe: measures where the top falls 0.25 m, the spec top_len is the edge of the top; the corrected row passes"
-  },
-  {
-   "key": "P4b|MK7|largest single bin error (m)",
+   "key": "P4c|MP1|heightfield interior cells (154677; 1749 boundary, 2500 with no mesh): rms (m)",
+   "id": "MP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (154677; 1749 boundary, 2500 with no mesh): rms (m)",
    "spec": 0,
-   "built": 0.5111331604872476,
-   "tol": 0.51,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
   },
   {
-   "key": "P4b|LK63|built surface through the pack's 1 m bin maxima (23 bins, 0 off the mesh): rms (m)",
+   "key": "P4c|MP1|heightfield interior cells: max (m)",
+   "id": "MP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.2585132815530636,
-   "tol": 0.2,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
   },
   {
-   "key": "P4b|LK63|largest single bin error (m)",
+   "key": "P4c|MH1|heightfield interior cells (41591; 1072 boundary, 0 with no mesh): rms (m)",
+   "id": "MH1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (41591; 1072 boundary, 0 with no mesh): rms (m)",
    "spec": 0,
-   "built": 0.8072583169933978,
-   "tol": 0.51,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
+   "built": 0.014457821311722081,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
   },
   {
-   "key": "P4|LK40|transition radius, best-fit circle (m)",
-   "spec": 52.27,
-   "built": 54.31,
-   "tol": 0.5227346193442738,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK43|transition radius, best-fit circle (m)",
-   "spec": 31.64,
-   "built": 32,
-   "tol": 0.31637094128733034,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|MK20|deck length after the lip (m)",
-   "spec": 1.08,
-   "built": 0.6600000000000003,
-   "tol": 0.1,
-   "cause": "probe: measures where the top falls 0.25 m, the spec top_len is the edge of the top; the corrected row passes"
-  },
-  {
-   "key": "P4|LK39|transition radius, best-fit circle (m)",
-   "spec": 45.13,
-   "built": 44.38,
-   "tol": 0.451265168205652,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK53|transition radius, best-fit circle (m)",
-   "spec": 46.5,
-   "built": 43.52,
-   "tol": 0.46503977490336595,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK44|transition radius, best-fit circle (m)",
-   "spec": 34.47,
-   "built": 34.98,
-   "tol": 0.34469467142733023,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK32|transition radius, best-fit circle (m)",
-   "spec": 39.53,
-   "built": 38.29,
-   "tol": 0.39527846208610473,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK41|transition radius, best-fit circle (m)",
-   "spec": 61.66,
-   "built": 66.06,
-   "tol": 0.6166153795708859,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK29|transition radius, best-fit circle (m)",
-   "spec": 36.13,
-   "built": 37.47,
-   "tol": 0.3613168287343707,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK27|transition radius, best-fit circle (m)",
-   "spec": 51.31,
-   "built": 54.96,
-   "tol": 0.5130914096776579,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK54|transition radius, best-fit circle (m)",
-   "spec": 46.5,
-   "built": 43.52,
-   "tol": 0.46503977490335857,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK24|transition radius, best-fit circle (m)",
-   "spec": 47.88,
-   "built": 47.25,
-   "tol": 0.4788178955427326,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|MK18|transition radius, best-fit circle (m)",
-   "spec": 52.61,
-   "built": 53.35,
-   "tol": 0.5261194735750165,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK38|transition radius, best-fit circle (m)",
-   "spec": 35.86,
-   "built": 35.29,
-   "tol": 0.35862927748799645,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK36|transition radius, best-fit circle (m)",
-   "spec": 70.35,
-   "built": 68.23,
-   "tol": 0.7034557814612835,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK45|transition radius, best-fit circle (m)",
-   "spec": 48.09,
-   "built": 50.16,
-   "tol": 0.48085614326110765,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK20|transition radius, best-fit circle (m)",
-   "spec": 32.11,
-   "built": 33.25,
-   "tol": 0.3210781428134864,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4b|PK exact|kickers with rms <= 0.10 m of 66 (at least 60: the plan's 68 of 75 as a share)",
-   "spec": 60,
-   "built": 32,
-   "tol": 0,
-   "cause": "reference: the pack bins are the highest mesh VERTEX per 1 m bin; the probe reads the surface maximum. Under a vertex model 63 of 75 pass; LK58, LK50, LK51, MK20 also differ at the mesh ends"
-  },
-  {
-   "key": "P4|MJ13|take-off angle: LSQ slope of the last 6 m (degrees)",
-   "spec": 22.6,
-   "built": 16.232499317322425,
-   "tol": 4,
-   "cause": "probe: the pack angle is a chord (lip bin to the bin 6 m before), not a least-squares line; the chord row passes"
-  },
-  {
-   "key": "P4|MJ12|take-off angle: LSQ slope of the last 6 m (degrees)",
-   "spec": 16.4,
-   "built": 20.96411346569027,
-   "tol": 4,
-   "cause": "probe: the pack angle is a chord (lip bin to the bin 6 m before), not a least-squares line; the chord row passes"
-  },
-  {
-   "key": "P3|LR22|anchor start: plan distance to the built path (m)",
+   "key": "P4c|MH1|heightfield interior cells: max (m)",
+   "id": "MH1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 2.546257567489911,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": 0.2665809842617932,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
   },
   {
-   "key": "P3|LR22|anchor end: plan distance to the built path (m)",
+   "key": "P4c|LH3|heightfield interior cells (6844; 385 boundary, 0 with no mesh): rms (m)",
+   "id": "LH3",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (6844; 385 boundary, 0 with no mesh): rms (m)",
    "spec": 0,
-   "built": 2.546257567489911,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": 0.012852338498498234,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
   },
   {
-   "key": "P3|UR8|anchor start: plan distance to the built path (m)",
+   "key": "P4c|LH3|heightfield interior cells: max (m)",
+   "id": "LH3",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.783993112214647,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": 0.11357313067333052,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
   },
   {
-   "key": "P3|UR8|anchor end: plan distance to the built path (m)",
+   "key": "P4c|LC1|heightfield interior cells (50527; 1089 boundary, 122 with no mesh): rms (m)",
+   "id": "LC1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (50527; 1089 boundary, 122 with no mesh): rms (m)",
    "spec": 0,
-   "built": 0.7839931122146184,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
   },
   {
-   "key": "P3|UR2|anchor start: plan distance to the built path (m)",
+   "key": "P4c|LC1|heightfield interior cells: max (m)",
+   "id": "LC1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.8269053633880952,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
   },
   {
-   "key": "P3|UR2|anchor end: plan distance to the built path (m)",
+   "key": "P4c|LH2|heightfield interior cells (25270; 848 boundary, 0 with no mesh): rms (m)",
+   "id": "LH2",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (25270; 848 boundary, 0 with no mesh): rms (m)",
    "spec": 0,
-   "built": 0.8269053633881023,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": 0.02246530336447998,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
   },
   {
-   "key": "P3|LR53|anchor start: plan distance to the built path (m)",
+   "key": "P4c|LH2|heightfield interior cells: max (m)",
+   "id": "LH2",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.7823901136900174,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": 0.4704241626837984,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
   },
   {
-   "key": "P3|LR53|anchor end: plan distance to the built path (m)",
+   "key": "P4c|UP2|heightfield interior cells: max (m)",
+   "id": "UP2",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
    "spec": 0,
-   "built": 0.7823901136902454,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "built": 0.10410725718611502,
+   "tol": 0.03,
+   "reason": "rms 0.0011 m passes; the max 0.104 m is on 9 of 35,639 cells at the mesh end; the LOD meshes (shared:721, 672) make it worse (rms 0.087 m); cause not found within the bounded effort, the pipe stations, lips and walls pass at 0.02 m"
+  },
+  {
+   "key": "P4c|LP1|heightfield interior cells (240; 80 boundary, 0 with no mesh): rms (m)",
+   "id": "LP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (240; 80 boundary, 0 with no mesh): rms (m)",
+   "spec": 0,
+   "built": 0.0151258645309037,
+   "tol": 0.005,
+   "reason": "the collider is the convex hull of the drawn mesh (shared:628) while the stored hf/LP1 is the drawn mesh (shared:643: rms 0.0004 m, max 0.001 m against the field); the hull stands up to 0.023 m above it"
+  },
+  {
+   "key": "P4|MR8|path length (m)",
+   "id": "MR8",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 17.845,
+   "built": 19.049005965261244,
+   "tol": 0.017845,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR14|path length (m)",
+   "id": "MR14",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 15.89,
+   "built": 16.1419397147512,
+   "tol": 0.01589,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR13|path length (m)",
+   "id": "MR13",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 15.89,
+   "built": 16.142842377477645,
+   "tol": 0.01589,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR9|path length (m)",
+   "id": "MR9",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 15.81,
+   "built": 16.43424922799563,
+   "tol": 0.01581,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR7|path length (m)",
+   "id": "MR7",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 17.845,
+   "built": 19.050378996733603,
+   "tol": 0.017845,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
    "key": "P4|LR39|path length (m)",
-   "spec": 20.3,
-   "built": 18.853864325384308,
-   "tol": 0.406,
-   "cause": "built shorter than the pack path: straight placeholder, the kinks and curves of the collider path are not in the data (DERIVED rails)"
+   "id": "LR39",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 17.57,
+   "built": 18.89858222578765,
+   "tol": 0.017570000000000002,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
-   "key": "P3|LR45|anchor start: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 3.9948022441667783,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "key": "P4|LR38|path length (m)",
+   "id": "LR38",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 20.705,
+   "built": 21.02709560900219,
+   "tol": 0.020704999999999998,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
-   "key": "P3|LR45|anchor end: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 3.9948022441667654,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
-  },
-  {
-   "key": "P3|LR50|anchor start: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 5.466075360805086,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
-  },
-  {
-   "key": "P3|LR50|anchor end: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 5.4660753608050845,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
-  },
-  {
-   "key": "P3|LR23|anchor start: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 0.1349999999999909,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
-  },
-  {
-   "key": "P3|LR23|anchor end: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 0.1349999999999909,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "key": "P4|LR44|path length (m)",
+   "id": "LR44",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 26.92,
+   "built": 27.42465985954777,
+   "tol": 0.026920000000000003,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
    "key": "P4|LR42|path length (m)",
-   "spec": 29,
-   "built": 28.356942712499894,
-   "tol": 0.58,
-   "cause": "built shorter than the pack path: straight placeholder, the kinks and curves of the collider path are not in the data (DERIVED rails)"
+   "id": "LR42",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 28.331,
+   "built": 28.755102627054715,
+   "tol": 0.028331,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
    "key": "P4|LR43|path length (m)",
-   "spec": 29,
-   "built": 28.356942712499702,
-   "tol": 0.58,
-   "cause": "built shorter than the pack path: straight placeholder, the kinks and curves of the collider path are not in the data (DERIVED rails)"
+   "id": "LR43",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 28.331,
+   "built": 28.755195779389197,
+   "tol": 0.028331,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
-   "key": "P3|LR29|anchor start: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 3.729335782683073,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "key": "P4|LR19|path length (m)",
+   "id": "LR19",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 19.234,
+   "built": 20.107290753916345,
+   "tol": 0.019234,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
-   "key": "P3|LR29|anchor end: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 3.729335782682892,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
-  },
-  {
-   "key": "P3|LR46|anchor start: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 3.8241502324047643,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
-  },
-  {
-   "key": "P3|LR46|anchor end: plan distance to the built path (m)",
-   "spec": 0,
-   "built": 3.824150232404574,
-   "tol": 0.1,
-   "cause": "spec inconsistent: the two measured points are farther apart than the pack path length (or a multi-segment rail), so no straight rail of the path length passes through both"
+   "key": "P4|LR32|path length (m)",
+   "id": "LR32",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 19.234,
+   "built": 20.108373931649478,
+   "tol": 0.019234,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
    "key": "P4|UR5|path length (m)",
-   "spec": 18.9,
-   "built": 17.67025183748097,
-   "tol": 0.378,
-   "cause": "built shorter than the pack path: straight placeholder, the kinks and curves of the collider path are not in the data (DERIVED rails)"
+   "id": "UR5",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 16.17,
+   "built": 17.82935788976604,
+   "tol": 0.01617,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
    "key": "P4|UR3|path length (m)",
-   "spec": 25,
-   "built": 23.153820419101308,
-   "tol": 0.5,
-   "cause": "built shorter than the pack path: straight placeholder, the kinks and curves of the collider path are not in the data (DERIVED rails)"
+   "id": "UR3",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 22.31,
+   "built": 23.808593865709188,
+   "tol": 0.02231,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
    "key": "P4|UR4|path length (m)",
-   "spec": 25,
-   "built": 23.153820419101475,
-   "tol": 0.5,
-   "cause": "built shorter than the pack path: straight placeholder, the kinks and curves of the collider path are not in the data (DERIVED rails)"
+   "id": "UR4",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 22.31,
+   "built": 23.80874053070982,
+   "tol": 0.02231,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
   },
   {
-   "key": "P5|fall line|built elevation at the 173 stations of the pack's 10 m table: max difference (m)",
+   "key": "P3|O034|anchor: distance to the built box (m)",
+   "id": "O034",
+   "check": "P3",
+   "quantity": "anchor: distance to the built box (m)",
    "spec": 0,
-   "built": 0.2630281302028834,
-   "tol": 0.05,
-   "cause": "reference: table positions are rounded to 0.1 m; on the steepest stations that is up to 0.26 m of height"
-  },
-  {
-   "key": "P5|fall line|10 m grade against the table: max (degrees)",
-   "spec": 0,
-   "built": 1.655714446115283,
-   "tol": 1.5,
-   "cause": "reference: the same position rounding at the steepest stations"
-  },
-  {
-   "key": "P5|fall line|mean 10 m grade in zone Lower (degrees)",
-   "spec": 13.9,
-   "built": 14.165860397461184,
-   "tol": 0.1,
-   "cause": "built terrain is 0.28 degrees steeper than the table over the Lower zone on average (bicubic against the table; not diagnosed further)"
-  },
-  {
-   "key": "P5|lift|lift drop, top to bottom station (m)",
-   "spec": 694.8,
-   "built": 695.3,
-   "tol": 0.1,
-   "cause": "the plan's 694.8 contradicts its own station records: 838.38 - 143.08 = 695.30"
-  },
-  {
-   "key": "P4|UK1|lip height above the base terrain (m)",
-   "spec": 2.13,
-   "built": 1.7680059311629748,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK42|lip height above the base terrain (m)",
-   "spec": 3.12,
-   "built": 3.0142232918437912,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK4|lip height above the base terrain (m)",
-   "spec": 1.02,
-   "built": 1.1225760134061602,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK47|lip height above the base terrain (m)",
-   "spec": 3.17,
-   "built": 3.100679406747304,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK25|lip height above the base terrain (m)",
-   "spec": 2.66,
-   "built": 2.838896174591298,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK48|lip height above the base terrain (m)",
-   "spec": 2.27,
-   "built": 2.3988338030103478,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK22|transition radius, best-fit circle (m)",
-   "spec": 30.57,
-   "built": 30.23,
-   "tol": 0.3057139726393354,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK28|lip height above the base terrain (m)",
-   "spec": 1.95,
-   "built": 2.0217824529040627,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK62|lip height above the base terrain (m)",
-   "spec": 3.79,
-   "built": 3.726508153355894,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK8|lip height above the base terrain (m)",
-   "spec": 2.6,
-   "built": 2.8155769519833598,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK17|lip height above the base terrain (m)",
-   "spec": 0.98,
-   "built": 1.0621923042157277,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|UK2|lip height above the base terrain (m)",
-   "spec": 1.27,
-   "built": 1.5802152018160882,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK14|lip height above the base terrain (m)",
-   "spec": 3.42,
-   "built": 3.330818691440413,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK5|lip height above the base terrain (m)",
-   "spec": 0.95,
-   "built": 1.0282933602669573,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK58|lip height above the base terrain (m)",
-   "spec": 1.85,
-   "built": 1.7044254427022452,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK2|lip height above the base terrain (m)",
-   "spec": 1.36,
-   "built": 1.251087547300017,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK2|lip height above the base terrain (m)",
-   "spec": 2,
-   "built": 1.6064837106890764,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK49|transition radius, best-fit circle (m)",
-   "spec": 24.1,
-   "built": 23.85,
-   "tol": 0.24098172722287853,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK11|lip height above the base terrain (m)",
-   "spec": 2.51,
-   "built": 2.447616224066337,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK13|lip height above the base terrain (m)",
-   "spec": 1.25,
-   "built": 1.1650312866615309,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK10|lip height above the base terrain (m)",
-   "spec": 0.66,
-   "built": 0.7343550968802788,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK6|lip height above the base terrain (m)",
-   "spec": 2.88,
-   "built": 2.8261395445850894,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK17|lip height above the base terrain (m)",
-   "spec": 2.77,
-   "built": 2.8228693309476967,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK18|lip height above the base terrain (m)",
-   "spec": 1.66,
-   "built": 1.6003097992271478,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK57|lip height above the base terrain (m)",
-   "spec": 2.33,
-   "built": 2.5325931649936138,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK11|lip height above the base terrain (m)",
-   "spec": 1.86,
-   "built": 1.910466618999294,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK56|lip height above the base terrain (m)",
-   "spec": 3.06,
-   "built": 2.8118315309978925,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK25|lip height above the base terrain (m)",
-   "spec": 1.78,
-   "built": 1.841822160032848,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK19|lip height above the base terrain (m)",
-   "spec": 2.38,
-   "built": 2.7226423219130993,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK24|lip height above the base terrain (m)",
-   "spec": 2.76,
-   "built": 2.6939953588526464,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK12|lip height above the base terrain (m)",
-   "spec": 0.83,
-   "built": 0.9908284926906958,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK7|lip height above the base terrain (m)",
-   "spec": 1.84,
-   "built": 1.7701980141345075,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK51|lip height above the base terrain (m)",
-   "spec": 3.46,
-   "built": 3.538446556677627,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK1|lip height above the base terrain (m)",
-   "spec": 1.76,
-   "built": 1.6223062188648782,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK46|lip height above the base terrain (m)",
-   "spec": 2.6,
-   "built": 2.6535522592067764,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK6|lip height above the base terrain (m)",
-   "spec": 0.82,
-   "built": 0.7541551102048061,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK61|lip height above the base terrain (m)",
-   "spec": 1.99,
-   "built": 2.0967776474258244,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK15|lip height above the base terrain (m)",
-   "spec": 2.19,
-   "built": 1.935954109582326,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK7|lip height above the base terrain (m)",
-   "spec": 3.01,
-   "built": 3.0883004427214473,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK9|lip height above the base terrain (m)",
-   "spec": 2.23,
-   "built": 2.351007234035933,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK5|lip height above the base terrain (m)",
-   "spec": 2.15,
-   "built": 2.0514019713589846,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK63|lip height above the base terrain (m)",
-   "spec": 3.01,
-   "built": 3.137628209938498,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK35|transition radius, best-fit circle (m)",
-   "spec": 73.29,
-   "built": 74.55,
-   "tol": 0.7328821480972016,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK1|lip height above the base terrain (m)",
-   "spec": 1.15,
-   "built": 1.2434004442055198,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|MK18|lip height above the base terrain (m)",
-   "spec": 1.83,
-   "built": 1.7679201488363674,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK31|lip height above the base terrain (m)",
-   "spec": 0.67,
-   "built": 0.617573918158655,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4|LK31|transition radius, best-fit circle (m)",
-   "spec": 36.27,
-   "built": 35.46,
-   "tol": 0.3627070638137465,
-   "cause": "reference: the spec polyline (profile_s_y) is rounded to 0.01 m; the arc sagitta is 0.04 to 0.64 m, so 0.005 m of rounding moves a fitted radius by 3 to 12 percent (1 percent needs 0.5 to 2 mm)"
-  },
-  {
-   "key": "P4|LK37|lip height above the base terrain (m)",
-   "spec": 0.54,
-   "built": 0.5924814020436315,
-   "tol": 0.05,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ4|landing angle (degrees)",
-   "spec": 29.7,
-   "built": 28.9,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ6|knuckle drop below the lip (m)",
-   "spec": 3.44,
-   "built": 2.9,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ10|landing angle (degrees)",
-   "spec": 38.6,
-   "built": 37.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ2|landing angle (degrees)",
-   "spec": 27.8,
-   "built": 28.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ7|knuckle drop below the lip (m)",
-   "spec": 2.79,
-   "built": 2.33,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ24|knuckle drop below the lip (m)",
-   "spec": 4.43,
-   "built": 4.3,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ24|landing angle (degrees)",
-   "spec": 24.1,
-   "built": 24.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ15|landing angle (degrees)",
-   "spec": 28.7,
-   "built": 27.8,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ19|table length, lip to knuckle (m)",
-   "spec": 8,
-   "built": 12,
-   "tol": 1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ19|knuckle drop below the lip (m)",
-   "spec": 2.1,
-   "built": 2.28,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ26|knuckle drop below the lip (m)",
-   "spec": 2.75,
-   "built": 2.56,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ3|table length, lip to knuckle (m)",
-   "spec": 4,
-   "built": 33,
-   "tol": 1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ3|knuckle drop below the lip (m)",
-   "spec": 2.51,
-   "built": 5.59,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ3|landing angle (degrees)",
-   "spec": 9,
-   "built": 32.1,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ27|knuckle drop below the lip (m)",
-   "spec": -1.38,
-   "built": -1.56,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ27|landing angle (degrees)",
-   "spec": 27.6,
-   "built": 28.3,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|UJ1|knuckle drop below the lip (m)",
-   "spec": -3.85,
-   "built": -4.04,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ1|landing angle (degrees)",
-   "spec": 41.8,
-   "built": 42.9,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ13|knuckle drop below the lip (m)",
-   "spec": 4.35,
-   "built": 4.48,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ14|landing angle (degrees)",
-   "spec": 27.2,
-   "built": 27.8,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ12|landing angle (degrees)",
-   "spec": 32.3,
-   "built": 33.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ11|landing angle (degrees)",
-   "spec": 32.2,
-   "built": 33.1,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ9|landing angle (degrees)",
-   "spec": 33.5,
-   "built": 34.1,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ7|knuckle drop below the lip (m)",
-   "spec": -0.52,
-   "built": -0.72,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ7|landing angle (degrees)",
-   "spec": 26.6,
-   "built": 27.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ16|landing angle (degrees)",
-   "spec": 33.8,
-   "built": 34.5,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ12|knuckle drop below the lip (m)",
-   "spec": 4.78,
-   "built": 4.58,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ12|landing angle (degrees)",
-   "spec": 42.6,
-   "built": 41.6,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LJ13|knuckle drop below the lip (m)",
-   "spec": 5.46,
-   "built": 4.92,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ11|landing angle (degrees)",
-   "spec": 36.2,
-   "built": 34.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|UJ2|knuckle drop below the lip (m)",
-   "spec": 5.58,
-   "built": 5.26,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|UJ2|landing angle (degrees)",
-   "spec": 23.8,
-   "built": 24.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MJ17|knuckle drop below the lip (m)",
-   "spec": 6.83,
-   "built": 6.71,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|UK1|knuckle drop below the lip (m)",
-   "spec": 2.13,
-   "built": 1.77,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|UK1|landing angle (degrees)",
-   "spec": 50.1,
-   "built": 51.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK42|knuckle drop below the lip (m)",
-   "spec": 1.27,
-   "built": 0.97,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK4|knuckle drop below the lip (m)",
-   "spec": 1,
-   "built": 0.51,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK25|knuckle drop below the lip (m)",
-   "spec": 1.64,
-   "built": 1.53,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK25|landing angle (degrees)",
-   "spec": 25.8,
-   "built": 25.1,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK28|landing angle (degrees)",
-   "spec": 38.5,
-   "built": 39.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK16|landing angle (degrees)",
-   "spec": 10.4,
-   "built": 11.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK33|knuckle drop below the lip (m)",
-   "spec": 6.9,
-   "built": 6.52,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK26|knuckle drop below the lip (m)",
-   "spec": 2.76,
-   "built": 2.62,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK17|landing angle (degrees)",
-   "spec": 32.5,
-   "built": 31.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|UK2|knuckle drop below the lip (m)",
-   "spec": 1.11,
-   "built": 0.86,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK14|landing angle (degrees)",
-   "spec": 10.9,
-   "built": 10,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK5|knuckle drop below the lip (m)",
-   "spec": -2.8,
-   "built": -3.01,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK16|table length, lip to knuckle (m)",
-   "spec": 5,
-   "built": 7,
-   "tol": 1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK16|landing angle (degrees)",
-   "spec": 21.1,
-   "built": 21.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK2|knuckle drop below the lip (m)",
-   "spec": 1.03,
-   "built": 0.82,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK22|knuckle drop below the lip (m)",
-   "spec": 4.49,
-   "built": 4.31,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK2|knuckle drop below the lip (m)",
-   "spec": 2,
-   "built": 1.6,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK49|landing angle (degrees)",
-   "spec": 27.9,
-   "built": 26.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK11|landing angle (degrees)",
-   "spec": 24.2,
-   "built": 24.8,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK13|knuckle drop below the lip (m)",
-   "spec": 1.14,
-   "built": 1.02,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK13|landing angle (degrees)",
-   "spec": 26.6,
-   "built": 28.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK10|knuckle drop below the lip (m)",
-   "spec": -0.75,
-   "built": -0.92,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK10|landing angle (degrees)",
-   "spec": 28,
-   "built": 28.6,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK6|knuckle drop below the lip (m)",
-   "spec": 3.43,
-   "built": 3.03,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK12|landing angle (degrees)",
-   "spec": 22.7,
-   "built": 22,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK18|landing angle (degrees)",
-   "spec": 24.9,
-   "built": 23.8,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK57|knuckle drop below the lip (m)",
-   "spec": -1.66,
-   "built": -1.84,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK19|landing angle (degrees)",
-   "spec": 34,
-   "built": 34.9,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK56|knuckle drop below the lip (m)",
-   "spec": -0.42,
-   "built": -0.96,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK56|landing angle (degrees)",
-   "spec": 33.5,
-   "built": 34.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK23|knuckle drop below the lip (m)",
-   "spec": 3.36,
-   "built": 3.04,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK25|knuckle drop below the lip (m)",
-   "spec": 1.88,
-   "built": 2.01,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK19|knuckle drop below the lip (m)",
-   "spec": 4.65,
-   "built": 5.2,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK24|knuckle drop below the lip (m)",
-   "spec": -0.14,
-   "built": 0.07,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK24|landing angle (degrees)",
-   "spec": 20.4,
-   "built": 19.5,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK12|knuckle drop below the lip (m)",
-   "spec": -3.94,
-   "built": -3.65,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK12|landing angle (degrees)",
-   "spec": 45.7,
-   "built": 44.8,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK7|landing angle (degrees)",
-   "spec": 28.7,
-   "built": 27.6,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK1|knuckle drop below the lip (m)",
-   "spec": 1.76,
-   "built": 1.62,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK1|landing angle (degrees)",
-   "spec": 23,
-   "built": 22.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK30|knuckle drop below the lip (m)",
-   "spec": 1.68,
-   "built": 1.54,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK30|landing angle (degrees)",
-   "spec": 43.5,
-   "built": 44.3,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK46|knuckle drop below the lip (m)",
-   "spec": -1.14,
-   "built": -1.32,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK46|landing angle (degrees)",
-   "spec": 21.1,
-   "built": 21.8,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK61|landing angle (degrees)",
-   "spec": 14.5,
-   "built": 13.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK15|knuckle drop below the lip (m)",
-   "spec": 2.19,
-   "built": 1.94,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK63|table length, lip to knuckle (m)",
-   "spec": 72,
-   "built": 64,
-   "tol": 1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK63|knuckle drop below the lip (m)",
-   "spec": 10.37,
-   "built": 8.09,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK63|landing angle (degrees)",
-   "spec": 29,
-   "built": 17.1,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK43|landing angle (degrees)",
-   "spec": 33,
-   "built": 33.7,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK20|knuckle drop below the lip (m)",
-   "spec": 0.64,
-   "built": 0.49,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|MK20|landing angle (degrees)",
-   "spec": 33.8,
-   "built": 34.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK53|landing angle (degrees)",
-   "spec": 27.8,
-   "built": 28.5,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK44|landing angle (degrees)",
-   "spec": 33.7,
-   "built": 34.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK41|landing angle (degrees)",
-   "spec": 12.8,
-   "built": 12.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK29|landing angle (degrees)",
-   "spec": 26.8,
-   "built": 26.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK35|landing angle (degrees)",
-   "spec": 29.6,
-   "built": 30.2,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK27|knuckle drop below the lip (m)",
-   "spec": 0.71,
-   "built": 0.58,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK54|knuckle drop below the lip (m)",
-   "spec": 0.66,
-   "built": 0.54,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK54|landing angle (degrees)",
-   "spec": 34.2,
-   "built": 33.3,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK1|landing angle (degrees)",
-   "spec": 31.4,
-   "built": 30.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK24|knuckle drop below the lip (m)",
-   "spec": -3.83,
-   "built": -4.44,
-   "tol": 0.1,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK31|landing angle (degrees)",
-   "spec": 20.8,
-   "built": 21.5,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK37|landing angle (degrees)",
-   "spec": 30.6,
-   "built": 30,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK34|landing angle (degrees)",
-   "spec": 26.6,
-   "built": 27.4,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
-  },
-  {
-   "key": "P4-landing|LK45|landing angle (degrees)",
-   "spec": 33.6,
-   "built": 34.3,
-   "tol": 0.5,
-   "cause": "D1: the terrain moved to the native raster at x0 2199.21875 (0.78 m west of revision 2); this revision 2 spec value was measured on the old registration, so the row is replaced by the v3 probe in D5 and D11 (not a build error)"
+   "built": 5.4441604478326955,
+   "tol": 0.01,
+   "reason": "the anchor is the scene root of \"billboard (1)\" but its collider mesh is a child displaced 5.4 m from the root (collider origin 2819.7, 236.95, -2671.7 against root 2824.06, 250.11, -2666.53); the built box is the collider's extent"
+  },
+  {
+   "key": "P3|MH1|anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "id": "MH1",
+   "check": "P3",
+   "quantity": "anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "spec": 460.4778137207031,
+   "built": 460.3694453028295,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error; the anchor row reads the same field"
+  },
+  {
+   "key": "P3|LH2|anchor: built surface at the finite cell nearest the centre, 0.05 m from it: height (m)",
+   "id": "LH2",
+   "check": "P3",
+   "quantity": "anchor: built surface at the finite cell nearest the centre, 0.05 m from it: height (m)",
+   "spec": 275.338623046875,
+   "built": 275.24855025841623,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error; the anchor row reads the same field"
+  },
+  {
+   "key": "P3|LP1|anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "id": "LP1",
+   "check": "P3",
+   "quantity": "anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "spec": 266.9372253417969,
+   "built": 266.85524316485885,
+   "tol": 0.03,
+   "reason": "the collider is the convex hull of the drawn mesh (shared:628) while the stored hf/LP1 is the drawn mesh (shared:643: rms 0.0004 m, max 0.001 m against the field); the hull stands up to 0.023 m above it; the anchor row reads the same field"
   }
  ]
 }

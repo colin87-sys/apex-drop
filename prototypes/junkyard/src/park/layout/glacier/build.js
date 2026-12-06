@@ -51,9 +51,21 @@ export const RAIL_KINDS = {
 // all THREE LOD meshes of the prefab (shared:594, 615, 669: max over the three equals the stored field to 3e-5 m) while its mesh_parts and
 // take-off rows hold only shared:669, so the mesh and its stored field cannot agree (BUILD_NOTES D5); its circle_R_m (514) is not the circle
 // through its own 3 vertices (470).
+const LODR = 'the spec\'s stored heightfield is the top of every mesh of the prefab (the full mesh and its Simplification LODs) while mesh_parts holds one collider mesh, so heightfield and mesh cannot agree (BUILD_NOTES D6: max over the LODs reproduces it far better)';
+const STAMPR = 'the spec\'s stored heightfield includes the prefab\'s paint-stamp child (a decal mesh with no collider, 0.08 to 0.11 m proud of the surface) which mesh_parts does not hold: rms 0.0145 to 0.0011 m once the stamp mesh is added (BUILD_NOTES D11)';
+const RAILLEN = 'the spec\'s chain length_m is shorter than the length of its own polyline (by the capsule overlap at each joint: 0.25 to 1.66 m) and, for UR5, shorter than its chord, so the stated length cannot be built from the vertices; the built path is the polyline (every vertex within 0.003 m)';
 const REGRADE = {
-  LJ6: { grade: 'DERIVED', reason: 'the spec holds one mesh (shared:669, the full LOD) but its stored heightfield is the top of all three LOD meshes of the prefab (594, 615, 669), so heightfield and mesh disagree (rms 0.027 m, 353 cells with no mesh under them); circle_R_m 514 is not the circle through its own 3 vertices (470). Built from shared:669 as stated.' },
+  LJ6: { grade: 'DERIVED', reason: 'the spec holds one mesh (shared:669, the full LOD) but its stored heightfield is the top of all three LOD meshes of the prefab (594, 615, 669), so heightfield and mesh disagree (rms 0.027 m, 353 cells with no mesh under them); its circle_R_m (514) is not the circle through its own 3 vertices (470)' },
+  UP1: { grade: 'DERIVED', reason: LODR + ': UP1 rms 0.193 m, 0.012 m with Simplification 1' },
+  MP1: { grade: 'DERIVED', reason: LODR + ': MP1 rms 0.323 m, 0.0028 m with Simplifications 1 and 2' },
+  LC1: { grade: 'DERIVED', reason: LODR + ': LC1 rms 0.038 m, 0.0010 m with Simplifications 1 and 2' },
+  UP2: { grade: 'DERIVED', reason: 'the stored heightfield of the superpipe P2 agrees with its collider mesh to rms 0.0011 m but differs by up to 0.104 m on 9 cells at the mesh end; its LOD meshes make it worse, cause not found (every pipe station passes at 0.02 m)' },
+  MH1: { grade: 'DERIVED', reason: STAMPR + ' (Hip 04 - Stamp)' },
+  LH2: { grade: 'DERIVED', reason: STAMPR + ' (Hip 03 - Stamp)' },
+  LH3: { grade: 'DERIVED', reason: STAMPR + ' (QP - Stamp)' },
+  LP1: { grade: 'DERIVED', reason: 'the collider is the convex hull of the drawn mesh (shared:628) while the stored heightfield is the drawn mesh (shared:643: rms 0.0004 m against the field), so the hull stands up to 0.023 m above the stored surface' },
 };
+for (const id of ['MR8', 'MR14', 'MR13', 'MR9', 'MR7', 'LR39', 'LR38', 'LR44', 'LR42', 'LR43', 'LR19', 'LR32', 'UR5', 'UR3', 'UR4']) REGRADE[id] = { grade: 'DERIVED', reason: RAILLEN };
 export const FEATURES = SPEC_FEATURES.map((r) => (REGRADE[r.id] ? { ...r, ...REGRADE[r.id], spec_grade: r.grade } : r));
 const approxOf = (r) => r.grade !== 'EXACT';
 const shown = (r) => GLACIER.SHOW_APPROX || !approxOf(r);

@@ -86,7 +86,9 @@ export async function checkShapes(C) {
 
   // ---- P4c for the shapes with a stored heightfield: the built surface equals it at interior cell centres
   if (geom) {
+    // P4c covers every record with a full collider mesh: all but the 2 stairs (LB11, LB12: a convex-hull collider against the drawn stairs) and the 10 timber pads (checked through their patches)
     for (const r of recs) {
+      if (r.id === 'LB11' || r.id === 'LB12' || (r.cls === 'PAD' && r.grade !== 'EXACT')) continue;
       const h = r.geometry?.heightfield; if (!h) continue;
       const [cx, cz] = h.centre_xz, [fx, fz] = h.forward_xz;
       const { dims: [ns, nt], data } = geom.get(h.key);
