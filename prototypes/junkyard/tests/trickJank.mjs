@@ -150,6 +150,18 @@ export function j41() {
   }
   return { rate, tilt, reach };
 }
+/** J45: the body where the layer says: the drawn hips against the asked (the flow layer's hipWant) at the tuck's hold (the frames within 0.02 of
+ * the lowest stretch of the rotation) and at the reach's top (0.12 to 0.4 s out), cm, the worst. */
+export function j45() {
+  let hold = 0, top = 0;
+  for (const n of ['spinClean', 'flipStomp', 'corkPlain', 'plain']) {
+    const { rows } = trickRows(n);
+    const A = rows.filter((r) => r.mode === 'AIR' && r.flow && r.active && Math.abs(r.omega) > 150);
+    if (A.length) { const lo = Math.min(...A.map((r) => r.flow.stretch)); for (const r of A) if (r.flow.stretch <= lo + 0.02) hold = Math.max(hold, Math.abs(r.hip - r.flow.hipWant) * 100); }
+    for (const r of rows) if (r.mode === 'AIR' && r.flow && r.left != null && r.left >= 0.12 && r.left <= 0.4) top = Math.max(top, Math.abs(r.hip - r.flow.hipWant) * 100);
+  }
+  return { hold, top };
+}
 /** The steady turn's frames of a rotation (150 deg/s to 500 deg/s) and its middle. */
 function turnOf(name) {
   const { rows } = trickRows(name);
@@ -214,7 +226,7 @@ export const TRICK_METRICS = [
   { id: 'J42', what: 'tuck depth: the hips at mid rotation under the plain air\'s: a spin; a flip (cm)', limit: '>= 7; >= 11', before: '4.5; 1.0', stage: 4, value: j42, pass: (v) => v.spin >= 7 && v.flip >= 11, show: (v) => `${f1(v.spin)}; ${f1(v.flip)}` },
   { id: 'J43', what: 'open: the hips\' rise from mid rotation to the reach\'s top; the hands\' spread gain (cm)', limit: '>= 8; >= 15', before: '4; 2', stage: 4, value: j43, pass: (v) => v.rise >= 8 && v.spread >= 15, show: (v) => `${f1(v.rise)}; ${f1(v.spread)}` },
   { id: 'J44', what: 'not a statue: over the steady turn of a 540 the hips\' range, or a hand\'s range (cm)', limit: '>= 3 or >= 8', before: '1.5; 1.6', stage: 4, value: j44, pass: (v) => v.hips >= 3 || v.hand >= 8, show: (v) => `${f1(v.hips)}; ${f1(v.hand)}` },
-  { id: 'J45', what: 'body where the layer says: the drawn hips against the asked at the tuck\'s hold and the reach\'s top (cm)', limit: '<= 1.5', before: '2.5 off', stage: 4, value: null },
+  { id: 'J45', what: 'body where the layer says: the drawn hips against the asked at the tuck\'s hold and the reach\'s top (cm)', limit: '<= 1.5', before: '2.5 off', stage: 4, value: j45, pass: (v) => v.hold <= 1.5 && v.top <= 1.5, show: (v) => `${f1(v.hold)} at the hold; ${f1(v.top)} at the reach's top` },
   { id: 'J46', what: 'pull to hand: the board over half up before the hand\'s reach passes 0.6; the hand on the board within 0.32 s of the start; the board over 90% for 0.45 s; the 1.06 s air\'s board rise (cm)', limit: 'yes; <= 0.32; >= 0.45; >= 6', before: 'no; 0.47; 0.12; 0.0', stage: 5, value: j46,
     pass: (v) => v.tapGrabIndy.halfBeforeReach && v.tapGrabIndy.handAfter != null && v.tapGrabIndy.handAfter <= 0.32 && v.tapGrabIndy.over90 >= 0.45 && v.tapGrabShortOnly.peak >= 6,
     show: (v) => `${v.tapGrabIndy.halfBeforeReach ? 'yes' : 'no'}; ${f1(v.tapGrabIndy.handAfter, 2)}; ${f1(v.tapGrabIndy.over90, 2)}; ${f1(v.tapGrabShortOnly.peak)}` },
