@@ -144,7 +144,7 @@ export const PAGES = [
   { tag: 'MORE IN THE AIR', list: [
     ['FLICK AGAIN THE SAME WAY', 'a half turn more, or a second flip'],
     ['ONE ROTATION AT A TIME', 'spin or flip: the other waits for a big air &middot; a diagonal flick is a cork or rodeo'],
-    ['FLICK, THEN TAP A CORNER', 'the grab tucks the spin: it goes bigger'],
+    ['FLICK, THEN TAP A CORNER', 'the grab adds points (it stays on; only keeping your thumb down makes the spin bigger)'],
     ['FLICK + KEEP DOWN', 'go bigger, with a grab'],
     ['HOLD 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD)'],
   ] },
