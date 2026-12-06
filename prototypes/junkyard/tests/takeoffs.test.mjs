@@ -56,7 +56,7 @@ test('spines take off with their id', () => {
 
 test('banks take off with their id, and the take-off links the line', () => {
   // (contour banks are carved below their lip: these two are ridden fast enough to air off it)
-  for (const [id, v] of [['LUB1', 18], ['BTB2', 14]]) {
+  for (const [id, v] of [['BTB2', 14]]) {
     const q = L.QUARTERS.find((b) => b.id === id), x = quarterExtent(q);
     const { e } = firstTakeoff({ x: x.x0 - x.side * 5, z: (q.pz0 + q.pz1) / 2 - 8, heading: Math.atan2(x.side, 1.2) }, v, 3);
     assert.ok(e, id);

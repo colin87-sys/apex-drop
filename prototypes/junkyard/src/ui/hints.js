@@ -8,7 +8,7 @@ const KEY = 'junkyard-jam-hints';
 export const HINT_MS = 2500;
 
 export const HINTS = {
-  stance: 'SLIDE YOUR THUMB TO CHANGE THE SLIDE', // the second grind with no stance change yet
+  stance: 'THUMB UP: NOSE PRESS. THUMB DOWN: TAIL PRESS', // the second grind with no stance change yet
   popoff: 'TAP IN THE GOLD TO POP OFF', // a grind ending with no pop, the second time
   manual: 'SLIDE DOWN AND KEEP: A MANUAL HOLDS YOUR LINE', // a line 3 s into its clock on plain snow
   butter: 'NOW FLICK SIDEWAYS: BUTTER SPIN', // the first manual over 0.5 s
@@ -22,6 +22,8 @@ export const HINTS = {
   pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
   push: 'FLICK BACK TO PUSH OFF THE WALL', // pipe plan P4: the second carve over 60% with no input, or the fourth lip slash
   plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed
+  check: 'TOO FAST? FLICK DOWN TO SLASH', // controls plan v3: 2 s over 79 km/h on snow with no check yet this run
+  checkHold: 'KEEP YOUR THUMB DOWN TO KEEP BRAKING', // the second check
   axis: 'ONE AT A TIME: FLICK DIAGONALLY FOR A CORK', // one rotation at a time: the second flick refused for the other axis
 };
 

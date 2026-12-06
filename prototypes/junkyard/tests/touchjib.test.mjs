@@ -249,6 +249,7 @@ row('snow-press-lift-no-pop', 20, (seed) => {
 row('snow-slide-down-keep', 20, (seed) => {
   // a relaxed thumb slide (70 px in 140 ms, faster than the old 0.43 px/ms gate) kept down: a tail press within 0.15 s, no slash
   const { h, jib, jit } = rig(seed, 'RIDE');
+  h.zone = true; // controls plan v3: near a jump (the crouch zone) the stroke down is the crouch at once
   const f = h.down(620, 200); h.run(14);
   const t0 = h.t, from = h.frames.length;
   const deg = jit.deg('down') * Math.PI / 180, len = jit.len(70);
@@ -272,9 +273,19 @@ row('snow-slide-down-turning-slashes', 20, (seed) => {
   return h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : `slash ${h.seen('slash', from).length}`;
 });
 
+row('snow-fast-down-off-zone-is-slash', 20, (seed) => {
+  // controls plan v3: away from a jump a quick flick down is the SLASH (the speed check), at any steer, never a press
+  const { h, jit } = rig(seed, 'RIDE');
+  h.flick(jit.deg('down'), { len: jit.len(90), ms: 70, bow: jit.bow() });
+  h.run(200);
+  const kick = h.events.find((e) => e.type === 'press-kick');
+  return h.seen('slash').length === 1 && !kick ? true : `slashes ${h.seen('slash').length}, press-kick ${!!kick}`;
+});
+
 row('snow-quick-slide-lift-scores', 20, (seed) => {
   // a slide down and an immediate lift is a short tail press that still scores (PRESS_MIN)
   const { h, log, jit } = rig(seed, 'RIDE');
+  h.zone = true; // (the crouch zone: a stroke down is a press-kick)
   h.flick(jit.deg('down'), { len: jit.len(70), ms: 120, bow: jit.bow(), lift: true });
   h.run(200);
   const p = log.find((e) => e.type === 'press');

@@ -93,7 +93,7 @@ export const TERRAFORM = [
   { id: 'SPUR-R2', kind: 'ridge', pts: mirror(SPUR_L2), hw: 14, field: false },
   { id: 'DIVIDER', kind: 'ridge', pts: [[-35, 930, 0], [-35, 960, 3], [-35, 1500, 3], [-35, 1540, 0]], hw: 10, field: false },
   { id: 'FLUME', kind: 'ridge', pts: [[-115, 306, 0], [-115, 320, -4], [-112, 350, -4], [-115, 372, -3], [-115, 380, 0]], hw: 9 },
-  { id: 'LUGE', kind: 'ridge', pts: [[-85, 1296, 0], [-85, 1310, -5], [-100, 1335, -5], [-78, 1370, -5], [-98, 1405, -5], [-85, 1436, -4], [-85, 1446, 0]], hw: 10 },
+  { id: 'LUGE', kind: 'ridge', pts: [[-85, 1296, 0], [-85, 1310, -3.5], [-92, 1330, -3.5], [-81, 1364, -3.5], [-91, 1399, -3.5], [-84, 1430, -3], [-85, 1446, 0]], hw: 14, foot: 6, treeClear: 8 },
   { id: 'HAUL-ROAD', kind: 'pad', px0: -50, px1: 50, pz0: 402, pz1: 416, h: -1.0 },
   { id: 'COURT-1', kind: 'pad', px0: 100, px1: 130, pz0: 590, pz1: 616, h: 0 },
   { id: 'COURT-2', kind: 'pad', px0: 95, px1: 135, pz0: 630, pz1: 676, h: 0 },

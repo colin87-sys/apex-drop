@@ -11,6 +11,23 @@ export const SIM = {
 };
 
 // ---- RIDE ----
+// controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
+// thumb down keeps the skid going. `ds/dt -= K (s - floor)` while it lasts, so it needs no cooldown and never stops
+// the rider. Near a jump any thumb-down is the pop crouch, never a manual, a butter or a slash.
+export const CHECK = {
+  ON: true, // false: the slash is only the look (today)
+  T: 0.4, // s a flick's check lasts (it removes about 45% of the speed above the floor)
+  K: 1.5, // 1/s, the skid's rate
+  FLOOR: 12, // m/s (43 km/h): a check never takes the rider under it
+  HOLD_MAX: 1.2, // s the longest a kept thumb extends one skid
+  GOV_OFF: 3, // s after a check in which a run-in governor pushes only up to GOV_SHARE of its speed
+  GOV_SHARE: 0.75, // a checked rider can arrive at a governed lip at 75% of its built-for speed
+};
+export const CROUCH = {
+  ON: true, // false: the crouch exists on a kicker's own ramp only (today)
+  AHEAD: 1.2, // s of travel: a kicker (or a locking wall) this close ahead makes any thumb-down the crouch
+};
+
 export const RIDE = {
   // park v2 speed rule (PLAN-v2 section 6), outside the Scrap Garden:
   //   ds/dt = G sin(slope) - F - D s^2 - SCRUB |steer| s + KUP max(0, FLOOR - s) + GOV (v - s) in a run-in
@@ -240,6 +257,7 @@ export const PIPE = {
   FRICTION: 0.45, // m/s^2 along the wall's profile (review: start at 0.8; 0.45 with the 11.3 degree floor)
   CARVE: 0.8, // rad/s per unit of steer: turns the speed between along the pipe and up the wall
   AIR_MIN: 3,
+  BERM_TAU: 0.12, // s: a berm's lip (q.berm) takes the speed up its face over this, with no launch
   LOCK: true, // the lock-on (tests turn it off to ride a wall on its energy alone)
   LOCK_MIN: 20 * DEG, // entry angle (from the wall's axis) that locks a wall
   LOCK_MIN_H: 3, // m: quarters this high or more lock (banks never)

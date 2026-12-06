@@ -38,7 +38,8 @@ Playwright as a dependency.
 | The title | tap anywhere | You start riding where the autopilot rider is |
 | Snow | drag left or right | Carve. The steer follows the finger from where it went down |
 | Snow | tap, or flick up | Pop. A tap on a kicker's gold chevrons is a PERFECT POP |
-| Snow | flick down | Slash |
+| Snow | flick down | Slash: a speed check. It scrubs speed (about 94 to 74 km/h in 0.4 s, never under 43 km/h). Keep the thumb down after the flick to keep braking, up to 1.2 s. Not in the crouch zone, and not in the air |
+| Snow, with a kicker (or a locking pipe wall) within about 1.2 s ahead | drag down, or a fast stroke down | The pop crouch (never a manual, a butter or a slash). Pops out of it are charged |
 | Snow | drag down and keep it there | Tail butter |
 | Air | flick | A trick, named on screen as it starts: left and right spin, up is a backflip, down a frontflip, the upward diagonals are corks and the downward ones rodeos. Each takes at most about a third of the air, so there is room for the next |
 | Air | another flick (up to three an air) | The next trick, a chain step up (x1.5, x2, x2.5). Flicked while a trick still turns, it starts the moment that one ends |
@@ -46,7 +47,7 @@ Playwright as a dependency.
 | Air | touch down and hold (about 0.15 s) | A grab on its own: indy, or drag up for a method, down for a tail grab, left for a mute, right for a stalefish. The four drags show around the finger while it holds; held 0.5 s it is tweaked. A finger still down from the ride grabs too |
 | Air | tap | Shifty: the board kicks out and back, named on screen. A tap while a trick turns twists the same way |
 | Rail | lean left / right | Boardslide / lipslide |
-| Rail | drag down | Nose press. Drag down again for a tail press; flick down swaps them |
+| Rail | drag up / drag down | Nose press / tail press. A pad at the thumb shows NOSE above, TAIL below, the slides beside it; the press is named live while it is held. A quick flick down is a switch-up |
 | Rail | tap | Pop off. In the last part of the rail, which glows gold, a tap is a PERFECT POP that carries you to the next rail of a gap |
 | Rail | sideways or diagonal flick | Pop off with a spin |
 | Tow rope | ride into a gate at the bottom | The rope pulls you back to the start pad in about 9 s |

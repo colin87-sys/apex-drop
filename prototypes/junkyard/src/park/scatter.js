@@ -109,7 +109,7 @@ export function keepOuts(L) {
     if (t.kind === 'roller') out.push(rectShape(t.c[0] - t.a, t.c[0] + t.a, t.c[1] - t.b, t.c[1] + t.b, 2));
     else if (t.kind === 'pad') out.push(rectShape(t.px0, t.px1, t.pz0, t.pz1, C.FOOT_CLEAR));
     else if (t.kind === 'bowl') out.push({ type: 'circle', cx: t.c[0], cz: t.c[1], r: t.r, m: C.FOOT_CLEAR });
-    else if (t.kind === 'ridge' && t.field !== false) for (let i = 0; i + 1 < t.pts.length; i++) out.push({ type: 'seg', ax: t.pts[i][0], az: t.pts[i][1], bx: t.pts[i + 1][0], bz: t.pts[i + 1][1], m: t.hw + 2 });
+    else if (t.kind === 'ridge' && t.field !== false) for (let i = 0; i + 1 < t.pts.length; i++) out.push({ type: 'seg', ax: t.pts[i][0], az: t.pts[i][1], bx: t.pts[i + 1][0], bz: t.pts[i + 1][1], m: t.hw + (t.treeClear ?? 2) });
   }
   // world objects (layout/objects.js): their props and trees stand alone, 6 m from any scattered tree or rock
   for (const o of L.OBJECTS || []) {

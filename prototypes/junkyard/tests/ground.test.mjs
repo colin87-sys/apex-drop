@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider } from '../src/sim/rider.js';
 import { createScore } from '../src/sim/score.js';
-import { JIB } from '../src/config.js';
+import { JIB, CROUCH } from '../src/config.js';
 import { gardenRider } from './garden.mjs';
 
 const DT = 1 / 120;
@@ -15,7 +15,9 @@ const PICK = ['press', 'ollie', 'takeoff', 'pop', 'wall', 'wall-tap'];
 /** From the Garden deck, straight down to the first kicker's run; `f(t)` adds to the input each step. */
 function deck(f, T = 2.6) {
   const r = gardenRider();
-  for (let i = 0; i < T / DT; i++) r.step(DT, { steer: 0, ...(f(i * DT) || {}) });
+  // (controls plan v3: these presses are on the way to the kicker; the crouch zone is switched off to test the manuals)
+  const was = CROUCH.ON; CROUCH.ON = false;
+  try { for (let i = 0; i < T / DT; i++) r.step(DT, { steer: 0, ...(f(i * DT) || {}) }); } finally { CROUCH.ON = was; }
   return { r, ev: r.events.filter((e) => PICK.includes(e.type) && e.t > 1.3) };
 }
 

@@ -81,10 +81,10 @@ tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1055.9], 0, 2.2, {
 tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-97.8, 1095.6], 0, 2.1, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1' });
 over('V-TR1', 'The net fence (FENCE HOPPER)', 'fence', 'TRK1', [-93, -77, 1267.6, 1268.4], 2.4, { existing: 'TR-FENCE', points: 0, quiet: true, solid: false, auto: ['yard', 'forkLeft'], cat: 'D-080' });
 scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85, 1259.1, 10.3], [-85, 1262.8, 11.7], [-85, 1266.5, 12.5], [-85, 1270.1, 12.7], [-85, 1273.8, 12.2]], { auto: ['yard', 'forkLeft'] });
-gate('G-LU1', 'Luge stubby 1', 'stubby', 'LUB1', [-100.8, 1333], [-97.6, 1333], { phase: 'rest', cat: 'D-082', set: 'luge slalom' });
-gate('G-LU2', 'Luge stubby 2', 'stubby', 'LUB2', [-80.4, 1368], [-77.2, 1368], { phase: 'rest', set: 'luge slalom' });
-gate('G-LU3', 'Luge stubby 3', 'stubby', 'LUB3', [-98.8, 1403], [-95.6, 1403], { phase: 'rest', set: 'luge slalom' });
-gate('G-LU4', 'Luge stubby 4', 'stubby', 'LUB4', [-86.4, 1437], [-83.2, 1437], { phase: 'rest', set: 'luge slalom' });
+gate('G-LU1', 'Luge stubby 1', 'stubby', 'LUB1', [-98.9, 1330], [-95.7, 1330], { phase: 'rest', cat: 'D-082', set: 'luge slalom' });
+gate('G-LU2', 'Luge stubby 2', 'stubby', 'LUB2', [-80.9, 1364], [-77.7, 1364], { phase: 'rest', set: 'luge slalom' });
+gate('G-LU3', 'Luge stubby 3', 'stubby', 'LUB3', [-98.4, 1399], [-95.2, 1399], { phase: 'rest', set: 'luge slalom' });
+gate('G-LU4', 'Luge stubby 4', 'stubby', 'LUB4', [-85.5, 1430], [-82.3, 1430], { phase: 'rest', set: 'luge slalom' });
 under('U-LU1', 'The billboard', 'billboard', 'TRK3', [-65, -51, 1539.6, 1540.4], 3.0, 7.0, { existing: 'TR-BILLBOARD', auto: ['yard', 'forkLeft'] });
 
 // ---------------- Backcountry and the Courts (courts): rock and tree, then street ----------------
@@ -154,8 +154,8 @@ scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.1], [0, 2103.6, 32.4], [
 gate('G-LS-T', 'Finish tape', 'tape', 'FIN', [-11, 2289], [11, 2289], { auto: ['main', 'yard', 'courts'], H: 1.2, phase: 'ride' });
 
 // ---------------- Spray targets (a slash within reach of the target on a bank) ----------------
-spray('Y-LU1', 'Luge banner, bank 1', 'banner', 'LUB1', [-103.5, 1332], { phase: 'rest' });
-spray('Y-LU3', 'Luge banner, bank 3', 'banner', 'LUB3', [-100.2, 1398], { phase: 'rest' });
+spray('Y-LU1', 'Luge banner, bank 1', 'banner', 'LUB1', [-99.3, 1330], { phase: 'rest' });
+spray('Y-LU3', 'Luge banner, bank 3', 'banner', 'LUB3', [-98.7, 1399], { phase: 'rest' });
 spray('Y-CT1', 'Backstop: the snowed-in parked car on the deck', 'car', 'CTQ1', [151.5, 716], { reach: 6 });
 
 // ---------------- PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.2 to 3.5, stage N1) ----------------

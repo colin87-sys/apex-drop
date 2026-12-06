@@ -160,7 +160,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -191,6 +191,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // (pipe plan P3: never on a pipe wall or its floor: the pipe's own hints teach it)
     if (score.line && rider.mode === 'RIDE' && !g && !rider.wallRide && !pipeFloorAt(rider.x, rider.z) && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
     if (rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
+    // controls plan v3: a rider over 79 km/h on the snow for 2 s who has not checked this run is shown the slash
+    H.fastT = rider.mode === 'RIDE' && rider.speedKmh() > 79 ? H.fastT + 1 / 60 : 0;
+    if (H.fastT > 2 && !H.checks) { hint('check'); H.fastT = 0; }
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
@@ -203,7 +206,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   document.body.appendChild(wipe);
 
   // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, ...(clock ? { now: clock, eventTime: false } : {}) });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => {
     hud.touch(e.clientX, e.clientY, e.timeStamp);
     // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
@@ -288,6 +291,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
 
+  const RAIL_PAD = { up: 'NOSE', down: 'TAIL', left: 'BOARD', right: 'LIP' }; // controls plan v3: the rail pad's four words
   const snap = () => snapRider(rider);
 
   /**
@@ -296,7 +300,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
    * pulses it white until the lip.
    */
   function coilCues(dt) {
-    const ducking = rider.mode === 'RIDE' && (rider.duckT || 0) > 0;
+    // (controls plan v3: only a crouch, never a press, charges the coil)
+    const ducking = rider.mode === 'RIDE' && (rider.duckT || 0) > 0 && (rider.popPrep || !(rider.pressT > 0));
     const ch = ducking ? rider.setView().charge : 0;
     game.coilCharge = ch;
     const lvl = ch >= 1 - 1e-6 ? 2 : ch >= SET.CHARGE_POINT ? 1 : 0;
@@ -424,7 +429,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
       if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
-      if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
+      if (e.type === 'slash' && e.check) { hintTally.checks++; haptics.pulse(8); if (hintTally.checks === 2) hint('checkHold'); }
+      if (e.type === 'grind-style') { hud.note(STYLE_NAMES[e.style] || e.style, 700); if (e.style === 'nosepress' || e.style === 'tailpress') { sfx.play('coiltick', { n: e.style === 'nosepress' ? 2 : 1 }); haptics.pulse(8); } }
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
       if (e.type === 'rail-mul') hud.note(`RAIL x${e.mul}`, 900);
       if (e.type === 'switch-up') hud.note('SWITCH-UP', 700);
@@ -791,7 +797,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const toeRight = !st.switchAtTakeoff, place = gestures.grabPlace(), dir = gestures.grabDir();
       const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : grabOf(dir, place, toeRight)) : null;
       const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
-      hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) } : null); }
+      // controls plan v3: on a rail the same four-way pad shows at the thumb: NOSE above, TAIL below, the slides beside it
+      const jr = rider.jib && rider.jib.rail, railAt = !on && game.playing && rider.mode === 'GRIND' && jr && !jr.wall && rider.grind && rider.grind.kind === 'rail' ? gestures.anchorAt() : null;
+      hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) }
+        : railAt ? { at: railAt, sel: gestures.pressDir(), labels: RAIL_PAD, name: STYLE_NAMES[jr.stance] || '' } : null);
+      // the press, live: POP while crouching (its underline fills with the charge), the manual or the rail press as it counts
+      let live = null;
+      if (game.playing && rider.mode === 'RIDE' && rider.popPrep) { const ch = Math.min(1, rider.setView().charge); live = { name: 'POP', secs: -1, pts: 0, charge: ch, gold: ch >= 1 - 1e-6 }; }
+      else if (game.playing && rider.mode === 'RIDE' && rider.jib.ground && rider.jib.ground.t > 0.12 && !rider.jib.ground.spin) { const gd = rider.jib.ground; live = { name: gd.end === 'nose' ? 'NOSE MANUAL' : 'TAIL MANUAL', secs: gd.t, pts: JIB.PRESS_PER_S * gd.t, charge: 0, gold: false }; }
+      else if (game.playing && railAt && (jr.stance === 'nosepress' || jr.stance === 'tailpress')) live = { name: STYLE_NAMES[jr.stance], secs: jr.t, pts: 0, charge: 0, gold: false };
+      hud.pressLive(live); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
     hud.setLine({ run: score.runTotal(), shown: score.shownMul(), pace: score.pace(), total: score.line ? score.lineTotal() : 0, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
     game.perfTimes.hud = performance.now() - tHud;
