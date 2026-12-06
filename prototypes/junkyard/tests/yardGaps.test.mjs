@@ -21,7 +21,7 @@ function ride(line, z0, z1, { railPops = false, perfect = false } = {}) {
   let seen = 0, air = null;
   for (let t = 0; t < 260 && r.z < z1; t += DT) {
     const inp = ap.input(r);
-    if (perfect && r.mode === MODE.RIDE && r.z >= z0) { const zn = popZoneAt(r.x, r.z); if (zn && zn.perfect !== false && r.popZone) inp.pop = true; }
+    if (perfect && r.mode === MODE.RIDE && r.z >= z0) { const zn = popZoneAt(r.x, r.z); if (zn && zn.perfect !== false) inp.pop = true; }
     const m0 = r.mode;
     r.step(DT, inp);
     if (r.z < z0) { seen = r.events.length; continue; }
