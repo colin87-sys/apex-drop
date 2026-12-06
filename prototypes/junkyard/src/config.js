@@ -1443,7 +1443,7 @@ export const FLOWLAYER = {
 // phases, as FLOWLAYER.STAGE did: 1 the module steps and owns nothing, 2 the head, 3 the landing, 4 the rotation, 5 the grabs, 6 the
 // take-off. GAIN scales every offset from its neutral (?trickgain=, 0.6 to 1.6) before the safety clamps. Deleted with the flag in T8.
 export const TRICKLAYER = {
-  ON: true, STAGE: 1, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
+  ON: true, STAGE: 2, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
   DEBUG: false, // ?trickdebug=1: the phase, tuck, pull and gain on the HUD
   // the tuck curve over the rotation (4.3)
   TUCK_IN: 0.16, TUCK_ZETA: 0.9, // s, the spring that brings the tuck in
@@ -1464,9 +1464,9 @@ export const TRICKLAYER = {
   FLIP_WIND: 0.175, // rad: a flip's chest and head back before the chin comes in
   RAIL_OUT_T: 0.4, PIPE_K: 0.5,
   // the head (4.5)
-  HEAD_YAW_MAX: 1.4, SPOT_CONE: 1.745, SPOT_OMEGA_MAX: 500, HEAD_LEAD: 0.61, SPOT_LAST: 0.6, // rad, rad, deg/s, rad, s
+  HEAD_YAW_MAX: 1.4, SPOT_CONE: 1.745, SPOT_OMEGA_MAX: 500, HEAD_LEAD: 0.61, SPOT_LAST: 0.6, HEAD_AFTER: 0.6, // rad, rad, deg/s, rad, s
   HEAD_PITCH: [-0.785, -0.175], HEAD_PITCH_NONE: -0.436, HEAD_FLIP_IN: 0.35, HEAD_FLIP_BACK: -0.436, FLIP_CHIN_SHARE: 0.55,
-  SWITCH_OPEN: 0.436, // rad: riding or landing switch, the chest opens toward the travel by this much
+  SWITCH_OPEN: 0.9, HEAD_YAW_SWITCH: 1.57, // rad: riding or landing switch (the chest sits about 174 deg from the travel, not the plan's 130): the chest opens toward it by this much and the head turns up to this far
   // the grab (4.6)
   PULL_T: 0.16, HAND_DELAY: 0.05, PEAK_OVER: 1.10, PEAK_ZETA: 0.55, PEAK_T: 0.2, PULL_AIR_FROM: 0.45, PULL_AIR_SPAN: 0.45,
   UNWIND_AT: 0.57, UNWIND_T: 0.5, READY_KNEE: 0.02, READY_HAND: 0.05,
