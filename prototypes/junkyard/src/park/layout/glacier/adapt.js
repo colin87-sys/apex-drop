@@ -11,8 +11,8 @@ const env = (k) => {
 };
 const flag = (k, d) => { const v = env(k); return v === undefined ? d : !(v === '0' || v === 'false' || v === 'off'); };
 
-/** Our air gravity (config AIR.GRAVITY) against the real one (Unity's 9.81: the real value is not in any file we hold). */
-export const GRAVITY = { OURS: 15, REAL: 9.81 };
+/** Our air gravity (config AIR.GRAVITY) against the real one (PhysicsManager gravity -10: feature_spec.json physics). */
+export const GRAVITY = { OURS: 15, REAL: 10 };
 
 export const ADAPT = {
   /** AD1: design speed = SPEED_FACTOR x the real speed whose ballistic landing meets the real landing; off = the real speed. */

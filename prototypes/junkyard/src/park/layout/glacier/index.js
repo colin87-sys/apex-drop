@@ -30,7 +30,7 @@ export const PARAMS = {
 
 // ---- the terrain: the real heightmap, and nothing else ----
 export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
-export const BIN_RANGE = ACTIVE ? [-128, 1776] : undefined;
+export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
 export const PROFILES = B.PROFILES;
 /** Kicker span along the kicker's heading: foot (c - L) to the end of its front face (c + after). */
 export const kickerSpan = (k) => (k.profile ? { z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after } : { z0: k.c[1] - k.L, lip: k.c[1], z1: k.deck ? k.c[1] + k.deck + 6 : k.c[1] + k.H });
@@ -38,10 +38,10 @@ export const kickerSpan = (k) => (k.profile ? { z0: k.c[1] - k.L, lip: k.c[1], z
 // ---- stubs of the pz-lane mountain (never read: baseAt is the heightmap), kept so every engine module loads ----
 export const GARDEN = { DZ: 0, DY: -347, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
 export const PARK = {
-  PZ_MIN: -100, PZ_MAX: 1740,
+  PZ_MIN: -130, PZ_MAX: 1740,
   SPAWN: { px: 0, pz: 2, heading: -22.8 * DEG }, // the lift top station, facing the fall line's first 30 m (rot -22.8 degrees)
   GARDEN_SPAWN: { px: 0, pz: 2, heading: -22.8 * DEG },
-  LENGTH: 1840, DROP: 694.8,
+  LENGTH: 1870, DROP: 694.8,
 };
 const FLAT = [[-1000, 0], [4000, 0]];
 export const MAIN_KNOTS = FLAT, RIDGE_KNOTS = [], TROUGH_KNOTS = [];
@@ -49,8 +49,8 @@ export const LANES = { main: FLAT, ridge: FLAT, trough: FLAT };
 export const LANE_WEIGHTS = { ridge: { inner: 12, outer: 46 }, trough: { full: -45, none: -25 } };
 export const SHOULDER = 3;
 export const REAR = { FROM: -60, SLOPE: 30, LENGTH: 150, ROUND: 10 };
-// the band of PLAN 3.4: left px -531.4 at pz -100, straight to -740 at pz 615.3, -740 to pz 1660.6, straight to -466.4 at pz 1740; right +340
-export const LIMIT_KEYS = { pz: [-100, 615.3, 1660.6, 1740], left: [-531.4, -740, -740, -466.4], right: [340, 340, 340, 340] };
+// the band of PLAN 3.4 (D3: starts at pz -130, the left bound on the same straight line): left px -522.7 at pz -130 (-531.4 at pz -100), straight to -740 at pz 615.3, -740 to pz 1660.6, straight to -466.4 at pz 1740; right +340
+export const LIMIT_KEYS = { pz: [-130, 615.3, 1660.6, 1740], left: [-522.7, -740, -740, -466.4], right: [340, 340, 340, 340] };
 export const GROUND = {
   VALLEY: [[0, 0]], EDGE_INSIDE: 6, EDGE_K: 0, BANK_TAU: 10, FLANK: [[0, 0]], FLANK_TAU: 90, FLANK_EASE: 8,
   NOISE: [{ amp: 0, wavelength: 14 }, { amp: 0, wavelength: 4 }], NOISE_CLEAR: 3, ROLL: { amp: 0, wavelength: 55, from: 10, to: 30 }, SHAPE_SIDE_FALL: 1.5,

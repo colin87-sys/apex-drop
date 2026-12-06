@@ -166,3 +166,26 @@ test('G9: a gate pole is drawn and collides over the same span (the scene height
   }
   assert.ok(floating > 0, 'some poles stand above the built ground (the data has no stamp terrain)');
 });
+
+test('D3: gravity 10, speed factor 1.224745, band from pz -130, field and bins to -160; the snow bridge O058 is inside the limits (P9)', async () => {
+  const A = await import('../src/park/layout/glacier/adapt.js');
+  assert.equal(A.GRAVITY.REAL, 10);
+  assert.ok(Math.abs(A.ADAPT.SPEED_FACTOR - 1.224745) < 1e-6, String(A.ADAPT.SPEED_FACTOR));
+  assert.equal(G.PARK.PZ_MIN, -130); assert.equal(G.PARK.LENGTH, 1870);
+  assert.equal(G.LIMIT_KEYS.pz[0], -130); assert.equal(G.LIMIT_KEYS.left[0], -522.7);
+  assert.deepEqual(G.BIN_RANGE, [-160, 1776]);
+  const lim = T.limitsAt(-130, [0, 0]);
+  assert.ok(Math.abs(lim[0] + 522.7) < 1e-9 && lim[1] === 340, JSON.stringify(lim));
+  // the left bound is on the same straight line as before (-531.4 at pz -100; the key -522.7 is the line to 0.1 m)
+  assert.ok(Math.abs(T.limitsAt(-100, [0, 0])[0] + 531.4) < 0.06);
+  const o058 = (await import('../src/park/layout/glacier/data/features.real.js')).FEATURES.find((f) => f.id === 'O058');
+  assert.ok(Math.abs(o058.map[1] + 110.97) < 1e-9 && T.insideLimits(o058.map[0], o058.map[1]), 'O058');
+  // P9: with the speed map off every design speed equals vReal; on, vReal x 1.224745 to 0.01 m/s
+  const A2 = A.designSpeedOf({ ballistic_real_g: { v8: { impact: 1 }, v16: { impact: 2 } } });
+  assert.equal(A2.vReal, 8);
+  assert.ok(Math.abs(A2.v - 8 * 1.224745) < 0.01);
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', "const A = await import('./src/park/layout/glacier/adapt.js'); const r = []; for (const k of ['v8', 'v12', 'v16', 'v20']) r.push(A.designSpeedOf({ ballistic_real_g: { [k]: { impact: 1 } } })); console.log(JSON.stringify(r.map((x) => [x.vReal, x.v])));"],
+    { cwd: new URL('..', import.meta.url), env: { ...process.env, JJ_GLACIER_SPEED_MAP: '0' }, encoding: 'utf8' });
+  for (const [vr, v] of JSON.parse(out)) assert.equal(v, vr);
+});
