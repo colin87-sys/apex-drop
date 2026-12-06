@@ -1310,7 +1310,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   function landingTouch(input) {
     if (r.landJudge && r.mode !== MODE.AIR) {
       if (input.land && r.time <= r.landJudge.until + 1e-9) lateStomp();
-      else if (input.land && BAR.RULES && r.landJudge.jamUntil && r.time <= r.landJudge.jamUntil + 1e-9) { // active-reload R2
+      // (not on a rail: a thumb put down just after locking on is a lean or a press, not a late landing tap)
+      else if (input.land && BAR.RULES && r.landJudge.jamUntil && r.mode !== MODE.GRIND && r.time <= r.landJudge.jamUntil + 1e-9) { // active-reload R2
         r.landJudge = null; r.lastLandTouchAt = r.time;
         emit({ type: 'land-jam', when: 'LATE' });
       } else if (r.time > (r.landJudge.jamUntil ?? r.landJudge.until) + 1e-9) r.landJudge = null;
