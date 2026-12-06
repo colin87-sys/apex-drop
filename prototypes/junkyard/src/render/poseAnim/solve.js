@@ -10,6 +10,7 @@ import { fromArc } from './arms.js';
 
 /** m: hips joint over the board at the leg's floor (ankle 0.205 over the board, the leg 0.34, and room for the hips' pitch and shift) */
 export const LEG_FLOOR = 0.6;
+export const LEG_FLOOR_AIR = 0.56;
 const key = { hip: [0, 0.7, 0], head: [0, 0], hL: [0, 0, 0], hR: [0, 0, 0], aL: null, aR: null, eL: null, eR: null, board: [0, 0, 0], boardP: [0, 0, 0] };
 const _w = [0, 0, 0], _q = [0, 0, 0, 1], _g = [0, 0, 0], _t = [0, 0, 0];
 
@@ -26,8 +27,11 @@ export function solvePose(c, pose, grab = null) {
   // the leg's floor (hip joint to ankle 0.34 m, the old gates' J8): the hips never come nearer the board than LEG_FLOOR;
   // a deeper crouch reads through the figure's squash and the chest's fold instead
   key.boardP[0] = c.bX || 0; key.boardP[2] = c.bZ || 0;
-  key.boardP[1] = Math.min(c.bY, key.hip[1] - LEG_FLOOR);
-  if (key.hip[1] - key.boardP[1] < LEG_FLOOR) key.hip[1] = key.boardP[1] + LEG_FLOOR;
+  // (P10) a board pulled up in the air (a spin's or a flip's tuck) may come nearer: their tucks fold the legs to about
+  // 0.55 of their length, which the ground's rule kept the board from (the spin stood tall)
+  const floor = c.bY > 0.05 ? LEG_FLOOR_AIR : LEG_FLOOR;
+  key.boardP[1] = Math.min(c.bY, key.hip[1] - floor);
+  if (key.hip[1] - key.boardP[1] < floor) key.hip[1] = key.boardP[1] + floor;
   key.knee = c.knee;
   poseFromKey(key, pose);
   // the arms on their arcs, from the shoulders where the spine put them

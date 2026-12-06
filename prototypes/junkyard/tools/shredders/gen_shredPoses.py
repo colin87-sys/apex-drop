@@ -34,7 +34,7 @@ if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'scan':
       print(n, round(L * i / 5, 3), 'knee', round(kn), 'torso', round(fw), 'hipY', f['hipY'], 'hL', f['hLx'], f['hLy'], f['hLz'], 'hR', f['hRx'], f['hRy'], f['hRz'])
   sys.exit()
 PICK = {  # our pose: (their clip, time s)
-  'windup': ('preparestraight', 0.0), 'pop': ('olly', 0.333), 'air': ('air', 0.5), 'spin': ('spinleft', 0.133),
+  'windup': ('preparestraight', 0.0), 'pop': ('olly', 0.333), 'air': ('air', 0.5), 'spin': ('spinLeftSlow', 0.133),
   'ball': ('flipcrouchforward', 0.133), 'prepland': ('prepareland1', 0.0), 'land': ('landStraight', 0.133),
   'landDeep': ('landStraightDeep', 0.067),
 }
