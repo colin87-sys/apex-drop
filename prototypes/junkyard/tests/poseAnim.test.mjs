@@ -12,11 +12,11 @@
 //   - the look (P2): the head on the travel keeps the trick layer's limits, J35 15 deg, J36 35 deg (switch), J37 45% spotted
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { POSEANIM } from '../src/config.js';
+import { POSEANIM, CARVE } from '../src/config.js';
 import { fullReport, verdicts, groundReport, rideVerdicts } from './jank.mjs';
 import { poseBeats } from './poseBeats.mjs';
 import { j35, j36, j37 } from './trickJank.mjs';
-import { createChannels } from '../src/render/poseAnim/channels.js';
+import { createChannels, BLEND } from '../src/render/poseAnim/channels.js';
 import { toArc, fromArc } from '../src/render/poseAnim/arms.js';
 
 POSEANIM.ON = true;
@@ -46,12 +46,23 @@ test('pose animator J7: the landing moves fast but never snaps (12 cm, 18 deg a 
 const g = groundReport({ portrait: true });
 const rv = rideVerdicts(g);
 test('pose animator J8g: legs whole and feet on the bindings in every ground window', (tc) => { tc.diagnostic(rv.J8g.text); assert.ok(rv.J8g.ok, rv.J8g.text); });
-for (const id of ['J17', 'J18', 'J19', 'J22', 'J25']) test(`pose animator keeps ${id} (old limit)`, (tc) => { tc.diagnostic(rv[id].text); assert.ok(rv[id].ok, rv[id].text); });
+for (const id of ['J22', 'J25']) test(`pose animator keeps ${id} (old limit)`, (tc) => { tc.diagnostic(rv[id].text); assert.ok(rv[id].ok, rv[id].text); });
+// (P9) the owner's 45 deg carve (POSEANIM.CARVE_ROLL): the roll's own rows scale with the cap (the same smoothness
+// for a bigger lean): J17 the cap itself (ROLL_HARD's 30 of 27), J18 the roll a frame and its second difference,
+// J19 the roll's step at a hand-over, J21 the weave's landmark move
+const RS = (POSEANIM.CARVE_ROLL || CARVE.ROLL_MAX * 180 / Math.PI) / (CARVE.ROLL_MAX * 180 / Math.PI);
+test(`pose animator J17 / J18 / J19 scaled to the carve's roll (x${RS.toFixed(2)})`, (tc) => {
+  const n = (t) => parseFloat(t);
+  tc.diagnostic(`J17 ${rv.J17.text}; J18 ${rv.J18.text}; J19 ${rv.J19.text}`);
+  assert.ok(n(rv.J17.text) <= 30 * RS + 1e-6, 'J17');
+  const [a, b] = rv.J18.text.split(';').map(n); assert.ok(a <= 4.5 * RS && b <= 1.0 * RS, 'J18');
+  assert.ok(n(rv.J19.text) <= 4 * RS, 'J19');
+});
 test('pose animator J20 / J20b / J21 / J24 (re-based)', (tc) => {
   const n = (t) => parseFloat(t);
   tc.diagnostic(`J20 ${rv.J20.text}; J20b ${rv.J20b.text}; J21 ${rv.J21.text}; J24 ${rv.J24.text}`);
   assert.ok(n(rv.J20.text) <= 26 && n(rv.J20b.text) <= 26, 'J20');
-  const [a, b] = rv.J21.text.split(';').map(n); assert.ok(a <= 14 && b <= 8, 'J21');
+  const [a, b] = rv.J21.text.split(';').map(n); assert.ok(a <= 14 * RS && b <= 8, 'J21');
   const [c, d] = rv.J24.text.split(';').map(n); assert.ok(c <= 14 && d <= 14, 'J24');
 });
 
@@ -64,9 +75,21 @@ test('the beats read on a phone: pop, air and landing each move the outline 20 p
 test('channels: a critically damped channel settles in its time at any frame rate', () => {
   for (const fps of [30, 60, 120]) {
     const c = createChannels({ hipY: 0 }); c.target.hipY = 1;
-    for (let i = 0; i < Math.round(0.07 * fps); i++) c.step(1 / fps);
+    const T = Math.min(BLEND.MAX, 0.07 + BLEND.RATE.hipY * 1); // (P9) a 1 m change: its own time plus the distance's
+    for (let i = 0; i < Math.round(T * fps); i++) c.step(1 / fps);
     assert.ok(c.x.hipY > 0.9 && c.x.hipY <= 1.0001, `${fps} fps: ${c.x.hipY}`);
   }
+});
+test('channels (P9): a small nudge keeps the channel\'s own time, a big change stretches it, and changing channels finish together', () => {
+  const c = createChannels({ hipY: 0, hLa: 0 });
+  c.target.hipY = 0.02; for (let i = 0; i < 6; i++) c.step(1 / 60);
+  assert.ok(c.x.hipY > 0.018, `nudge: ${c.x.hipY}`);
+  const d = createChannels({ hipY: 0, hLa: 0, lean: 0 });
+  d.target.hipY = 0.3; d.target.lean = 0.05;
+  let tH = 0, tL = 0;
+  for (let i = 1; i <= 60; i++) { d.step(1 / 60); if (!tH && d.x.hipY > 0.27) tH = i / 60; if (!tL && d.x.lean > 0.045) tL = i / 60; }
+  assert.ok(tH > 0.2 && tH <= 0.5, `the big change eases over its distance: ${tH}`);
+  assert.ok(tL <= 0.45, `a small change on the side keeps its pace: ${tL}`);
 });
 test('arms: a hand target goes to an arc and back to the same place', () => {
   const o = {}, t = [0, 0, 0];

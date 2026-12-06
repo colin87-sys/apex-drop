@@ -84,6 +84,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tails = params.get('tails') !== '0' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
+  if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
   const anim = createPoseAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();

@@ -333,7 +333,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         }
       }
       const f = {
-        m, left: (r.mode === 'AIR' && r.landView ? r.landView()?.left : null) ?? null, flow: anim.flow ? { ...anim.flow } : null, trick: anim.trick ? { phase: anim.trick.phase, tuck: anim.trick.tuck, pull: anim.trick.pull, gain: anim.trick.gain } : null,
+        pa: anim.info ? { ph: anim.info.phase, reach: anim.info.onCh?.reach } : null, m, left: (r.mode === 'AIR' && r.landView ? r.landView()?.left : null) ?? null, flow: anim.flow ? { ...anim.flow } : null, trick: anim.trick ? { phase: anim.trick.phase, tuck: anim.trick.tuck, pull: anim.trick.pull, gain: anim.trick.gain } : null,
         wall, dt, adt, rt: r.time, rtd: tDisp, t: r.time - (t0 ?? r.time), td: tDisp - (t0 ?? r.time), mode: r.mode, alpha, hang, held,
         yaw: tr.yaw, pitch: tr.pitch, tilt: tr.tilt, cork: out.tp ? out.tp.corkC : tr.tilt, forced: out.tp ? !!out.tp.forced : false,
         omega: out.tp ? out.tp.omega : null, active: tr.active, grab: tr.grab, gb: tr.grabBlend,

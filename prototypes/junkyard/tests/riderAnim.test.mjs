@@ -145,6 +145,9 @@ test('the take-off set: a carve winds the shoulders, the duck crouches, a check 
 // folded it 35.7 deg over the toes), the knees sit deeper than the ride pose's, and the feet stay on the bindings.
 test('the carve posture: spine near upright, knees deeper than riding, feet on the bindings', async () => {
   const { createCarveLean } = await import('../src/render/carveLean.js');
+  // (the old animator's posture on the old cap: the pose animator's 45 deg carve, POSEANIM.CARVE_ROLL, is not its)
+  const { POSEANIM } = await import('../src/config.js');
+  const keepRoll = POSEANIM.CARVE_ROLL; POSEANIM.CARVE_ROLL = null;
   const T0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
   const S = (steer) => ({ mode: 'RIDE', speed: 14, steer, switch: false, grind: null, zone: false, press: false, airLeft: 0, paused: false, trick: { ...T0 } });
   const P = (a, b) => { const p = [0, 0, 0]; riderWorld(a.pose, b, p, [0, 0, 0, 1]); return p; };
@@ -174,4 +177,5 @@ test('the carve posture: spine near upright, knees deeper than riding, feet on t
       assert.ok(Math.hypot(k[0] - p[0] - d[0], k[1] - p[1] - d[1], k[2] - p[2] - d[2]) < 0.01, `steer ${steer}: ${side} on its binding`);
     }
   }
+  POSEANIM.CARVE_ROLL = keepRoll;
 });
