@@ -185,7 +185,11 @@ test('P12: transfers both ways: leaving a rail by its end or a pop, the rider lo
   console.log(`transfers: rail to rail ${rr.length} pairs, ${n} rides: aim ${pct(aim, n).toFixed(0)}%, tap ${pct(tap, n).toFixed(0)}%, either ${pct(either, n).toFixed(0)}%; rail to take-off ${rk.length} pairs: ${rk.reduce((s, r) => s + r.either, 0)} of ${rk.reduce((s, r) => s + r.n, 0)}`);
   assert.ok(rr.length >= 20, `${rr.length} rail pairs`);
   assert.ok(pct(either, n) >= T.transferEither, `either ${pct(either, n).toFixed(0)}%`);
-  assert.ok(pct(aim, n) >= T.transferAim, `aim ${pct(aim, n).toFixed(0)}%`);
+  // D19: the rainbow rails LR47 / LR48 / LR49 can now be ridden to their ends (the approach no longer locks a neighbour first), which adds three pairs that lock nothing by aim (0 of 11): they count in the whole, not in the 74
+  const NEW = ['LR49(up)>LR47', 'LR47(up)>LR48', 'LR48(up)>LR47'], old = rr.filter((r) => !NEW.includes(`${r.from}>${r.to}`)), nOld = old.reduce((s, r) => s + r.n, 0);
+  console.log(`transfers without the three pairs new in D19: ${old.length} pairs, aim ${pct(old.reduce((s, r) => s + r.aim, 0), nOld).toFixed(1)}%`);
+  assert.ok(pct(old.reduce((s, r) => s + r.aim, 0), nOld) >= T.transferAim, `aim (the D18 pairs) ${pct(old.reduce((s, r) => s + r.aim, 0), nOld).toFixed(0)}%`);
+  assert.ok(pct(aim, n) >= 64, `aim ${pct(aim, n).toFixed(0)}%`);
   // the rail just left is never the lock of that flight: no pair reports it as `other`
   for (const r of transfers) assert.ok(!r.other[r.from.replace('(up)', '')], `${r.from} re-locked`);
 });
@@ -232,4 +236,43 @@ test('P8: the soft guide steers a rider heading for the edge back inside (nothin
     for (let i = 0; i < 120 * 6; i++) { rd.step(1 / 120, { steer: 0 }); const e = regionAt(rd.z); worst = Math.max(worst, side ? rd.x - e[1] : e[0] - rd.x); }
     assert.ok(worst < 12, `side ${side} at ${z0}: ${worst.toFixed(1)} m outside the edge`);
   }
+});
+
+// ---- D19: predictive, smooth capture (src/sim/approachPredict.js, PLAY.predict; JJ_GLACIER_PREDICT=0 is the D18 layer) ----
+const X = await import('./glacierPredict.mjs');
+const runSmooth = (predict, ids) => JSON.parse(spawnSync(process.execPath, ['tests/glacierPredict.mjs', 'smooth', ...ids], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, JJ_MAP: 'glacier', JJ_GLACIER_PREDICT: predict ? '1' : '0' } }).stdout).smooth;
+
+test('P13: the layer is on, its parameters are data, and the switch turns it off alone', () => {
+  assert.ok(PLAY.predict && PLAY.predict.blend > 0 && PLAY.predict.turnRate <= 2.4, 'PLAY.predict, turn rate not above a player\'s (RIDE.TURN_RATE 2.4)');
+  const probe = (env) => JSON.parse(spawnSync(process.execPath, ['-e', "import('./src/park/layout.js').then((L) => console.log(JSON.stringify({ play: !!(L.PARAMS && L.PARAMS.play), predict: !!(L.PARAMS && L.PARAMS.play && L.PARAMS.play.predict), choose: !!(L.PARAMS && L.PARAMS.play && L.PARAMS.play.choose) })))"], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } }).stdout);
+  assert.deepEqual(probe({ JJ_MAP: 'glacier', JJ_GLACIER_PREDICT: '0' }), { play: true, predict: false, choose: true });
+  assert.deepEqual(probe({ JJ_MAP: 'glacier', JJ_GLACIER_PLAY: '0' }), { play: false, predict: false, choose: false });
+  assert.deepEqual(probe({ JJ_MAP: 'junkyard' }), { play: false, predict: false, choose: false });
+});
+
+test('P14: close neighbours: of two rails the path passes closest to, that one is locked first (3 x 3 offsets and headings, aim and tap, both riding directions of every pair within 12 m)', () => {
+  const rows = X.auditNeighbours(), tot = rows.reduce((a, r) => ({ n: a.n + r.n, win: a.win + r.win, lost: a.lost + r.lost }), { n: 0, win: 0, lost: 0 });
+  console.log(`neighbours: ${rows.length} ridden pairs, ${tot.n} decided trials, closest-path rail first ${tot.win} (${pct(tot.win, tot.n).toFixed(1)}%), the other of the pair ${tot.lost}`);
+  console.log('named:', JSON.stringify(rows.filter((r) => /^(LR43|LR41|LR42|LR18b|LR17|LR31|LR51|LR52|XR6|LR55|MR15|MR20|UR1)$/.test(r.a) && /^(LR43|LR41|LR42|LR18b|LR17|LR31|LR51|LR52|XR6|LR55|MR15|MR20|UR1)$/.test(r.b)).map((r) => `${r.a}>${r.b} ${r.win}/${r.n}`)));
+  assert.ok(tot.win / tot.n >= 0.66, `closest-path rail first ${pct(tot.win, tot.n).toFixed(1)}%`);
+  assert.ok(tot.lost / tot.n <= 0.07, `the other rail of the pair locked first in ${tot.lost} of ${tot.n}`);
+  // centred on one of two close rails, that rail wins (the path-closest rail), from either: LR43 / LR41 and LR43 / LR42
+  const gs = P.grindLines(), by = (id) => gs.find((g) => g.q.id === id);
+  for (const [a, b] of [['LR43', 'LR41'], ['LR41', 'LR43'], ['LR43', 'LR42']]) for (const mode of ['aim', 'tap']) {
+    const x = X.neighbourTrial(by(a), by(b), { off: 0, herr: 0, mode });
+    if (x.winner) assert.equal(x.first, x.winner, `${a} centred against ${b} (${mode}): ${x.first}`);
+  }
+});
+
+test('P15: smoothness of a captured approach: no jump in position, heading turns no faster than a player, no speed pop at the lock', () => {
+  const ids = ['LR41', 'LR36', 'LR48', 'LR14', 'LR21', 'LR13', 'LR35', 'LR17'], on = runSmooth(true, ids), off = runSmooth(false, ids);
+  const mx = (rows, k) => Math.max(...rows.map((r) => r[k])), absMax = (rows, k) => Math.max(...rows.map((r) => Math.abs(r[k])));
+  const m = { jump: mx(on, 'maxJump'), rate: mx(on, 'maxRateRide'), blend: mx(on, 'maxRateBlend'), head: mx(on, 'lockHeadingStep'), spd: absMax(on, 'lockSpeedDelta'), hop: mx(on, 'hopTurn') };
+  const d18 = { jump: mx(off, 'maxJump'), head: mx(off, 'lockHeadingStep'), spd: absMax(off, 'lockSpeedDelta') };
+  console.log(`smooth (${on.length} locked rides / ${off.length} D18): max position excess ${m.jump.toFixed(3)} m/step (D18 ${d18.jump.toFixed(3)}), max heading rate ${m.rate.toFixed(2)} rad/s before the lock, ${m.blend.toFixed(2)} over the blend, heading step at the lock ${m.head.toFixed(3)} rad (D18 ${d18.head.toFixed(3)}), hop-on heading step ${m.hop.toFixed(3)} rad, speed change at the lock ${m.spd.toFixed(3)} m/s (D18 ${d18.spd.toFixed(3)})`);
+  assert.ok(on.length >= 0.9 * off.length, `locked rides ${on.length} vs ${off.length}`);
+  assert.ok(m.jump <= 0.15, `a step moved ${m.jump.toFixed(3)} m beyond its velocity (bound 0.15 m at 120 Hz)`);
+  assert.ok(m.rate <= 2.4 + 1e-6 && m.blend <= 2.4 + 0.05, `heading rate ${m.rate.toFixed(2)} / ${m.blend.toFixed(2)} rad/s over the turn rate 2.4`);
+  assert.ok(m.head <= 0.02, `heading step at the lock ${m.head.toFixed(3)} rad`);
+  assert.ok(m.spd <= d18.spd + 0.05, `speed change at the lock ${m.spd.toFixed(3)} vs the existing lock's ${d18.spd.toFixed(3)}`);
 });
