@@ -52,7 +52,7 @@ export const POSES = {
   CARVE_TOE: P({ hipY: hipForKnee(62), hipX: 0.07, ...torso(40), twist: 0.35, side: 0.1, hLx: 0.45, hLy: 0.0, hLz: -0.35, hRx: -0.35, hRy: 0.1, hRz: 0.35, knee: 0.05 }),
   CARVE_HEEL: P({ hipY: hipForKnee(62), hipX: -0.1, bend: -0.12, lean: 0.12, twist: -0.1, side: -0.1, hLx: 0.45, hLy: 0.1, hLz: -0.25, hRx: 0.42, hRy: 0.1, hRz: 0.25, knee: 0.3, headP: 0.2 }),
   // (P10) the take-off crouch: Shredders' own, at its deepest (shredPoseData.js), squashed
-  WINDUP: P({ ...SP.windup, headP: -0.25, squash: 0.1 }),
+  WINDUP: P({ ...SP.windup, headP: -0.25, squash: 0.1 }), // (P14: their depth now; the squash is the press into the snow before the pop)
   // (P10) the pop, at its tallest: theirs, the hips 6 cm lower and the tail snapped 15 deg (our back leg would lock
   // straight on the wider stance)
   POP: P({ ...SP.pop, hipY: SP.pop.hipY - 0.06, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
