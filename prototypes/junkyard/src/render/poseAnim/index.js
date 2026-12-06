@@ -1,0 +1,633 @@
+// The pose animator (rider animation overhaul, /mnt/project-files/junkyard-proto/v3-pose-anim/PLAN.md). Replaces the
+// clip blender and its layers (riderAnim.js, flowLayer.js, trickFlow.js) for the rider's body with one set of body
+// channels (channels.js) driven by authored key poses (poses.js) chosen and timed from the game's state and
+// events (the director below), solved onto the shared toy rig (solve.js).
+//
+// Same interface as createRiderAnim(), which it wraps: the old animator still runs every frame (its pose, grab and
+// trick read-outs stay valid), and its pose is shown where this one has no sequence yet (P1: rails, the tow, the pipe's
+// lip, presses, a wall ride, a hit's stagger) and whenever POSEANIM.ON is false (the pause menu's ANIM: OLD).
+//
+// Phases (PLAN 3.2): ride and carve (the carve pump), wind-up, pop (0.15 s up, then into the air), air, spin, flip
+// (ball), grab (reach, hold, tweak), prepare-to-land (the last 0.35 s), land by grade (absorb, hold, STOMP rebound
+// or sketchy wobble), recover, slash.
+import { createRiderAnim } from '../riderAnim.js';
+import { Pose } from '../../vendor/apex/pose.js';
+import { qnlerp, ikFootToMount, riderWorld, qrot, qinv } from '../../vendor/apex/ik.js';
+import { POSEANIM } from '../../config.js';
+import { createChannels, NAMES } from './channels.js';
+import { toArc } from './arms.js';
+import { ARM_BALANCE as AB } from './shredArmData.js';
+import { RAIL_SEQ as RS } from './shredRailSeqData.js';
+import { LAND_SEQ as LS } from './shredLandSeqData.js';
+import { POSES, RIDE, GRABS, GRAB_BODY } from './poses.js';
+import { solvePose } from './solve.js';
+import { capture } from './capture.js';
+import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
+import { RIDE_DATA, sampleTable, sampleLoop } from './shredRide.js';
+import { GROUND_DATA as GD } from './shredGroundData.js';
+import { RAIL_DATA as RD } from './shredRailData.js';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+
+/** Times (s) of the one-shot sequences. */
+/** m: the arms' balance drift in the air (each hand on a slow circle of this radius) */
+export const AIR_DRIFT = 0.1;
+const CARVE_IN = 0.25; // (heel fix) the depth by which the carve pose is all in
+/** (P11) Shredders' ground presses: one turn of their jibbing loop (s), and how far a butter leans into its turn
+ * (their jibbingnoseleft / right's last frame) */
+export const PRESS = { LOOP: 0.37, BUTTER_LEAN: 0.6, CROUCH_FOR: 0.35, IN: 0.25 };
+// (P13) a drag down is the pop's crouch first (the charge it builds is the pop's): Shredders' preparestraight for
+// CROUCH_FOR s, then the tail press comes in over IN s; at a lip or in a gold zone it stays the crouch
+/** a frame of a looping table of channel frames at `u` turns (linear between frames) */
+function sampleFrames(tab, u, out) {
+  const n = tab.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x) % n, f = x - Math.floor(x), a = tab[i], b = tab[(i + 1) % n];
+  for (const k in a) out[k] = a[k] + (b[k] - a[k]) * f;
+  return out;
+}
+const _pr = {}, _ld = {}, _rl = {};
+/** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
+export const GRAB_OUT = [0.12, 0.3];
+/** (plan step 3) the arm balance layer: the counter's full turn rate (deg/s), the compression's fade (s), the noise's weight */
+/** s: (step 5) a clean landing's PerfectLanding rise holds this long after the absorb, then lets go over this */
+export const LAND_RISE = [0.75, 0.5];
+/** rad: (step 5) a landing's yaw off its travel starts to show landLeft / landRight here (their 5 deg clean), in full here */
+export const LAND_OFF = [0.09, 1.6];
+/** A sequence's hip height (hipY per key) at phase f, linear between keys, held at the ends. */
+function seqHip(q, f) {
+  const k = q.keys, h = q.hipY;
+  if (f <= k[0][0]) return h[0];
+  for (let i = 1; i < k.length; i++) if (f <= k[i][0]) { const a = k[i - 1][0], t = (f - a) / Math.max(1e-6, k[i][0] - a); return h[i - 1] + (h[i] - h[i - 1]) * t; }
+  return h[h.length - 1];
+}
+export const BAL = { FULL: 500, COMP: 0.3, NOISE: 1 };
+/** (plan step 4) getting on a rail: the lock's dip (m) on a hop on, DEEP more after a drop (the rail clip's crouch
+ * scrub, 0.72 to 0.60), in over IN s, held LOCK s plus HOLD after a drop, out over OUT; the drop's weight by the air
+ * before the lock, from HOP s over DROP s */
+export const RAILSEQ = { DIP: 0.02, DEEP: 0.11, IN: 0.08, LOCK: 0.1, HOLD: 0.55, OUT: 0.25, HOP: 0.35, DROP: 0.6 };
+const RAIL_LOOP = 0.33; // s: one turn of their rail loops
+/** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
+export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
+
+export const SEQ = {
+  POP_UP: 0.1, // the pop pose holds this long, then the air takes over
+  POP_OUT: 0.2, // over this
+  CHECK_EASE: 0.1, // s: (step 10) the speed check's skid in and out
+  LAND_IN: 0.05, // into the absorb (the legs: their own settle is faster still)
+  LAND_HOLD: { PERFECT: 0.16, CLEAN: 0.14, GOOD: 0.16, STOMPED: 0.2, SKETCHY: 0.28, HARD: 0.3 },
+  RECOVER: 0.35, // the recovery pose, then back to the ride
+  STOMP_UP: 0.32, // a STOMP's rebound pose after the hold
+  PREPLAND: 0.38, // s before touchdown the legs reach for the snow
+  PREPLAND_MIN_AIR: 0.45, // airs shorter than this skip the reach (a hop)
+  SLASH: 0.45,
+  HIT_HOLD: 0.7, // s the old animator's stagger shows after a hit
+  WIND_TWIST: 0.75, // rad: a turning take-off's counter-wind at full approach lean (Shredders' 60 deg takeoff rotation)
+  THROW_TWIST: 0.6, // rad: the shoulders thrown with the spin at the pop
+  FADE: 0.25, // s, the cross-fade to and from the old animator's pose (the feet are re-locked after it)
+};
+
+/** The look (P2): the head finds the travel. */
+export const LOOK = {
+  CONE: 1.75, // rad: in a spin the head holds the travel while it is inside this of the hips, then whips round to lead
+  OMEGA_MAX: 520, // deg/s: faster than this a spin only leads
+  LAST: 0.6, // s: the last of every air always spots the landing
+  AFTER: 0.6, // s on the snow after a landing the head still holds the travel
+  OPEN: 0.9, // rad: a switch look opens the chest this far toward the travel, the head turns the rest
+  OPEN_FROM: 1.2, // rad: the travel this far off the head's line before the chest opens
+  HEAD_MAX: 1.65, // rad: the head's own yaw on the chest, at most
+  HEAD_RATE: 800, // deg/s: the fastest the head turns on the chest (a spot's whip; the jank guard J3)
+  LEAD: 0.75, // rad: a spin's head leads the turn by this when it is not spotting
+};
+
+export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
+  const L = legacy.pose.L;
+  const pose = new Pose(L), mine = new Pose(L), prev = new Pose(L);
+  let first = true;
+  const ch = createChannels(arcOf({ ...RIDE }));
+  const tgt = ch.target;
+  const overT = {};
+  // the phase clocks
+  let slashSide = 1;
+  let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
+  let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
+  let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1, landYaw = null;
+  // (P5) the responses: a finger down, a side flick, the arms' check, a dip
+  let flinchT = 9, flickT = 9, flickDir = 1, checkT = 9, dipT = 9, dipK = 0, windSign = 1;
+  let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY, shownHeadP = RIDE.headP;
+  const info = { phase: 'ride', legacy: 0, onCh: ch.x };
+
+  // the director mixes authored fields (KEYS: the spring channels' names but the hands as hLx..hRz); arcOf() then turns
+  // the hands into their arcs for the springs
+  const want = { ...RIDE };
+  const KEYS = Object.keys(RIDE);
+  const mix = (p, w) => { if (w <= 0) return; for (const n of KEYS) want[n] += (p[n] - want[n]) * w; };
+  /** mix over only the channels `p` carries (a measured table's frame) */
+  const mixP = (p, w) => { if (w <= 0) return; for (const n in p) if (n in want) want[n] += (p[n] - want[n]) * w; };
+  const setT = (o) => { for (const k in overT) delete overT[k]; if (o) Object.assign(overT, o); };
+
+  const caught = {};
+  function director(dt, s, cap) {
+    for (const n of KEYS) want[n] = RIDE[n];
+    setT(null);
+    const air = s.mode === 'AIR';
+    const tr = s.trick || {};
+    let phase = 'ride';
+    if (cap === 'press' && s.pressSide) {
+      // (P11) a press or a butter on the snow: Shredders' jibbingnose / jibbingtail (the board tipped 15 deg, its centre
+      // raised so the low end stays on the snow, the hips over the pressed end), and a butter leans into its turn as
+      // their jibbingnoseleft / right do. The ends are the board's (a switch rider's travel ends are swapped)
+      const nose = (s.pressSide === 'nose') !== !!s.switch;
+      const tailDrag = s.pressSide === 'tail' && !s.butter;
+      const k = !tailDrag ? 1 : s.zone || s.armed ? 0 : smooth01(((s.pressT ?? 9) - PRESS.CROUCH_FOR) / PRESS.IN);
+      if (k < 1) mix(POSES.WINDUP, 1);
+      mixP(sampleFrames(nose ? GD.nose : GD.tail, time / PRESS.LOOP, _pr), k);
+      if (s.butter) mixP(nose ? (s.butter < 0 ? GD.noseL : GD.noseR) : (s.butter < 0 ? GD.tailL : GD.tailR), PRESS.BUTTER_LEAN);
+      want.reach = 0; want.squash *= 1 - k;
+      held = null;
+      phase = s.butter ? 'butter' : k < 0.5 ? 'windup' : 'press';
+    } else if (cap === 'rail' && s.grind && RD[s.grind.style]) {
+      // (P11, plan step 2) on a rail: Shredders' pose for every stance of the pad, board and body, measured in the
+      // rail's frame (the travel), so the board's yaw, pitch and place on the rail are theirs: across it for a
+      // boardslide, the other way for a lipslide and the blunts, one end on it for the slides. A crouch-scrub clip is
+      // one frame (held), a loop clip turns
+      const tab = RD[s.grind.style];
+      if (tab.length > 1) sampleFrames(tab, time / RAIL_LOOP, _rl); else Object.assign(_rl, tab[0]);
+      // (step 4) a stance change across the rail (a boardslide to a lipslide: the board half a turn round) turns
+      // through the 50-50, the board's way along the rail, never past its back
+      for (const n in _rl) if (ANGLES.has(n)) { const d = wrapA(_rl[n] - ch.x[n]); want[n] = Math.abs(d) > 2.4 && Math.abs(_rl[n]) < Math.PI ? _rl[n] : ch.x[n] + d; } else want[n] = _rl[n];
+      // (step 4) the lock: the fold scales with the drop onto the rail (the owner's reference footage: a hop on from
+      // the snow barely gives, a drop from a gap folds deep, to the rail clip's deepest frame, and holds 0.5 to 0.8 s
+      // with the hands low and wide: RailLand; a board landed across the rail RailLandBoardLeft / Right's arms)
+      const hold = RAILSEQ.LOCK + RAILSEQ.HOLD * lockK;
+      if (lockT < hold + RAILSEQ.OUT) {
+        const k = lockT < RAILSEQ.IN ? smooth01(lockT / RAILSEQ.IN) : lockT < hold ? 1 : 1 - smooth01((lockT - hold) / RAILSEQ.OUT);
+        want.hipY -= (RAILSEQ.DIP + RAILSEQ.DEEP * lockK) * k;
+        const by = _rl.bYaw || 0, L = by > 0.8 ? RS.landR : by < -0.8 ? RS.landL : RS.land;
+        mixArms(want, sampleArms(L, 0, false, _h), k * (0.25 + 0.75 * lockK));
+      }
+      // (step 4) in the pop zone: RailPrepare, the crouch before the pop (their stretch 0.70 to 0.62 against the
+      // idle's 0.73: the hips down by the difference), its arms in
+      railZoneW += ((s.zone ? 1 : 0) - railZoneW) * Math.min(1, dt / 0.12);
+      if (railZoneW > 0.01) {
+        const P = RS.prepare, u = railZoneW;
+        want.hipY += (P.hipY[2] - RS.idle.hipY[0]) * u;
+        mixArms(want, sampleArms(P, 0.5 + 0.5 * u, false, _h), u);
+      }
+      capture(legacy.pose, caught); want.headP = caught.headP; want.headY = caught.headY;
+      want.reach = 0; want.squash = 0;
+      held = null;
+      phase = cap;
+    } else if (cap) {
+      // (P3) a rail, press, butter, the lip, the tow, a wall ride or a hit's stagger: the old animator's shape for it,
+      // read back as targets (capture.js), on this animator's springs
+      capture(legacy.pose, caught);
+      for (const n of KEYS) if (caught[n] !== undefined) want[n] = ANGLES.has(n) ? ch.x[n] + wrapA(caught[n] - ch.x[n]) : caught[n];
+      want.reach = 0; want.squash = 0;
+      held = null;
+      phase = cap;
+    } else if (!air) {
+      if (held && ch.x.reach < 0.02) held = null;
+      // the carve pump: deepest at the edge's peak, out of it as the edge lets go
+      const cv = s.carve;
+      const e = cv ? clamp(cv.edge ?? 0, -1, 1) : clamp(s.steer || 0, -1, 1);
+      const sp = smooth01(((s.speed || 0) - 2) / 6);
+      // (carve slant) their carve clips are the board 45 deg on its edge, the deepest carve there is; RideSettings' own
+      // lean at a full stick is far less (RadialLean 22, and about 30 in their footage). The clip is scrubbed by the
+      // board's real angle over 45, so a full steer at CARVE_ROLL 30 shows two thirds of the clip, not its end
+      const k = Math.pow(Math.abs(e), 0.8) * sp * Math.min(1, (POSEANIM.CARVE_ROLL || 27) / 45);
+      // (P8) Shredders' carveright (toe) / carveleft (heel), scrubbed by the depth: the hips out over the edge, the
+      // knees folding deeper the harder the edge, the chest square to the board on the toes and sat back on the heels
+      // (heel fix) the carve pose comes in fully once an edge is set (CARVE_IN of depth), then deepens with it: mixing it
+      // by the depth as well as sampling it there squared the depth, so a half edge showed a quarter of the carve
+      if (k > 0.001) mixP(sampleTable(e >= 0 ? RIDE_DATA.toe : RIDE_DATA.heel, k, _cv), smooth01(k / CARVE_IN));
+      // the pump (Shredders' CarveLeft, indexed by lean: stretched at full edge, lowest, 0.70 of the ride's stretch,
+      // where the edge changes): the crouch comes from how fast the edge is swinging over, not from the edge itself
+      const rate = Math.abs(e - lastEdge) / Math.max(dt, 1e-4); lastEdge = e;
+      edgeRate += (Math.min(rate, 8) - edgeRate) * Math.min(1, dt / 0.12);
+      const pump = smooth01(edgeRate / 3) * sp * (1 - k);
+      // (P8) the edge change: carveRightTransition / carveLeftTransition, low and back over the heels, toward the new edge
+      if (pump > 0.01) { mixP(sampleTable(e >= 0 ? RIDE_DATA.toToe : RIDE_DATA.toHeel, pump, _cv), pump * 0.85); want.squash += 0.05 * pump; }
+      // (P8) the ride never locks: DefaultStraight's breathing (the spine folding and the hips sinking over 2.9 s) and
+      // IdleArmSwing's arms (2.8 s), fading out as the carve takes over
+      const calm = 1 - Math.max(k, pump);
+      if (calm > 0.01) {
+        sampleLoop(RIDE_DATA.breath, time, _br); want.bend += 0.45 * _br[0] * calm; want.lean += 0.55 * _br[0] * calm; want.hipY += _br[1] * calm;
+        sampleLoop(RIDE_DATA.armSwing, time, _sw);
+        want.hLx += _sw[0][0] * calm; want.hLy += _sw[0][1] * calm; want.hLz += _sw[0][2] * calm;
+        want.hRx += _sw[1][0] * calm; want.hRy += _sw[1][1] * calm; want.hRz += _sw[1][2] * calm;
+      }
+      if (k > 0.2) phase = 'carve';
+      // the wind-up: the duck's charge, the finger's pull, a pop kept for the lip, the gold zone
+      const charge = s.set && s.set.charge ? s.set.charge : 0;
+      const wind = Math.max(charge, s.duck || s.popPrep ? 1 : 0, (s.pull || 0) * 0.9, s.armed ? 1 : 0, s.zone ? 0.35 : 0);
+      if (wind > 0.02) { mix(POSES.WINDUP, smooth01(wind)); phase = 'windup'; }
+      // the slash
+      // (P11) Shredders' ridingSkidRight (toe) / ridingSkidLeft (heel) at their deepest, on the edge the slash turns on
+      // (step 10) the speed check holds the same skid on its edge for as long as it lasts (the sim's checkT, up to
+      // 1.2 s with the thumb kept down), in and out on its own ease
+      if (s.speedCheck) checkSideW = s.speedCheck > 0 ? 1 : -1;
+      speedW += ((s.speedCheck ? 1 : 0) - speedW) * Math.min(1, dt / SEQ.CHECK_EASE);
+      const sl = slashT < SEQ.SLASH ? Math.sin(Math.PI * Math.min(1, slashT / SEQ.SLASH)) : 0;
+      if (speedW > sl && speedW > 0.01) { mixP(checkSideW > 0 ? GD.slashToe : GD.slashHeel, smooth01(speedW)); phase = 'slash'; }
+      else if (sl > 0) { mixP(slashSide > 0 ? GD.slashToe : GD.slashHeel, sl); phase = 'slash'; }
+      // the landing: absorb, hold, then the STOMP's rebound or the recovery, then the ride
+      if (landT < 2) {
+        const hold = SEQ.LAND_HOLD[landGrade] ?? SEQ.LAND_HOLD.CLEAN;
+        // (step 5) a landing off its line (the sim's yawOff: the board's yaw to its travel, + turned left): Shredders'
+        // landLeft / landRight over their 0.33 s, by how far off (full at LAND_OFF[1] rad), out over the next 0.3 s
+        if (landYaw !== null && Math.abs(landYaw) > LAND_OFF[0]) {
+          const w = smooth01((Math.abs(landYaw) - LAND_OFF[0]) / (LAND_OFF[1] - LAND_OFF[0])) * (1 - smooth01((landT - 0.33) / 0.3));
+          if (w > 0.001) {
+            const tab = landYaw > 0 ? GD.landL : GD.landR, x = Math.min(1, landT / 0.33) * (tab.length - 1), i = Math.min(tab.length - 2, Math.floor(x)), f = x - i;
+            for (const k in tab[i]) _ld[k] = tab[i][k] + (tab[i + 1][k] - tab[i][k]) * f;
+            mixP(_ld, w);
+          }
+        }
+        const sk = landGrade === 'SKETCHY' || landGrade === 'HARD';
+        const deep = landGrade === 'STOMPED' ? 1.15 : landGrade === 'HARD' ? 1.2 : 1;
+        if (landT < SEQ.LAND_IN + hold) {
+          // landStraight, or landStraightDeep for a STOMP or a hard landing; a hop barely folds
+          mix(deep !== 1 ? POSES.LAND_DEEP : POSES.LAND, landGrade === 'HOP' ? 0.45 : 1);
+          if (landOff > 0 && landYaw === null) { want.twist += landSide * 0.4 * landOff; want.side += landSide * 0.25 * landOff; want.roll += landSide * 0.1 * landOff; want.hipX -= 0.04 * landOff; }
+          // (step 5) a sketchy landing: the hands thrown out by Shredders' LandDragLeft / Right, toward the way it slid
+          if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22); mixArms(want, sampleArms(landSide > 0 ? LS.dragR : LS.dragL, landT / LS.dragL.len, false, _h), 0.85); }
+          // the board's settle is slower on a landing (Shredders' board position +0.3 s)
+          setT({ bPitch: 0.3, bYaw: 0.3, bRoll: 0.3, hipY: 0.14 });
+          phase = 'land';
+        } else {
+          const u = landT - SEQ.LAND_IN - hold;
+          if (landGrade === 'STOMPED' && u < SEQ.STOMP_UP) { mix(POSES.STOMP_UP, 1); phase = 'stomp'; }
+          else {
+            const u2 = landGrade === 'STOMPED' ? u - SEQ.STOMP_UP : u;
+            if (!sk && landGrade !== 'HOP') {
+              // (step 5) a clean landing stays low and rises slowly, Shredders' PerfectLanding (the owner's footage: low
+              // for 1.0 to 1.3 s, the arms forward and low), then hands back to the ride over LAND_RISE[1]
+              const P = LS.perfect, f = u2 / P.len, w = 1 - smooth01((u2 - LAND_RISE[0]) / LAND_RISE[1]);
+              if (w > 0) {
+                want.hipY += (seqHip(P, f) - want.hipY) * w;
+                mixArms(want, sampleArms(P, f, false, _h), w);
+                want.bend += 0.12 * w * (1 - smooth01(f / 0.5));
+                phase = 'recover';
+              }
+            } else {
+              const w = 1 - smooth01(u2 / SEQ.RECOVER);
+              if (w > 0) {
+                mix(POSES.RECOVER, w);
+                if (sk) mixArms(want, sampleArms(landSide > 0 ? LS.dragR : LS.dragL, (landT) / LS.dragL.len, false, _h), 0.85 * w);
+                phase = 'recover';
+              }
+            }
+          }
+          setT({ hipY: 0.18, lean: 0.35, bend: 0.3 });
+        }
+      }
+    } else {
+      // the air: the pop, then the tuck; spins and flips their own shapes; grabs; the reach for the landing
+      mix(POSES.AIR, 1);
+      // (P7) the arms: Shredders' ArmIdleAir, four keys looping (forward and up, out, back down)
+      mixArms(want, sampleArms(SHRED.idle, time / ARM_LOOP.IDLE, true, _h), 1);
+      phase = 'air';
+      const active = tr.active && tr.active !== 'shifty' ? tr.active : null;
+      if (active) {
+        trickKind = active; trickSign = tr.sign || trickSign;
+        if (active === 'spin') {
+          mix(POSES.SPIN, 1); want.twist *= trickSign; want.yaw = RIDE.yaw + (POSES.SPIN.yaw - RIDE.yaw) * trickSign; // (P10: theirs is a spin left; the other way mirrors the hips' turn too)
+          want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign;
+          // (P7) the arms wrapped with the turn: SpinLeft when the chest turns toward the nose, else SpinRight
+          mixArms(want, sampleArms(trickSign > 0 ? SHRED.spinL : SHRED.spinR, time / ARM_LOOP.SPIN, true, _h), 1);
+        }
+        else mix(POSES.BALL, 1);
+        phase = active;
+      }
+      // the grab: the hand shown (held) changes only once the last one has let go, so a grab switch is a let-go and a
+      // new reach, never a jump of the hand between two mounts
+      const g = tr.grab && GRABS[tr.grab] ? tr.grab : null;
+      if (g && !held) { held = g; grabT = 0; }
+      if (g && held !== g && ch.x.reach < 0.08) { held = g; grabT = 0; }
+      if (!g && held && ch.x.reach < 0.02) held = null;
+      if (held) {
+        grabT += dt;
+        const on = g === held;
+        mix(POSES.GRAB, on ? 1 : 0.6);
+        const GB = GRAB_BODY[held]; // (P12) their body and board for this grab
+        // (P12) their grab's body and board wind back out over the last of the air, so the landing does not unwind it
+        const gOut = s.airLeft > 0 ? smooth01((s.airLeft - GRAB_OUT[0]) / GRAB_OUT[1]) : 1;
+        // (P12) in a spin the hips and chest keep the spin's turn (the grab is the board's and the arms')
+        const inSpin = active === 'spin';
+        if (GB) mixP(inSpin ? GB.holdSpin : GB.hold, (on ? 1 : 0.6) * gOut);
+        want.reach = on ? 1 : 0;
+        // the grab hand's side reaches down; the other arm flung out wide (not overhead: the chest is folded, and a hand
+        // up along the spine is where the elbow's swing turns over)
+        const G = GRABS[held], free = G.hand === 'L' ? 'R' : 'L';
+        // (P7) the free arm from the grab's own sequences: its start (the reach), then its held loop, and its tweak1
+        // thrown over that once the tweak comes in
+        const A = SHRED.grabs[held];
+        const st = A.start.len;
+        if (grabT < st) sampleArms(A.start, grabT / st, false, _h);
+        else sampleArms(A.idle, (grabT - st) / (A.idle.len * 1.1), true, _h);
+        mixArms(want, _h, 1, free);
+        // the grab hand's own target goes down by its mount (the reach then only closes the last few cm onto the board):
+        // a hand never sweeps across the body on its way to the board
+        const gx = /^heel/.test(G.mount) ? -0.22 : /^toe/.test(G.mount) ? 0.3 : 0.15;
+        const gz = /Front$|^nose/.test(G.mount) ? -0.3 : /Back$|^tail/.test(G.mount) ? 0.25 : 0;
+        if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
+        // the tweak, after a third of a second held: the board turns hard
+        const tw = on ? smooth01((grabT - 0.35) / 0.3) : 0;
+        if (GB) mixP(inSpin ? GB.tweakSpin : GB.tweak, tw * gOut); // (P12) toward their tweak's peak, body and board
+        else { want.bPitch += G.tweak[0] * tw; want.bYaw += G.tweak[1] * tw; want.bRoll += G.tweak[2] * tw; }
+        if (tw > 0) mixArms(want, sampleArms(A.tweak, (grabT - 0.35) / A.tweak.len, false, _h), tw * 0.85, free);
+        phase = 'grab';
+      } else want.reach = 0;
+      // the pop's first moment: up tall, arms overhead
+      if (popT < SEQ.POP_UP + SEQ.POP_OUT) {
+        const w = popT < SEQ.POP_UP ? 1 : 1 - smooth01((popT - SEQ.POP_UP) / SEQ.POP_OUT);
+        mix(POSES.POP, w);
+        if (railOff) {
+          // (step 4) a spin out takes RailTakeoffLeft / Right (their spin out starts 0.2 s sooner)
+          const k = railOff === 'takeoff' && tr.active === 'spin' ? (tr.sign > 0 ? 'takeoffL' : 'takeoffR') : railOff, Q = RS[k];
+          mixArms(want, sampleArms(Q, popT / Math.max(Q.len, 0.1), false, _h), w);
+        }
+        // the arms lead the pop (Shredders: the leading arm 0.1 s ahead): the front arm and the hips faster
+        setT({ hipY: 0.14, hLa: 0.2, hLe: 0.2, hLr: 0.2, bPitch: 0.13, squash: 0.08 });
+        if (w > 0.5) phase = 'pop';
+      }
+      // the balance drift: each hand circles slowly (a circle never stops, a sway does at its ends), so the figure is
+      // never a statue in the air (J12)
+      const dc = Math.cos(time * 4.4) * AIR_DRIFT, ds = Math.sin(time * 4.4) * AIR_DRIFT;
+      want.hLy += ds; want.hLx += dc * 0.8; want.hRy += dc; want.hRx -= ds * 0.8; want.twist += 0.05 * Math.sin(time * 1.7);
+      // (and the knees: the board breathes under the body, Shredders' indyIdle drift)
+      want.bY += 0.025 * Math.sin(time * 3.1); want.lean += 0.06 * Math.sin(time * 2.3);
+      // the reach for the landing (not while still turning: the rotation ends before it)
+      const left = s.landLeft > 0 ? s.landLeft : s.airLeft;
+      if (airTotal >= SEQ.PREPLAND_MIN_AIR && left > 0 && left < SEQ.PREPLAND && !g) {
+        const w = smooth01(1 - left / SEQ.PREPLAND) * (active ? 0.5 : 1);
+        mix(POSES.PREPLAND, w);
+        mixArms(want, sampleArms(SHRED.prepLand, 0, false, _h), w); // (P7) PrepareLand's arms
+        if (w > 0.5) phase = 'prepland';
+      }
+    }
+    if (!cap) responses(dt, s, air, tr);
+    balance(dt, s, air, cap);
+    if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
+    for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
+    arcOf(want, tgt);
+    // the balance drift on the arcs themselves (an angle never runs into the reach's limits, so the hands keep moving
+    // wherever the pose puts them; out of phase between the arms)
+    if (air && !cap) {
+      // (P7: small now: the arms' own motion is Shredders' loops)
+      // a spin's wrap and a grab's start are held (SpinStraightLow, startIndy barely move): there the arms keep a little more of the circle
+      const dr = trickKind === 'spin' || held ? 3.4 : phase === 'prepland' ? 2.6 : 1;
+      tgt.hLa += 0.06 * dr * Math.sin(time * 3.7); tgt.hLe += 0.05 * dr * Math.cos(time * 3.7);
+      tgt.hRa += 0.06 * dr * Math.sin(time * 3.3 + 1.3); tgt.hRe += 0.05 * dr * Math.cos(time * 3.3 + 1.3);
+    }
+    return phase;
+  }
+
+  // (P5) the turning take-off, the flip's open, the grab's idle and the touch responses, over whatever the phase set
+  function responses(dt, s, air, tr) {
+    const sv = s.set;
+    // a turning take-off (Shredders' prepareleft / right then takeoffleft / right; TakeoffSettings.TakeoffRotation
+    // 60 deg): on a kicker's run a carve winds the shoulders against the spin it powers, and the pop throws them
+    // with it
+    if (!air && sv && sv.zone && Math.abs(sv.lean || 0) > 1e-3) windSign = Math.sign(sv.lean);
+    const lean = !air && sv && sv.zone ? smooth01((Math.abs(sv.lean || 0) - 0.15) / 0.45) : 0;
+    if (lean > 0) { want.twist -= windSign * SEQ.WIND_TWIST * lean; want.roll += windSign * 0.08 * lean; }
+    if (air && popT < SEQ.POP_UP + SEQ.POP_OUT && tr.active === 'spin') want.twist += (tr.sign || windSign) * SEQ.THROW_TWIST * (1 - smooth01(popT / (SEQ.POP_UP + SEQ.POP_OUT)));
+    // a flip opens out of its ball for its last third (flipcrouch, then flipstretch)
+    if (air && tr.active === 'flip' && tr.target > 0) {
+      const o = smooth01(((tr.progress || 0) / tr.target - 0.62) / 0.28);
+      if (o > 0) { mix(POSES.AIR, o * 0.8); want.hipY += 0.04 * o; want.squash -= 0.05 * o; }
+    }
+    // a held grab is never still (indyIdle: four poses over 2.3 s): the board rocks under the hand
+    if (air && held && tr.grab === held) {
+      const k = smooth01((grabT - 0.2) / 0.3);
+      want.bPitch += 0.07 * k * Math.sin(time * 2.7); want.bRoll += 0.06 * k * Math.sin(time * 2.1 + 1);
+    }
+    // a finger down: the body answers inside two frames (on the snow a dip, in the air the legs set)
+    if (flinchT < 0.14) { const f = Math.sin(Math.PI * flinchT / 0.14); want.hipY -= 0.06 * f; want.squash += 0.04 * f; overT.hipY = 0.025; }
+    // the push (a drag up): the weight toward the nose
+    if (!air && s.push > 0) { const p = clamp(s.push, 0, 1); want.hipZ -= 0.08 * p; want.lean += 0.15 * p; overT.hipZ = 0.04; }
+    // a side flick on the snow: the shoulders wind that way, out at once and eased back
+    if (!air && flickT < 0.35) { const f = flickT < 0.06 ? Math.sin(Math.PI / 2 * flickT / 0.06) : Math.cos(Math.PI / 2 * (flickT - 0.06) / 0.29); want.twist += flickDir * 0.6 * f; overT.twist = 0.08; }
+    // the check: the arms thrown out to the sides and back
+    if (checkT < 0.45) { const c = checkT < 0.12 ? smooth01(checkT / 0.12) : 1 - smooth01((checkT - 0.12) / 0.33); want.hLx += 0.15 * c; want.hLy += 0.25 * c; want.hLz -= 0.2 * c; want.hRx -= 0.1 * c; want.hRy += 0.25 * c; want.hRz += 0.2 * c; }
+    // a pop held on a wall, a graze: a dip
+    if (dipT < 0.3) { const d = Math.sin(Math.PI * dipT / 0.3) * dipK; want.hipY -= 0.07 * d; want.squash += 0.06 * d; }
+  }
+
+  // (plan step 3) Shredders' arm balance layer (8050_ArmBalance) on top of every pose's own arms: the hands wander
+  // (ArmNoise) on the snow and on rails, rise on a landing or a rail lock (ArmCompression, out over BAL.COMP s), and
+  // swing against the figure's turn (ArmRotationCounterLeft / Right, in full at BAL.FULL deg/s: their weight's input
+  // is in code we do not have, so that rate is a stand-in). Not on a held grab (the hand is on the board).
+  let speedW = 0, checkSideW = 1;
+  let balYaw = null, balRate = 0, lockT = 9, lockK = 0, airRun = 0, jibYaw = null, railZoneW = 0, railOff = null, lastCap = null, lastStyle = null;
+  const _bn = [0, 0, 0, 0, 0, 0];
+  function balance(dt, s, air, cap) {
+    lockT += dt; if (air) airRun += dt;
+    lastCap = cap; if (cap === 'rail' && s.grind) lastStyle = s.grind.style;
+    // the figure's turn: the trick's spin in the air, the body's and the board's own yaw on the snow and the rail
+    const y = ch.x.yaw + ch.x.bYaw;
+    const own = balYaw === null || dt <= 0 ? 0 : wrapA(y - balYaw) / dt * 180 / Math.PI; balYaw = y;
+    // a butter's and a switch-up's turn is the figure's own (the sim's jib spin)
+    const jy = s.jibYaw ?? 0, jib = jibYaw === null || dt <= 0 ? 0 : wrapA(jy - jibYaw) / dt * 180 / Math.PI; jibYaw = jy;
+    const rate = (air && s.tp ? s.tp.omega || 0 : 0) + own + (Math.abs(jib) < 3000 ? jib : 0);
+    balRate += (rate - balRate) * Math.min(1, dt / 0.1);
+    if (held) return;
+    const add = (o, w) => { want.hLx += o[0] * w; want.hLy += o[1] * w; want.hLz += o[2] * w; want.hRx += o[3] * w; want.hRy += o[4] * w; want.hRz += o[5] * w; };
+    const turn = clamp(balRate / BAL.FULL, -1, 1);
+    if (turn > 0) add(AB.left, smooth01(turn)); else if (turn < 0) add(AB.right, smooth01(-turn));
+    const comp = Math.max(landT < BAL.COMP ? 1 - smooth01(landT / BAL.COMP) : 0, cap === 'rail' && lockT < BAL.COMP ? 1 - smooth01(lockT / BAL.COMP) : 0);
+    if (comp > 0) add(AB.compression, comp);
+    if (!air) {
+      const n = AB.noise, x = (time / AB.loop % 1) * n.length, i = Math.floor(x), f = smooth01(x - i), a = n[i], b = n[(i + 1) % n.length];
+      for (let k = 0; k < 6; k++) _bn[k] = a[k] + (b[k] - a[k]) * f;
+      add(_bn, BAL.NOISE);
+    }
+  }
+
+  // the look: the head (and on a switch line the chest) turned onto the travel. The travel in the figure's space is the
+  // pivot's rotation undone from the holder's forward; the hips' yaw (which no look moves) is read off the last solved
+  // pose, and the spine's twist and the head's yaw add on it (both turn about the figure's up).
+  const _hp = [0, 0, 0], _hq = [0, 0, 0, 1], _f = [0, 0, 0], _iq = [0, 0, 0, 1], _d = [0, 0, 0];
+  const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  function look(dt, s, air, tr) {
+    groundT = air ? 0 : groundT + dt;
+    const tp = s.tp;
+    const om = air && tp ? tp.omega || 0 : 0;
+    if (Math.abs(om) > 30) lastDir = om > 0 ? 1 : -1;
+    const flip = air && tr.active === 'flip';
+    let w = 0, extra = 0;
+    lookOk = false;
+    if (tp && tp.q) {
+      riderWorld(mine, 'hips', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
+      qinv(tp.q, _iq); qrot(_iq, [0, 0, -1], _d);
+      const horiz = Math.hypot(_d[0], _d[2]);
+      const hipsYaw = Math.atan2(-_f[2], _f[0]), travelYaw = Math.atan2(-_d[2], _d[0]);
+      const D = wrapA(travelYaw - hipsYaw);
+      // the head's yaw is not quite the sum (the spine's lean and bend tip the axes): what the last pose's head shows
+      // against the sum its channels asked, taken off the ask
+      riderWorld(mine, 'head', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
+      const resid = first ? 0 : wrapA(Math.atan2(-_f[2], _f[0]) - hipsYaw - (ch.x.twist + shownHeadY));
+      lookD = D; lookR = resid; lookOk = true;
+      // (the head's turn is read about the chest's facing, so a look behind goes round over the shoulder, never across the back)
+      extra = wrapA(D - want.twist - resid) - want.headY;
+      const last = air && s.airLeft > 0 && s.airLeft < LOOK.LAST;
+      if (air) {
+        if (flip) w = last ? 1 : 0;
+        else if (last) w = 1;
+        else w = Math.abs(D) < LOOK.CONE && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0;
+      } else w = s.switch || groundT < LOOK.AFTER ? 1 : 0;
+      if (horiz < 0.3) w = 0;
+    }
+    // the spot's own weight, critically damped (faster in the air: a spot is a snap)
+    const T = air ? 0.08 : 0.25, k = 4.7 / T;
+    const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+    for (let i = 0; i < steps; i++) { spotV += (k * k * (w - spotW) - 2 * k * spotV) * h; spotW += spotV * h; }
+    spotW = clamp(spotW, 0, 1);
+    // a spin not spotting: the head leads the turn
+    const spinning = air && !flip && smooth01((Math.abs(om) - 150) / 200);
+    if (spinning) want.headY += (-lastDir * LOOK.LEAD - (want.headY - RIDE.headY)) * spinning * (1 - spotW);
+    if (spotW < 1e-3) return;
+    const open = Math.abs(extra) > LOOK.OPEN_FROM && !flip && !(air && tr.grab) ? Math.sign(extra) * LOOK.OPEN : 0;
+    want.twist += open * spotW;
+    want.headY = clamp(want.headY + (extra - open) * spotW, -LOOK.HEAD_MAX, LOOK.HEAD_MAX);
+  }
+  /** After the springs: the spot holds the head on the travel against where the chest actually is (a look-at, not a
+   * spring chasing a moving target), by the spot's weight. Returns the head yaw to show. */
+  function lookHead() {
+    if (!lookOk || spotW < 1e-3) return ch.x.headY;
+    const on = clamp(wrapA(lookD - ch.x.twist - lookR), -LOOK.HEAD_MAX, LOOK.HEAD_MAX);
+    return ch.x.headY + (on - ch.x.headY) * spotW;
+  }
+
+  const api = {
+    pose,
+    legacy,
+    get grabState() { return legacy.grabState; },
+    get mirrored() { return !POSEANIM.ON && legacy.mirrored; },
+    get flow() { return legacy.flow; },
+    get trick() { return legacy.trick; },
+    get swapping() { return !POSEANIM.ON && legacy.swapping; },
+    get carveOut() { return legacy.carveOut; },
+    clips: () => legacy.clips(),
+    /** The figure's own squash (+) and stretch (-) for riderFrame's holder, 0 when the old pose shows. */
+    get figureSquash() { return POSEANIM.ON ? ch.x.squash * (1 - legacyW) : 0; },
+    get info() { return info; },
+    get switch() { return legacy.switch; },
+    event(e) {
+      legacy.event(e);
+      switch (e.type) {
+        case 'takeoff':
+          airTotal = e.air || 0; airRun = 0;
+          // (step 4) off a rail: RailTakeoff's arms (both hands high), a press's own nollie / ollie off its end
+          railOff = lastCap === 'rail' ? (lastStyle === 'nosepress' ? 'noseTakeoff' : lastStyle === 'tailpress' ? 'tailTakeoff' : 'takeoff') : null;
+          landT = 9; trickKind = null;
+          if (e.kind !== 'push') popT = e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end' ? 0 : 0.05;
+          break;
+        case 'land':
+          if (e.rail) break;
+          landT = 0; popT = 9;
+          landGrade = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.grade || 'CLEAN';
+          // (P6) landLeft / landRight: a landing off its line (the judge's error, 0 clean) twists and leans the body
+          // toward the way the rotation was going (over-rotated) or the carve
+          landOff = clamp(((e.e ?? 0) - 0.08) / 0.5, 0, 1); landYaw = Number.isFinite(e.yawOff) ? e.yawOff : null; landSide = trickKind === 'spin' ? trickSign : (lastEdge >= 0 ? 1 : -1);
+          // a hop barely folds: the absorb's depth by air time
+          if ((e.airTime ?? airTotal) < 0.35 && landGrade !== 'STOMPED') landGrade = 'HOP';
+          break;
+        case 'stomp': if (e.late && e.kind === 'STOMPED' && landT < 0.3) landGrade = 'STOMPED'; break;
+        case 'grind': lockT = 0; lockK = smooth01((airRun - RAILSEQ.HOP) / RAILSEQ.DROP); break;
+        case 'slash': slashT = 0; slashSide = lastEdge >= 0 ? 1 : -1; break;
+        case 'touch': flinchT = 0; break;
+        case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
+        case 'trick-check': case 'trick-flourish': case 'grab-jam': case 'land-jam': checkT = 0; break;
+        case 'pop-held': dipT = 0; dipK = 1; break;
+        case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') { dipT = 0; dipK = 0.8; } break;
+        case 'smack': case 'knock-exit': case 'wall': case 'air-hit': hitT = 0; break;
+        case 'respawn': landT = 9; popT = 9; hitT = 0.3; ch.reset(arcOf({ ...RIDE })); first = true; break;
+        default: break;
+      }
+    },
+    update(dt, s) {
+      legacy.update(dt, s);
+      time += Math.max(dt, s.rdt ?? 0); popT += dt; flinchT += dt; flickT += dt; checkT += dt; dipT += dt; landT += dt; slashT += dt; hitT += dt;
+      const air = s.mode === 'AIR';
+      if (air && !wasAir && popT > 1) popT = 0.08; // left the snow without a take-off event (a roll off a lip)
+      wasAir = air;
+      // where the old animator's shape is the target (P3: read back onto this animator's springs, capture.js)
+      const cap = s.lip ? 'lip' : s.mode === 'GRIND' ? (s.grind && s.grind.kind === 'rail' ? 'rail' : 'tow') : s.press ? 'press'
+        : s.wallLock ? 'wall' : hitT < SEQ.HIT_HOLD ? 'hit' : null;
+      // where its pose itself still shows: ANIM: OLD (every rail stance is Shredders' own now, plan step 2: the old
+      // pose's mirrored lipslide and blunts, and its feet swapping into them, no longer take over)
+      const fallback = !POSEANIM.ON;
+      const phase = director(dt, s, cap);
+      if (landGrade === 'HOP' && landT < 1) { /* a hop: half the fold */ }
+      // the arms keep real time through hang time (the world slows, the balance does not freeze)
+      ch.step(dt, overT, Math.max(dt, s.rdt ?? 0), air ? ARM_CH : null);
+      // the legacy cross-fade on its own spring (critically damped, FADE s)
+      const w = 4.7 / SEQ.FADE, to = fallback ? 1 : 0;
+      const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+      for (let i = 0; i < steps; i++) { legacyV += (w * w * (to - legacyW) - 2 * w * legacyV) * h; legacyW += legacyV * h; }
+      legacyW = clamp(legacyW, 0, 1);
+      if (!POSEANIM.ON) legacyW = 1;
+      info.phase = fallback ? 'old' : phase; info.legacy = legacyW;
+      if (legacyW >= 0.999) { pose.copy(legacy.pose); return; }
+      const g = held ? GRABS[held] : null;
+      const hy = ch.x.headY, hr = LOOK.HEAD_RATE * Math.PI / 180 * Math.max(dt, s.rdt ?? 0);
+      // (grab reach) the nod with the turn: the two together never over HEAD_RATE (a whip while the chest folds to a grab)
+      const hp = ch.x.headP;
+      if (first) { shownHeadY = lookHead(); shownHeadP = hp; } else {
+        const dy = clamp(lookHead() - shownHeadY, -hr, hr), dp = hp - shownHeadP, n = Math.hypot(dy, dp), k = n > hr ? hr / n : 1;
+        shownHeadY += dy * k; shownHeadP += dp * k;
+      }
+      ch.x.headY = shownHeadY; ch.x.headP = shownHeadP;
+      ch.x.ground = !air; solvePose(ch.x, mine, g);
+      ch.x.headY = hy; ch.x.headP = hp;
+      limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
+      if (legacyW <= 0.001) { pose.copy(mine); return; }
+      blendPose(pose, mine, legacy.pose, legacyW);
+      // a blend of two poses lets the feet drift off the bindings: lock them again
+      // (the old pose's own stance: mirrored on a lipslide; not while it swaps its feet between the bindings)
+      if (!api.swapping) { const m = api.mirrored; ikFootToMount(pose, 'L', m ? 'bindBack' : 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', m ? 'bindFront' : 'bindBack', 1, 'board'); }
+    },
+  };
+  return api;
+}
+
+/** deg/s: the most an arm bone turns (the jank guard: a hand target that swings past the shoulder cannot whip the arm) */
+export const ARM_RATE = 720;
+const ANGLES = new Set(['yaw', 'roll', 'twist', 'headY', 'bYaw', 'bRoll', 'bPitch', 'bend', 'lean', 'side', 'headP']);
+const ARM_CH = new Set(['hLa', 'hLe', 'hLr', 'hRa', 'hRe', 'hRr']);
+const ARM_BONES = ['armL', 'elbowL', 'armR', 'elbowR'];
+const _p = [0, 0, 0, 1], _n = [0, 0, 0, 1];
+function limitArms(pose, prev, dt, first) {
+  if (first || dt <= 0) return;
+  const max = ARM_RATE * Math.PI / 180 * dt;
+  for (const b of ARM_BONES) {
+    prev.getQ(b, _p); pose.getQ(b, _n);
+    const d = Math.abs(_p[0] * _n[0] + _p[1] * _n[1] + _p[2] * _n[2] + _p[3] * _n[3]);
+    const ang = 2 * Math.acos(Math.min(1, d));
+    if (ang <= max) continue;
+    qnlerp(_p, _n, max / ang);
+    pose.setQ(b, _p[0], _p[1], _p[2], _p[3]);
+  }
+}
+const _arc = { a: 0, e: 0, r: 0 }, _h = [0, 0, 0, 0, 0, 0], _cv = {}, _br = [0, 0], _sw = [];
+/** The hands of `p` (hLx..hRz) as arcs (hLa, hLe, hLr, ...) into `o` (default: p itself). */
+function arcOf(p, o = p) {
+  toArc('L', p.hLx, p.hLy, p.hLz, _arc); o.hLa = _arc.a; o.hLe = _arc.e; o.hLr = _arc.r;
+  toArc('R', p.hRx, p.hRy, p.hRz, _arc); o.hRa = _arc.a; o.hRe = _arc.e; o.hRr = _arc.r;
+  return o;
+}
+const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
+/** out = a nlerp'd toward b by w (rotations), translations lerped. */
+function blendPose(out, a, b, w) {
+  const nb = out.L.nb;
+  for (let i = 0; i < nb; i++) {
+    const o = i * 4;
+    _a[0] = a.q[o]; _a[1] = a.q[o + 1]; _a[2] = a.q[o + 2]; _a[3] = a.q[o + 3];
+    _b[0] = b.q[o]; _b[1] = b.q[o + 1]; _b[2] = b.q[o + 2]; _b[3] = b.q[o + 3];
+    qnlerp(_a, _b, w);
+    out.q[o] = _a[0]; out.q[o + 1] = _a[1]; out.q[o + 2] = _a[2]; out.q[o + 3] = _a[3];
+  }
+  for (let i = 0; i < out.t.length; i++) out.t[i] = a.t[i] + (b.t[i] - a.t[i]) * w;
+}

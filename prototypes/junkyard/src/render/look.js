@@ -1,0 +1,29 @@
+// Per-map look profiles (glacier-faithful PLAN V2 to V12): the Glacier is a colder, harder-lit place than map 1: a lower, warmer sun, snow that is
+// not paper white (so form and the rider read), a deeper blue sky, long fog, rock where the real slope is too steep to hold snow, frost-grey firs.
+// Map 1 has no profile (null): nothing below runs for it, and its uniforms keep the defaults that make the rock term a no-op.
+// The profile edits config's PALETTE and LIGHT once, before shaderLib builds its uniforms (shaderLib.js imports this first).
+import * as THREE from 'three';
+import { PALETTE, LIGHT } from '../config.js';
+import { MAP_ID } from '../park/map.js';
+
+const DEG = Math.PI / 180;
+export const LOOK = MAP_ID !== 'glacier' ? null : {
+  palette: {
+    snowSun: '#E2E9F6', snowAway: '#8EA4D6', snowShadow: '#7088C2', // exposure: the lit snow sits under white, shade and away faces carry the form
+    skyTop: '#2C62B5', skyMid: '#4A84CC', skyHorizon: '#B9D3EE', haze: '#C8D8EC', sun: '#FFE7C2',
+    mountainRock: '#464E63', firGreen: '#5A7A80', // frost: pale blue-green firs
+  },
+  light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: 48 * DEG, SUN_COLOUR: '#FFE7C2', FOG_DENSITY: 0.0009 },
+  rock: { colour: '#7A7468', shade: '#4A4C5C', slope: [0.27, 0.42] }, // 1 - n.y: from 43 degrees (a trace) to 54 degrees (all rock): the real heightmap slope
+};
+if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); }
+
+/** Uniform values of the slope-keyed rock term (snow.js): off (the smoothstep never leaves 0) for a map without a profile. */
+export function rockUniforms() {
+  const r = LOOK?.rock;
+  return {
+    uRock: { value: new THREE.Color(r ? r.colour : '#000000') },
+    uRockShade: { value: new THREE.Color(r ? r.shade : '#000000') },
+    uRockSlope: { value: new THREE.Vector2(...(r ? r.slope : [2, 3])) },
+  };
+}
