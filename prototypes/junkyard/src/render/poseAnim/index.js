@@ -28,6 +28,7 @@ const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); 
 /** Times (s) of the one-shot sequences. */
 /** m: the arms' balance drift in the air (each hand on a slow circle of this radius) */
 export const AIR_DRIFT = 0.1;
+const CARVE_IN = 0.25; // (heel fix) the depth by which the carve pose is all in
 /** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
 export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
 
@@ -109,7 +110,9 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       const k = Math.pow(Math.abs(e), 0.8) * sp;
       // (P8) Shredders' carveright (toe) / carveleft (heel), scrubbed by the depth: the hips out over the edge, the
       // knees folding deeper the harder the edge, the chest square to the board on the toes and sat back on the heels
-      if (k > 0.001) mixP(sampleTable(e >= 0 ? RIDE_DATA.toe : RIDE_DATA.heel, k, _cv), k);
+      // (heel fix) the carve pose comes in fully once an edge is set (CARVE_IN of depth), then deepens with it: mixing it
+      // by the depth as well as sampling it there squared the depth, so a half edge showed a quarter of the carve
+      if (k > 0.001) mixP(sampleTable(e >= 0 ? RIDE_DATA.toe : RIDE_DATA.heel, k, _cv), smooth01(k / CARVE_IN));
       // the pump (Shredders' CarveLeft, indexed by lean: stretched at full edge, lowest, 0.70 of the ride's stretch,
       // where the edge changes): the crouch comes from how fast the edge is swinging over, not from the edge itself
       const rate = Math.abs(e - lastEdge) / Math.max(dt, 1e-4); lastEdge = e;
