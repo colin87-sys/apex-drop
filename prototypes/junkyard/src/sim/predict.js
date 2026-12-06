@@ -16,7 +16,8 @@ const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
 const PL = PARAMS?.play?.railLock || null, PLF = PARAMS?.play?.features || null;
 const PCH = PARAMS?.play?.choose || null;
 const COS_PL = PL ? Math.cos(PL.angle) : COS_LOCK;
-const _n = {}, _a = {};
+// (rail query outputs in their own literal shapes holding doubles: see _ra in rider.js)
+const _n = { s: 0.5, d: 0.5, y: 0.5 }, _a = { x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 }, _near = [];
 
 /**
  * railLock(x, y, z, vx, vy, vz, opts) -> { q, s, dir } or null
@@ -37,7 +38,9 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
       if ((a.x - x) * vx + (a.z - z) * vz > PCH.commitAhead * (hyp(vx, vz) || 1) && Math.min(nt.s, tq.length - nt.s) > -1) committed = true;
     }
   }
-  for (const q of railsNear(x, z)) {
+  const near = railsNear(x, z, _near);
+  for (let qi = 0; qi < near.length; qi++) {
+    const q = near[qi];
     if (q.id === opts.exclude) continue;
     const isT = q.id === opts.target;
     if (committed && !isT) continue;

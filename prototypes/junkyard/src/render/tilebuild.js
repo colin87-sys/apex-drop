@@ -357,6 +357,30 @@ export function* buildTile(x0, z0) {
       if (C.due()) yield;
     }
   }
+  const ref = new Uint8Array(4); // D15: the steep cell's half-metre squares drawn on the quarter grid
+  // D15: which half-metre squares of the steep cells are drawn on the quarter grid: one with a step over 60 degrees on its own edges, or
+  // with a quarter point off its two triangles by more than SPLIT_ERROR
+  const W2 = nc * 2, refG = new Uint8Array(nQuad4 ? W2 * W2 : 0);
+  const isRef = (gu, gv) => gu >= 0 && gv >= 0 && gu < W2 && gv < W2 && refG[gv * W2 + gu] === 1;
+  if (nQuad4) for (let j = 0; j < nc; j++) {
+    for (let i = 0; i < nc; i++) {
+      if (!quad4[j * nc + i]) continue;
+      for (let hv = 0; hv < 2; hv++) for (let hu = 0; hu < 2; hu++) {
+        const qa = x0 + i + hu * 0.5, qz = z0 + j + hv * 0.5;
+        const h00 = height(qa, qz), h10 = height(qa + 0.5, qz), h11 = height(qa + 0.5, qz + 0.5), h01 = height(qa, qz + 0.5), lim = STEEP_TAN * 0.5;
+        let r = Math.abs(h10 - h00) > lim || Math.abs(h11 - h10) > lim || Math.abs(h11 - h01) > lim || Math.abs(h01 - h00) > lim;
+        // O.quad's diagonal runs from (0,0) to (1,1)
+        for (let b = 0; b <= 2 && !r; b++) for (let a = 0; a <= 2 && !r; a++) {
+          if (!(a & 1) && !(b & 1)) continue;
+          const fu = a / 2, fv = b / 2;
+          const flat = fu >= fv ? h00 + (h10 - h00) * fu + (h11 - h10) * fv : h00 + (h01 - h00) * fv + (h11 - h01) * fu;
+          if (Math.abs(height(qa + a * 0.25, qz + b * 0.25) - flat) > SPLIT_ERROR) r = true;
+        }
+        if (r) refG[(j * 2 + hv) * W2 + i * 2 + hu] = 1;
+      }
+      if (C.due()) yield;
+    }
+  }
   const isQuad4 = (i, j) => i >= 0 && j >= 0 && i < nc && j < nc && quad4[j * nc + i] === 1;
   // shape grooming near features only (it reads the shapes); everywhere the corduroy
   const groomNear = (px, pz) => (featureDistance(px, pz) < 8 ? groomAt(px, pz) : 0);
@@ -449,13 +473,14 @@ export function* buildTile(x0, z0) {
   // (typed and pooled, not a map: a map of 10,000 entries rehashes, and its garbage lands in the build slices)
   const ids = takeIds();
   const idAt = (k, lin) => { const id = (lin ? ids.lin : ids.plain)[k]; return id >= 0 ? id : undefined; };
-  const V = (px, pz, lin = null) => {
+  const V = (px, pz, lin = null, yOver = NaN) => {
     lin = lin || snap(px, pz);
     const key = Math.round((px - x0) * 4) * IDW + Math.round((pz - z0) * 4);
     let id = idAt(key, lin);
     if (id !== undefined) return id;
     let y;
-    if (lin) {
+    if (yOver === yOver) y = yOver; // D15: the midpoint of two drawn vertices (a quarter point on a half-metre edge)
+    else if (lin) {
       const ha = height(lin[0], lin[1]), hb = height(lin[2], lin[3]);
       const L = Math.hypot(lin[2] - lin[0], lin[3] - lin[1]) || 1;
       y = ha + (hb - ha) * (Math.hypot(px - lin[0], pz - lin[1]) / L);
@@ -512,7 +537,28 @@ export function* buildTile(x0, z0) {
           const mx = (a0 + b0) / 2, mz = (a1 + b1) / 2;
           return V(px, pz, first ? [a0, a1, mx, mz] : [mx, mz, b0, b1]);
         };
-        for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) O.quad(P(u, v), P(u + 1, v), P(u + 1, v + 1), P(u, v + 1));
+        // the four half-metre squares (refG): a refined one is drawn on the quarter grid, the rest as two triangles. A quarter point on a half-metre
+        // edge is a true height only where the squares on both sides are refined; otherwise it lies on the edge's straight line, so there is no crack
+        for (let hv = 0; hv < 2; hv++) for (let hu = 0; hu < 2; hu++) ref[hv * 2 + hu] = refG[(j * 2 + hv) * W2 + i * 2 + hu];
+        const Pq = (u, v) => {
+          if ((u & 1) === (v & 1)) return P(u, v); // a corner of a half-metre square (or a refined square's centre)
+          // the point is on a half-metre edge: vertical (u even) or horizontal (v even); the squares on its two sides
+          const vert = !(u & 1);
+          const gu = i * 2 + (vert ? u / 2 : (u >> 1)), gv = j * 2 + (vert ? (v >> 1) : v / 2);
+          const s1 = vert ? isRef(gu - 1, gv) : isRef(gu, gv - 1), s2 = isRef(gu, gv);
+          const border = vert ? (u === 0 || u === 4) : (v === 0 || v === 4);
+          if (border && (vert ? (u === 0 ? sL : sR) : (v === 0 ? sT : sB)) !== 0) return P(u, v); // the cell across is not steep: its own rule
+          if (s1 && s2) return V(xa + u / 4, za + v / 4);
+          // on the straight line between the edge's two drawn ends (an end on the cell's border may itself be on a straight 1 m edge)
+          const ea = vert ? Pq(u, v - 1) : Pq(u - 1, v), eb = vert ? Pq(u, v + 1) : Pq(u + 1, v);
+          const ex = xa + (vert ? u / 4 : (u - 1) / 4), ez = za + (vert ? (v - 1) / 4 : v / 4);
+          return V(xa + u / 4, za + v / 4, vert ? [ex, ez, ex, ez + 0.5] : [ex, ez, ex + 0.5, ez], (O.pos[ea * 3 + 1] + O.pos[eb * 3 + 1]) / 2);
+        };
+        for (let hv = 0; hv < 2; hv++) for (let hu = 0; hu < 2; hu++) {
+          const u0 = hu * 2, v0 = hv * 2;
+          if (!ref[hv * 2 + hu]) { O.quad(Pq(u0, v0), Pq(u0 + 2, v0), Pq(u0 + 2, v0 + 2), Pq(u0, v0 + 2)); continue; }
+          for (let v = v0; v < v0 + 2; v++) for (let u = u0; u < u0 + 2; u++) O.quad(Pq(u, v), Pq(u + 1, v), Pq(u + 1, v + 1), Pq(u, v + 1));
+        }
         if (C.due()) yield;
         continue;
       }

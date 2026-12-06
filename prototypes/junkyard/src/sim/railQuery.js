@@ -103,10 +103,10 @@ export function inSpan(q, s) {
   return false;
 }
 
-/** Rails whose plan bounds contain (x, z). */
-export function railsNear(x, z) {
-  const out = [];
-  for (const q of RAILS_Q) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) out.push(q);
+/** Rails whose plan bounds contain (x, z), into `out` (each caller passes its own reused list: no garbage per step). */
+export function railsNear(x, z, out = []) {
+  out.length = 0;
+  for (let i = 0; i < RAILS_Q.length; i++) { const q = RAILS_Q[i]; if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) out.push(q); }
   return out;
 }
 

@@ -69,7 +69,7 @@ export function resolveLine(line) {
 
 // `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
-const _rail0 = {};
+const _rail0 = { x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 }; // (its own literal shape holding doubles: see _ra in rider.js)
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
   let railFor = null, railN = 0;
   let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0, wallN = 0, planting = null, planted = false;
