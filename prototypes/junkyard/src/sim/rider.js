@@ -29,6 +29,7 @@ import { createTouches } from './touches.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, TOWS_Q, towAt } from './railQuery.js';
 import { hyp } from './hyp.js';
+import { entryScore } from './entryChoice.js';
 
 // collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
 // sides out of the hop's reach (top more than BOX_HOP_MAX + 0.1 over the feet); lower sides keep the hop and riding on
@@ -547,7 +548,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         return true;
       }
     }
-    const range0 = bd; let latBest = Infinity, hdBest = Infinity; // turned kickers (the Glacier's only; map 1 has none): the smallest lateral offset wins, then the smallest heading error, then the nearest ahead
+    const range0 = bd; let scBest = Infinity, latBest = Infinity, hdBest = Infinity; // turned kickers (the Glacier's only; map 1 has none): the smallest lateral offset wins, then the smallest heading error, then the nearest ahead
     for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
       const e = MAGNET_ENTRIES[i];
       const dx = e.x - r.x, dz = e.z - r.z;
@@ -573,7 +574,11 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (pm) lat = Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)); // a rail's: how far its entry lies from the heading line
       if (e.tf || pm) { // a neighbour's magnet at 7 to 8 m must not capture a rider standing on another kicker's own line
         const hd = Math.abs(diffDir(e)), tol = pm ? 0.4 : 0.05;
-        if (latBest < Infinity && !(lat < latBest - tol || (lat <= latBest + tol && (hd < hdBest - 1e-6 || (hd <= hdBest + 1e-6 && d < bd))))) continue;
+        if (PLAY?.choose) { // play assist (choose): the best fit by score (lateral offset, heading error, nearer ahead), kickers and rails alike
+          const sc = PLAY.choose.wSide * Math.max(0, lat - tol) + PLAY.choose.mAng * hd + PLAY.choose.mAhead * d - (e.tf ? PLAY.choose.mKick : 0); // (lateral offsets within the engine's tolerance tie)
+          if (scBest <= sc) continue;
+          scBest = sc; latBest = lat; hdBest = hd;
+        } else if (latBest < Infinity && !(lat < latBest - tol || (lat <= latBest + tol && (hd < hdBest - 1e-6 || (hd <= hdBest + 1e-6 && d < bd))))) continue;
         latBest = lat; hdBest = hd;
       }
       best = diff; bd = d; found = true; r.magnetId = e.id;
@@ -1402,7 +1407,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // REDIRECT: turned up to REDIRECT_TURN toward the fall line (heading 0 is straight downhill)
     if (redirect) heading = wrap(heading - clamp(wrap(heading), -JIB.REDIRECT_TURN, JIB.REDIRECT_TURN));
     r.heading = heading;
-    r.excludeUntil = r.time + GRIND.EXCLUDE_TIME;
+    r.excludeUntil = r.time + (kind === 'end' && PLAY?.choose?.transfer ? PLAY.choose.endExclude : GRIND.EXCLUDE_TIME); // (a hop off the end that may lock a neighbour must not lock the rail it left, either way)
     emit({ type: 'grind-end', rail: q.id, how: kind, time: g.t, style: sum ? sum.last : g.style, sum });
     addMeter(BOOST.PER_RAIL + (kind === 'perfect' ? BOOST.PER_PERFECT_POP : 0));
     if (kind !== 'end') emit({ type: 'pop', perfect: kind === 'perfect', zone: kind === 'perfect' ? q.id : null, rail: q.id });
@@ -1414,7 +1419,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const lean = sum ? (columnOf(sum.last) || sum.lean) : 0;
     if (kind !== 'end') r.pendingSet = { carve: fside && lean === fside ? lean : 0, flat: false, loaded: false, perfect: kind === 'perfect', thrown: !!flick, dir: null };
     takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
-      { from: q.id, air: { exclude: q.id, off: kind === 'end', target },
+      { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer, target },
         trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
     if (kind !== 'end') tricks.touched(); // touching the rail frees the spin commitment
     r.gapFrom = kind !== 'end' ? q.id : null;
@@ -1511,6 +1516,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const cands = _hopCands; cands.length = 0;
     let nL = 0, nR = 0, minL = Infinity, minR = Infinity;
     const ph = PLAY?.hop || null;
+    const look = ph && PLAY.choose && !loose ? PLAY.choose.look : 0; // play assist (choose): entries up to `look` m beyond the reach are weighed too (see below)
     const range0 = Math.max(ph ? ph.range : GRIND.HOP_ON_RANGE, (ph ? ph.time : GRIND.HOP_ON_TIME) * r.speed) * (ph && loose ? ph.looseK : 1);
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
@@ -1527,12 +1533,12 @@ export function createRider({ spawn = SPAWN } = {}) {
         const ox = a.x - r.x, oz = a.z - r.z;
         const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
         // (rails starting up to 2 m beyond the range count for the lane test only)
-        if (ahead < 0.3 || ahead > range + 2 || side > sideMax + 0.5) continue;
+        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5) continue;
         const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
         if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
         const th = hyp(tx, tz) || 1;
         if (Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)) > angMax) continue;
-        cands.push({ q, signed, side, ahead, s0: ents ? es : 0, hop: ahead <= range && side <= sideMax });
+        cands.push({ q, signed, side, ahead, s0: ents ? es : 0, hop: ahead <= range && side <= sideMax, ang: Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)), dy: a.y - r.y });
         if (signed < 0) { nL++; minL = Math.min(minL, side); } else if (signed > 0) { nR++; minR = Math.min(minR, side); }
       }
     }
@@ -1543,10 +1549,24 @@ export function createRider({ spawn = SPAWN } = {}) {
     const between = !ph && nL && nR && Math.abs(minL - minR) < GRIND.HOP_ON_BETWEEN;
     let pick = -1;
     for (let ci = 0; !between && ci < cands.length; ci++) {
+      if (!ph) { if (cands[ci].hop) { pick = ci; break; } continue; }
+      // play assist (choose): the best entry by score (lateral offset with the steering intent, heading error, reach, height), not the nearest to the line
+      if (PLAY.choose) {
+        const c = cands[ci];
+        c.score = entryScore(PLAY.choose, c, r.steer);
+        if (c.hop && (pick < 0 || c.score < cands[pick].score)) pick = ci;
+        continue;
+      }
       if (!cands[ci].hop) continue;
-      if (!ph) { pick = ci; break; }
       // the entry nearest the heading line wins; within 0.4 m of each other, the nearer one ahead
       if (pick < 0 || cands[ci].side < cands[pick].side - 0.4 || (cands[ci].side <= cands[pick].side + 0.4 && cands[ci].ahead < cands[pick].ahead)) pick = ci;
+    }
+    // ... and a better fit just beyond the reach is waited for (the nearer entry does not steal the hop; a tap says hop now, no waiting)
+    if (pick >= 0 && look > 0) {
+      for (let ci = 0; ci < cands.length; ci++) {
+        const c = cands[ci];
+        if (!c.hop && c.q !== cands[pick].q && c.score < cands[pick].score - PLAY.choose.waitMargin) { pick = -1; break; } // (not the other end of the same rail)
+      }
     }
     if (pick >= 0) {
       const q = cands[pick].q, es = cands[pick].s0, back = es < 0;
@@ -2361,7 +2381,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         if ((ux * a.tx + uz * a.tz) * sgn / th < Math.cos(pa.angle)) continue;
         const T = ahead / Math.max(4, hyp(r.vx, r.vz)), yA = r.y + r.vy * T - 0.5 * AIR.GRAVITY * T * T, dy = yA - a.y;
         if (dy > pa.above || dy < -pa.below || T > T0 + 0.01) continue;
-        if (ahead + 4 * side < bs) { bs = ahead + 4 * side; best = q.id; } // the first rail met on the line, not a farther one
+        const sc = PLAY.choose ? entryScore(PLAY.choose, { signed: ox * uz - oz * ux, ang: Math.acos(Math.min(1, (ux * a.tx + uz * a.tz) * sgn / th)), ahead, dy: 0 }, r.steer) + PLAY.choose.wAimDy * Math.abs(dy) : ahead + 4 * side;
+        if (sc < bs) { bs = sc; best = q.id; } // the best fit on the line (play.choose), else the first rail met
       }
     }
     if (best) r.air.target = best;

@@ -69,6 +69,17 @@ export const PLAY = {
   airMagnet: { range: 3.0, accel: 9 },
   /** Aim in the air (rider.airAim): a rider whose heading line meets a rail entry within range m ahead and side m across, and who arrives within above / below of its line, aims at it. */
   airAim: { bothEnds: true, range: 10, side: 2.0, above: 0.6, below: 1.0, angle: 55 * DEG },
+  /** Entry choice (sim/entryChoice.js): of every rail or take-off that could take the rider, the best fit wins, not the nearest (hop-on, ground magnet, air aim, air lock). Lower score wins. */
+  choose: {
+    wSide: 1, wAng: 1.5, wAhead: 0.03, wClimb: 0.15, climbFree: 0.5, steerShift: 1.5, // hop-on / aim / magnet: m of lateral, m per rad of heading error, m per m ahead, m per m climbed above climbFree; steer x steerShift m shifts the line meant
+    look: 8, waitMargin: 0.4, // hop-on: entries up to 8 m beyond the reach are weighed; a better fit by 0.4 or more is waited for (not on a tap)
+    commitSide: 1.2, commitAhead: 0.4, // air lock: a rider on its way to the rail it aimed at (within targetSide + 1.2 m of it, it is more than 0.4 m ahead) is not taken by another rail on the way
+    mAng: 0.3, mAhead: 0.01, mKick: 0.3, // ground magnet: m per rad of heading error and per m ahead (the lateral offset leads, as the engine's tournament does)
+    wAimDy: 0.4, // air aim: m per m of height error at the entry
+    lockSide: 1, lockAng: 1.0, lockDy: 0.6, lockTarget: 0.8, // air lock: of the rails inside the window, the best fit
+    endExclude: 2.0, // s the rail just left (by its end) stays excluded when transfer is on
+    transfer: true, // the hop off a rail's end may lock a neighbouring rail (rail to rail); the engine hops off with no rails at all
+  },
   /** The soft guide at the region's edge (rider.edgeAssist): the heading eases back inside from `range` m before the edge, to full steer at it, as at the hard edges. The fence
    *  (regionFences, drawn by render/props/glacier.js) stands on the same line. Nothing is solid and nothing is removed. */
   region: { range: 18, REGION },
