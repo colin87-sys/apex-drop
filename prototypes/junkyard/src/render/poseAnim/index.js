@@ -70,6 +70,7 @@ export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
 export const SEQ = {
   POP_UP: 0.1, // the pop pose holds this long, then the air takes over
   POP_OUT: 0.2, // over this
+  CHECK_EASE: 0.1, // s: (step 10) the speed check's skid in and out
   LAND_IN: 0.05, // into the absorb (the legs: their own settle is faster still)
   LAND_HOLD: { PERFECT: 0.16, CLEAN: 0.14, GOOD: 0.16, STOMPED: 0.2, SKETCHY: 0.28, HARD: 0.3 },
   RECOVER: 0.35, // the recovery pose, then back to the ride
@@ -213,11 +214,17 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (k > 0.2) phase = 'carve';
       // the wind-up: the duck's charge, the finger's pull, a pop kept for the lip, the gold zone
       const charge = s.set && s.set.charge ? s.set.charge : 0;
-      const wind = Math.max(charge, s.duck ? 1 : 0, (s.pull || 0) * 0.9, s.armed ? 1 : 0, s.zone ? 0.35 : 0);
+      const wind = Math.max(charge, s.duck || s.popPrep ? 1 : 0, (s.pull || 0) * 0.9, s.armed ? 1 : 0, s.zone ? 0.35 : 0);
       if (wind > 0.02) { mix(POSES.WINDUP, smooth01(wind)); phase = 'windup'; }
       // the slash
       // (P11) Shredders' ridingSkidRight (toe) / ridingSkidLeft (heel) at their deepest, on the edge the slash turns on
-      if (slashT < SEQ.SLASH) { mixP(slashSide > 0 ? GD.slashToe : GD.slashHeel, Math.sin(Math.PI * Math.min(1, slashT / SEQ.SLASH))); phase = 'slash'; }
+      // (step 10) the speed check holds the same skid on its edge for as long as it lasts (the sim's checkT, up to
+      // 1.2 s with the thumb kept down), in and out on its own ease
+      if (s.speedCheck) checkSideW = s.speedCheck > 0 ? 1 : -1;
+      speedW += ((s.speedCheck ? 1 : 0) - speedW) * Math.min(1, dt / SEQ.CHECK_EASE);
+      const sl = slashT < SEQ.SLASH ? Math.sin(Math.PI * Math.min(1, slashT / SEQ.SLASH)) : 0;
+      if (speedW > sl && speedW > 0.01) { mixP(checkSideW > 0 ? GD.slashToe : GD.slashHeel, smooth01(speedW)); phase = 'slash'; }
+      else if (sl > 0) { mixP(slashSide > 0 ? GD.slashToe : GD.slashHeel, sl); phase = 'slash'; }
       // the landing: absorb, hold, then the STOMP's rebound or the recovery, then the ride
       if (landT < 2) {
         const hold = SEQ.LAND_HOLD[landGrade] ?? SEQ.LAND_HOLD.CLEAN;
@@ -397,6 +404,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   // (ArmNoise) on the snow and on rails, rise on a landing or a rail lock (ArmCompression, out over BAL.COMP s), and
   // swing against the figure's turn (ArmRotationCounterLeft / Right, in full at BAL.FULL deg/s: their weight's input
   // is in code we do not have, so that rate is a stand-in). Not on a held grab (the hand is on the board).
+  let speedW = 0, checkSideW = 1;
   let balYaw = null, balRate = 0, lockT = 9, lockK = 0, airRun = 0, jibYaw = null, railZoneW = 0, railOff = null, lastCap = null, lastStyle = null;
   const _bn = [0, 0, 0, 0, 0, 0];
   function balance(dt, s, air, cap) {
