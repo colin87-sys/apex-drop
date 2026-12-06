@@ -9,11 +9,13 @@
 //     12; 18, J20 / J20b 10 / 9 -> 26 (the take-off's and landing's squash), J21 10; 5 -> 14; 8, J24 8 -> 24 (the cross-fade
 //     onto the old animator's rail stances, P4 replaces it)
 //   - the beats must read on a phone: each at least 20 px (PLAN 3.3)
+//   - the look (P2): the head on the travel keeps the trick layer's limits, J35 15 deg, J36 35 deg (switch), J37 45% spotted
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSEANIM } from '../src/config.js';
 import { fullReport, verdicts, groundReport, rideVerdicts } from './jank.mjs';
 import { poseBeats } from './poseBeats.mjs';
+import { j35, j36, j37 } from './trickJank.mjs';
 import { createChannels } from '../src/render/poseAnim/channels.js';
 import { toArc, fromArc } from '../src/render/poseAnim/arms.js';
 
@@ -75,3 +77,7 @@ test('arms: a hand target goes to an arc and back to the same place', () => {
     for (let i = 0; i < 3; i++) assert.ok(Math.abs(t[i] - p[i]) < 1e-6, `${side} ${t} vs ${p}`);
   }
 });
+
+test('the look J35: the head on the travel, regular (15 deg)', (tc) => { const r = j35(); tc.diagnostic(JSON.stringify(r.R)); assert.ok(r.worst <= 15, `${r.worst}`); });
+test('the look J36: the head on the travel, switch (35 deg)', (tc) => { const r = j36(); tc.diagnostic(JSON.stringify(r.R)); assert.ok(r.worst <= 35, `${r.worst}`); });
+test('the look J37: a steady spin spots the travel 45% of the time or more', (tc) => { const r = j37(); tc.diagnostic(`${r.share.toFixed(0)}% of ${r.n}`); assert.ok(r.share >= 45, `${r.share}`); });
