@@ -45,12 +45,14 @@ function sampleFrames(tab, u, out) {
   for (const k in a) out[k] = a[k] + (b[k] - a[k]) * f;
   return out;
 }
-const _pr = {};
+const _pr = {}, _ld = {}, _rl = {};
 /** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
 export const GRAB_OUT = [0.12, 0.3];
 /** (plan step 3) the arm balance layer: the counter's full turn rate (deg/s), the compression's fade (s), the noise's weight */
 /** s: (step 5) a clean landing's PerfectLanding rise holds this long after the absorb, then lets go over this */
 export const LAND_RISE = [0.75, 0.5];
+/** rad: (step 5) a landing's yaw off its travel starts to show landLeft / landRight here (their 5 deg clean), in full here */
+export const LAND_OFF = [0.09, 1.6];
 /** A sequence's hip height (hipY per key) at phase f, linear between keys, held at the ends. */
 function seqHip(q, f) {
   const k = q.keys, h = q.hipY;
@@ -108,7 +110,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   let slashSide = 1;
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
-  let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1;
+  let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1, landYaw = null;
   // (P5) the responses: a finger down, a side flick, the arms' check, a dip
   let flinchT = 9, flickT = 9, flickDir = 1, checkT = 9, dipT = 9, dipK = 0, windSign = 1;
   let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY;
@@ -149,10 +151,10 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // boardslide, the other way for a lipslide and the blunts, one end on it for the slides. A crouch-scrub clip is
       // one frame (held), a loop clip turns
       const tab = RD[s.grind.style];
-      if (tab.length > 1) sampleFrames(tab, time / RAIL_LOOP, _pr); else Object.assign(_pr, tab[0]);
+      if (tab.length > 1) sampleFrames(tab, time / RAIL_LOOP, _rl); else Object.assign(_rl, tab[0]);
       // (step 4) a stance change across the rail (a boardslide to a lipslide: the board half a turn round) turns
       // through the 50-50, the board's way along the rail, never past its back
-      for (const n in _pr) if (ANGLES.has(n)) { const d = wrapA(_pr[n] - ch.x[n]); want[n] = Math.abs(d) > 2.4 && Math.abs(_pr[n]) < Math.PI ? _pr[n] : ch.x[n] + d; } else want[n] = _pr[n];
+      for (const n in _rl) if (ANGLES.has(n)) { const d = wrapA(_rl[n] - ch.x[n]); want[n] = Math.abs(d) > 2.4 && Math.abs(_rl[n]) < Math.PI ? _rl[n] : ch.x[n] + d; } else want[n] = _rl[n];
       // (step 4) the lock: the fold scales with the drop onto the rail (the owner's reference footage: a hop on from
       // the snow barely gives, a drop from a gap folds deep, to the rail clip's deepest frame, and holds 0.5 to 0.8 s
       // with the hands low and wide: RailLand; a board landed across the rail RailLandBoardLeft / Right's arms)
@@ -160,7 +162,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (lockT < hold + RAILSEQ.OUT) {
         const k = lockT < RAILSEQ.IN ? smooth01(lockT / RAILSEQ.IN) : lockT < hold ? 1 : 1 - smooth01((lockT - hold) / RAILSEQ.OUT);
         want.hipY -= (RAILSEQ.DIP + RAILSEQ.DEEP * lockK) * k;
-        const by = _pr.bYaw || 0, L = by > 0.8 ? RS.landR : by < -0.8 ? RS.landL : RS.land;
+        const by = _rl.bYaw || 0, L = by > 0.8 ? RS.landR : by < -0.8 ? RS.landL : RS.land;
         mixArms(want, sampleArms(L, 0, false, _h), k * (0.25 + 0.75 * lockK));
       }
       // (step 4) in the pop zone: RailPrepare, the crouch before the pop (their stretch 0.70 to 0.62 against the
@@ -228,12 +230,22 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // the landing: absorb, hold, then the STOMP's rebound or the recovery, then the ride
       if (landT < 2) {
         const hold = SEQ.LAND_HOLD[landGrade] ?? SEQ.LAND_HOLD.CLEAN;
+        // (step 5) a landing off its line (the sim's yawOff: the board's yaw to its travel, + turned left): Shredders'
+        // landLeft / landRight over their 0.33 s, by how far off (full at LAND_OFF[1] rad), out over the next 0.3 s
+        if (landYaw !== null && Math.abs(landYaw) > LAND_OFF[0]) {
+          const w = smooth01((Math.abs(landYaw) - LAND_OFF[0]) / (LAND_OFF[1] - LAND_OFF[0])) * (1 - smooth01((landT - 0.33) / 0.3));
+          if (w > 0.001) {
+            const tab = landYaw > 0 ? GD.landL : GD.landR, x = Math.min(1, landT / 0.33) * (tab.length - 1), i = Math.min(tab.length - 2, Math.floor(x)), f = x - i;
+            for (const k in tab[i]) _ld[k] = tab[i][k] + (tab[i + 1][k] - tab[i][k]) * f;
+            mixP(_ld, w);
+          }
+        }
         const sk = landGrade === 'SKETCHY' || landGrade === 'HARD';
         const deep = landGrade === 'STOMPED' ? 1.15 : landGrade === 'HARD' ? 1.2 : 1;
         if (landT < SEQ.LAND_IN + hold) {
           // landStraight, or landStraightDeep for a STOMP or a hard landing; a hop barely folds
           mix(deep !== 1 ? POSES.LAND_DEEP : POSES.LAND, landGrade === 'HOP' ? 0.45 : 1);
-          if (landOff > 0) { want.twist += landSide * 0.4 * landOff; want.side += landSide * 0.25 * landOff; want.roll += landSide * 0.1 * landOff; want.hipX -= 0.04 * landOff; }
+          if (landOff > 0 && landYaw === null) { want.twist += landSide * 0.4 * landOff; want.side += landSide * 0.25 * landOff; want.roll += landSide * 0.1 * landOff; want.hipX -= 0.04 * landOff; }
           // (step 5) a sketchy landing: the hands thrown out by Shredders' LandDragLeft / Right, toward the way it slid
           if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22); mixArms(want, sampleArms(landSide > 0 ? LS.dragR : LS.dragL, landT / LS.dragL.len, false, _h), 0.85); }
           // the board's settle is slower on a landing (Shredders' board position +0.3 s)
@@ -515,7 +527,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
           landGrade = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.grade || 'CLEAN';
           // (P6) landLeft / landRight: a landing off its line (the judge's error, 0 clean) twists and leans the body
           // toward the way the rotation was going (over-rotated) or the carve
-          landOff = clamp(((e.e ?? 0) - 0.08) / 0.5, 0, 1); landSide = trickKind === 'spin' ? trickSign : (lastEdge >= 0 ? 1 : -1);
+          landOff = clamp(((e.e ?? 0) - 0.08) / 0.5, 0, 1); landYaw = Number.isFinite(e.yawOff) ? e.yawOff : null; landSide = trickKind === 'spin' ? trickSign : (lastEdge >= 0 ? 1 : -1);
           // a hop barely folds: the absorb's depth by air time
           if ((e.airTime ?? airTotal) < 0.35 && landGrade !== 'STOMPED') landGrade = 'HOP';
           break;
