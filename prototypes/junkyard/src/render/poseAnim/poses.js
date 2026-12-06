@@ -56,7 +56,8 @@ export const POSES = {
   POP: P({ ...SP.pop, hipY: SP.pop.hipY - 0.06, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
   // (P10) the air: theirs mid-air; the hips stay up, the board comes up to the legs (bY)
   AIR: P({ ...SP.air, ...airBody(SP.air), headP: 0.1, headY: 0.85, knee: 0.1 }),
-  // (P10) a spin's tuck: theirs (upright, the hips turned into the spin, the arms wrapped)
+  // (P10) a spin's tuck: theirs, committed (spinLeftSlow: knees 123, chest 33 deg over; their upright spinleft read as
+  // standing in the air)
   SPIN: P({ ...SP.spin, ...airBody(SP.spin), headY: 1.1, headP: 0.1 }),
   // (P10) a flip's ball: theirs
   BALL: P({ ...SP.ball, ...airBody(SP.ball), headP: 0.45, knee: 0.0 }),
