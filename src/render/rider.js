@@ -1407,8 +1407,9 @@ export class RiderRig {
     this.modular.bodySlot.visible = useModularBody;
     this.modular.headSlot.visible = useModularBody;
     this.modular.vehicleSlot.visible = modularVehReady;
-    if (this.toy && this.toy.ready) {
-      // Toy rider is skinned onto the procedural joints: keep them posing, hide the static outfit.
+    if (this.toy && this.toy.active) {
+      // Toy rider is skinned onto the procedural joints: keep them posing, hide the static outfit. This holds
+      // while its parts are still loading too, so the old modular rider never flashes up before the toy one.
       this.bodyGroup.visible = true;
       this.modular.bodySlot.visible = false;
       this.modular.headSlot.visible = false;
