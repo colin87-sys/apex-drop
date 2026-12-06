@@ -186,7 +186,7 @@ export function createTricks(r, emit) {
   function spin(sign, D, kind = 'spin', minHalves = 1, flick = null, full = true, thrown = false) {
     const t = commit({ kind, sign, flick, progress: 0, done: false, leftAtStart: D }, 'yaw', sign, thrown);
     // the tier caps the rate (a LATE take-off turns slower, so fewer half turns fit) and the half turns
-    const cap = kind === 'spin' ? t.tier.flick : t.tier.holdMax;
+    const cap = Math.min(kind === 'spin' ? t.tier.flick : t.tier.holdMax, TRICK.FILL ? TRICK.PACE_FLICK : Infinity);
     const half = Math.max(TRICK.HALF_TURN_TIME, PI / cap);
     // with all the air: the half turns that fit; with a share of a bigger air: the nearest count (a little over the
     // share is fine, there is air after it)
@@ -298,7 +298,7 @@ export function createTricks(r, emit) {
     const unit = a.kind === 'flip' ? 2 * PI : PI;
     if (a.kind === 'flip' ? a.target >= tier.flips * 2 * PI : a.target >= Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * PI) return false;
     const need = (remaining(a) + unit) / until;
-    const cap = Math.min(pace, a.kind === 'flip' ? (2 * PI) / TRICK.FLIP_MIN : Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax));
+    const cap = Math.min(pace, a.kind === 'flip' ? (2 * PI) / (TRICK.FILL ? TRICK.FILL_FLIP_MIN : TRICK.FLIP_MIN) : Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax, TRICK.FILL ? TRICK.PACE_HOLD : Infinity));
     if (need > cap) return false;
     a.target += unit;
     a.rate = Math.max(a.rate, need);
@@ -519,7 +519,7 @@ export function createTricks(r, emit) {
           if (TRICK.FILL && held && st.flickHold && !st.queue.length && !a.checked) {
             // A2: a held finger goes bigger: every half turn (flip) that fits by the trick's end at the hold pace is
             // added, and the turn speeds up to it smoothly (HOLD_RAMP), to end where it was sized to end
-            const pace = a.kind === 'flip' ? (2 * PI) / TRICK.HOLD_FLIP_TIME : a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE;
+            const pace = a.kind === 'flip' ? (2 * PI) / TRICK.HOLD_FLIP_TIME_FILL : Math.min(a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE, TRICK.PACE_HOLD);
             const until = a.kind === 'flip' ? left - descent() : Math.min((a.endAt ?? r.time) - r.time, left - descent());
             if (until > 0.05) {
               const tier = a.tier || SET.TIERS[SET.TIERS.length - 1], unit = a.kind === 'flip' ? 2 * PI : PI;

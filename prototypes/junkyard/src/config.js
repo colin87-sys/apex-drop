@@ -418,7 +418,7 @@ export const JIB = {
   STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
   FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
   HALF_TIME: 1.5, // s at half, then nothing
-  SWITCH_UP_TIME: 0.22,
+  SWITCH_UP_TIME: 0.36, // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
   SWITCH_UP_MIN_LEFT: 0.25, // s of rail: under this a switch-up is a pop off with a 180
   SWITCH_UP_COUNTED: 2,
   RAIL_MUL_STEP: 0.25,
@@ -790,9 +790,13 @@ export const TRICK = {
   // half of what is left. In the descent no new trick or shifty starts (a soft tick says no). false: today's
   // director (CHAIN_SHARE, the late shifty, the flourish twist, the latch going bigger)
   FILL: true,
+  // spin and flip pace (coin's pick: match Shredders, about 350 deg/s; the calm lifecycle only: FILL off keeps the old tiers)
+  PACE_FLICK: 420 * DEG, // a flicked spin or cork never turns faster than this (was the tier's 640)
+  PACE_HOLD: 500 * DEG, // a held one goes bigger no faster than this (was 760 to 880)
+  HOLD_FLIP_TIME_FILL: 0.9, // a held flip takes this long (was 0.55)
   FILL_RATE: 360 * DEG,
   FILL_RATE_MIN: 240 * DEG,
-  FILL_FLIP_MIN: 0.6, FILL_FLIP_MAX: 1.4, // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  FILL_FLIP_MIN: 0.95, FILL_FLIP_MAX: 1.6, // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
   DESCENT: 0.55, DESCENT_SHORT: 0.45, DESCENT_SHORT_BELOW: 1.2,
   HOLD_RAMP: 3000 * DEG, // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
   SHIFTY_MIN: 0.3, // s: a shifty is never squeezed under this; with less air than that, nothing

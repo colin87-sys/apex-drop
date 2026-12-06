@@ -94,7 +94,7 @@ row('rail-switch-up', 20, (seed) => {
   const { h, jib, st, jit } = rig(seed, 'GRIND');
   h.run(100);
   h.flick(jit.deg('down'), { len: jit.len(60), ms: jit.ms(95), bow: jit.bow() });
-  h.run(300);
+  h.run(480); // (the pivot takes JIB.SWITCH_UP_TIME, 0.36 s)
   if (st.pops.length) return 'popped';
   return st.switched === 1 && jib.rail.switchUps === 1 ? true : `switch-ups ${st.switched}`;
 });

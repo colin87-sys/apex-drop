@@ -77,7 +77,7 @@ test('one axis: on 3.2 s, up then left waits: the flip keeps its rate, the spin 
   assert.equal(starts.length, 2);
   const gap = starts[1].t - done.t;
   assert.ok(gap >= TRICK.AXIS_GAP - 1e-6 && gap <= TRICK.AXIS_GAP + DT + 1e-6, `gap ${gap.toFixed(3)}`);
-  assert.deepEqual(names, ['BACKFLIP', 'FS 360']);
+  assert.deepEqual(names, ['BACKFLIP', 'FS 180']); // (flip pace, about 350 deg/s: the flip takes longer, so the spin after it is a half turn)
   assert.ok(Math.abs(land.e) < 1e-6, `landing error ${land.e}`);
 });
 

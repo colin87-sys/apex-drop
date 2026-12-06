@@ -150,8 +150,8 @@ test('carve-set: lean into the lip the way of the spin, duck, PERFECT POP, flick
   assert.equal(starts[0].tier, 'WOUND');
   const spin = land.tricks.find((t) => t.family === 'spin');
   assert.ok(spin, land.tricks.map((t) => t.name).join());
-  // (active-reload A2: the held spin ends at the descent, 0.55 s before touchdown, so 900 on this air; was 1080)
-  assert.ok(Number(spin.name.match(/(\d+)$/)[1]) >= 900, spin.name);
+  // (active-reload A2: the held spin ends at the descent, 0.55 s before touchdown; spin pace about 350 deg/s: 540 on this air, was 900)
+  assert.ok(Number(spin.name.match(/(\d+)$/)[1]) >= 540, spin.name);
   assert.notEqual(land.grade, 'SKETCHY');
 });
 
@@ -159,7 +159,7 @@ test('normal play: no carve, PERFECT POP, flick at once: SET, as big as before t
   const { starts, land } = ride({ flick: ['left', 0.05], hold: 2.0 });
   assert.equal(starts[0].tier, 'SET');
   const spin = land.tricks.find((t) => t.family === 'spin');
-  assert.ok(Number(spin.name.match(/(\d+)$/)[1]) >= 900, spin.name);
+  assert.ok(Number(spin.name.match(/(\d+)$/)[1]) >= 720, spin.name); // (spin pace about 350 deg/s; was 900)
 });
 
 test('hardway: lean left, spin right: HARDWAY, a point down', () => {
@@ -177,11 +177,11 @@ test('late-flick: no pop, a flick 0.6 s into the air: LATE, 360 at most', () => 
   assert.ok(Number(spin.name.match(/(\d+)$/)[1]) <= 360, spin.name);
 });
 
-test('the flat base powers flips: no lean, duck, PERFECT POP, flick up, keep: WOUND, a double or more', () => {
+test('the flat base powers flips: no lean, duck, PERFECT POP, flick up, keep: WOUND, a flip or more', () => {
   assert.equal(ride({ flick: ['up', 0.05], hold: 2.2 }).starts[0].tier, 'SET'); // (A1: no duck, no top tier)
   const { starts, land } = ride({ duck: (t) => t > 0.3 && t < 1.0, flick: ['up', 0.05], hold: 2.2 });
   assert.equal(starts[0].tier, 'WOUND');
-  assert.ok(land.tricks.some((t) => /DOUBLE|TRIPLE/.test(t.name)), land.tricks.map((t) => t.name).join());
+  assert.ok(land.tricks.some((t) => /BACKFLIP|FRONTFLIP|DOUBLE|TRIPLE/.test(t.name)), land.tricks.map((t) => t.name).join()); // (flip pace about 350 deg/s: one flip on this air, was a double)
 });
 
 test('the duck charges: on the kicker a little higher and a loaded set; off it a higher pop that counts like a PERFECT POP', () => {
