@@ -1,13 +1,18 @@
 // The glacier PLAY LAYER: assists on top of the faithful map, as data. Read by the shared systems as `PARAMS.play` (sim/rider.js, sim/predict.js); map 1 has none.
 // Nothing here moves, resizes or alters a feature or the terrain, and no collision code is glacier-specific: these are the engine's own assist mechanisms
 // (hop-on, line magnets, the air rail lock and magnet, the edge guide) given wider windows on this map. GLACIER.PLAY_ASSIST (env JJ_GLACIER_PLAY=0) turns it off.
+import { GLACIER } from './adapt.js';
 const DEG = Math.PI / 180;
 
-/** The playable region (tools/glacier/play-region.mjs, MARGIN 60 m): every feature, run line (A to E, fall, sbx), gate pole and the lift stations, plus 60 m. Outside it is
+/** The playable region (tools/glacier/play-region.mjs, MARGIN 60 m): every feature, run line (A to E, fall, sbx, V), gate pole and the lift stations, plus 60 m. Outside it is
  *  dead space (no feature within 60 m, on no route; 30% of the band). Keys are (pz, left px, right px), linear between. The band of LIMIT_KEYS (the faithful bounds) is untouched. */
 export const REGION = {
   pz: [-130, -70, -10, 50, 110, 170, 230, 290, 350, 410, 470, 530, 590, 615.3, 650, 710, 770, 830, 890, 950, 1010, 1070, 1130, 1190, 1250, 1310, 1370, 1430, 1490, 1550, 1610, 1660.6, 1670, 1730, 1740],
-  left: [-182, -182, -182, -182, -280, -293, -304, -309, -343, -348, -365, -365, -443, -443, -443, -443, -443, -443, -443, -428, -417, -361, -343, -654, -654, -654, -740, -740, -740, -740, -740, -740, -708, -501, -466],
+  // S1 (backcountry flow): the left edge opens for pz 710 to 1190 to the south shelf and bowl of line V (tools/glacier/play-region.mjs with line V as an input, then its cliff guard: no edge point within 15 m of
+  // ground over 45 degrees facing away from the park, bearing 140..230). JJ_GLACIER_BC=0 keeps the first values (-443 from pz 590 to 830, then -428, -417, -361, -343).
+  left: GLACIER.BACKCOUNTRY
+    ? [-182, -182, -182, -182, -280, -293, -304, -309, -343, -348, -365, -365, -443, -443, -443, -437, -437, -452, -492, -512, -512, -503, -491, -654, -654, -654, -740, -740, -740, -740, -740, -740, -708, -501, -466]
+    : [-182, -182, -182, -182, -280, -293, -304, -309, -343, -348, -365, -365, -443, -443, -443, -443, -443, -443, -443, -428, -417, -361, -343, -654, -654, -654, -740, -740, -740, -740, -740, -740, -708, -501, -466],
   right: [70, 70, 70, 70, 70, 241, 297, 328, 340, 340, 340, 340, 340, 340, 340, 340, 333, 307, 298, 298, 298, 298, 262, 262, 270, 270, 273, 273, 273, 273, 273, 273, 273, 63, 63],
 };
 /** The region's edge at pz (linear between keys): [left, right]. */

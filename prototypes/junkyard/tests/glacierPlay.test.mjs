@@ -200,7 +200,7 @@ test('P6: the playable region holds every feature, run line and gate, and lies i
   const miss = [];
   for (const k of L.KICKERS) if (!inside(k.c[0], k.c[1])) miss.push(k.id);
   for (const q of RAILS_Q) for (let s = 0; s <= q.length; s += 2) { const p = railAt(q, s, {}); if (!inside(p.x, p.z)) { miss.push(q.id); break; } }
-  for (const n of ['A', 'B', 'C', 'D', 'E', 'fall', 'sbx']) for (const p of L.LINES[n]) if (!inside(p[0], p[1])) { miss.push('line ' + n); break; }
+  for (const n of ['A', 'B', 'C', 'D', 'E', 'fall', 'sbx', ...(L.LINES.V ? ['V'] : [])]) for (const p of L.LINES[n]) if (!inside(p[0], p[1])) { miss.push('line ' + n); break; }
   for (const p of L.POLES) if (!inside(p.px, p.pz)) miss.push(p.id);
   assert.deepEqual(miss, []);
   const K = L.LIMIT_KEYS, band = (z) => { let i = 0; while (i + 2 < K.pz.length && z > K.pz[i + 1]) i++; const t = (z - K.pz[i]) / (K.pz[i + 1] - K.pz[i]); return [K.left[i] + (K.left[i + 1] - K.left[i]) * t, K.right[i] + (K.right[i + 1] - K.right[i]) * t]; };

@@ -43,6 +43,10 @@ export const GLACIER = {
   PLAY_ASSIST: flag('JJ_GLACIER_PLAY', true),
   /** D19: the predictive, smooth capture inside the play layer (sim/approachPredict.js; PLAY.predict). Off (JJ_GLACIER_PREDICT=0, or the play layer off) is the D18 layer exactly. */
   PLAY_PREDICT: flag('JJ_GLACIER_PREDICT', true),
+  /** Backcountry flow (PLAN backcountry-flow S1): the playable region opens to the south shelf and bowl of the video, and line V exists. Off (JJ_GLACIER_BC=0) is the old region and no line V. */
+  BACKCOUNTRY: flag('JJ_GLACIER_BC', true),
+  /** The snowmobile (S3): the tow button, the sim and the sled. Off (JJ_GLACIER_SLED=0): no `PARAMS.sled`, no button. */
+  SLED: flag('JJ_GLACIER_SLED', true),
 };
 
 /** The design speed of a jump: the real speed whose flight meets the real landing at the smallest angle, mapped (AD1). */

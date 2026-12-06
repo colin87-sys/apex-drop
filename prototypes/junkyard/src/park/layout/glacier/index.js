@@ -11,6 +11,7 @@ import { makeRespawns } from './respawns.js';
 import { GLACIER, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 import { PLAY, START } from './play.js';
+import { VIDEO_LINE } from './data/videoline.js';
 
 const ACTIVE = CHOSEN === 'glacier';
 const DEG = Math.PI / 180;
@@ -117,7 +118,7 @@ function sbxLine() {
   for (const [, a, b] of GATE_ORDER) pts.push([(p[a].px + p[b].px) / 2, (p[a].pz + p[b].pz) / 2]);
   return densify(pts, 10);
 }
-export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts } : {};
+export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts, ...(GLACIER.BACKCOUNTRY ? { V: densify(VIDEO_LINE.pts, 25) } : {}) } : {};
 export const START_PAD = PLAY_ON ? { id: 'S0', name: 'Start row', px0: START.row.px0, px1: START.row.px1, pz0: START.row.pz - 2, pz1: START.row.pz + 2 } : { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (D20: the start row across the crest with the play layer; the faithful start is the lift top station)
 export const CHECKPOINTS = [];
 // finish: the lift bottom station, a zone of 45 m around it, or pz above 1700 (PLAN 3.4)
