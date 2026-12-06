@@ -337,6 +337,11 @@ export function createSfx() {
           burst({ type: 'bandpass', freq: 220, q: 0.9, a: 0.02, d: 0.45, peak: 0.45, to: 900 });
           tone(523.3, { d: 0.25, peak: 0.12, type: 'triangle' }); tone(784, { d: 0.4, peak: 0.12, type: 'triangle', at: 0.07 });
           break;
+        case 'diamond': // a frame of the diamond run: a whoosh and a chime a fourth up per frame; the run ends on a chord
+          burst({ type: 'bandpass', freq: 400, q: 1.1, a: 0.01, d: 0.18, peak: 0.25, to: 1400 });
+          tone(659.3 * Math.pow(2, (5 * Math.min(4, (o.n || 1) - 1)) / 12), { d: 0.18, peak: 0.1, type: 'triangle' });
+          if (o.run) for (const [f, at] of [[1046.5, 0.05], [1318.5, 0.1], [1568, 0.15]]) tone(f, { d: 0.5, peak: 0.08, type: 'triangle', at });
+          break;
         case 'rim': tone(120, { d: 0.3, peak: 0.3 }); burst({ freq: 300, d: 0.12, peak: 0.3 }); break;
         case 'close': burst({ type: 'bandpass', freq: 2600, q: 1.2, a: 0.01, d: 0.22, peak: 0.4, to: 700 }); break; // a wind rip
         case 'gate': tone(990 * Math.pow(2, Math.min(6, (o.n || 1) - 1) / 12), { d: 0.12, peak: 0.12, type: 'square' }); break; // a tick a semitone up through a set
@@ -404,6 +409,8 @@ export function createSfx() {
       if (e.type === 'bonk') sfx.play('bonk', { id: e.id, kind: e.kind });
       if (e.type === 'hoop' && e.through) sfx.play(e.h1 === false ? 'thread' : 'bonk', { id: 'H1' });
       if (e.type === 'hoop' && !e.through && e.rim) sfx.play('rim');
+      if (e.type === 'diamond' && e.through) sfx.play('diamond', { n: e.n });
+      if (e.type === 'diamond-run') sfx.play('diamond', { n: e.of, run: true });
       if (e.type === 'gate') sfx.play('gate', { n: e.n });
       if (e.type === 'knock') sfx.play('knock', { kind: OBJECT_BY_ID[e.id]?.kind, all: e.n === e.of });
       if (e.type === 'scrap') sfx.play('scrap', { n: e.n });

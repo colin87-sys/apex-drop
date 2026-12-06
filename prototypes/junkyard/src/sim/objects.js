@@ -31,6 +31,7 @@ import { HOOP_ZONE, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { GAPS } from '../park/layout.js';
 import { snowAt } from '../park/terrain.js';
 import { hyp } from './hyp.js';
+import { createDiamondSense } from './diamonds.js';
 
 const H1 = { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HOOP_MAGNET, gap: GAPS.find((g) => g.through === HOOP_ZONE.id) || null };
 
@@ -110,6 +111,7 @@ export function createObjectSense(emit, addMeter = null) {
     gates: { set: null, n: 0, last: null },
     mode: null, lastZ: -Infinity,
   };
+  const diamonds = createDiamondSense(emit);
   const reset = () => { st.knocked.clear(); st.scrap.clear(); st.sprayed.clear(); st.near.clear(); st.gates = { set: null, n: 0, last: null }; };
 
   /** The armed ring's magnet: pull toward its centre where the rider crosses its plane. */
@@ -140,6 +142,7 @@ export function createObjectSense(emit, addMeter = null) {
 
   function step(r, ox, oy, oz, ev0 = r.events.length) {
     if (!OBJ_CFG.ON) return;
+    diamonds.step(r, ox, oy, oz); // the diamond run's frames (sim/diamonds.js)
     // a new air, a respawn or a lift (the rider jumps back up the hill)
     if (r.mode === MODE_AIR && st.mode !== MODE_AIR) st.air.clear();
     if (r.z < st.lastZ - 30) reset();

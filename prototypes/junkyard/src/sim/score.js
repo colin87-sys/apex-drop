@@ -414,6 +414,12 @@ export function createScore() {
         else if (e.through && !e.h1) addObject(e.label || 'THREAD', e.points ?? OBJECTS.THREAD, 'gap');
         else if (e.rim) addObject('RIM', OBJECTS.RIM_POINTS);
         break;
+      // the diamond run (sim/diamonds.js): each frame threaded, then the whole run in one air
+      case 'diamond': if (e.through) addObject('DIAMOND', OBJECTS.DIAMOND, 'other', `DIAMOND:${e.id}:${e.i}`); break;
+      case 'diamond-run':
+        addObject(e.label || 'DIAMOND RUN', OBJECTS.DIAMOND_RUN, 'gap');
+        s.out.push({ type: 'diamond-run', label: e.label || 'DIAMOND RUN' });
+        break;
       case 'gate':
         addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1));
         // round 2 N4 (plan 5.3): SLALOM CLEAN, every gate of a set in one pass, and its banner
