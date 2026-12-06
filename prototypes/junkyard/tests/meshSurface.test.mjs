@@ -11,17 +11,21 @@ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>>
 
 // an independent reading of the same definition: every triangle, edge functions normalised by the plan area
 function brute(tri, px, pz) {
-  let top = -Infinity;
+  let top = -Infinity, loose = -Infinity;
   for (let t = 0; t < tri.length; t += 9) {
     const ax = tri[t], ay = tri[t + 1], az = tri[t + 2], bx = tri[t + 3], by = tri[t + 4], bz = tri[t + 5], cx = tri[t + 6], cy = tri[t + 7], cz = tri[t + 8];
     const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
     if (Math.abs(area) < 1e-12) continue;
     const w0 = ((bx - px) * (cz - pz) - (bz - pz) * (cx - px)) / area, w1 = ((cx - px) * (az - pz) - (cz - pz) * (ax - px)) / area, w2 = 1 - w0 - w1;
-    if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
     const y = w0 * ay + w1 * by + w2 * cy;
-    if (y > top) top = y;
+    if (w0 >= -1e-6 && w1 >= -1e-6 && w2 >= -1e-6) { if (y > top) top = y; continue; }
+    // the margin pass: the distance outside each edge in metres = weight x altitude = weight x |area| / edge length
+    const ar = Math.abs(area);
+    if (w0 * ar / Math.hypot(cx - bx, cz - bz) < -1e-3 || w1 * ar / Math.hypot(ax - cx, az - cz) < -1e-3 || w2 * ar / Math.hypot(bx - ax, bz - az) < -1e-3) continue;
+    const yc = Math.min(Math.max(y, Math.min(ay, by, cy)), Math.max(ay, by, cy));
+    if (yc > loose) loose = yc;
   }
-  return top;
+  return top > -Infinity ? top : loose;
 }
 
 const SIX = { LK2: 'a parametric kicker', LJ4: 'a Jump Takeoff', MJ20: 'an angle take-off', UP1: 'the superpipe', MH1: 'Hip 04', O001: 'a glacier body' };
@@ -62,7 +66,7 @@ test('E1: every triangle vertex of every mesh in the six is found (no cell list 
   }
 });
 
-test('E1: edge tolerance 1e-6, vertical triangles skipped, the highest of an overhang wins, -Infinity outside', () => {
+test('E1: edge tolerance 1 mm, vertical triangles skipped, the highest of an overhang wins, -Infinity outside', () => {
   // two triangles over a unit square at heights 1 and (an overhang) 3, plus a vertical wall triangle
   const tri = new Float32Array([
     0, 1, 0, 1, 1, 0, 0, 1, 1,  1, 1, 0, 1, 1, 1, 0, 1, 1,   // the square at y = 1
@@ -74,10 +78,11 @@ test('E1: edge tolerance 1e-6, vertical triangles skipped, the highest of an ove
   assert.equal(meshTopAt(o, 0.8, 0.8), 1);
   assert.equal(meshTopAt(o, 0.5, 0.5), 3);              // on the diagonal shared edge: the highest of the triangles that contain it
   assert.equal(meshTopAt(o, 0.5002, 0.5002), 1);
-  assert.equal(meshTopAt(o, 0.0, 0.5), 3);              // on the left edge, inside the overhang's edge tolerance
-  assert.equal(meshTopAt(o, -1e-7, 0.5), 3);            // within 1e-6 outside
-  assert.equal(meshTopAt(o, -1e-3, 0.5), -Infinity);
-  assert.equal(meshTopAt(o, 0.5, -1e-3), -Infinity);
+  assert.equal(meshTopAt(o, 0.0, 0.5), 3);              // on the left edge
+  assert.equal(meshTopAt(o, -1e-4, 0.5), 3);            // within 1 mm outside
+  assert.equal(meshTopAt(o, -3e-3, 0.5), -Infinity);
+  assert.equal(meshTopAt(o, -2e-3, 0.5), -Infinity);
+  assert.equal(meshTopAt(o, 0.5, -3e-3), -Infinity);
   assert.equal(meshTopAt(o, 5, 5), -Infinity);
   assert.equal(o.live, 3);
   const empty = makeMeshSurface({ id: 'E', tri: new Float32Array(0) });

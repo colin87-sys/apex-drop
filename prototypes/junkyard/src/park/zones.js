@@ -11,7 +11,7 @@ import { RIDE, GRIND, TAGS } from '../config.js';
 export const popZoneLength = (k) => Math.max(RIDE.POP_ZONE_LEN, k.v ? RIDE.POP_ZONE_TIME * k.v : 0);
 export const POP_ZONES = KICKERS.map((k) => {
   const { lip } = kickerSpan(k);
-  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H, fr: k.turned && k.rot ? rotFrame(k) : null };
+  return { id: k.id, px0: k.c[0] + (k.popU ? k.popU[0] : -k.W / 2), px1: k.c[0] + (k.popU ? k.popU[1] : k.W / 2), pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H, fr: k.turned && k.rot ? rotFrame(k) : null };
 });
 
 // Rail gold zones are time based (the last GRIND.POP_ZONE_TIME seconds of the rail): the sim decides at runtime.

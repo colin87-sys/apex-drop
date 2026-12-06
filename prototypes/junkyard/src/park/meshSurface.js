@@ -5,16 +5,23 @@
 //   meshTopAt(o, px, pz)              the highest plane height of the triangles of that cell that contain the point in plan; -Infinity if none
 //   meshAddAt(o, px, pz, base)        max(0, top - base): what the surface adds to the terrain
 //   meshOutline(o, baseAt)            the convex hull in plan of the vertices more than 0.2 m above the terrain (for footprints.js)
-// meshTopAt and meshAddAt do not allocate. A triangle contains a point when its barycentric weights are all >= -EDGE (1e-6);
-// a triangle with no plan area (vertical in plan) is skipped.
+// meshTopAt and meshAddAt do not allocate. Containment is two passes. First the plan's rule: a triangle contains the point when its barycentric
+// weights are all >= -EDGE (1e-6), and the answer is the highest plane height among those. Only if no triangle contains the point, a second pass
+// accepts a triangle whose plan is within MARGIN (1 mm) of the point (its height clamped to the triangle's own vertex heights). D4/D5 finding: a
+// point that lies exactly on the OUTER edge of a mesh in the spec (the first transition vertex is the back edge of 44 kickers) falls 0.3 to
+// 0.5 mm outside the built mesh, because the spec's vertices are good to 0.1 mm and its matrices to 5 decimals ("a point 40 m from the root moves
+// under 1 mm", spec formats.precision) and the triangles are Float32 in the map frame (6e-5 m at 1,000 m). MARGIN is the spec's own stated
+// precision. Seams between triangles are exact (neighbours share their Float32 vertices), so the margin never changes an answer inside a mesh.
+// A triangle with no plan area (vertical in plan) is skipped.
 export const CELL = 2;
 export const EDGE = 1e-6;
+export const MARGIN = 1e-3;
 const MIN_AREA2 = 1e-12; // twice the plan area under which a triangle is vertical in plan
 
 export function makeMeshSurface({ id, tri }) {
   const n = Math.floor(tri.length / 9);
   // per triangle, the barycentric form (Float64): weights l1, l2 from the point, l3 = 1 - l1 - l2, and the three heights
-  const bar = new Float64Array(n * 9); // cx, cz, a, b, c, d, yA, yB, yC   (l1 = a (px-cx) + b (pz-cz), l2 = c (px-cx) + d (pz-cz))
+  const bar = new Float64Array(n * 12); // cx, cz, a, b, c, d, yA, yB, yC, t1, t2, t3  (l1 = a (px-cx) + b (pz-cz), l2 = c (px-cx) + d (pz-cz); t = -MARGIN / altitude)
   const live = new Uint8Array(n);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let t = 0; t < n; t++) {
@@ -23,7 +30,8 @@ export function makeMeshSurface({ id, tri }) {
     const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (Math.abs(den) < MIN_AREA2) continue; // no plan area
     live[t] = 1;
-    const k = t * 9;
+    const k = t * 12, ad = Math.abs(den);
+    bar[k + 9] = -MARGIN * Math.hypot(bx - cx, bz - cz) / ad; bar[k + 10] = -MARGIN * Math.hypot(cx - ax, cz - az) / ad; bar[k + 11] = -MARGIN * Math.hypot(ax - bx, az - bz) / ad;
     bar[k] = cx; bar[k + 1] = cz; bar[k + 2] = (bz - cz) / den; bar[k + 3] = (cx - bx) / den; bar[k + 4] = (cz - az) / den; bar[k + 5] = (ax - cx) / den;
     bar[k + 6] = ay; bar[k + 7] = by; bar[k + 8] = cy;
     x0 = Math.min(x0, ax, bx, cx); x1 = Math.max(x1, ax, bx, cx); z0 = Math.min(z0, az, bz, cz); z1 = Math.max(z1, az, bz, cz);
@@ -40,7 +48,7 @@ export function makeMeshSurface({ id, tri }) {
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - x0) / CELL));
       const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / CELL)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) - z0) / CELL));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        if (touches(ax, az, bx, bz, cx, cz, x0 + i * CELL, z0 + j * CELL, x0 + (i + 1) * CELL, z0 + (j + 1) * CELL)) fn(j * nx + i, t);
+        if (touches(ax, az, bx, bz, cx, cz, x0 + i * CELL - MARGIN, z0 + j * CELL - MARGIN, x0 + (i + 1) * CELL + MARGIN, z0 + (j + 1) * CELL + MARGIN)) fn(j * nx + i, t);
       }
     }
   };
@@ -70,19 +78,22 @@ function touches(ax, az, bx, bz, cx, cz, rx0, rz0, rx1, rz1) {
 
 /** The highest plane height among the triangles of the point's cell that contain the point in plan; -Infinity if none. */
 export function meshTopAt(o, px, pz) {
-  if (px < o.x0 - EDGE || px > o.x1 + EDGE || pz < o.z0 - EDGE || pz > o.z1 + EDGE) return -Infinity;
+  if (px < o.x0 - MARGIN || px > o.x1 + MARGIN || pz < o.z0 - MARGIN || pz > o.z1 + MARGIN) return -Infinity;
   let i = ((px - o.x0) * o.inv) | 0, j = ((pz - o.z0) * o.inv) | 0;
-  if (i >= o.nx) i = o.nx - 1; if (j >= o.nz) j = o.nz - 1;
+  if (i >= o.nx) i = o.nx - 1; if (j >= o.nz) j = o.nz - 1; if (i < 0) i = 0; if (j < 0) j = 0;
   const c = j * o.nx + i, end = o.cellStart[c + 1], bar = o.bar, list = o.cellTris;
-  let top = -Infinity;
+  let top = -Infinity, loose = -Infinity;
   for (let k = o.cellStart[c]; k < end; k++) {
-    const q = list[k] * 9, dx = px - bar[q], dz = pz - bar[q + 1];
+    const q = list[k] * 12, dx = px - bar[q], dz = pz - bar[q + 1];
     const l1 = bar[q + 2] * dx + bar[q + 3] * dz, l2 = bar[q + 4] * dx + bar[q + 5] * dz, l3 = 1 - l1 - l2;
-    if (l1 < -EDGE || l2 < -EDGE || l3 < -EDGE) continue;
-    const y = l1 * bar[q + 6] + l2 * bar[q + 7] + l3 * bar[q + 8];
-    if (y > top) top = y;
+    if (l1 < bar[q + 9] || l2 < bar[q + 10] || l3 < bar[q + 11]) continue; // more than MARGIN outside an edge
+    let y = l1 * bar[q + 6] + l2 * bar[q + 7] + l3 * bar[q + 8];
+    if (l1 >= -EDGE && l2 >= -EDGE && l3 >= -EDGE) { if (y > top) top = y; continue; }
+    const lo = Math.min(bar[q + 6], bar[q + 7], bar[q + 8]), hi = Math.max(bar[q + 6], bar[q + 7], bar[q + 8]);
+    y = y < lo ? lo : y > hi ? hi : y;
+    if (y > loose) loose = y;
   }
-  return top;
+  return top > -Infinity ? top : loose;
 }
 
 /** What the surface adds to the terrain whose height is `base` at the point. */

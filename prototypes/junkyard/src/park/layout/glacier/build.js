@@ -5,8 +5,9 @@
 // 'hidden', as, ref, reason, notes }. `approx` is true for every record that is not EXACT (derived or placeholder), and
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
 import { FEATURES, STAMPS, FRAME } from './data/features.real.js';
-const PREFABS = {}; // D2: the revision 2 prefab rows are gone; gkick/gjump are rewritten from the meshes in D5 (glacier layout tests are red until then)
 import { makeProfile } from '../../profileShape.js';
+import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
+import { recordTriangles } from './meshes.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { ADAPT, GLACIER, designSpeedOf } from './adapt.js';
 
@@ -23,9 +24,6 @@ const m2 = (x, z) => { worldToMap(x, z, tmp); return [tmp[0], tmp[1]]; };
 // Placeholder tables (one place, so a measurement replaces them in one line: PLAN 7.5 AJ_PLACEHOLDER, 7.6, 7.7)
 // ---------------------------------------------------------------------------------------------------------
 export const PLACEHOLDER = {
-  SIDE_WALL_DEG: 80, // kicker and jump side walls (AD7; below the data resolution)
-  AJ_BOX_RAMP_SHARE: 0.5, // a box-only take-off: the ramp is half the mesh box
-  AJ_WIDTH_CAP: 12, // the width of a profiled non-paint jump: the mesh width includes the skirt
   RAINBOW_RISE: 0.08, // rise of a rainbow rail as a share of its span
   PAD_SIDE: 1.0, // butter pad sides: tan(45 degrees)
   WOOD_SIDE_DEG: 80, // wood pads and structures: box sides
@@ -60,117 +58,47 @@ const approxOf = (r) => r.grade !== 'EXACT';
 const shown = (r) => GLACIER.SHOW_APPROX || !approxOf(r);
 
 // ---------------------------------------------------------------------------------------------------------
-// Parametric kickers (PLAN 5.1, 7.4): the prefab's centre-line rows, scaled, pitched, rolled and turned
+// Kickers and authored take-offs (D5, PLAN 7.4 and 7.5): one path. The surface is the record's own collider mesh (E1); the rider's
+// kicker record is cut from the spec's `takeoff` block: nothing is fitted, nothing is resized.
 // ---------------------------------------------------------------------------------------------------------
-/** The centre-line polyline of a parametric kicker as [s from the root along the heading, y absolute (map py)]. */
-export function kickerPolyline(rec) {
-  const pf = PREFABS[rec.prefab];
-  const [pitch] = rec.euler_deg, [, sy, sz] = rec.scale;
-  const cp = Math.cos(pitch * DEG), sp = Math.sin(pitch * DEG), ry = rec.map[2];
-  const S = (u, v) => sz * u * cp - sy * v * sp, Y = (u, v) => ry + sy * v * cp + sz * u * sp;
-  const rows = pf.rows_uv.map(([u, v]) => [S(u, v), Y(u, v)]);
-  const front = pf.front_uv.map(([u, v]) => [S(u, v), Y(u, v)]);
-  return { rows, front, lip: rows[rows.length - 1], pf };
+const NO_KICKER = new Set(['MJ4', 'MJ25']); // the two corner berms: snow only, the spec has no take-off for them
+const TABLE = new Set(['LK31']); // take-off angle 0.09 degrees: a table (no kicker record)
+const SKEWED = /Angle|Crater|SBX/; // the 11 skewed take-offs (angle, crater, SBX): the pop zone is the top's real extent
+
+/** The mesh surface of a record: its collider parts through their matrices, in the map frame. */
+export function meshSurfaceOf(rec) {
+  return makeMeshSurface({ id: rec.id, tri: recordTriangles(rec) });
 }
 
-function gkick(rec) {
-  const { rows, front, lip, pf } = kickerPolyline(rec);
-  const rot = rotOf(rec.heading_deg), r = rot * DEG;
-  const dir = [Math.sin(r), Math.cos(r)];
-  const root = rec.map;
-  const sLip = lip[0];
-  const c = [root[0] + dir[0] * sLip, root[1] + dir[1] * sLip];
-  const pts = [...rows, ...front].map(([s, y]) => [s - sLip, y]);
-  const roll = rec.euler_deg[2];
-  const ds = designSpeedOf(rec);
-  const t = rec.takeoff;
-  const k = {
-    id: rec.id, name: `${rec.id} ${rec.prefab.replace('ParkKickFeature', 'PKF')}`, c, L: +(sLip - rows[0][0]).toFixed(3), W: +(pf.W0 * rec.scale[0]).toFixed(3),
-    H: t.lip_above_terrain_m, lip: t.takeoff_angle_deg, rot, v: ds.v, vReal: ds.vReal,
-    after: +(front[front.length - 1][0] - sLip).toFixed(3), alt: false, zone: 'glacier', noProps: true,
-    turned: true, exact: rec.grade === 'EXACT', approx: approxOf(rec), grade: rec.grade, src: rec.id,
-    profile: { c, rot, pts, halfW: (pf.W0 * rec.scale[0]) / 2, mode: 'wall', tilt: -Math.tan(roll * DEG) },
-    lipY: lip[1] - 0 , // absolute py of the lip top (map frame)
-  };
-  return k;
-}
-
-// ---------------------------------------------------------------------------------------------------------
-// Authored jumps (PLAN 7.5)
-// ---------------------------------------------------------------------------------------------------------
-/** A circular arc from (-L, y0) to (0, y1) whose tangent at the lip is `theta` (degrees), as [s, y] points. */
-function arcTo(L, y0, y1, thetaDeg, n = 24) {
-  const rise = y1 - y0, phi = Math.atan2(rise, L), th = thetaDeg * DEG;
-  const beta = 2 * (th - phi), chord = hyp(L, rise);
-  const pts = [];
-  if (Math.abs(beta) < 1e-4) { for (let i = 0; i <= n; i++) pts.push([-L + (L * i) / n, y0 + (rise * i) / n]); return pts; }
-  const R = chord / (2 * Math.sin(beta / 2));
-  // the arc starts at angle (phi - beta/2) and turns by beta; centre is to the left of the start tangent
-  const a0 = phi - beta / 2;
-  const cx = -L - R * Math.sin(a0), cy = y0 + R * Math.cos(a0);
-  for (let i = 0; i <= n; i++) {
-    const a = a0 + (beta * i) / n;
-    pts.push([cx + R * Math.sin(a), cy - R * Math.cos(a)]);
-  }
-  pts[0] = [-L, y0]; pts[n] = [0, y1];
-  return pts;
-}
-
-/** Placeholder angle of table A2 (PLAN 7.5): atan(1.45 x rise / length). Reproduced only where the spec carries it. */
-function gjump(rec) {
-  const t = rec.takeoff, pack = rec.pack || {};
-  const ds = designSpeedOf(rec);
-  const lipY = t.lip_map[2];
-  let rot, c, halfW, pts, kind, angle, L;
-  const hasPaint = !!rec.paint;
-  const prof = (t.profile_s_y || null);
-  if (hasPaint) {
-    rot = rotOf(rec.heading_deg);
-    const a = m2(...t.lip_line_xz[0]), b = m2(...t.lip_line_xz[1]);
-    c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    halfW = rec.dims.width_m / 2; L = rec.dims.length_m;
-    if (prof && !t.takeoff_angle_is_placeholder) {
-      kind = 'paint+profile';
-      pts = prof.filter((p) => p[0] <= 1e-6).map(([s, y]) => [s, y - Y0]);
-      if (pts[pts.length - 1][0] < -1e-6) pts.push([0, lipY]);
-      else pts[pts.length - 1][1] = lipY;
-      angle = t.takeoff_angle_deg;
-    } else {
-      kind = 'paint+placeholder arc';
-      angle = t.takeoff_angle_deg;
-      pts = arcTo(L, t.start_terrain_y - Y0, lipY, angle);
+/** The distance from the lip to the toe of the front face: along the heading, the first point past the lip where the surface adds nothing
+ *  to the terrain (meshAddAt = 0), found by 0.02 m steps and refined by bisection. */
+function afterOf(surface, c, rotDeg) {
+  const r = rotDeg * DEG, dx = Math.sin(r), dz = Math.cos(r), STEP = 0.02, MAX = 80;
+  const add = (s) => meshAddAt(surface, c[0] + dx * s, c[1] + dz * s, hfAt(c[0] + dx * s, c[1] + dz * s));
+  let lo = 0;
+  for (let s = STEP; s <= MAX; s += STEP) {
+    if (add(s) === 0) {
+      let hi = s; lo = s - STEP;
+      for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (add(m) === 0) hi = m; else lo = m; }
+      return +hi.toFixed(4);
     }
-  } else if (prof && t.takeoff_angle_deg != null) {
-    kind = 'profile on the pack axis';
-    rot = rotOf(rec.heading_deg);
-    c = t.lip_map.slice(0, 2);
-    halfW = Math.min(rec.dims.width_m, PLACEHOLDER.AJ_WIDTH_CAP) / 2; L = t.ramp_len_mesh_m;
-    pts = prof.filter((p) => p[0] <= 1e-6).map(([s, y]) => [s, y - Y0]);
-    if (pts[pts.length - 1][0] < -1e-6) pts.push([0, lipY]); else pts[pts.length - 1][1] = lipY;
-    angle = t.takeoff_angle_deg;
-  } else {
-    kind = 'box placeholder ramp';
-    rot = rotOf(rec.heading_deg);
-    c = t.lip_map.slice(0, 2);
-    halfW = Math.min(rec.dims.width_m, PLACEHOLDER.AJ_WIDTH_CAP) / 2;
-    L = +(rec.dims.length_m * PLACEHOLDER.AJ_BOX_RAMP_SHARE).toFixed(3);
-    // the entry height: the pack's own centre-line bin at L before its lip (the mesh height there)
-    let y0 = lipY;
-    if (prof) { let best = Infinity; for (const [s, y] of prof) if (Math.abs(s + L) < best) { best = Math.abs(s + L); y0 = y - Y0; } }
-    pts = [[-L, y0], [0, lipY]];
-    angle = Math.atan2(lipY - y0, L) / DEG;
   }
-  pts.push([0.001, -1e3]); // the lip: the surface ends there (the table beyond is terrain)
+  return MAX;
+}
+
+/** The rider's kicker record of a jump (spec `takeoff`), on a built mesh surface. */
+function gkick(rec, surface) {
+  const t = rec.takeoff, ds = designSpeedOf(rec);
+  const c = [t.lip_map[0], t.lip_map[1]], rot = rotOf(rec.heading_deg);
   const k = {
-    id: rec.id, name: `${rec.id} ${rec.prefab}`, c, L: +L.toFixed(3), W: +(halfW * 2).toFixed(3), H: t.lip_above_terrain_m, lip: +angle.toFixed(2),
-    rot, v: ds.v, vReal: ds.vReal, after: 0.5, alt: false, zone: 'glacier', noProps: true, turned: true, exact: false, approx: true, grade: rec.grade, src: rec.id,
-    placeholderAngle: !!t.takeoff_angle_is_placeholder || !(prof && t.takeoff_angle_deg != null) && !hasPaint,
-    jumpKind: kind,
-    profile: { c, rot, pts, halfW, mode: 'wall' },
-    lipY,
+    id: rec.id, name: `${rec.id} ${rec.scene_name}`, c, L: t.ramp_len_above_snow_m, W: t.top_width_m, H: t.lip_above_terrain_m, lip: t.takeoff_angle_deg,
+    rot, v: ds.v, vReal: ds.vReal, after: afterOf(surface, c, rot), alt: false, zone: 'glacier', noProps: true, turned: true, mesh: true,
+    exact: rec.grade === 'EXACT', approx: approxOf(rec), grade: rec.grade, src: rec.id, lipY: t.lip_map[2],
   };
+  if (SKEWED.test(rec.scene_name + ' ' + (rec.kind || ''))) { k.skewed = true; k.popU = [-t.top_left_t, -t.top_right_t]; } // u = -t (the engine's u points right)
   return k;
 }
+
 
 // ---------------------------------------------------------------------------------------------------------
 // Hips, pads, combo wave, wall, unmeasured structures (PLAN 7.7): placeholders inside the exact mesh box
@@ -363,15 +291,16 @@ export function build() {
   // its step (D5 kickers and jumps, D6 shapes, D7 rails) replaces the builder. Removed with them.
   const attempt = (r, fn) => { try { return fn(); } catch (e) { row(r, { status: 'not built', notes: `D2 to D6 interim: ${e.message}` }); return null; } };
 
-  for (const r of byCls.PK) {
+  const MESH_SURFACES = [];
+  for (const r of [...byCls.PK, ...byCls.AJ]) {
     if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
-    const k = attempt(r, () => gkick(r)); if (!k) continue; KICKERS.push(k);
-    row(r, { as: 'profile kicker', ref: k.id, notes: `design speed ${k.v} m/s (real ${k.vReal})` });
-  }
-  for (const r of byCls.AJ) {
-    if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
-    const k = attempt(r, () => gjump(r)); if (!k) continue; KICKERS.push(k);
-    row(r, { as: `jump: ${k.jumpKind}`, ref: k.id, approx: true, notes: k.placeholderAngle ? 'take-off angle is a placeholder' : `take-off angle ${k.lip} degrees from the pack's bins` });
+    const surface = meshSurfaceOf(r); MESH_SURFACES.push(surface);
+    if (NO_KICKER.has(r.id) || !r.takeoff) { row(r, { as: 'mesh surface (corner berm: snow only)', ref: r.id, notes: 'curved banked corner: no single riding axis, no take-off, no kicker record' }); continue; }
+    if (TABLE.has(r.id)) { // LK31: 0.09 degrees, a table, not a take-off
+      row(r, { as: 'mesh surface (table)', ref: r.id, notes: `table: true; take-off angle ${r.takeoff.takeoff_angle_deg} degrees, no kicker record`, table: true }); continue;
+    }
+    const k = gkick(r, surface); KICKERS.push(k);
+    row(r, { as: `mesh kicker${k.skewed ? ' (skewed)' : ''}`, ref: k.id, notes: `design speed ${k.v} m/s (real ${k.vReal}); take-off angle ${k.lip} degrees` });
   }
   for (const cls of ['HIP', 'PAD', 'COMBO', 'WALL']) {
     for (const r of byCls[cls]) {
@@ -447,7 +376,7 @@ export function build() {
   const START_MARK = byCls.MARK[0] ? { px: byCls.MARK[0].map[0], pz: byCls.MARK[0].map[1], py: byCls.MARK[0].map[2] } : null;
   const STAMP_LINES = STAMPS.map((s) => ({ name: s.name, kind: s.kind, nodes: s.nodes.map(([x, y, z]) => [...m2(x, z), y - Y0]), conn: s.connections }));
 
-  return { KICKERS, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
+  return { KICKERS, MESH_SURFACES, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
 }
 
 export { rotOf, m2 };

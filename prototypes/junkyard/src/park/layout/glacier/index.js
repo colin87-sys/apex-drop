@@ -32,9 +32,9 @@ export const PARAMS = {
 export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
 export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
 export const PROFILES = B.PROFILES;
-export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js); filled by the builder from D5
+export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps; D6 adds the shapes)
 /** Kicker span along the kicker's heading: foot (c - L) to the end of its front face (c + after). */
-export const kickerSpan = (k) => (k.profile ? { z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after } : { z0: k.c[1] - k.L, lip: k.c[1], z1: k.deck ? k.c[1] + k.deck + 6 : k.c[1] + k.H });
+export const kickerSpan = (k) => (k.profile || k.mesh ? { z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after } : { z0: k.c[1] - k.L, lip: k.c[1], z1: k.deck ? k.c[1] + k.deck + 6 : k.c[1] + k.H });
 
 // ---- stubs of the pz-lane mountain (never read: baseAt is the heightmap), kept so every engine module loads ----
 export const GARDEN = { DZ: 0, DY: -347, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };

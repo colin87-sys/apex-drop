@@ -36,3 +36,4 @@ export function landingOf(hAt, yLip, dmax = 120) {
   const ang = Math.atan(-(h[i20] - h[ik]) / Math.max(d[i20] - d[ik], 1e-6)) * 180 / Math.PI;
   return { table_len: +dk.toFixed(1), knuckle_drop: +(yLip - h[ik]).toFixed(2), landing_angle: +ang.toFixed(1), kind: dk < 3 ? 'step-down' : 'table' };
 }
+

@@ -434,7 +434,7 @@ const makeProfileShape = (f) => ({ f, kind: S_PROFILE, p: makeProfile(f.profile)
 // a mesh surface (E1, glacier-faithful PLAN 7.11): the snow is max(terrain, the top of its triangles)
 const makeMeshShape = (m) => ({ f: m, kind: S_MESH, m });
 const SHAPES = [
-  ...KICKERS.filter((k) => !k.profile).map(makeKicker),
+  ...KICKERS.filter((k) => !k.profile && !k.mesh).map(makeKicker),
   ...KICKERS.filter((k) => k.profile).map(makeProfileShape),
   ...(PROFILES || []).map(makeProfileShape),
   ...(MESH_SURFACES || []).map(makeMeshShape),
