@@ -2,6 +2,7 @@
 // Nothing here moves, resizes or alters a feature or the terrain, and no collision code is glacier-specific: these are the engine's own assist mechanisms
 // (hop-on, line magnets, the air rail lock and magnet, the edge guide) given wider windows on this map. GLACIER.PLAY_ASSIST (env JJ_GLACIER_PLAY=0) turns it off.
 import { GLACIER } from './adapt.js';
+import { NATURAL } from './data/natural.real.js';
 const DEG = Math.PI / 180;
 
 /** The playable region (tools/glacier/play-region.mjs, MARGIN 60 m): every feature, run line (A to E, fall, sbx, V), gate pole and the lift stations, plus 60 m. Outside it is
@@ -122,6 +123,12 @@ export const PLAY = {
   region: { range: 18, REGION },
   regionAt, // (the same edges, for the guide)
   fences: regionFences(4.5, 150).map((f) => ({ ...f, H: 1.5 })),
+  /** S4 (backcountry flow): the natural hits of the real terrain (data/natural.real.js, tools/glacier/natural-hits.mjs) and the faster snow away from every placed feature. Null when JJ_GLACIER_BC=0.
+   *   list    the hits ({ id, kind, size, rot, lip }). ahead / back: m along the heading a lip counts as ahead of a tap (6) and as just passed (10, for the glue and the take-off's name); ang: travel to `rot`; ext: a lip line counts this many m beyond each end (the thinned lips have gaps).
+   *   up      the natural pop's upward speed by size (the kickers' perfect pop, config LAUNCH.PERFECT_POP_UP); no speed is added.
+   *   launch  the launch law off a natural hit: lip angle cap and design speed instead of LAUNCH.FLAT_LIP 25 and FLAT_V 16 (the knee is at LAUNCH.KNEE x v).
+   *   drag    the snow's drag factor where no placed feature is within `clear` m (RIDE.DRAG x this: a rider settles higher; SPEED_MAX is unchanged). */
+  natural: GLACIER.BACKCOUNTRY && GLACIER.NATURAL ? { list: NATURAL, ahead: 6, near: 3, back: 10, ext: 3.5, ang: 65 * DEG, up: { S: 3.6, M: 4.4, L: 5.4 }, launch: { lip: 32, v: 22 }, drag: 0.6, clear: 30 } : null,
   /** Per-feature overrides, by feature id: { hop: { side, angle, range }, lock: { side, above, below }, magnet: { cone, align } }. */
   features: {
     UR6: { hop: { range: 16 } },

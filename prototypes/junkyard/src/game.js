@@ -24,6 +24,7 @@ import { riderState } from './render/riderAnim.js';
 import { createPoseAnim } from './render/poseAnim/index.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
+import { buildNaturalCues } from './render/naturalCue.js';
 import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
@@ -101,6 +102,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(railZones.mesh);
   const wallZones = buildWallZones();
   scene.add(wallZones.mesh);
+  const naturalCues = buildNaturalCues(); // S4: the white-blue chevrons before every natural lip (Glacier only; one draw call)
+  if (naturalCues) scene.add(naturalCues.mesh);
   const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
@@ -678,6 +681,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
+    if (naturalCues) naturalCues.update(rider, dt);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     if (sledView) sledView.update(rider, p);

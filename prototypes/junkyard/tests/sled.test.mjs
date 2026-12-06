@@ -122,7 +122,7 @@ test('SL5: the video\'s use: call at the 1.8 s mark, release 6 m before the corn
   }, 20);
   console.log(`SL5: released ${released}, speed at the lip ${speedAtLip?.toFixed(1)} m/s, air ${air && air.dur?.toFixed(2)} s`);
   assert.ok(released && speedAtLip >= 19, `speed at the lip ${speedAtLip}`);
-  assert.ok(air && air.dur >= 1.2, `air ${air && air.dur}`); // (the plan asks 1.6 s: needs the natural pop of S4)
+  assert.ok(air && air.dur >= 1.6, `air ${air && air.dur}`); // (the plan's 1.6 s: S4's natural hits and launch law)
 });
 
 test('SL6: invariants over 30 simulated minutes of random gestures with random sled calls: modes RIDE, AIR, GRIND only, finite, no stuck respawn caused by a tow', () => {

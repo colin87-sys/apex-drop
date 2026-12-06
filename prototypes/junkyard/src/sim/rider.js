@@ -32,6 +32,7 @@ import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, spanLe
 import { hyp } from './hyp.js';
 import { entryScore } from './entryChoice.js';
 import { createSled } from './sled.js';
+import { NAT, NAT_IDS, naturalAt, isBackcountry } from '../park/natural.js';
 
 // collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
 // sides out of the hop's reach (top more than BOX_HOP_MAX + 0.1 over the feet); lower sides keep the hop and riding on
@@ -323,9 +324,12 @@ export function popZoneAt(x, z) {
 const SET_PIECE_KICKERS = new Set(SCENERY_BOXES.filter((b) => b.setPiece).map((b) => b.setPiece));
 const SHAPED_KINDS = new Set(['lip', 'pop', 'perfect-pop', 'drop']);
 /** The launch law at (x, z) for ground speed v and the ground's upward speed vyGround: { vy, speed }. */
-export function launchShape(x, z, v, vyGround) {
+const _nat = { id: '', kind: '', size: '', dist: 0.5, rec: null }, _natG = { id: '', kind: '', size: '', dist: 0.5, rec: null };
+export function launchShape(x, z, v, vyGround, heading = null) {
   const kid = kickerAt(x, z), k = kid ? KICKER_BY_ID[kid] : null;
-  return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z));
+  // S4: off a natural hit of the real terrain (no kicker under the board) the launch law is the map's own
+  const nat = NAT && !k && heading !== null && naturalAt(x, z, heading, _natG, NAT.back, NAT.near) ? NAT.launch : null;
+  return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z), nat);
 }
 
 export function createRider({ spawn = SPAWN } = {}) {
@@ -1040,7 +1044,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // lip and with a knee at its design speed; a pop adds its upward speed on top. Rails, tows' pops off the rope,
     // hops, quarters and the pipe keep their own launches.
     if (r.mode === MODE.RIDE && !from && SHAPED_KINDS.has(kind)) {
-      const s = launchShape(r.x, r.z, r.speed, r.vy);
+      const s = launchShape(r.x, r.z, r.speed, r.vy, r.heading);
       // animation plan A1: a pop in a gold zone or on a kicker's run goes up to SET.CHARGE_GAIN_KICKER higher with
       // the duck's charge (a kept pop hands its charge over in r.popCharge)
       const ck = pop && (perfect || r.kickerRun) ? 1 + SET.CHARGE_GAIN_KICKER * clamp(r.popCharge ?? chargeNow(), 0, 1) : 1;
@@ -1064,6 +1068,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = vy;
     r.airTime = 0;
     r.takeoffFrom = from || takeoffIdAt(r.x, r.z);
+    // S4: a take-off off a natural hit is a feature of its own (it links like a terrain roller: with LINK.TERRAIN_AIR s of air or more)
+    if (!r.takeoffFrom && NAT && r.mode === MODE.AIR && (kind === 'lip' || kind === 'pop' || kind === 'perfect-pop') && naturalAt(r.x, r.z, r.heading, _nat, NAT.back, kind === 'pop' ? NAT.ahead : NAT.near)) r.takeoffFrom = _nat.id;
     r.takeoffKind = kind; // active-reload plan A4: no timing bar off a pipe push-off or wall hop
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
@@ -1088,7 +1094,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.landing = predict();
     r.landingAt = r.time;
     // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
-    if (ROLLER_IDS.has(r.takeoffFrom) && r.landing.time < LINK.TERRAIN_AIR) r.takeoffFrom = null;
+    if ((ROLLER_IDS.has(r.takeoffFrom) || NAT_IDS.has(r.takeoffFrom)) && r.landing.time < LINK.TERRAIN_AIR) r.takeoffFrom = null;
     // a side drop off a cluster member scores (and links) only with CLUSTER_DROP_AIR s of air or more
     if (kind === 'drop' && r.landing.time < CLUSTER_DROP_AIR) r.takeoffFrom = null;
     tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
@@ -2119,7 +2125,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const burst = r.burstT > 0;
     if (garden) return (RIDE.CRUISE + r.boost + (burst ? BOOST.FLOOR_ADD : 0) - r.speed) * (burst ? BOOST.KUP : RIDE.RELAX) + RIDE.SLOPE_ACCEL * Math.sin(slope);
     const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
-    const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1);
+    // S4: open backcountry snow (no placed feature within PARAMS.play.natural.clear m) is faster: its drag is scaled
+    const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
     let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
@@ -2283,6 +2290,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (PLAY?.hop?.tapHops && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
+      // S4: no gold zone: a natural hit's lip ahead makes this a natural pop (its upward speed by size; no speed gain, no meter)
+      const nat = !zone && NAT && naturalAt(r.x, r.z, r.heading, _nat, 0) ? NAT.up[_nat.size] : 0;
+      const natId = nat ? _nat.id : null;
       // fun pass 1c: on the mountain a PERFECT POP goes bigger and faster than in the Garden
       const kz = perfect ? KICKER_BY_ID[zone.id] : null, mtn = !!(kz && kz.zone !== 'garden');
       if (perfect) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
@@ -2292,7 +2302,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // (trick depth: a nose press charges the same way, for the NOLLIE; off a kicker's run only)
       const charge = Math.max(chargeNow(), !r.kickerRun && r.pressPop ? r.pressPop.k : 0);
       // (animation plan A1: there the take-off's launch adds SET.CHARGE_GAIN_KICKER for a full charge, below)
-      const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP) * (perfect || r.kickerRun ? 1 : 1 + SET.CHARGE_GAIN * charge);
+      const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : nat || RIDE.POP_UP) * (perfect || r.kickerRun || nat ? 1 : 1 + SET.CHARGE_GAIN * charge);
       const vy = r.vy + popUp;
       // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
       const popDir = SET.DIAG_POP && input.popDir ? (input.popDir.includes('left') ? 'left' : 'right') : null;
@@ -2302,7 +2312,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
       if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], popUp);
-      emit({ type: 'pop', perfect, zone: zone ? zone.id : null });
+      emit({ type: 'pop', perfect, zone: zone ? zone.id : null, ...(natId ? { natural: natId } : {}) });
       // trick depth G4: a charged pop from a press is an OLLIE (tail) or NOLLIE (nose)
       if (r.pressPop && r.pressPop.name) emit({ type: 'ollie', name: r.pressPop.name, charge });
       // W4: a tap just after meeting a box side on the snow is a WALL TAP: the speed back, and off along the wall
@@ -2405,13 +2415,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (g1 < yb - RIDE.LEAVE_GROUND_GAP) {
       // the snow falls away: fly unless the hop would be tiny (glue)
       // judged on the launch it would have (the launch law), not the raw ground speed
-      const ls = r.vy > 0 ? launchShape(ox, oz, r.speed, r.vy) : { vy: r.vy, speed: r.speed };
+      const ls = r.vy > 0 ? launchShape(ox, oz, r.speed, r.vy, r.heading) : { vy: r.vy, speed: r.speed };
       const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * ls.speed, vy: ls.vy, vz: Math.cos(r.heading) * ls.speed });
       const k = KICKER_BY_ID[kickerAt(ox, oz)];
       // physics audit (RIDE-TEST.md 1 and 6): a hop off a crease or knuckle on a mountain kicker's run that would come
       // down on the same run is glued too: the rider rides on to the lip (and its gold zone) instead
       const sameRun = k && k.zone !== 'garden' && p.surface === 'snow' && kickerAt(p.x, p.z) === k.id && toLip(k, p.x, p.z) > 0.3;
-      if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) && !sameRun) {
+      // S4: inside a natural hit's 6 m (3 before the lip, 3 after) the glue is off: a roll-over flies
+      if ((!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) || (NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near))) && !sameRun) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
