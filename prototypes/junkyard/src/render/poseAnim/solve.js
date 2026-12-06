@@ -10,7 +10,7 @@ import { fromArc } from './arms.js';
 
 /** m: hips joint over the board at the leg's floor (ankle 0.205 over the board, the leg 0.34, and room for the hips' pitch and shift) */
 export const LEG_FLOOR = 0.6;
-export const LEG_FLOOR_AIR = 0.56;
+export const LEG_FLOOR_AIR = 0.45;
 /** m: (P12) hip joint to ankle, at least (the J8 gate's 0.34 and a little room) */
 export const LEG_MIN_3D = 0.352;
 const _lh = [0, 0, 0], _lq = [0, 0, 0, 1], _lo = [0, 0, 0], _la = [0, 0, 0];
@@ -30,8 +30,9 @@ export function solvePose(c, pose, grab = null) {
   // the leg's floor (hip joint to ankle 0.34 m, the old gates' J8): the hips never come nearer the board than LEG_FLOOR;
   // a deeper crouch reads through the figure's squash and the chest's fold instead
   key.boardP[0] = c.bX || 0; key.boardP[2] = c.bZ || 0;
-  // (P10) a board pulled up in the air (a spin's or a flip's tuck) may come nearer: their tucks fold the legs to about
+  // (P10, P12) a board pulled up in the air (a spin's or a flip's tuck) may come nearer: their tucks fold the legs to about
   // 0.55 of their length, which the ground's rule kept the board from (the spin stood tall)
+  // (P12: 0.45 now that the legs are kept whole in three dimensions below, so the spin and flip tucks fold as deep as theirs)
   // (P11) not on the snow: a press's or a slash's board is raised to keep its end or edge on the snow, not pulled up
   const floor = c.bY > 0.05 && !c.ground ? LEG_FLOOR_AIR : LEG_FLOOR;
   key.boardP[1] = Math.min(c.bY, key.hip[1] - floor);
