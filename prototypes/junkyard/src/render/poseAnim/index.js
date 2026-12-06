@@ -16,7 +16,7 @@ import { qnlerp, ikFootToMount, riderWorld, qrot, qinv } from '../../vendor/apex
 import { POSEANIM } from '../../config.js';
 import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
-import { POSES, RIDE, GRABS } from './poses.js';
+import { POSES, RIDE, GRABS, GRAB_BODY } from './poses.js';
 import { solvePose } from './solve.js';
 import { capture } from './capture.js';
 import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
@@ -41,6 +41,8 @@ function sampleFrames(tab, u, out) {
   return out;
 }
 const _pr = {};
+/** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
+export const GRAB_OUT = [0.12, 0.3];
 /** (P11) Shredders' rail clip for each of our rail stances (the slides on one end: the boardslide's body over the end
  * the old pose puts the hips over); the lipslide and the blunts are mirrored stances (the old pose's) */
 const RAIL_FOR = { '5050': '5050', boardslide: 'boardslide', noseslide: 'boardslide', tailslide: 'boardslide', nosepress: 'nosepress', tailpress: 'tailpress' };
@@ -234,6 +236,12 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         grabT += dt;
         const on = g === held;
         mix(POSES.GRAB, on ? 1 : 0.6);
+        const GB = GRAB_BODY[held]; // (P12) their body and board for this grab
+        // (P12) their grab's body and board wind back out over the last of the air, so the landing does not unwind it
+        const gOut = s.airLeft > 0 ? smooth01((s.airLeft - GRAB_OUT[0]) / GRAB_OUT[1]) : 1;
+        // (P12) in a spin the hips and chest keep the spin's turn (the grab is the board's and the arms')
+        const inSpin = active === 'spin';
+        if (GB) mixP(inSpin ? GB.holdSpin : GB.hold, (on ? 1 : 0.6) * gOut);
         want.reach = on ? 1 : 0;
         // the grab hand's side reaches down; the other arm flung out wide (not overhead: the chest is folded, and a hand
         // up along the spine is where the elbow's swing turns over)
@@ -252,7 +260,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
         // the tweak, after a third of a second held: the board turns hard
         const tw = on ? smooth01((grabT - 0.35) / 0.3) : 0;
-        want.bPitch += G.tweak[0] * tw; want.bYaw += G.tweak[1] * tw; want.bRoll += G.tweak[2] * tw;
+        if (GB) mixP(inSpin ? GB.tweakSpin : GB.tweak, tw * gOut); // (P12) toward their tweak's peak, body and board
+        else { want.bPitch += G.tweak[0] * tw; want.bYaw += G.tweak[1] * tw; want.bRoll += G.tweak[2] * tw; }
         if (tw > 0) mixArms(want, sampleArms(A.tweak, (grabT - 0.35) / A.tweak.len, false, _h), tw * 0.85, free);
         phase = 'grab';
       } else want.reach = 0;

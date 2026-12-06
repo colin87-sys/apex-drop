@@ -3,6 +3,8 @@
 // the screen = the hands' X, board angle), not just the hips. Numbers are ours; the shapes and their order follow Shredders' study (crouch
 // deep, unwind in one short pop, tuck in the air, reach the legs for the snow, absorb low, recover below neutral).
 import { RIDE_DATA } from './shredRideData.js';
+import { GRAB_DATA } from './shredGrabData.js';
+import { GRAB_FIT } from './shredGrabFit.js';
 import { POSE_DATA as SP } from './shredPoseData.js';
 
 const D = Math.PI / 180;
@@ -79,11 +81,37 @@ export const POSES = {
   SLASH: P({ hipY: hipForKnee(100), hipX: -0.14, bend: -0.3, lean: 0.05, twist: -0.4, side: -0.2, hLx: 0.5, hLy: 0.3, hLz: -0.2, hRx: -0.45, hRy: 0.3, hRz: 0.3, bYaw: -25 * D, squash: 0.06 }),
 };
 
+// (P12) each grab's body and board from Shredders' own clip of it (shredGrabData.js), held and at the tweak's peak: the
+// hips, spine and chest, and the board's own turn and lift toward the hand (the hands stay the director's: the grab
+// hand's reach onto the mount, the free arm's sequences). The hips are held at AIR_HIP, the board keeps its place under them.
+const ANKLE_GAP = 0.205 - 0.135; // m
+const BODY = ['hipX', 'hipY', 'hipZ', 'yaw', 'twist', 'bend', 'lean', 'side', 'bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
+// (the head lifts by as much as their chest folds past our old grab's, so it still looks ahead, not at the board)
+const grabBody = (f) => {
+  const o = {}; for (const k of BODY) o[k] = f[k];
+  o.bY -= f.hipY - AIR_HIP; o.hipY = AIR_HIP;
+  // their ankles sit 0.135 m over their board (scaled), ours 0.205: the board goes down its own up by the difference,
+  // so our feet are where theirs are (a method's board is on its side: the shift is sideways)
+  const sr = Math.sin(f.bRoll), cr = Math.cos(f.bRoll), sp = Math.sin(f.bPitch), cp = Math.cos(f.bPitch), sy = Math.sin(f.bYaw), cy = Math.cos(f.bYaw);
+  const ux = -sr, uy = cr * cp, uz = cr * sp;
+  o.bX -= ANKLE_GAP * (ux * cy + uz * sy); o.bY -= ANKLE_GAP * uy; o.bZ -= ANKLE_GAP * (-ux * sy + uz * cy);
+  // (kept within 0.3 rad of the old grab's, so a switch between two grabs never whips the head)
+  o.headP = POSES.GRAB.headP + Math.max(-0.3, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - f.bend - f.lean));
+  return o;
+};
+export const GRAB_BODY_RAW = Object.fromEntries(Object.entries(GRAB_DATA).map(([g, v]) => [g, { hold: grabBody(v.hold), tweak: grabBody(v.tweak) }]));
+// the board fitted to our legs (tools/shredders/fit_grabs.mjs): the feet on the bindings, the legs whole and untwisted
+const noTurn = (o) => { const r = { ...o }; delete r.yaw; delete r.twist; delete r.bYaw; return r; };
+export const GRAB_BODY = Object.fromEntries(Object.entries(GRAB_BODY_RAW).map(([g, v]) => {
+  const hold = { ...v.hold, ...GRAB_FIT[g]?.hold }, tweak = { ...v.tweak, ...GRAB_FIT[g]?.tweak };
+  return [g, { hold, tweak, holdSpin: noTurn(hold), tweakSpin: noTurn(tweak) }]; // (in a spin: the spin's own turn of the hips, chest and board kept)
+}));
+
 /** Grab hands and board mounts (the old animator's table), and which way the tweak turns the board. */
 export const GRABS = {
   indy: { hand: 'R', mount: 'toeMid', tweak: [0, 0.6, 0] },
   method: { hand: 'L', mount: 'heelMid', tweak: [0.35, 0, -0.5] },
-  tail: { hand: 'R', mount: 'toeBack', tweak: [-0.35, 0.3, 0] },
+  tail: { hand: 'R', mount: 'tailTip', tweak: [-0.35, 0.3, 0] }, // (P12: their tailgrab holds the tail's tip)
   mute: { hand: 'L', mount: 'toeMid', tweak: [0, -0.5, 0] },
   stalefish: { hand: 'R', mount: 'heelBack', tweak: [0, 0, 0.5] },
   japan: { hand: 'L', mount: 'toeFront', tweak: [0.4, -0.3, 0] },
