@@ -13,7 +13,7 @@
 // Everything that loops over features looks only at the 16 m bin along pz that holds the point.
 import {
   kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
-  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, BIN_RANGE, FIELD_RANGE,
+  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, BIN_RANGE, FIELD_RANGE, ROOFS,
 } from './layout.js';
 import { makeProfile, profileAddAt, topAt } from './profileShape.js';
 import { meshAddAt, meshTopAt } from './meshSurface.js';
@@ -594,11 +594,56 @@ export function solidTopAt(px, pz) {
   return top;
 }
 
-/** The ground the rider stands on: the higher of the snow and any solid top. */
+// ---------------------------------------------------------------------------------------------------------
+// E6 roofs (540 INDY PLAN C8): bodies you ride on top of and pass beneath (snow bridges, elevated snow, boxes, stairs, the ball, pillows and rocks).
+// A roof is a mesh surface whose TOP is rideable from above. The ground is the higher of the snow, any solid top and the highest roof top that is
+// at or below the reference height ROOF_REF (the rider's feet plus a step-up, set by the sim each step): a rider on the terrain under a bridge keeps the terrain
+// height (the roof is over its head), a rider dropped on the bridge from above lands on it and rides it. With no reference (ROOF_REF = Infinity:
+// the renderer, the tools, spawns and respawns) the highest top wins. A map with no roofs (map 1, the Glacier) never reaches this code.
+// ---------------------------------------------------------------------------------------------------------
+const ROOF_LIST = (ROOFS || []).map((r) => ({ id: r.id, surface: r.surface, solid: !!r.solid, x0: r.surface.x0, x1: r.surface.x1, z0: r.surface.z0, z1: r.surface.z1 }));
+const ROOF_BINS = makeBins();
+for (const o of ROOF_LIST) addToBins(ROOF_BINS, o, o.z0, o.z1, 1);
+export const HAS_ROOFS = ROOF_LIST.length > 0;
+let ROOF_REF = Infinity;
+/** Set the height under which a roof top counts as ground (Infinity: the highest roof). Returns the previous reference. */
+export function setRoofRef(y) { const p = ROOF_REF; ROOF_REF = y; return p; }
+/** The highest roof top under a point that is at or below `ref` (default: the current reference); -Infinity if none. `plain`: only the snow roofs (not the solids' tops: boxes, stairs, rocks). */
+export function roofTopAt(px, pz, ref = ROOF_REF, plain = false) {
+  let top = -Infinity;
+  const list = binAt(ROOF_BINS, pz);
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (px < o.x0 || px > o.x1 || pz < o.z0 || pz > o.z1 || (plain && o.solid)) continue;
+    const t = meshTopAt(o.surface, px, pz);
+    if (t > top && t <= ref) top = t;
+  }
+  return top;
+}
+
+/** The ground the rider stands on: the higher of the snow and any solid top (and, on a map with roofs, the highest roof top under the reference height). */
 export function groundAt(px, pz) {
   const s = snowAt(px, pz);
   const t = solidTopAt(px, pz);
-  return t > s ? t : s;
+  let g = t > s ? t : s;
+  if (HAS_ROOFS) { const r = roofTopAt(px, pz); if (r > g) g = r; }
+  return g;
+}
+/** The ground with no reference height: the highest top of everything (spawns, respawns, the renderer, the tools). */
+export function groundTopAt(px, pz) {
+  if (!HAS_ROOFS) return groundAt(px, pz);
+  const p = ROOF_REF; ROOF_REF = Infinity;
+  const g = groundAt(px, pz);
+  ROOF_REF = p;
+  return g;
+}
+/** The ground a rail's buried spans are measured against: the snow and the snow roofs, not the solids' tops (a rail rides on its box's top). */
+export function spanGroundAt(px, pz) {
+  const s = snowAt(px, pz);
+  const t = solidTopAt(px, pz);
+  let g = t > s ? t : s;
+  if (HAS_ROOFS) { const r = roofTopAt(px, pz, Infinity, true); if (r > g) g = r; }
+  return g;
 }
 
 /** Surface normal of the ground (central differences), as [nx, ny, nz] in park axes (x = px, y up, z = pz). */

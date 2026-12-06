@@ -16,6 +16,7 @@ import { COLLIDE, RIDE, DEFLECT } from '../config.js';
 import { deflect } from './deflect.js';
 import { collidersNear } from '../park/colliders.js';
 import { hyp } from './hyp.js';
+import { obbQuery, hullQuery } from './convex.js';
 
 const HALF = COLLIDE.BODY_LEN / 2, R = COLLIDE.BODY_R;
 const AIR_OPTS = { air: true }, AIR_OUT = { vx: 0, vy: 0, vz: 0, speed: 0, kept: 1, turned: 0, th: 90, I: 0, sev: 'none', leaving: true };
@@ -54,6 +55,7 @@ function segSeg(p1, q1, p2, q2) {
   return { d: hyp(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]), s, P, Q };
 }
 
+const _cq = { d: 0, nx: 0, ny: 0, nz: 0 }, _cn = [0, 0, 0];
 /**
  * The contact of the body segment B-H with a collider: { clear (distance minus radii, < 0 inside), s (0 at the
  * board end .. 1 at the head), n (unit normal from the collider toward the body) }.
@@ -65,6 +67,16 @@ export function contact(c, B, H) {
     const l = Math.hypot(...n);
     n = l > 1e-6 ? [n[0] / l, n[1] / l, n[2] / l] : [0, 1, 0];
     return { clear: k.d - c.r - R, s: k.s, n };
+  }
+  if (c.shape === 'obb' || c.shape === 'hull') { // E4 (540 INDY): an oriented box or a convex hull, the body's nearest sample (signed distance, outward normal)
+    const q = c.shape === 'obb' ? obbQuery : hullQuery;
+    let bd = Infinity, bs = 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      const s = i / (SAMPLES - 1);
+      q(c, B[0] + (H[0] - B[0]) * s, B[1] + (H[1] - B[1]) * s, B[2] + (H[2] - B[2]) * s, _cq);
+      if (_cq.d < bd) { bd = _cq.d; bs = s; _cn[0] = _cq.nx; _cn[1] = _cq.ny; _cn[2] = _cq.nz; }
+    }
+    return { clear: bd - R, s: bs, n: [_cn[0], _cn[1], _cn[2]] };
   }
   const b = c.box;
   let best = null;
@@ -89,6 +101,7 @@ export function contact(c, B, H) {
  * from below (its lowest touching point is above the object's middle: a side or a top).
  */
 function ceilingDrop(c, seg) {
+  if (c.shape === 'obb' || c.shape === 'hull') return null; // (an oriented solid has no ceiling slide: its underside is a plain contact)
   const { B, H } = seg;
   let drop = 0, any = false;
   for (let i = 0; i < SAMPLES; i++) {

@@ -17,7 +17,8 @@ import { pathMiss, predictScore } from './approachPredict.js';
 import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM, PARAMS } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
-import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
+import { polyQuery } from './convex.js';
+import { groundAt, groundTopAt, setRoofRef, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
@@ -326,10 +327,13 @@ export function launchShape(x, z, v, vyGround) {
   return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z));
 }
 
+const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
+
+const _gp = { d: 0, nx: 0, nz: 0 };
 export function createRider({ spawn = SPAWN } = {}) {
   const r = {
     mode: MODE.RIDE,
-    x: spawn.x, y: groundAt(spawn.x, spawn.z), z: spawn.z,
+    x: spawn.x, y: groundTopAt(spawn.x, spawn.z), z: spawn.z,
     heading: spawn.heading || 0,
     speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
@@ -449,7 +453,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       p = best || SPAWN;
     }
     r.mode = MODE.RIDE;
-    r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
+    r.x = p.x; r.z = p.z; r.y = groundTopAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
     r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
@@ -477,7 +481,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.RIDE) return;
     for (const g of LIFT_GATES) {
       if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
-      r.x = SPAWN.x; r.z = SPAWN.z; r.y = groundAt(SPAWN.x, SPAWN.z);
+      r.x = SPAWN.x; r.z = SPAWN.z; r.y = groundTopAt(SPAWN.x, SPAWN.z);
       r.heading = SPAWN.heading || 0;
       r.speed = RIDE.SPAWN_SPEED; r.vx = r.vz = 0; r.vy = groundVy(r);
       r.slowT = 0; r.pushing = false; r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.railZone = false;
@@ -767,6 +771,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (d > 1e-9) { GNX = dx / d; GNZ = dz / d; } else { GNX = 0; GNZ = -1; }
       return d - w.round.r;
     }
+    if (w.kind === 'poly') { polyQuery(w.poly, x, z, _gp); GNX = _gp.nx; GNZ = _gp.nz; return _gp.d; } // E4: an oriented solid's plan polygon (signed gap, negative inside)
     if (w.kind === 'box') {
       const qx = Math.min(w.px1, Math.max(w.px0, x)), qz = Math.min(w.pz1, Math.max(w.pz0, z));
       const dx = x - qx, dz = z - qz, d = Math.sqrt(dx * dx + dz * dz);
@@ -790,7 +795,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (RIDE_BOX.has(w)) return w.y1 - footY > RIDE.BOX_HOP_MAX + 0.1 && footY + 1.5 >= Math.min(w.y0, groundAt(x, z));
     // (a fence follows the snow under it: a long segment's straight line between its ends does not)
     // (and a box that stands on the snow reaches down to it on a slope: its y0 is the snow at its centre)
-    const y0 = w.kind === 'box' ? Math.min(w.y0, groundAt(x, z)) : groundAt(x, z), y1 = w.kind === 'box' ? w.y1 : y0 + 2 * w.r;
+    const boxy = w.kind === 'box' || w.kind === 'poly';
+    const y0 = boxy ? Math.min(w.y0, groundAt(x, z)) : groundAt(x, z), y1 = boxy ? w.y1 : y0 + 2 * w.r;
     return !(footY + 1.5 < y0 || y1 - footY <= RIDE.BOX_HOP_MIN);
   }
   /** Is the ray from (x, z) along (dx, dz) clear of every object for `len` m? */
@@ -1928,7 +1934,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hx = g.V[0] * h - g.N[0] * inward, hz = g.V[1] * h - g.N[1] * inward;
     const vy = U * ca - w.va * sa;
     const p = wallPoint(g, g.xr - 0.02, w.v);
-    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
+    r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]);
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const popped = !!w.pop, perfect = !!w.perfect, trick = wallSet(w, popped, perfect);
@@ -1970,7 +1976,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hx = g.V[0] * hh - g.N[0] * inward, hz = g.V[1] * hh - g.N[1] * inward;
     const vy = U * ca - w.va * sa;
     const p = wallPoint(g, w.d - 0.02, w.v);
-    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + 0.02;
+    r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]) + 0.02;
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const trick = wallSet(w, false, false);
@@ -2003,7 +2009,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function plantPlace() {
     const w = r.wallRide, g = w.g;
     const p = wallPoint(g, g.xr - 0.02, w.v);
-    r.vy = 0; r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
+    r.vy = 0; r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]);
     r.speed = RIDE.SPEED_MIN; r.wallTheta = wallTheta(g, g.xr, w.v) * g.side;
   }
   /** Held while the thumb keeps its press, up to PLANT_T s; then back down the wall at PLANT_OUT m/s or more. */
@@ -2038,7 +2044,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hx = g.V[0] * h + g.N[0] * out, hz = g.V[1] * h + g.N[1] * out;
     const vy = U * ca - w.va * sa;
     const p = wallPoint(g, g.xr + 0.1, w.v);
-    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
+    r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const perfect = !!w.perfect, trick = wallSet(w, true, perfect);
@@ -2742,6 +2748,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   r.step = (dt, input = {}) => {
     const ox = r.x, oy = r.y, oz = r.z, ev0 = r.events.length;
+    if (ROOF_STEP !== null) setRoofRef(oy + ROOF_STEP); // E6 (PARAMS.meshRoofs): a roof's top is ground only up to the feet plus a step: the rider passes beneath a roof above its head
     r.time += dt;
     r.burstT = Math.max(0, r.burstT - dt);
     r.stagger = Math.max(0, r.stagger - dt);
