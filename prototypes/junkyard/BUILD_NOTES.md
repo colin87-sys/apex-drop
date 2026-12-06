@@ -74,7 +74,7 @@ The "plan said 76 of 80" baseline counted four trials per rail from both ends; t
 | same ride, backcountry part (z under 1250): airs of 0.5 s or more, total air | 5, 8.2 s | 6, 10.2 s |
 | full line from the clip start (no sled): airs per minute, total air | 11.9, 16.6 s | 12.0, 17.9 s |
 | no input, speed at 23 s (the tent) | 20.8 m/s | 23.3 m/s |
-| N4 (22 m/s from the rope mark to the tent, taps at lips) | 2 airs of 0.6 s or more (2.68, 0.67 s), 3.8 s of air, 19.2 m/s | 4 airs (3.32, 1.33, 0.81, 0.91 s), 7.8 s of air, 20.6 m/s at the tent lip |
+| N4 (22 m/s from the rope mark to the tent, taps at lips) | 2 airs of 0.6 s or more (2.68, 0.67 s), 4.2 s of air | 4 airs (3.32, 1.33, 0.81, 0.91 s), 7.8 s of air, 20.6 m/s at the tent lip (22.4 m/s at the tent with no taps) |
 | bowl rollers (anchor lips at 20 m/s): tap | 0.2 to 0.6 s | 1.12 to 2.08 s (tap), 0.52 to 1.28 s with no tap |
 
 The line V follower steers to points, not to lips, so it meets only four natural lips on its way (NH038 cornice, NH048 bowl roller, NH049, NH050 tent wind lip); a player who steers to lips has up to 55 to use.
