@@ -3,7 +3,7 @@
 //
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
-// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost).
+// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, Q/E/Z/C the corner grabs).
 import { GESTURE, JIB } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -386,6 +386,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, n
   document.addEventListener('touchmove', stop, opts);
   document.addEventListener('dblclick', stop, opts);
 
+  const KEY_CORNER = { q: [0.2, 0.2], e: [0.8, 0.2], z: [0.2, 0.85], c: [0.8, 0.85] };
   const KEY_FLICK = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] };
   const onKey = (e, down) => {
     if (e.repeat) return;
@@ -396,6 +397,8 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, n
     else if (k === 's' || k === 'S') keys.press = down;
     else if (k === 'w' || k === 'W') keys.pressUp = down; // trick depth: nose press (pressDir 'up')
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
+    // the corner grabs on the keyboard: Q top left, E top right, Z bottom left, C bottom right (a tap in that corner)
+    else if (KEY_CORNER[k.toLowerCase()] && down) { const [u, v] = KEY_CORNER[k.toLowerCase()]; rec.keyEvents.push({ type: 'tap', key: true, x: innerWidth * u, y: innerHeight * v, t: now() }); }
     else if ((k === 'b' || k === 'B') && down) rec.keyEvents.push({ type: 'boost', key: true, t: now() });
     else if (KEY_FLICK[k] && down) {
       // arrow keys combine: up + left pressed together within 60 ms read as a diagonal

@@ -1236,7 +1236,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** The grab a hold picks: by board geometry when the input carries the drag direction (control review C2: the
    *  toe edge on the right unless the air was taken off switch), else the old named grab (tests, tools). */
   function grabFor(input) {
-    return 'grabDir' in input ? grabOf(input.grabDir, input.grabPlace, !tricks.state.switchAtTakeoff) : input.grab || null;
+    // (JIB.GRAB_DRAG off: a held finger's drag no longer picks; the hold keeps the corner tapped, or an indy)
+    return 'grabDir' in input ? grabOf(JIB.GRAB_DRAG ? input.grabDir : null, input.grabPlace, !tricks.state.switchAtTakeoff) : input.grab || null;
   }
   /**
    * Air plan G1: the top of this air and the PEAKED half-width: { T, top, w, from } (s after the take-off) or null.
