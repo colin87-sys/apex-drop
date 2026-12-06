@@ -759,6 +759,7 @@ export const TRICK = {
   SPIN_ACCEL: 900 * DEG,
   CARRY_WITHIN: 0.3,
   CARRY_RESCUE: 0.3,
+  RESIZE_PACE: 1.1, // a flick queued while a trick turns: the first ends sooner by dropping the half turns it could only fit faster than this x its pace
   HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
   HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
   FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)

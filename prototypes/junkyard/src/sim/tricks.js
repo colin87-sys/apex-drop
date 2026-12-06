@@ -193,7 +193,10 @@ export function createTricks(r, emit) {
     const most = Math.min(TRICK.SPIN_FLICK_MAX_HALVES, t.tier.halves);
     if (TRICK.FILL) {
       // A2: the half turns that fit D at FILL_RATE, rounded down, at least minHalves; it ends where D ends
-      const n = clamp(Math.floor((D * TRICK.FILL_RATE) / PI + 1e-6), minHalves, most);
+      // (spin-speed fix) a spin right after one on the same axis is sized at the pace that one turns, so it keeps it
+      const prev = st.lastRot, carry = prev && prev.axis === 'yaw' && prev.w && st.completedAt !== null && r.time - st.completedAt < TRICK.CARRY_WITHIN;
+      const pace = carry ? clamp(prev.w, TRICK.FILL_RATE_MIN, cap) : TRICK.FILL_RATE;
+      const n = clamp(Math.floor((D * pace) / PI + 1e-6), minHalves, most);
       const dur = Math.max(0.05, D);
       t.target = n * PI;
       t.rate = clamp((n * PI) / dur, Math.min(TRICK.FILL_RATE_MIN, cap), cap);
@@ -276,8 +279,13 @@ export function createTricks(r, emit) {
   /** A2: the trick turning ends at `until` s from now (a second flick re-sizes it), never slower than it turns. */
   function resize(a, until) {
     const u = Math.max(0.05, until);
-    // (spin-speed fix) the rate it must reach; the pace eases up to it (SPIN_ACCEL) instead of jumping there
-    a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, Math.max(a.rate, remaining(a) / u));
+    // (spin-speed fix, owner's choice: steady speed, fewer turns) it ends sooner by dropping the half turns (flips)
+    // that do not fit at the pace it turns (up to RESIZE_PACE x), never by spinning much faster; at least the turn
+    // it is in finishes, eased up to (SPIN_ACCEL) only if even that does not fit
+    const unit = a.kind === 'flip' ? 2 * PI : PI, w = (a.w || a.rate) * TRICK.RESIZE_PACE;
+    const fit = Math.floor((a.progress + w * u) / unit + 1e-6) * unit, next = Math.ceil((a.progress + 1e-6) / unit) * unit;
+    if (TRICK.FILL) a.target = Math.min(a.target, Math.max(next, fit));
+    a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, Math.max(TRICK.FILL_RATE_MIN, remaining(a) / u));
     a.endAt = r.time + u;
     if (TRICK.FILL) a.eased = true;
   }
