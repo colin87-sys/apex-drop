@@ -36,6 +36,11 @@ def frame(name, t):
   for s in 'LR':
     h = NOM[s] + (rel(g(s + ' Hand')) - rel(g(s + ' UpperArm'))) * K
     out['h' + s + 'x'], out['h' + s + 'y'], out['h' + s + 'z'] = h
+  # (grab reach) where each wrist holds their board, in the board's own frame (our axes: x the toes, y up, z the
+  # tail; from the board's centre), scaled: the grab hand's target is their grip, not a generic mount
+  bl = lambda p: F @ (Rb.T @ (p - bp)) * S
+  for s in 'LR':
+    out['grip' + s + 'x'], out['grip' + s + 'y'], out['grip' + s + 'z'] = bl(g(s + ' Hand'))
   return {k: round(float(v), 3) for k, v in out.items()}
 # our grab: (their hold clip, time), (their tweak clip, time at the tweak's peak)
 PICK = {
