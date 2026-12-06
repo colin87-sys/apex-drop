@@ -20,6 +20,7 @@ import { POSES, RIDE, GRABS } from './poses.js';
 import { solvePose } from './solve.js';
 import { capture } from './capture.js';
 import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
+import { RIDE_DATA, sampleTable, sampleLoop } from './shredRide.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -80,6 +81,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   const want = { ...RIDE };
   const KEYS = Object.keys(RIDE);
   const mix = (p, w) => { if (w <= 0) return; for (const n of KEYS) want[n] += (p[n] - want[n]) * w; };
+  /** mix over only the channels `p` carries (a measured table's frame) */
+  const mixP = (p, w) => { if (w <= 0) return; for (const n in p) if (n in want) want[n] += (p[n] - want[n]) * w; };
   const setT = (o) => { for (const k in overT) delete overT[k]; if (o) Object.assign(overT, o); };
 
   const caught = {};
@@ -104,13 +107,25 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       const e = cv ? clamp(cv.edge ?? 0, -1, 1) : clamp(s.steer || 0, -1, 1);
       const sp = smooth01(((s.speed || 0) - 2) / 6);
       const k = Math.pow(Math.abs(e), 0.8) * sp;
-      mix(e >= 0 ? POSES.CARVE_TOE : POSES.CARVE_HEEL, k);
+      // (P8) Shredders' carveright (toe) / carveleft (heel), scrubbed by the depth: the hips out over the edge, the
+      // knees folding deeper the harder the edge, the chest square to the board on the toes and sat back on the heels
+      if (k > 0.001) mixP(sampleTable(e >= 0 ? RIDE_DATA.toe : RIDE_DATA.heel, k, _cv), k);
       // the pump (Shredders' CarveLeft, indexed by lean: stretched at full edge, lowest, 0.70 of the ride's stretch,
       // where the edge changes): the crouch comes from how fast the edge is swinging over, not from the edge itself
       const rate = Math.abs(e - lastEdge) / Math.max(dt, 1e-4); lastEdge = e;
       edgeRate += (Math.min(rate, 8) - edgeRate) * Math.min(1, dt / 0.12);
       const pump = smooth01(edgeRate / 3) * sp * (1 - k);
-      if (pump > 0.01) { want.hipY -= 0.1 * pump; want.bend += 0.2 * pump; want.lean += 0.25 * pump; want.squash += 0.08 * pump; }
+      // (P8) the edge change: carveRightTransition / carveLeftTransition, low and back over the heels, toward the new edge
+      if (pump > 0.01) { mixP(sampleTable(e >= 0 ? RIDE_DATA.toToe : RIDE_DATA.toHeel, pump, _cv), pump * 0.85); want.squash += 0.05 * pump; }
+      // (P8) the ride never locks: DefaultStraight's breathing (the spine folding and the hips sinking over 2.9 s) and
+      // IdleArmSwing's arms (2.8 s), fading out as the carve takes over
+      const calm = 1 - Math.max(k, pump);
+      if (calm > 0.01) {
+        sampleLoop(RIDE_DATA.breath, time, _br); want.bend += 0.45 * _br[0] * calm; want.lean += 0.55 * _br[0] * calm; want.hipY += _br[1] * calm;
+        sampleLoop(RIDE_DATA.armSwing, time, _sw);
+        want.hLx += _sw[0][0] * calm; want.hLy += _sw[0][1] * calm; want.hLz += _sw[0][2] * calm;
+        want.hRx += _sw[1][0] * calm; want.hRy += _sw[1][1] * calm; want.hRz += _sw[1][2] * calm;
+      }
       if (k > 0.2) phase = 'carve';
       // the wind-up: the duck's charge, the finger's pull, a pop kept for the lip, the gold zone
       const charge = s.set && s.set.charge ? s.set.charge : 0;
@@ -419,7 +434,7 @@ function limitArms(pose, prev, dt, first) {
     pose.setQ(b, _p[0], _p[1], _p[2], _p[3]);
   }
 }
-const _arc = { a: 0, e: 0, r: 0 }, _h = [0, 0, 0, 0, 0, 0];
+const _arc = { a: 0, e: 0, r: 0 }, _h = [0, 0, 0, 0, 0, 0], _cv = {}, _br = [0, 0], _sw = [];
 /** The hands of `p` (hLx..hRz) as arcs (hLa, hLe, hLr, ...) into `o` (default: p itself). */
 function arcOf(p, o = p) {
   toArc('L', p.hLx, p.hLy, p.hLz, _arc); o.hLa = _arc.a; o.hLe = _arc.e; o.hLr = _arc.r;

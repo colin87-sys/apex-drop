@@ -1509,4 +1509,7 @@ export function applyLook(name) {
 // animator and its layers exactly as before; the switch is live mid-run
 export const POSEANIM = {
   ON: true,
+  // deg: the carve's board roll while the pose animator draws (Shredders' carve clips: 45); null keeps CARVE.ROLL_MAX
+  // (27). ?carveroll=45 in the URL.
+  CARVE_ROLL: null,
 };

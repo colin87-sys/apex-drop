@@ -46,6 +46,7 @@ if (opt('trickoff') && CONFIG.TRICKLAYER) CONFIG.TRICKLAYER.ON = false; // --tri
 const trickOff = !!opt('trickoff');
 const lookName = opt('look'); if (lookName && CONFIG.applyLook) CONFIG.applyLook(String(lookName)); // --look big: the strongest settings (?look=big)
 if (opt('animold') && CONFIG.POSEANIM) CONFIG.POSEANIM.ON = false; // --animold: the old clip animator and its layers (?anim=old)
+if (opt('carveroll') && CONFIG.POSEANIM) CONFIG.POSEANIM.CARVE_ROLL = +opt('carveroll'); // --carveroll 45: the pose animator's carve roll
 const animOld = !!opt('animold');
 if (opt('flowoff')) FLOWLAYER.ON = false; // --flowoff: today's body (the before of a strip)
 const every = +opt('every', 2);

@@ -2,6 +2,8 @@
 // Built for a ~100 to 150 px rider seen from the chase camera: every pose changes the outline (height, arm span across
 // the screen = the hands' X, board angle), not just the hips. Numbers are ours; the shapes and their order follow Shredders' study (crouch
 // deep, unwind in one short pop, tuck in the air, reach the legs for the snow, absorb low, recover below neutral).
+import { RIDE_DATA } from './shredRideData.js';
+
 const D = Math.PI / 180;
 
 // P4: the shapes retargeted from Shredders' own clips (pose_metrics.txt, FK on the authored clips): each pose's knee
@@ -23,11 +25,14 @@ const torso = (deg) => ({ bend: 0.45 * deg * D, lean: 0.55 * deg * D });
 
 // ridingidle: knees 35 / 47, the torso 12.8 deg off vertical, wrists 4.8 units under the pelvis. Tall: the ride is
 // the top of the range, every beat below it reads
+// (P8) the body and hands now Shredders' ridingidle measured off its skeleton (shredRideData.js): hips 0.82 over the
+// board and a little back on the heels, opened 18 deg toward the nose, the torso 13 deg over, the hands at the hips'
+// height a forearm out along the board
+const R0 = RIDE_DATA.ride;
 export const RIDE = {
-  hipY: hipForKnee(48), hipX: 0, hipZ: 0.02, yaw: 0.35, ...torso(13), roll: 0,
-  twist: 0.15, side: 0, headY: 0.75, headP: 0.12,
-  // front hand loose out toward the nose, back hand low by the back hip
-  hLx: 0.15, hLy: -4.8 * U, hLz: -0.45, hRx: 0.1, hRy: -4.8 * U, hRz: 0.4,
+  hipY: R0.hipY, hipX: R0.hipX, hipZ: R0.hipZ, yaw: R0.yaw, bend: R0.bend, lean: R0.lean, roll: 0,
+  twist: R0.twist, side: R0.side, headY: 0.75, headP: 0.12,
+  hLx: R0.hLx, hLy: R0.hLy, hLz: R0.hLz, hRx: R0.hRx, hRy: R0.hRy, hRz: R0.hRz,
   bPitch: 0, bYaw: 0, bRoll: 0, bY: 0, bX: 0, bZ: 0, knee: 0.15, reach: 0, squash: 0,
 };
 

@@ -21,7 +21,7 @@
 //
 // The edge target is clamp(steer x K(speed) x M(mode) + flowLean / ROLL_MAX, -1, 1). The simulation's r.lean
 // (32 deg at full steer at any speed, halved in the air in one step) is no longer what the figure rolls by.
-import { CARVE } from '../config.js';
+import { CARVE, POSEANIM } from '../config.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -88,6 +88,10 @@ export function createCarveLean(C = CARVE) {
   return {
     out, reset,
     update(dt, s) {
+      // (pose animator P8) Shredders' carve puts the board 45 deg on edge: POSEANIM.CARVE_ROLL (deg) overrides the cap
+      // while the pose animator draws the rider, the hard clamp scaled with it
+      const over = C === CARVE && POSEANIM.ON && POSEANIM.CARVE_ROLL ? POSEANIM.CARVE_ROLL * Math.PI / 180 : 0;
+      const RM = over || C.ROLL_MAX, RH = over ? C.ROLL_HARD * over / C.ROLL_MAX : C.ROLL_HARD;
       const k = speedShare(s.speed || 0, C);
       let m = modeShare(s, C);
       if (s.mode !== lastMode && s.mode === 'RIDE' && lastMode !== null) { sinceTouch = 0; mFrom = lastM; }
@@ -99,10 +103,10 @@ export function createCarveLean(C = CARVE) {
       lastM = m;
       const bankTo = bankTarget(dt, s);
       if (lastBankTo === null) lastBankTo = bankTo;
-      const target = clamp((s.steer || 0) * k * m + (s.flowLean || 0) / C.ROLL_MAX, -1, 1);
+      const target = clamp((s.steer || 0) * k * m + (s.flowLean || 0) / RM, -1, 1);
       // (after a touchdown the time eases from T_ON back to T_ROLL over ON_FOR: a step in T would jerk the roll)
       const T = s.paused || s.lip ? C.T_SET : s.mode === 'RIDE' ? C.T_ON + (C.T_ROLL - C.T_ON) * smooth01(sinceTouch / C.ON_FOR) : C.T_OFF;
-      const hard = C.ROLL_HARD / C.ROLL_MAX;
+      const hard = RH / RM;
       // fixed sub-steps with the target moving through the frame (last frame's to this one's), so 30 and 120 frames
       // a second show the same roll (J23)
       if (lastTarget === null) lastTarget = target;
@@ -117,7 +121,7 @@ export function createCarveLean(C = CARVE) {
       lastTarget = target; lastBankTo = bankTo;
       const edge = clamp(roll.x, -hard, hard);
       out.bank = bank.x;
-      out.edge = edge; out.roll = bank.x + edge * C.ROLL_MAX * (1 - 0.5 * Math.min(1, Math.abs(bank.x) / C.BANK_MAX)); out.lead = lead.x; out.body = body.x * C.ROLL_MAX;
+      out.edge = edge; out.roll = bank.x + edge * RM * (1 - 0.5 * Math.min(1, Math.abs(bank.x) / C.BANK_MAX)); out.lead = lead.x; out.body = body.x * RM;
       out.rate = roll.v; out.load = Math.abs(edge); out.target = target; out.k = k; out.m = m;
       return out;
     },
