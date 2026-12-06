@@ -72,6 +72,7 @@ export const LANE_WINDOW = M.LANE_WINDOW;
 // the Glacier's terrain and shapes (undefined / empty on map 1)
 export const HEIGHTFIELD = M.HEIGHTFIELD;
 export const PROFILES = M.PROFILES;
+export const MESH_SURFACES = M.MESH_SURFACES; // E1 mesh surfaces (undefined on map 1)
 export const BIN_RANGE = M.BIN_RANGE;
 export const SPLIT_SIGNS = M.SPLIT_SIGNS;
 // per-map engine parameters (undefined on map 1: every use is a null check, so map 1 behaves as before)

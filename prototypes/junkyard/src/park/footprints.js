@@ -1,7 +1,8 @@
 // Ground footprints of every feature, in park coordinates: rectangles (turned by a shape's `rot`), capsules
 // (rails, pipes, gullies) and circles (bonk targets, bowls). Used for the snow-noise clearance (the feature
 // distance field), the overlap test, the bins and the debug maps. Pure data.
-import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM, PROFILES } from './layout.js';
+import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM, PROFILES, MESH_SURFACES, HEIGHTFIELD } from './layout.js';
+import { meshOutline } from './meshSurface.js';
 import { makeProfile } from './profileShape.js';
 import { hyp } from '../sim/hyp.js';
 
@@ -78,6 +79,11 @@ export function buildFootprints() {
     const o = makeProfile(p.profile);
     rect({ id: p.id, c: p.profile.c, rot: p.profile.rot }, o.cx + o.u0, o.cx + o.u1, o.cz + o.s0, o.cz + o.s1, { kind: 'profile', terrain: true });
   }
+  // the Glacier's mesh surfaces (E1): the convex hull in plan of the vertices more than 0.2 m above the terrain (a ground shape: kept out of the overlap test)
+  for (const m of MESH_SURFACES || []) {
+    const hull = HEIGHTFIELD ? meshOutline(m, HEIGHTFIELD.at) : [];
+    if (hull.length >= 3) out.push({ id: m.id, group: m.id, type: 'poly', pts: hull, kind: 'mesh', terrain: true });
+  }
   for (const r of RAMPS) {
     const back = r.backFace && typeof r.h1 === 'number' ? r.h1 : 0;
     rect(r, r.px - r.W / 2, r.px + r.W / 2, r.pz0, r.pz1 + back, { kind: 'ramp' });
@@ -123,13 +129,32 @@ export function distanceTo(f, px, pz) {
     return f.cheb ? Math.max(dx, dz) : hyp(dx, dz);
   }
   if (f.type === 'circle') return Math.max(0, hyp(px - f.cx, pz - f.cz) - f.r);
+  if (f.type === 'poly') return polyDistance(f.pts, px, pz);
   const vx = f.bx - f.ax, vz = f.bz - f.az;
   const t = Math.max(0, Math.min(1, ((px - f.ax) * vx + (pz - f.az) * vz) / (vx * vx + vz * vz || 1)));
   return Math.max(0, hyp(px - (f.ax + vx * t), pz - (f.az + vz * t)) - f.r);
 }
 
+/** Distance from a point to a convex polygon given counter-clockwise (0 inside). */
+function polyDistance(pts, px, pz) {
+  let inside = true, best = Infinity;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], ex = b[0] - a[0], ez = b[1] - a[1];
+    if (ex * (pz - a[1]) - ez * (px - a[0]) < 0) inside = false;
+    const t = Math.max(0, Math.min(1, ((px - a[0]) * ex + (pz - a[1]) * ez) / (ex * ex + ez * ez || 1)));
+    const d = hyp(px - (a[0] + ex * t), pz - (a[1] + ez * t));
+    if (d < best) best = d;
+  }
+  return inside ? 0 : best;
+}
+
 /** World bounding box of a footprint plus a margin: [px0, px1, pz0, pz1]. */
 export function footprintBounds(f, m = 0) {
+  if (f.type === 'poly') {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity;
+    for (const [x, z] of f.pts) { if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > d) d = z; }
+    return [a - m, b + m, c - m, d + m];
+  }
   if (f.type === 'rect') {
     const ex = Math.abs(f.hx * f.cos) + Math.abs(f.hz * f.sin), ez = Math.abs(f.hx * f.sin) + Math.abs(f.hz * f.cos);
     return [f.cx - ex - m, f.cx + ex + m, f.cz - ez - m, f.cz + ez + m];
@@ -151,6 +176,7 @@ function rectCorners(f) {
  *  sample points (segments sampled every 5 cm). */
 export function footprintsOverlap(a, b) {
   const samples = (f) => {
+    if (f.type === 'poly') return f.pts.map(([x, z]) => ({ x, z, r: 0 })); // vertices only: a mesh footprint is a ground shape, never in the overlap test
     if (f.type === 'circle') return [{ x: f.cx, z: f.cz, r: f.r }];
     if (f.type === 'capsule') {
       const n = Math.max(2, Math.ceil(hyp(f.bx - f.ax, f.bz - f.az) / 0.05));

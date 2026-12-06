@@ -13,9 +13,10 @@
 // Everything that loops over features looks only at the 16 m bin along pz that holds the point.
 import {
   kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
-  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, BIN_RANGE,
+  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, BIN_RANGE,
 } from './layout.js';
 import { makeProfile, profileAddAt, topAt } from './profileShape.js';
+import { meshAddAt, meshTopAt } from './meshSurface.js';
 import { SHAPES as SHAPE_CFG } from '../config.js';
 import { SKINS } from './layout/identity.js';
 import { FOOTPRINTS, distanceTo, footprintBounds, quarterExtent, rotFrame, toLocal, toWorldFrame } from './footprints.js';
@@ -319,8 +320,8 @@ function sideFall(px, cx, halfW, fall = GROUND.SHAPE_SIDE_FALL) {
   return d <= 0 ? 1 : 1 - smooth01(d / fall);
 }
 
-const S_KICKER = 1, S_RAMP = 2, S_MOUND = 3, S_SPINE = 4, S_QUARTER = 5, S_PROFILE = 6;
-const KIND_NAME = { [S_KICKER]: 'kicker', [S_RAMP]: 'ramp', [S_MOUND]: 'mound', [S_SPINE]: 'spine', [S_QUARTER]: 'quarter', [S_PROFILE]: 'profile' };
+const S_KICKER = 1, S_RAMP = 2, S_MOUND = 3, S_SPINE = 4, S_QUARTER = 5, S_PROFILE = 6, S_MESH = 7;
+const KIND_NAME = { [S_KICKER]: 'kicker', [S_RAMP]: 'ramp', [S_MOUND]: 'mound', [S_SPINE]: 'spine', [S_QUARTER]: 'quarter', [S_PROFILE]: 'profile', [S_MESH]: 'mesh' };
 const _loc = [0, 0];
 
 function makeKicker(k) {
@@ -418,6 +419,7 @@ function quarterAt(o, px, pz) {
 function shapeBounds(o) {
   const f = o.f;
   if (o.kind === S_PROFILE) return [o.p.x0, o.p.x1, o.p.z0, o.p.z1];
+  if (o.kind === S_MESH) return [o.m.x0, o.m.x1, o.m.z0, o.m.z1];
   if (o.kind === S_KICKER || o.kind === S_QUARTER) {
     const fp = FOOTPRINTS.find((p) => p.id === f.id);
     return footprintBounds(fp, Math.max(GROUND.SHAPE_SIDE_FALL, f.endFall || 0, o.sideW || 0) + 0.5);
@@ -429,10 +431,13 @@ function shapeBounds(o) {
 
 // a profile shape (the Glacier's kickers, jumps, pads and pipe walls): the snow is max(terrain, its surface)
 const makeProfileShape = (f) => ({ f, kind: S_PROFILE, p: makeProfile(f.profile) });
+// a mesh surface (E1, glacier-faithful PLAN 7.11): the snow is max(terrain, the top of its triangles)
+const makeMeshShape = (m) => ({ f: m, kind: S_MESH, m });
 const SHAPES = [
   ...KICKERS.filter((k) => !k.profile).map(makeKicker),
   ...KICKERS.filter((k) => k.profile).map(makeProfileShape),
   ...(PROFILES || []).map(makeProfileShape),
+  ...(MESH_SURFACES || []).map(makeMeshShape),
   ...RAMPS.map((f) => ({ f, kind: S_RAMP })),
   ...MOUNDS.map((f) => ({ f, kind: S_MOUND })),
   ...SPINES.map((f) => ({ f, kind: S_SPINE })),
@@ -445,6 +450,7 @@ function evalShape(o, px, pz) {
   if (px < o.x0 || px > o.x1) return 0;
   switch (o.kind) {
     case S_PROFILE: return profileAddAt(o.p, px, pz, baseAt(px, pz));
+    case S_MESH: return meshAddAt(o.m, px, pz, baseAt(px, pz));
     case S_KICKER: return kickerAt(o, px, pz);
     case S_RAMP: return rampAt(o.f, px, pz);
     case S_MOUND: return moundAt(o.f, px, pz);
@@ -631,6 +637,11 @@ export function inGarden(px, pz) {
  *  for the parity checks, which measure a feature by itself (docs: glacier PLAN 10). */
 export function profileTopAt(id, px, pz) {
   for (const o of SHAPES) if (o.kind === S_PROFILE && o.f.id === id) return topAt(o.p, px, pz, baseAt(px, pz));
+  return -Infinity;
+}
+/** The top of one mesh surface at a point, by feature id, whatever the terrain does (-Infinity where it has none): for the parity checks (PLAN 10). */
+export function meshTopOf(id, px, pz) {
+  for (const o of SHAPES) if (o.kind === S_MESH && o.f.id === id) return meshTopAt(o.m, px, pz);
   return -Infinity;
 }
 export { binIndex };
