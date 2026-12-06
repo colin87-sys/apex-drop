@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { KICKERS, COPING, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES, SCENERY_MESHES, PARAMS } from '../../park/layout.js';
 import { snowAt, poleSpan } from '../../park/terrain.js';
+import { START } from '../../park/layout/glacier/play.js';
 
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
 const DEG = Math.PI / 180;
@@ -202,6 +203,27 @@ function stamps(pb, s) {
 }
 
 /** Build the Glacier's props: { builders: { key: PropBuilder } }, one builder per 160 m of pz so a region out of view is culled whole. */
+/** D20: the start row across the crest (layout/glacier/play.js START): a pole every 10 m along the row, alternating red and blue, with a white tape between them at 1.1 m, and a taller
+ *  pair of poles with a red-and-white board (START) at the spawn. Props only: nothing solid, nothing on a feature. */
+function startGate(pick, st) {
+  const { pz, px0, px1 } = st.row, n = Math.max(1, Math.round((px1 - px0) / 10)), xs = [];
+  for (let i = 0; i <= n; i++) xs.push(px0 + ((px1 - px0) * i) / n);
+  const pb = pick(pz);
+  xs.forEach((x, i) => {
+    const y = snowAt(x, pz);
+    pb.rod(W(x, y - 0.1, pz), W(x, y + 2.2, pz), 0.07, m(i % 2 ? COL.blue : COL.red, { chip: 0.15 }), 6);
+    if (i) { const xa = xs[i - 1], ya = snowAt(xa, pz); pb.rod(W(xa, ya + 1.1, pz), W(x, y + 1.1, pz), 0.02, m(COL.white, { chip: 0 }), 4); }
+  });
+  const x = st.px, y = snowAt(x, pz), hw = 3;
+  for (const sx of [-hw, hw]) pb.rod(W(x + sx, snowAt(x + sx, pz) - 0.1, pz), W(x + sx, y + 4.4, pz), 0.1, m('#4a3a2e', { chip: 0.3 }), 6);
+  for (const [a, b, hex] of [[3.2, 4.4, COL.red], [3.65, 3.95, COL.white]]) {
+    const g = new THREE.BufferGeometry(), c = [[x - hw, y + a], [x + hw, y + a], [x + hw, y + b], [x - hw, y + b]], pos = [];
+    for (const q of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) pos.push(c[q][0] + (hex === COL.white ? 0.02 : 0), c[q][1], -pz);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    pb.add(g, m(hex, { chip: 0.1 }));
+  }
+}
 export function buildGlacierProps() {
   const builders = {};
   const pick = (pz) => (builders[`glacier:${Math.floor(pz / 160)}`] ||= new PropBuilder());
@@ -209,6 +231,7 @@ export function buildGlacierProps() {
   for (const e of COPING) copingPaint(pick(e.a[1]), e);
   for (const p of POLES) gatePole(pick(p.pz), p);
   for (const f of FENCES) fence(pick(f.posts[0][1]), f);
+  if (PARAMS?.play) startGate(pick, START); // D20 (null on map 1 and with JJ_GLACIER_PLAY=0)
   for (const f of PARAMS?.play?.fences || []) playFence(pick, f); // the play layer's boundary (null on map 1 and with JJ_GLACIER_PLAY=0)
   if (LIFT) lift(pick(0), LIFT); // (the lift is one builder: its cable runs the whole mountain, so it is drawn while any of it is in range)
   for (const p of PROPS) plainProp(pick(p.pz), p);

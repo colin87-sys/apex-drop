@@ -82,6 +82,20 @@ export function nearestOnRail(q, x, z, out = {}) {
 }
 
 /** Is arc length s inside a span of rail q (always true for a rail with no buried stretch)? */
+/** D20: the pop zone's arc-length range [s0, s1] at one end of a rail (`end` 'end' or 'start'), `len` m long: at the rail's own end, or, for a rail with a buried stretch (E3 spans),
+ *  at the end of the free span nearest that end (the rider leaves the rail there). Map 1 has no spans: the last/first `len` m. */
+export function zoneRange(q, end, len) {
+  const sp = q.spans, a = sp ? sp[0][0] : 0, b = sp ? sp[sp.length - 1][1] : q.length;
+  return end === 'end' ? [Math.max(sp ? sp[sp.length - 1][0] : 0, b - len), b] : [a, Math.min(sp ? sp[0][1] : q.length, a + len)];
+}
+/** Distance along the travel (dir +1 / -1) from s to the end of the free span it is in (the rail's end without spans). */
+export function spanLeft(q, s, dir) {
+  const sp = q.spans;
+  if (!sp) return dir > 0 ? q.length - s : s;
+  for (let k = 0; k < sp.length; k++) if (s >= sp[k][0] - 1e-6 && s <= sp[k][1] + 1e-6) return dir > 0 ? sp[k][1] - s : s - sp[k][0];
+  return 0;
+}
+
 export function inSpan(q, s) {
   const sp = q.spans;
   if (!sp) return true;

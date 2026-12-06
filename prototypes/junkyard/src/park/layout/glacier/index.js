@@ -10,7 +10,7 @@ import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from './respawns.js';
 import { GLACIER, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
-import { PLAY } from './play.js';
+import { PLAY, START } from './play.js';
 
 const ACTIVE = CHOSEN === 'glacier';
 const DEG = Math.PI / 180;
@@ -44,10 +44,12 @@ export const kickerSpan = (k) => (k.profile || k.mesh ? { z0: k.c[1] - k.L, lip:
 
 // ---- stubs of the pz-lane mountain (never read: baseAt is the heightmap), kept so every engine module loads ----
 export const GARDEN = { DZ: 0, DY: -347, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
+const PLAY_ON = ACTIVE && GLACIER.PLAY_ASSIST;
+const SPAWN0 = PLAY_ON ? { px: START.px, pz: START.pz, heading: START.heading } : { px: 0, pz: 2, heading: -22.8 * DEG };
 export const PARK = {
   PZ_MIN: -130, PZ_MAX: 1740,
-  SPAWN: { px: 0, pz: 2, heading: -22.8 * DEG }, // the lift top station, facing the fall line's first 30 m (rot -22.8 degrees)
-  GARDEN_SPAWN: { px: 0, pz: 2, heading: -22.8 * DEG },
+  SPAWN: SPAWN0, // D20: the crest above the lift top station (play layer on); the faithful first pass starts at the station (0, 2) facing the fall line (rot -22.8 degrees)
+  GARDEN_SPAWN: SPAWN0,
   LENGTH: 1870, DROP: 694.8,
 };
 const FLAT = [[-1000, 0], [4000, 0]];
@@ -116,7 +118,7 @@ function sbxLine() {
   return densify(pts, 10);
 }
 export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts } : {};
-export const START_PAD = { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (the real start is the lift top station)
+export const START_PAD = PLAY_ON ? { id: 'S0', name: 'Start row', px0: START.row.px0, px1: START.row.px1, pz0: START.row.pz - 2, pz1: START.row.pz + 2 } : { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (D20: the start row across the crest with the play layer; the faithful start is the lift top station)
 export const CHECKPOINTS = [];
 // finish: the lift bottom station, a zone of 45 m around it, or pz above 1700 (PLAN 3.4)
 const LB = B.LIFT.stations.find((s) => s.id === 'LST_B');
@@ -127,7 +129,7 @@ export const RESPAWNS = ACTIVE ? makeRespawns(
   [...B.KICKERS.map((k) => k.c), ...B.RAILS.map((r) => [(r.pts[0][0] + r.pts[r.pts.length - 1][0]) / 2, (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2]),
     ...B.POLES.map((p) => [p.px, p.pz]), ...B.FENCES.flatMap((f) => f.posts.map((q) => [q[0], q[1]])), ...B.TREE_LIST.map((t) => [t.px, t.pz])],
   B.KICKERS,
-  [[0, 2, -22.8 * DEG], ...(B.SBX_START ? [[B.SBX_START.px, B.SBX_START.pz, 0]] : [])],
+  [[0, 2, -22.8 * DEG], ...(PLAY_ON ? [[START.px, START.pz, START.heading], ...START.respawns] : []), ...(B.SBX_START ? [[B.SBX_START.px, B.SBX_START.pz, 0]] : [])],
 ) : [];
 export const GARDEN_RESPAWNS = RESPAWNS;
 export { mapToWorld, worldToMap };

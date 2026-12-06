@@ -28,7 +28,7 @@ import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
 import { createTouches } from './touches.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
-import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, TOWS_Q, towAt } from './railQuery.js';
+import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, spanLeft, TOWS_Q, towAt } from './railQuery.js';
 import { hyp } from './hyp.js';
 import { entryScore } from './entryChoice.js';
 
@@ -1463,7 +1463,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const bl = r.lockBlend;
     if (bl) { bl.t += dt; bl.k = 1 - smooth(bl.t / PRED.blend); const d = bl.dsp * bl.k; r.speed += d - bl.ap; bl.ap = d; } // D19: the speed eases to the rail's over the blend
     const left = g.dir > 0 ? q.length - g.s : g.s;
-    g.zone = left / r.speed < GRIND.POP_ZONE_TIME;
+    g.zone = (q.spans ? spanLeft(q, g.s, g.dir) : left) / r.speed < GRIND.POP_ZONE_TIME; // D20: a rail with a buried stretch pops at the end of its free span
     r.railZone = g.zone;
     // trick depth stage 1: the stance pad (lean x press), switch-ups, the wall ride's redirect (src/sim/jib.js). The
     // stance never changes the rail's speed

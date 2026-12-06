@@ -40,9 +40,9 @@ export const RAIL_KINDS = {
   tube_machete: { shape: 'pipe', material: 'steel', colour: null }, wall_pipe: { shape: 'pipe', material: 'steel', colour: null },
   tanker: { shape: 'pipe', material: 'teal', colour: null },
   rainbow: { shape: 'round', colour: 'pink' },
-  mailbox: { shape: 'flat', colour: 'yellow' }, mailbox_c: { shape: 'flat', colour: 'yellow' },
-  mailbox_jam: { shape: 'flat', colour: 'yellow' }, mailbox_kink: { shape: 'flat', colour: 'yellow' },
-  mailbox_rainbow: { shape: 'flat', colour: 'yellow' },
+  mailbox: { shape: 'flat', colour: 'craneYellow' }, mailbox_c: { shape: 'flat', colour: 'craneYellow' },
+  mailbox_jam: { shape: 'flat', colour: 'craneYellow' }, mailbox_kink: { shape: 'flat', colour: 'craneYellow' },
+  mailbox_rainbow: { shape: 'flat', colour: 'craneYellow' },
   battleship: { shape: 'flat', colour: 'cyan' }, mailbox_battleship: { shape: 'flat', colour: 'cyan' },
   wood_double: { shape: 'flat', colour: null, material: 'log' },
 };
@@ -141,6 +141,10 @@ function obstacleBox(rec) {
 const mainChain = (rec) => (rec.chains || []).find((c) => c.role === 'main');
 const polyLen = (pts) => pts.slice(1).reduce((s, p, i) => s + hyp(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]), 0);
 const FLAT_TOP = { MR25: 1.234, LR1: 1.234 }; // 'Zone 02 - Rail 02': flat-topped, 1.23 m wide (the box law): the lock reaches over the whole top
+/** D20: the end of a rail's polyline the rider leaves by when riding it downhill: 'end' (the last vertex is lower), 'start' (the first is lower) or 'both' (within EXIT_FLAT m). The
+ *  gold pop zone is drawn there (render/fx.js railZoneList), not always at the polyline's last vertex. Geometry untouched: the polyline keeps the pack's vertex order. */
+export const EXIT_FLAT = 0.3;
+export const exitOf = (pts) => { const d = pts[0][2] - pts[pts.length - 1][2]; return d > EXIT_FLAT ? 'end' : d < -EXIT_FLAT ? 'start' : 'both'; };
 function gtail(rec) {
   const K = RAIL_KINDS[rec.kind] || { shape: 'round', colour: 'orange' }, main = mainChain(rec);
   const pts = main.polyline_map.map(([x, z, y]) => [x, z, y]); // px, pz, y (map frame)
@@ -148,7 +152,7 @@ function gtail(rec) {
   return {
     id: rec.id, name: `${rec.id} ${rec.scene_name}`, shape: K.shape, colour: K.colour, material: K.material, d: 2 * main.radius_m, r: main.radius_m,
     path: 'linear', ref: 'abs', street: true, zone: 'glacier', alt: false, kind: rec.kind, approx: approxOf(rec), grade: rec.grade, src: rec.id, noProps: false,
-    pts, len: +len.toFixed(3), pathSpec: main.length_m, flatTop: FLAT_TOP[rec.id] || 0,
+    pts, exit: exitOf(pts), len: +len.toFixed(3), pathSpec: main.length_m, flatTop: FLAT_TOP[rec.id] || 0,
     how: `rail chain: ${pts.length} vertices straight between them, radius ${main.radius_m} m (contact = axis + radius)${approxOf(rec) ? '; ' + rec.grade : ''}`,
   };
 }

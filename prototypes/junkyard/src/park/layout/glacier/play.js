@@ -48,6 +48,16 @@ export function regionFences(step = 4.5, signEvery = 150) {
   return out;
 }
 
+/** D20: the START. The lift top station is at the map origin (0, 0; ground 0.1 m) on a shelf under the summit; the ridge above it rises to a crest 30 m higher at (-30, -115) (the
+ *  ground's own height, nothing built or moved). The rider spawns on the crest, facing down the fall line, and the START ROW (a gate line across the ridge, drawn by render/props/glacier.js
+ *  startGate) spans from the right shoulder (-100) to the left (+20): every line is reachable from any x on it by steering. `respawns`: the two shoulders and the lift-top shelf,
+ *  facing the line starts; the nearest to a crashed rider is used (rider.respawn), so a rider who falls on the right comes back on the right. No feature or terrain is changed. */
+export const START = {
+  px: -30, pz: -112, heading: 0, // the spawn: centred on the row, on the crest
+  row: { pz: -100, px0: -100, px1: 20 },
+  respawns: [[-95, -101, -0.35], [-5, -96, 0.4]],
+};
+
 /** Rails that run across the slope (their axis 60 degrees or more from the fall line, or entered against it): the rider meets them from the side, so hop and lock accept travel up to 100 degrees from the rail. */
 const CROSS = ['MR24', 'XR3', 'LR39', 'LR33', 'LR16', 'LR5', 'LR45', 'LR1', 'MR25', 'LR44', 'LR28'];
 
