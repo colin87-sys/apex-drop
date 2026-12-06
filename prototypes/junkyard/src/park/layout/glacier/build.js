@@ -4,7 +4,8 @@
 // Every record of the spec has one MANIFEST row: { id, cls, grade, approx, status: 'built' | 'marker' | 'not built' |
 // 'hidden', as, ref, reason, notes }. `approx` is true for every record that is not EXACT (derived or placeholder), and
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
-import { FEATURES, STAMPS, PREFABS, FRAME } from './data/features.real.js';
+import { FEATURES, STAMPS, FRAME } from './data/features.real.js';
+const PREFABS = {}; // D2: the revision 2 prefab rows are gone; gkick/gjump are rewritten from the meshes in D5 (glacier layout tests are red until then)
 import { makeProfile } from '../../profileShape.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { ADAPT, GLACIER, designSpeedOf } from './adapt.js';
@@ -358,21 +359,24 @@ export function build() {
   const row = (r, o) => M.push({ id: r.id, cls: r.cls, kind: r.kind || null, grade: r.grade, approx: approxOf(r), reason: r.reason || '', status: 'built', as: null, ref: null, notes: '', ...o });
 
   const KICKERS = [], PROFILES = [], RAILS = [], MARKERS = [];
+  // D2 interim: the revision 2 builders read keys of the v2 spec; a record they cannot read is a manifest row 'not built' until
+  // its step (D5 kickers and jumps, D6 shapes, D7 rails) replaces the builder. Removed with them.
+  const attempt = (r, fn) => { try { return fn(); } catch (e) { row(r, { status: 'not built', notes: `D2 to D6 interim: ${e.message}` }); return null; } };
 
   for (const r of byCls.PK) {
     if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
-    const k = gkick(r); KICKERS.push(k);
+    const k = attempt(r, () => gkick(r)); if (!k) continue; KICKERS.push(k);
     row(r, { as: 'profile kicker', ref: k.id, notes: `design speed ${k.v} m/s (real ${k.vReal})` });
   }
   for (const r of byCls.AJ) {
     if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
-    const k = gjump(r); KICKERS.push(k);
+    const k = attempt(r, () => gjump(r)); if (!k) continue; KICKERS.push(k);
     row(r, { as: `jump: ${k.jumpKind}`, ref: k.id, approx: true, notes: k.placeholderAngle ? 'take-off angle is a placeholder' : `take-off angle ${k.lip} degrees from the pack's bins` });
   }
   for (const cls of ['HIP', 'PAD', 'COMBO', 'WALL']) {
     for (const r of byCls[cls]) {
       if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
-      const s = gshape(r); PROFILES.push(s);
+      const s = attempt(r, () => gshape(r)); if (!s) continue; PROFILES.push(s);
       row(r, { as: `placeholder ${s.profile.mode} shape inside the mesh box`, ref: s.id, approx: true, notes: s.placeholderNote });
     }
   }
@@ -383,7 +387,7 @@ export function build() {
     if (dup) { row(r, { status: 'duplicate', ref: 'X4', approx: true, notes: 'the same scene object as X4 (listed twice in the pack); built once' }); continue; }
     if (r.children && r.children.length) {
       if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
-      const s = gstructure(r); PROFILES.push(s);
+      const s = attempt(r, () => gstructure(r)); if (!s) continue; PROFILES.push(s);
       row(r, { as: 'box deck at the snow cap child (scale as metres)', ref: s.id, approx: true });
     } else {
       MARKERS.push({ id: r.id, name: r.scene_name, px: r.map[0], pz: r.map[1], py: r.map[2], rot: rotOf(r.heading_deg) });
@@ -397,7 +401,7 @@ export function build() {
     if (r.kind === 'minipipe') { row(r, { status: 'not built', as: 'terrain only', approx: true, notes: 'the mesh walls are not in the data; the three heightmap channels are ridden as terrain' }); continue; }
     if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
     const mine = r.id === 'UP1' ? ['EDGE1', 'EDGE2', 'EDGE4', 'EDGE5'] : ['EDGE3'];
-    const w = pipeWalls(r, mine.map(edgeBy)); PROFILES.push(...w);
+    const w = attempt(r, () => pipeWalls(r, mine.map(edgeBy))); if (!w) continue; PROFILES.push(...w);
     row(r, { as: `${w.length} placeholder quarter-circle walls on the exact coping lines`, ref: w.map((x) => x.id).join(','), approx: true });
   }
   for (const e of edges) row(e, { as: 'coping line of a pipe wall', ref: PROFILES.filter((p) => p.edge === e.id).map((p) => p.id).join(',') || null, approx: false, status: PROFILES.some((p) => p.edge === e.id) ? 'built' : 'hidden' });
@@ -409,13 +413,13 @@ export function build() {
     ctx.dirRails.push({ id: r.id, mid: [(r.start_map[0] + r.end_map[0]) / 2, (r.start_map[1] + r.end_map[1]) / 2], ax: [(r.end_map[0] - r.start_map[0]) / l, (r.end_map[1] - r.start_map[1]) / l] });
   }
   for (const cls of ['RL', 'RL_EXTRA', 'RL_SPLINE']) {
-    for (const r of byCls[cls]) {
+    for (const r of byCls[cls] || []) {
       if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
       if (r.upright) { // the part's axis is vertical: an upright piece, not a rideable rail
         MARKERS.push({ id: r.id, name: r.scene_name, px: r.map[0], pz: r.map[1], py: r.map[2], rot: rotOf(r.heading_deg ?? 0) });
         row(r, { status: 'marker', as: 'marker only: the part\'s axis is vertical (upright piece), not a rideable rail', approx: true, notes: 'NOT BUILT as a rail' }); continue;
       }
-      const rail = gtail(r, ctx); RAILS.push(rail);
+      const rail = attempt(r, () => gtail(r, ctx)); if (!rail) continue; RAILS.push(rail);
       row(r, { as: `rail: ${rail.how}`, ref: rail.id, approx: approxOf(r) });
     }
   }

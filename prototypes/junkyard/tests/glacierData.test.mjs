@@ -23,8 +23,7 @@ test('data: the decoded heightfield is the native raster, sample for sample (P1d
 });
 
 test('terrain: P1 every stored sample is reproduced (baseAt + 839.84), and P1e the 505 fence posts sit on it', async () => {
-  const T = await import('../src/park/terrain.js');
-  const s = H.samples(), p = [0, 0];
+  const s = H.samples(), p = [0, 0]; // baseAt on the glacier is hfAt (terrain.js: HEIGHTFIELD.at), read here without building the layout
   let worst = 0;
   for (let j = 0; j < 1740; j += 3) for (let i = 0; i < 2868; i += 3) {
     const x = H.HF.x0 + i * H.HF.spacing, z = H.HF.z0 + j * H.HF.spacing;
@@ -34,14 +33,14 @@ test('terrain: P1 every stored sample is reproduced (baseAt + 839.84), and P1e t
   const d = [];
   for (const f of SPEC.features) if (f.cls === 'FENCE') for (const q of f.posts) {
     H.worldToMap(q[0], q[2], p);
-    d.push(Math.abs(q[1] - (T.baseAt(p[0], p[1]) + H.HF.y0)));
+    d.push(Math.abs(q[1] - (H.hfAt(p[0], p[1]) + H.HF.y0)));
   }
   assert.equal(d.length, 505);
   d.sort((a, b) => a - b);
   const med = d[252], p90 = d[Math.floor(0.9 * d.length)];
   assert.ok(med <= 0.02 && p90 <= 0.05, `P1e median ${med} p90 ${p90}`);
   H.worldToMap(0, 0, p); // ground at the map origin is py +0.14 to 0.01 (plan D1: +0.14, was 0.01)
-  const g = T.groundAt(0, 0);
+  const g = H.hfAt(0, 0);
   assert.ok(g >= 0.13 && g <= 0.15, `ground at the map origin ${g}`);
 });
 
@@ -99,9 +98,65 @@ test('heightfield: exact at stored samples (to float rounding); Catmull-Rom betw
   assert.ok(Math.abs(hc - hb) < 1.2);
 });
 
-test('data: the spec is whole: 424 records, 110 stamps, the counts of the plan', () => {
-  assert.equal(D.FEATURES.length, 424);
+test('data: the spec is whole: 461 records, 110 stamps, the counts of the plan (D2)', () => {
+  assert.equal(D.FEATURES.length, 461);
   assert.equal(D.STAMPS.length, 110);
-  assert.equal(SPEC.features.length, 424);
-  assert.equal(D.COUNTS['PK/EXACT'], 66);
+  assert.equal(SPEC.features.length, 461);
+  assert.match(SPEC.version, /v3/);
+  const byClass = {}, byGrade = {};
+  for (const f of D.FEATURES) { byClass[f.cls] = (byClass[f.cls] || 0) + 1; byGrade[f.grade] = (byGrade[f.grade] || 0) + 1; }
+  assert.deepEqual(byClass, SPEC.counts_by_class);
+  assert.deepEqual(byGrade, SPEC.grade_totals);
+  assert.deepEqual(byGrade, { EXACT: 372, 'POSITION-ONLY': 72, DERIVED: 17 });
+  const byBoth = {};
+  for (const f of D.FEATURES) byBoth[`${f.cls}/${f.grade}`] = (byBoth[`${f.cls}/${f.grade}`] || 0) + 1;
+  assert.deepEqual(byBoth, D.COUNTS);
+  assert.equal(D.COUNTS['PK/EXACT'], 90);
+  assert.equal(D.BOARDERCROSS.gates.length, 14);
+  assert.ok(D.PHYSICS && typeof D.PHYSICS === 'object');
+  // the bulky keys are gone, the rest of every record is the spec's
+  for (const f of D.FEATURES) {
+    assert.ok(!('v2_values' in f));
+    if (f.geometry) for (const k of Object.keys(f.geometry)) assert.ok(!k.startsWith('centreline_') && !k.startsWith('lip_cross_'), `${f.id} ${k}`);
+    for (const c of f.chains || []) { assert.ok(!('polyline' in c)); assert.ok(c.polyline_map, f.id); if (c.role === 'leg' && c.section) assert.ok(!('hull_uv' in c.section)); }
+  }
+  assert.equal(JSON.stringify(D.FEATURES.find((f) => f.id === 'LK2').takeoff), JSON.stringify(SPEC.features.find((f) => f.id === 'LK2').takeoff));
+  assert.equal(D.PREFABS, undefined);
+});
+
+test('data: 61 meshes and 10 patches decode to the bytes the generator hashed (D2)', async () => {
+  const { MESHES, PATCHES } = await import('../src/park/layout/glacier/data/meshes.js');
+  const { inflateZlib } = await import('../src/park/inflate.js');
+  const sha = (u) => crypto.createHash('sha256').update(u).digest('hex');
+  const dec = (b64, n) => { const b = Buffer.from(b64, 'base64'); return inflateZlib(new Uint8Array(b.buffer, b.byteOffset, b.length), n); };
+  const keys = Object.keys(MESHES);
+  assert.equal(keys.length, 61);
+  let nv = 0, nt = 0, wide = 0;
+  for (const k of keys) {
+    const m = MESHES[k];
+    const v = dec(m.v, m.nv * 12), f = dec(m.f, m.nt * 3 * (m.wide ? 4 : 2));
+    assert.equal(sha(v), m.sha_v, `${k} vertices`); assert.equal(sha(f), m.sha_f, `${k} indices`);
+    // every index is a vertex
+    const idx = m.wide ? new Uint32Array(f.buffer, f.byteOffset, m.nt * 3) : new Uint16Array(f.buffer, f.byteOffset, m.nt * 3);
+    let mx = 0; for (const i of idx) if (i > mx) mx = i;
+    assert.ok(mx < m.nv, k);
+    nv += m.nv; nt += m.nt; wide += m.wide ? 1 : 0;
+  }
+  assert.equal(nv, 53581); assert.equal(nt, 81331);
+  // every mesh a record names exists
+  for (const r of SPEC.features) for (const p of r.mesh_parts || []) assert.ok(MESHES[p.mesh], `${r.id} ${p.mesh}`);
+  const ids = Object.keys(PATCHES);
+  assert.deepEqual(ids.sort(), ['LB1', 'LB14', 'LB2', 'LB3', 'LB4', 'LB6', 'LB7', 'LB8', 'LB9', 'MB7']);
+  let cells = 0, finite = 0;
+  for (const id of ids) {
+    const p = PATCHES[id], y = dec(p.y, p.ns * p.nt * 4);
+    assert.equal(sha(y), p.sha_y, id);
+    const f = new Float32Array(y.buffer, y.byteOffset, p.ns * p.nt);
+    for (const q of f) if (Number.isFinite(q)) finite++;
+    cells += p.ns * p.nt;
+    assert.equal(p.ds, 0.25); assert.equal(p.dt, 0.25);
+  }
+  assert.equal(cells, 26460);
+  assert.ok(finite > 0 && finite < cells); // NaN kept
+  assert.equal(finite, ids.reduce((t, id) => t + SPEC.features.find((r) => r.id === id).geometry.heightfield.cells_with_surface, 0));
 });
