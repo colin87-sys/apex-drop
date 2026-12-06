@@ -9,7 +9,10 @@ import { inflateZlib } from './inflate.js';
 import { HF, HF_B64 } from './layout/glacier/data/heightfield.js';
 
 export { HF };
-export const HF_CFG = { INTERP: 'bicubic' }; // 'bilinear' or 'tri' to compare (adaptation AD4)
+// The glacier's terrain read is BILINEAR: the spec's terrain_under_lip_y (all 132 jumps) and its clearance/landing numbers were measured on it
+// (v3_jumps.py h_bil; checked to 0.0007 m). 'tri' (Unity's triangle collider) leaves 6 lip rows over 0.01 m (max 0.024), 'bicubic' 16 (max 0.043).
+// All three are exact at the samples (P1). The fence posts (P1e) fit tri best but all three pass.
+export const HF_CFG = { INTERP: 'bilinear' }; // 'bicubic' or 'tri' to compare
 
 let S = null; // Uint16Array(nx * nz), row 0 south
 export function samples() {

@@ -81,7 +81,7 @@ test('frame: the lift top is the origin, the bottom station is at pz 1628.54 and
   assert.ok(SPEC.features.find((f) => f.id === 'SBX_START').map[0] > 100);
 });
 
-test('heightfield: exact at stored samples (to float rounding); Catmull-Rom between; bilinear switch', () => {
+test('heightfield: exact at stored samples (to float rounding); bicubic switch', () => {
   const p = [0, 0];
   let worst = 0;
   for (let k = 0; k < 4000; k++) {
@@ -92,9 +92,9 @@ test('heightfield: exact at stored samples (to float rounding); Catmull-Rom betw
   assert.ok(worst < 1e-6, `worst ${worst}`);
   H.worldToMap(2900, -2900, p);
   const hc = H.hfAt(p[0], p[1]);
-  H.HF_CFG.INTERP = 'bilinear';
-  const hb = H.hfAt(p[0], p[1]);
   H.HF_CFG.INTERP = 'bicubic';
+  const hb = H.hfAt(p[0], p[1]);
+  H.HF_CFG.INTERP = 'bilinear';
   assert.ok(Math.abs(hc - hb) < 1.2);
 });
 

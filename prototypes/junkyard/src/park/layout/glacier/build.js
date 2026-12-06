@@ -4,7 +4,7 @@
 // Every record of the spec has one MANIFEST row: { id, cls, grade, approx, status: 'built' | 'marker' | 'not built' |
 // 'hidden', as, ref, reason, notes }. `approx` is true for every record that is not EXACT (derived or placeholder), and
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
-import { FEATURES, STAMPS, FRAME } from './data/features.real.js';
+import { FEATURES as SPEC_FEATURES, STAMPS, FRAME } from './data/features.real.js';
 import { makeProfile } from '../../profileShape.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
 import { recordTriangles } from './meshes.js';
@@ -54,6 +54,14 @@ export const RAIL_KINDS = {
   wood_double: { shape: 'flat', d: 0.9, colour: null, material: 'log' },
 };
 
+// The spec's own inconsistencies that regrade a record (the data is built as it is; the record says so). LJ6: the spec's stored hf/LJ6 is the top of
+// all THREE LOD meshes of the prefab (shared:594, 615, 669: max over the three equals the stored field to 3e-5 m) while its mesh_parts and
+// take-off rows hold only shared:669, so the mesh and its stored field cannot agree (BUILD_NOTES D5); its circle_R_m (514) is not the circle
+// through its own 3 vertices (470).
+const REGRADE = {
+  LJ6: { grade: 'DERIVED', reason: 'the spec holds one mesh (shared:669, the full LOD) but its stored heightfield is the top of all three LOD meshes of the prefab (594, 615, 669), so heightfield and mesh disagree (rms 0.027 m, 353 cells with no mesh under them); circle_R_m 514 is not the circle through its own 3 vertices (470). Built from shared:669 as stated.' },
+};
+export const FEATURES = SPEC_FEATURES.map((r) => (REGRADE[r.id] ? { ...r, ...REGRADE[r.id], spec_grade: r.grade } : r));
 const approxOf = (r) => r.grade !== 'EXACT';
 const shown = (r) => GLACIER.SHOW_APPROX || !approxOf(r);
 
