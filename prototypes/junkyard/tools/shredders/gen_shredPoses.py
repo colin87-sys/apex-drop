@@ -3,7 +3,8 @@
 import sys, json; sys.path.insert(0, '/home/user/shredclips')
 from fk import *
 S = 0.87; K = 0.435 / 0.511
-TG = 1.27  # our spine folds ~0.79 of the bend + lean asked of it (measured hips-to-head against their pelvis-to-neck)
+TG = 1.27
+# (the yaw, twist and side signs as the ride's data has them: + opens the hips toward the nose)  # our spine folds ~0.79 of the bend + lean asked of it (measured hips-to-head against their pelvis-to-neck)
 NOM = {'L': np.array([0.05, 0.4, -0.22]), 'R': np.array([0.05, 0.4, 0.22])}
 def frame(name, t):
   c = C[name]; P = pose(c, t); g = lambda k: P['Bip01 ' + k][0] * 0.037
@@ -19,8 +20,8 @@ def frame(name, t):
     a = g(s + ' Thigh') - g(s + ' Calf'); b = g(s + ' Foot') - g(s + ' Calf')
     k.append(180 - np.degrees(np.arccos(a @ b / np.linalg.norm(a) / np.linalg.norm(b))))
   ank = (rel(g('L Foot'))[1] + rel(g('R Foot'))[1]) / 2
-  out = dict(hipX=pel[0] * S, hipY=0.205 + 0.03 + (pel[1] - ank) * S, hipZ=pel[2] * S, yaw=np.radians(hy), twist=np.radians(cy - hy),
-             bend=0.45 * TG * np.radians(fwd), lean=0.55 * TG * np.radians(fwd), side=np.radians(side))
+  out = dict(hipX=pel[0] * S, hipY=0.205 + 0.03 + (pel[1] - ank) * S, hipZ=pel[2] * S, yaw=-np.radians(hy), twist=-np.radians(cy - hy),
+             bend=0.45 * TG * np.radians(fwd), lean=0.55 * TG * np.radians(fwd), side=-np.radians(side))
   for s in 'LR':
     h = NOM[s] + (rel(g(s + ' Hand')) - rel(g(s + ' UpperArm'))) * K
     out['h' + s + 'x'], out['h' + s + 'y'], out['h' + s + 'z'] = h

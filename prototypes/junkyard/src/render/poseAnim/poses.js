@@ -40,12 +40,7 @@ export const RIDE = {
 const P = (o) => ({ ...RIDE, ...o });
 /** An air pose's body: the hips held at AIR_HIP over the take-off, the board brought up under them to the legs' bend. */
 const AIR_HIP = 0.74;
-// (their air clips turn the hips and chest 19 deg toward the heels; with that our head cannot reach the travel (J35),
-// so in the air the hips and chest keep the ride's turn and the rest is theirs)
-const airBody = (f, twist) => ({ hipY: AIR_HIP, bY: AIR_HIP - f.hipY, yaw: RIDE.yaw, twist });
-/** The head's turn that keeps the look where it was before the hips and chest were theirs (the gaze's tuning, J35):
- * the old pose's hips + chest turn (the ride's yaw and `twist`) and head turn `h`, less theirs. */
-const look = (f, twist, h = RIDE.headY) => h - (RIDE.yaw + twist - f.yaw - f.twist);
+const airBody = (f) => ({ hipY: AIR_HIP, bY: AIR_HIP - f.hipY });
 
 export const POSES = {
   RIDE,
@@ -55,24 +50,24 @@ export const POSES = {
   CARVE_TOE: P({ hipY: hipForKnee(62), hipX: 0.07, ...torso(40), twist: 0.35, side: 0.1, hLx: 0.45, hLy: 0.0, hLz: -0.35, hRx: -0.35, hRy: 0.1, hRz: 0.35, knee: 0.05 }),
   CARVE_HEEL: P({ hipY: hipForKnee(62), hipX: -0.1, bend: -0.12, lean: 0.12, twist: -0.1, side: -0.1, hLx: 0.45, hLy: 0.1, hLz: -0.25, hRx: 0.42, hRy: 0.1, hRz: 0.25, knee: 0.3, headP: 0.2 }),
   // (P10) the take-off crouch: Shredders' own, at its deepest (shredPoseData.js), squashed
-  WINDUP: P({ ...SP.windup, headY: look(SP.windup, 0.25), headP: -0.25, squash: 0.1 }),
+  WINDUP: P({ ...SP.windup, headP: -0.25, squash: 0.1 }),
   // (P10) the pop, at its tallest: theirs, the hips 6 cm lower and the tail snapped 15 deg (our back leg would lock
   // straight on the wider stance)
-  POP: P({ ...SP.pop, headY: look(SP.pop, 0.05), hipY: SP.pop.hipY - 0.06, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
+  POP: P({ ...SP.pop, hipY: SP.pop.hipY - 0.06, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
   // (P10) the air: theirs mid-air; the hips stay up, the board comes up to the legs (bY)
-  AIR: P({ ...SP.air, ...airBody(SP.air, 0.1), headP: 0.1, headY: 0.85, knee: 0.1 }),
+  AIR: P({ ...SP.air, ...airBody(SP.air), headP: 0.1, headY: 0.85, knee: 0.1 }),
   // (P10) a spin's tuck: theirs (upright, the hips turned into the spin, the arms wrapped)
-  SPIN: P({ ...SP.spin, ...airBody(SP.spin, SP.spin.twist), yaw: SP.spin.yaw, headY: 1.1, headP: 0.1 }),
+  SPIN: P({ ...SP.spin, ...airBody(SP.spin), headY: 1.1, headP: 0.1 }),
   // (P10) a flip's ball: theirs
-  BALL: P({ ...SP.ball, ...airBody(SP.ball, 0.1), headP: 0.45, knee: 0.0 }),
+  BALL: P({ ...SP.ball, ...airBody(SP.ball), headP: 0.45, knee: 0.0 }),
   // a grab (nosegrab: torso 51 deg): the board pulled up to the hand (the director sets the hand and mount)
   GRAB: P({ hipY: 0.74, ...torso(51), twist: 0.2, bY: 0.74 - hipForKnee(104), hLx: 0.5, hLy: 0.2, hLz: -0.3, hRx: -0.45, hRy: 0.2, hRz: 0.3, headP: 0.35, reach: 1 }),
   // (P10) reaching for the landing: theirs
-  PREPLAND: P({ ...SP.prepland, headY: look(SP.prepland, 0.05), bY: 0, headP: 0.3, squash: -0.04 }),
+  PREPLAND: P({ ...SP.prepland, bY: 0, headP: 0.3, squash: -0.04 }),
   // (P10) the landing's absorb: theirs at its lowest
-  LAND: P({ ...SP.land, headY: look(SP.land, 0.2), headP: -0.1, squash: 0.22 }),
+  LAND: P({ ...SP.land, headP: -0.1, squash: 0.22 }),
   // (P10) a STOMP's or a hard landing's absorb: theirs
-  LAND_DEEP: P({ ...SP.landDeep, headY: look(SP.landDeep, 0.2), headP: -0.2, squash: 0.3 }),
+  LAND_DEEP: P({ ...SP.landDeep, headP: -0.2, squash: 0.3 }),
   // a STOMP's rebound: up tall, chest open, the front fist punched up
   STOMP_UP: P({ hipY: hipForKnee(42), ...torso(5), twist: 0.25, hLx: 0.1, hLy: 0.6, hLz: -0.2, hRx: -0.35, hRy: 0.1, hRz: 0.3, headP: -0.2, squash: -0.1 }),
   // a sketchy landing: low and twisted, arms out wide (the director windmills them)

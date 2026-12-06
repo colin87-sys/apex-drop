@@ -10,11 +10,11 @@
 //   prepland: prepareland1 at 0.0 s
 //   land: landStraight at 0.133 s
 //   landDeep: landStraightDeep at 0.067 s
-export const POSE_DATA = {"windup":{"hipX":-0.231,"hipY":0.53,"hipZ":0.055,"yaw":-0.217,"twist":0.056,"bend":0.6,"lean":0.733,"side":-0.364,"hLx":-0.009,"hLy":0.098,"hLz":-0.407,"hRx":0.132,"hRy":0.196,"hRz":0.366},
-  "pop":{"hipX":-0.107,"hipY":0.827,"hipZ":-0.001,"yaw":-0.074,"twist":-0.008,"bend":0.188,"lean":0.229,"side":-0.003,"hLx":0.053,"hLy":0.288,"hLz":-0.518,"hRx":0.169,"hRy":0.319,"hRz":0.432},
-  "air":{"hipX":-0.312,"hipY":0.53,"hipZ":0.053,"yaw":-0.339,"twist":0.008,"bend":0.453,"lean":0.554,"side":-0.326,"hLx":0.055,"hLy":0.25,"hLz":-0.452,"hRx":0.278,"hRy":0.234,"hRz":0.238},
-  "spin":{"hipX":-0.257,"hipY":0.471,"hipZ":0.184,"yaw":-0.502,"twist":-0.418,"bend":-0.033,"lean":-0.04,"side":0.072,"hLx":0.062,"hLy":0.119,"hLz":-0.425,"hRx":0.063,"hRy":0.271,"hRz":-0.038},
-  "ball":{"hipX":-0.263,"hipY":0.578,"hipZ":-0.015,"yaw":-0.25,"twist":0.102,"bend":0.519,"lean":0.635,"side":-0.149,"hLx":0.025,"hLy":0.156,"hLz":-0.327,"hRx":0.031,"hRy":0.158,"hRz":0.357},
-  "prepland":{"hipX":-0.128,"hipY":0.774,"hipZ":0.037,"yaw":-0.271,"twist":-0.028,"bend":0.235,"lean":0.287,"side":-0.081,"hLx":-0.016,"hLy":0.299,"hLz":-0.541,"hRx":0.196,"hRy":0.27,"hRz":0.528},
-  "land":{"hipX":-0.149,"hipY":0.637,"hipZ":0.02,"yaw":-0.046,"twist":-0.03,"bend":0.303,"lean":0.37,"side":-0.056,"hLx":-0.02,"hLy":0.095,"hLz":-0.484,"hRx":0.215,"hRy":0.183,"hRz":0.388},
-  "landDeep":{"hipX":-0.29,"hipY":0.574,"hipZ":0.02,"yaw":-0.118,"twist":-0.18,"bend":0.658,"lean":0.804,"side":-0.285,"hLx":0.037,"hLy":0.136,"hLz":-0.423,"hRx":0.187,"hRy":0.142,"hRz":0.203}};
+export const POSE_DATA = {"windup":{"hipX":-0.231,"hipY":0.53,"hipZ":0.055,"yaw":0.217,"twist":-0.056,"bend":0.6,"lean":0.733,"side":0.364,"hLx":-0.009,"hLy":0.098,"hLz":-0.407,"hRx":0.132,"hRy":0.196,"hRz":0.366},
+  "pop":{"hipX":-0.107,"hipY":0.827,"hipZ":-0.001,"yaw":0.074,"twist":0.008,"bend":0.188,"lean":0.229,"side":0.003,"hLx":0.053,"hLy":0.288,"hLz":-0.518,"hRx":0.169,"hRy":0.319,"hRz":0.432},
+  "air":{"hipX":-0.312,"hipY":0.53,"hipZ":0.053,"yaw":0.339,"twist":-0.008,"bend":0.453,"lean":0.554,"side":0.326,"hLx":0.055,"hLy":0.25,"hLz":-0.452,"hRx":0.278,"hRy":0.234,"hRz":0.238},
+  "spin":{"hipX":-0.257,"hipY":0.471,"hipZ":0.184,"yaw":0.502,"twist":0.418,"bend":-0.033,"lean":-0.04,"side":-0.072,"hLx":0.062,"hLy":0.119,"hLz":-0.425,"hRx":0.063,"hRy":0.271,"hRz":-0.038},
+  "ball":{"hipX":-0.263,"hipY":0.578,"hipZ":-0.015,"yaw":0.25,"twist":-0.102,"bend":0.519,"lean":0.635,"side":0.149,"hLx":0.025,"hLy":0.156,"hLz":-0.327,"hRx":0.031,"hRy":0.158,"hRz":0.357},
+  "prepland":{"hipX":-0.128,"hipY":0.774,"hipZ":0.037,"yaw":0.271,"twist":0.028,"bend":0.235,"lean":0.287,"side":0.081,"hLx":-0.016,"hLy":0.299,"hLz":-0.541,"hRx":0.196,"hRy":0.27,"hRz":0.528},
+  "land":{"hipX":-0.149,"hipY":0.637,"hipZ":0.02,"yaw":0.046,"twist":0.03,"bend":0.303,"lean":0.37,"side":0.056,"hLx":-0.02,"hLy":0.095,"hLz":-0.484,"hRx":0.215,"hRy":0.183,"hRz":0.388},
+  "landDeep":{"hipX":-0.29,"hipY":0.574,"hipZ":0.02,"yaw":0.118,"twist":0.18,"bend":0.658,"lean":0.804,"side":0.285,"hLx":0.037,"hLy":0.136,"hLz":-0.423,"hRx":0.187,"hRy":0.142,"hRz":0.203}};
