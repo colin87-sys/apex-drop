@@ -263,6 +263,9 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     pressT: r.pressT || 0,
     // (plan step 4) the jib's own spin (a butter, a switch-up: rad), for the arms' counter to the turn
     jibYaw: r.jib ? r.jib.spinYaw || 0 : 0,
+    // (plan step 10) the speed check: the edge it skids on (-1 heel, 1 toe) while it lasts, else 0; and a thumb-down
+    // that is the pop's crouch (never a press)
+    speedCheck: r.checkT > 0 ? (r.checkSide || 1) : 0, popPrep: !!r.popPrep,
     // pipe plan P4: a lip stall or handplant in progress, as the pipe thread's jib.lip gives it
     // ({ kind: 'plant' | 'stall', end: 'tail' | 'nose', side: -1 | 1 }), else null
     lip: r.jib && r.jib.lip ? { kind: r.jib.lip.kind, end: r.jib.lip.end || 'tail', side: r.jib.lip.side || 1 } : null,
