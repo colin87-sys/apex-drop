@@ -80,8 +80,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   paintColours(skin).forEach((h, i) => SHARED.uPaint.value[i].set(h));
   if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
   const view = createRiderView(scene, { skin: params.get('skin'), shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
-  // look plan L2: the scarf (two tails from the collar; ?tails=0 leaves it out, to compare)
-  const tails = params.get('tails') !== '0' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
+  // look plan L2: the scarf (tails from the collar). Off: the owner found it janky, coming out of the jacket;
+  // ?tails=1 still shows it
+  const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;

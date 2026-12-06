@@ -49,7 +49,7 @@ export const POSES = {
   WINDUP: P({ hipY: hipForKnee(108), hipX: 0.03, ...torso(61), twist: 0.25, hLx: 0.05, hLy: -13.4 * U, hLz: -0.3, hRx: -0.1, hRy: -13.4 * U, hRz: 0.3, headP: -0.25, squash: 0.1 }),
   // olly (its end): knees 38 / 40, torso 19 deg, wrists 8.2 units over the pelvis (swung up), the tail snapped (our
   // legs keep 56 deg: straighter, the back foot leaves its binding when the board pitches)
-  POP: P({ hipY: hipForKnee(56), hipX: 0, ...torso(19), twist: 0.05, hLx: 0.35, hLy: 8.2 * U, hLz: -0.3, hRx: -0.3, hRy: 8.2 * U, hRz: 0.3, bPitch: 18 * D, headP: -0.05, squash: -0.06 }),
+  POP: P({ hipY: hipForKnee(56) - 0.035, hipX: 0, ...torso(19), twist: 0.05, hLx: 0.35, hLy: 8.2 * U, hLz: -0.3, hRx: -0.3, hRy: 8.2 * U, hRz: 0.3, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
   // air (0.2 s on): knees 98 / 111 (the board pulled up), torso 57 deg, wrists 2.4 units over the pelvis, elbows bent
   // (the arms spread wider than the clip's, so they clear the folded chest on a phone)
   AIR: P({ hipY: 0.74, ...torso(57), twist: 0.1, bY: 0.74 - hipForKnee(100), hLx: 0.55, hLy: 2.4 * U + 0.08, hLz: -0.42, hRx: -0.5, hRy: 2.4 * U + 0.08, hRz: 0.42, headP: 0.1, headY: 0.85, knee: 0.1 }),

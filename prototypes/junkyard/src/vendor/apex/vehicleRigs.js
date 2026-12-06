@@ -11,6 +11,9 @@
 /** Ankle height above the boot sole (toy rig: knee y 0.46 - 0.30 = 0.16; the sole sits at y 0). */
 export const ANKLE_HEIGHT = 0.161;
 
+import { POSEANIM } from '../../config.js';
+
+const STANCE = { front: [0.0, 0.044, -0.22], back: [0.0, 0.044, 0.22], oldFront: [0.0, 0.044, -0.15], oldBack: [0.0, 0.044, 0.15] };
 const HEAD_ANGLE = (63 * Math.PI) / 180;
 const fp = (t) => [0, 0.36 + Math.sin(HEAD_ANGLE) * t, -0.64 + Math.cos(HEAD_ANGLE) * t];
 
@@ -25,8 +28,11 @@ export const VEHICLE_RIGS = {
     roots: ['board'],
     mounts: {
       // bindings, toes toward +X (the toe edge). Regular stance: left foot on the front (-Z) binding.
-      bindFront: { bone: 'board', p: [0.0, 0.044, -0.15], yaw: 0.14 },
-      bindBack: { bone: 'board', p: [0.0, 0.044, 0.15], yaw: -0.14 },
+      // (stance fix) Shredders' stance: their feet 0.56 m apart on 0.75 m legs, ours 0.44 on 0.65 (wider and the back leg locks straight at the pop); their front foot
+      // turned 13 deg toward the nose and the back 2 deg (was 0.30 m apart, 8 deg duck each way)
+      // (the pose animator's; the old clip animator, kept as the fallback and measured by the old gates, keeps its own)
+      bindFront: { bone: 'board', get p() { return POSEANIM.ON ? STANCE.front : STANCE.oldFront; }, get yaw() { return POSEANIM.ON ? 0.22 : 0.14; } },
+      bindBack: { bone: 'board', get p() { return POSEANIM.ON ? STANCE.back : STANCE.oldBack; }, get yaw() { return POSEANIM.ON ? 0.04 : -0.14; } },
       // grab points on the deck edges (board local)
       toeMid: { bone: 'board', p: [0.13, 0.03, 0.0] },
       heelMid: { bone: 'board', p: [-0.13, 0.03, 0.0] },
