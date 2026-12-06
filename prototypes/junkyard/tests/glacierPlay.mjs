@@ -52,6 +52,41 @@ export function entryOf(g, end = 'auto') {
   return { E, X, axis: ax, fall: fh, across, heading: ax, rise: E.y - X.y, entryIsFirst: upper === 'a' };
 }
 
+
+let _pe = null;
+/** Every rail's entries (both ends of each free span, pipes and walls too): { id, x, z, tx, tz } = the point and the unit direction of travel INTO the span from it. */
+function plausEntries() {
+  if (_pe) return _pe;
+  _pe = [];
+  for (const q of RAILS_Q) for (const [a, b] of (q.spans || [[0, q.length]])) {
+    if (b - a < 1.5) continue;
+    for (const [s, sg] of [[a, 1], [b, -1]]) { const p = railAt(q, s, {}), h = Math.hypot(p.tx, p.tz) || 1; _pe.push({ id: q.id, x: p.x, z: p.z, tx: sg * p.tx / h, tz: sg * p.tz / h }); }
+  }
+  return _pe;
+}
+/** The rails a rider at (px, pz) heading (dx, dz) can be taken to be aiming at: an entry within `lat` m of the heading line, 2 m to `reach` m ahead, its direction of travel within `ang` of the heading. */
+export function plausibleTargets(px, pz, dx, dz, { lat = 1.5, reach = 24, ang = 20 } = {}) {
+  const out = new Set(), ca = Math.cos(ang * DEG);
+  for (const e of plausEntries()) {
+    const ox = e.x - px, oz = e.z - pz, ah = ox * dx + oz * dz;
+    if (ah < 0.3 || ah > reach || Math.abs(ox * dz - oz * dx) > lat || e.tx * dx + e.tz * dz < ca) continue;
+    out.add(e.id);
+  }
+  // a rail whose free span crosses the heading line (within 1.5 m, along it within 25 degrees either way) is a rail the rider passes over: it may take the rider too
+  const cb = Math.cos(25 * DEG);
+  for (const q of RAILS_Q) {
+    if (out.has(q.id)) continue;
+    for (const [a, b] of (q.spans || [[0, q.length]])) {
+      for (let s = a; s <= b; s += 1) {
+        const p = railAt(q, s, {}), h = Math.hypot(p.tx, p.tz) || 1, ox = p.x - px, oz = p.z - pz, ah = ox * dx + oz * dz;
+        if (ah < 2 || ah > reach || Math.abs(ox * dz - oz * dx) > 1.5 || Math.abs(p.tx * dx + p.tz * dz) / h < cb) continue;
+        out.add(q.id); s = b;
+      }
+    }
+  }
+  return [...out];
+}
+
 let _ends = null;
 const ALL_ENDS = new Proxy([], { get: (t, k) => { if (!_ends) { _ends = []; for (const g of grindLines()) { const e = endsOf(g); _ends.push({ id: g.q.id, x: e.a.x, z: e.a.z, end: true }, { id: g.q.id, x: e.b.x, z: e.b.z, end: true }); for (let sm = g.s0 + 1; sm < g.s1 - 0.5; sm += 1) { const p = railAt(g.q, sm, {}); _ends.push({ id: g.q.id, x: p.x, z: p.z, end: false }); } } } return typeof _ends[k] === 'function' ? _ends[k].bind(_ends) : _ends[k]; } });
 /** One rail approach. lead m before E along -heading, lateral offset `off` (+ = to the right of travel), heading error `herr` deg, speed v, mode 'aim'
@@ -81,7 +116,8 @@ export function railTrial(g, { off = 0, herr = 0, lead = 14, v = null, mode = 'a
     if (ah > 0 && ah < lead - 0.5 && lat < (o.end ? 3.0 : 1.0)) blocked = true; // (an entry inside the hop window, or a body on the line) // another rail's end lies on the line before this one
   }
   const why = miss > 3 ? 'miss' : blocked ? 'blocked by another rail' : miss + 0.6 > nearest ? 'neighbour nearer' : null, inIntent = !why, aimed = miss <= 3;
-  let t = 0, seen = 0, locked = null, how = null, other = null, bad = false, tapped = false, respawn = null;
+  const plaus = plausibleTargets(px, pz, dx, dz, { reach: lead + 10 }), uniq = plaus.length === 1 && plaus[0] === g.q.id, amb = plaus.length > 1 && plaus.includes(g.q.id);
+  let t = 0, seen = 0, locked = null, how = null, other = null, otherHow = null, otherT = null, bad = false, tapped = false, respawn = null;
   while (t < maxT && !locked && !bad && !other) {
     const dE = (en.E.x - rd.x) * Math.sin(rd.heading) + (en.E.z - rd.z) * Math.cos(rd.heading);
     const pop = mode === 'tap' && !tapped && rd.mode === 'RIDE' && dE < tapAt * rd.speed + 0.5;
@@ -92,11 +128,11 @@ export function railTrial(g, { off = 0, herr = 0, lead = 14, v = null, mode = 'a
     for (; seen < rd.events.length; seen++) {
       const e = rd.events[seen];
       if (e.type === 'grind' && e.rail === g.q.id) { locked = e.rail; how = e.how; }
-      else if (e.type === 'grind' && !other) { other = e.rail; break; }
+      else if (e.type === 'grind' && !other) { other = e.rail; otherHow = e.how; otherT = t; break; }
       if (e.type === 'respawn' && !respawn) respawn = e.reason;
     }
   }
-  return { id: g.q.id, locked: !!locked, any: !!(locked || other), approach, how, other, miss, inIntent, aimed, why, bad, respawn, t, across: en.across, rise: en.rise };
+  return { id: g.q.id, locked: !!locked, any: !!(locked || other), approach, how, other, otherHow, otherT, steal: !!other && otherT <= 2.5, plaus, uniq, amb, miss, inIntent, aimed, why, bad, respawn, t, across: en.across, rise: en.rise };
 }
 
 // ---- take-offs: kickers and authored jumps (KICKERS: LK, MK, UK kickers; LJ, MJ, UJ jumps) ----
@@ -151,4 +187,16 @@ export function meshTrial(f, { off = 0, herr = 0, lead = 25, mode = 'aim', maxT 
   const xAt = px + Math.tan(herr * DEG) * lead * Math.cos(fh) ; // where the initial heading line meets the feature's upper edge (plan, to first order)
   const inIntent = xAt >= f.x0 + 0.5 && xAt <= f.x1 - 0.5;
   return { id: f.id, on, respawn, bad, t, inIntent };
+}
+
+/** The start of a rail approach as railTrial makes it (lead m before the entry E along the axis, or from uphill along the fall line where the axis is a climb): { rd, en, h0 }. */
+export function railStart(g, { off = 0, herr = 0, lead = 14, v = null, end = 'auto' } = {}) {
+  const en = entryOf(g, end);
+  let sx = Math.sin(en.heading), sz = Math.cos(en.heading), fall = false;
+  if (end === 'auto' && en.E.y - groundAt(en.E.x - sx * lead, en.E.z - sz * lead) > 6) { fall = true; sx = Math.sin(en.fall); sz = Math.cos(en.fall); }
+  const px = en.E.x - sx * lead + sz * off, pz = en.E.z - sz * lead - sx * off;
+  const h0 = (fall ? Math.atan2(en.E.x - px, en.E.z - pz) : en.heading) + herr * DEG;
+  const rd = createRider({ spawn: { x: px, z: pz, y: groundAt(px, pz), heading: h0 } });
+  rd.speed = v ?? speedAt(en.E.z);
+  return { rd, en, h0 };
 }

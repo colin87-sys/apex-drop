@@ -20,7 +20,9 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const pct = (a, n) => (n ? 100 * a / n : 0);
 
 // thresholds (percent), from the audit of this layer on the glacier (BUILD_NOTES D17); the sub-grid here is offsets -4, 0, 4 and heading errors -10, 0, 10
-const T = { railsClean: 82, railsFlat: 78, railsAnyAimed: 82, kickClean: 90, chainAny: 85, chainAnyAim: 75 };
+// D18 (entry choice) measured on this sub-grid: unburied clean 87.2, flat 81.6, any rail on an aimed line 88.9, kickers 97.7 / jumps 92.8, chains aim any 86 / tap 95, paired rail (aim) 82;
+// the thresholds are those measures less 2 to 3 points, except where D17 had a looser one that still holds (aim assist alone 70)
+const T = { railsClean: 85, railsFlat: 79, railsAnyAimed: 86, kickClean: 90, jumpClean: 91, chainAny: 93, chainAnyAim: 84, chainPaired: 78, transferEither: 82, transferAim: 74 };
 
 test('P0: the play layer is on for the glacier and holds only assist data (no geometry key anywhere)', () => {
   assert.ok(L.PARAMS.play, 'PARAMS.play');
@@ -101,7 +103,7 @@ test('P4: the take-offs: kickers and authored jumps, the rider lined up with the
     }
   }
   console.log('take-offs:', JSON.stringify(Object.fromEntries(Object.entries(by).map(([k, o]) => [k, { features: o.feats, trials: o.n, pass: +pct(o.ok, o.n).toFixed(1) }]))));
-  for (const [c, o] of Object.entries(by)) assert.ok(pct(o.ok, o.n) >= T.kickClean, `${c}: ${pct(o.ok, o.n).toFixed(1)}% of ${o.n}`);
+  for (const [c, o] of Object.entries(by)) assert.ok(pct(o.ok, o.n) >= (c === 'jump' ? T.jumpClean : T.kickClean), `${c}: ${pct(o.ok, o.n).toFixed(1)}% of ${o.n}`);
 });
 
 // ---- chains ----
@@ -112,7 +114,80 @@ test('P5: kicker-to-rail chains: from every take-off whose landing is within 25 
   console.log(`chains: ${chains.length} take-offs with a rail within 25 m of the landing, ${inLine.length} in line (within 3 m across): aim any rail ${pct(any, n).toFixed(0)}%, the paired rail ${pct(tgt, n).toFixed(0)}%, tap ${pct(anyTap, n).toFixed(0)}%`);
   assert.ok(chains.length >= 30, `${chains.length} pairs`);
   assert.ok(pct(any, n) >= T.chainAnyAim, `aim: ${pct(any, n).toFixed(0)}%`);
+  assert.ok(pct(tgt, n) >= T.chainPaired, `the paired rail by aim: ${pct(tgt, n).toFixed(0)}%`);
   assert.ok(pct(Math.max(any, anyTap), n) >= T.chainAny, `aim or tap: ${pct(Math.max(any, anyTap), n).toFixed(0)}%`);
+});
+
+// ---- D18: entry choice (the best candidate takes the lock, not the nearest), transfers in both directions ----
+test('P9: no wrong-feature grab: a rider with a clear line to a rail (exactly one rail has an entry within 1.5 m of the line, heading within 20 degrees of it, the line within 0.8 m of the entry) is never taken by a neighbour', () => {
+  let n = 0, locked = 0; const stolen = [], rs = new Set();
+  for (const g of P.grindLines()) for (const [off, herr] of [[0, 0], [1, 0], [-1, 0], [0, 4], [0, -4]]) {
+    const a = P.railTrial(g, { off, herr });
+    if (!a.uniq || a.miss > 0.8) continue;
+    const b = P.railTrial(g, { off, herr, mode: 'tap' });
+    n++; rs.add(g.q.id); locked += a.locked || b.locked ? 1 : 0;
+    if (a.steal || b.steal) stolen.push(`${g.q.id}(${off},${herr}):${a.other || b.other}`);
+  }
+  console.log(`clear lines: ${n} trials on ${rs.size} rails, locked by aim or tap ${locked}, stolen ${stolen.length}`);
+  assert.ok(n >= 40 && rs.size >= 36, `${n} trials, ${rs.size} rails`);
+  assert.deepEqual(stolen, [], 'a neighbour took a clear line');
+  assert.ok(locked / n >= 0.9, `${locked} of ${n}`);
+});
+
+test('P9b: the same for take-offs: a rider lined up with a take-off (the line within 0.8 m of its foot centre) is taken by no other take-off or rail, except the named overlaps', () => {
+  // MJ24: rail MR21 lies across its own ramp (the rail is on the line, before the lip); LJ3: LJ2 stands on its approach; LK20: LR17 (a hop onto a pipe rail 1 m off the line, one trial)
+  const KNOWN = new Set(['MJ24', 'LJ3', 'LK20']);
+  let n = 0, took = 0; const other = new Set();
+  for (const k of L.KICKERS) for (const [off, herr] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 3], [0, -3]]) {
+    const a = P.kickerTrial(k, { off, herr });
+    if (a.miss > 0.8) continue;
+    n++; took += a.took ? 1 : 0;
+    if (a.otherTake && !KNOWN.has(k.id)) other.add(`${k.id}:${a.otherTake}`);
+  }
+  console.log(`lined-up take-offs: ${n} trials, taken ${took}, taken by another feature: ${[...other].join(' ') || 'none outside the named overlaps'}`);
+  assert.deepEqual([...other], []);
+  assert.ok(took / n >= 0.96, `${took} of ${n}`);
+});
+
+test('P10: the best candidate wins, not the nearest: with a rail 3 m off the line ahead and the intended rail 6 m behind it, the intended one takes the hop (LR36 past LR35); rails sharing ends (LR47 / LR48 / LR49) each take their own line', () => {
+  const g = (id) => P.grindLines().find((x) => x.q.id === id);
+  const a = P.railTrial(g('LR36'), { off: -6, herr: 20 });
+  assert.equal(a.locked, true, `LR36 from 6 m left at 20 degrees: ${a.other}`);
+  for (const id of ['LR48', 'LR49']) {
+    const t = P.railTrial(g(id), { off: 0, herr: 0 });
+    assert.ok(t.locked, `${id} on its own line: ${t.other}`);
+  }
+});
+
+test('P11: the 12 rails with no clean line (a neighbour is always nearer): where exactly one rail is on the line it is locked, and the neighbour does not take it', () => {
+  const ids = ['LR13', 'XR5', 'MR20', 'MR15', 'MR9', 'LR14', 'LR35', 'LR37', 'LR47', 'LR42', 'LR55', 'LR36'];
+  let n = 0, ok = 0; const stolen = [];
+  for (const id of ids) {
+    const gl = P.grindLines().find((x) => x.q.id === id);
+    for (const off of [-4, 0, 4]) for (const herr of [-10, 0, 10]) {
+      const a = P.railTrial(gl, { off, herr });
+      if (!a.uniq) continue;
+      const b = P.railTrial(gl, { off, herr, mode: 'tap' });
+      n++; ok += a.locked || b.locked ? 1 : 0;
+      if (a.steal || b.steal) stolen.push(`${id}(${off},${herr}):${a.other || b.other}`);
+    }
+  }
+  console.log(`no-clean-line rails, one rail on the line: ${n} trials, locked ${ok}, stolen ${stolen.join(' ') || 0}`);
+  assert.ok(n >= 12, `${n} trials`);
+  assert.ok(ok / n >= 0.9, `${ok} of ${n}`);
+  assert.ok(stolen.length <= 1, stolen.join(' '));
+});
+
+const transfers = C.auditTransfers();
+test('P12: transfers both ways: leaving a rail by its end or a pop, the rider locks the next rail in line (rail to rail) or is taken by a take-off ahead (rail to take-off); the rail just left is not locked again', () => {
+  const rr = transfers.filter((r) => r.kind === 'RR'), rk = transfers.filter((r) => r.kind === 'RK');
+  const n = rr.reduce((s, r) => s + r.n, 0), either = rr.reduce((s, r) => s + r.either, 0), aim = rr.reduce((s, r) => s + r.aim, 0), tap = rr.reduce((s, r) => s + r.tap, 0);
+  console.log(`transfers: rail to rail ${rr.length} pairs, ${n} rides: aim ${pct(aim, n).toFixed(0)}%, tap ${pct(tap, n).toFixed(0)}%, either ${pct(either, n).toFixed(0)}%; rail to take-off ${rk.length} pairs: ${rk.reduce((s, r) => s + r.either, 0)} of ${rk.reduce((s, r) => s + r.n, 0)}`);
+  assert.ok(rr.length >= 20, `${rr.length} rail pairs`);
+  assert.ok(pct(either, n) >= T.transferEither, `either ${pct(either, n).toFixed(0)}%`);
+  assert.ok(pct(aim, n) >= T.transferAim, `aim ${pct(aim, n).toFixed(0)}%`);
+  // the rail just left is never the lock of that flight: no pair reports it as `other`
+  for (const r of transfers) assert.ok(!r.other[r.from.replace('(up)', '')], `${r.from} re-locked`);
 });
 
 // ---- the perimeter ----

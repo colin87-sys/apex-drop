@@ -73,3 +73,72 @@ export function auditChains({ radius = 25, all = false } = {}) {
   }
   return rows;
 }
+
+// ---- rail to rail and rail to take-off (the rider leaves a rail's end, or pops off it, and meets the next feature) ----
+import { entryOf, railStart } from './glacierPlay.mjs';
+/** The rider's exit from a grind line as ridden (the downhill entry of entryOf): { x, z, y, h } = the far end of its longest free span and the heading along the rail there. */
+export function railExit(g, end = 'auto') {
+  const en = entryOf(g, end), e = en.X, a = railAt(g.q, en.entryIsFirst ? g.s1 : g.s0, {}), dir = en.entryIsFirst ? 1 : -1, th = Math.hypot(a.tx, a.tz) || 1;
+  return { x: e.x, z: e.z, y: e.y, h: Math.atan2(dir * a.tx / th, dir * a.tz / th) };
+}
+/** Pairs (A, next): A a grind line ridden as entryOf says, next a rail (free span within 25 m of A's exit, within 3 m across A's exit line, not more than 1.5 m behind the exit) or a take-off (foot
+ *  within 25 m ahead, across within half its width + 1.5 m, its run within 30 degrees of A's exit heading). Both directions of a neighbouring pair are listed when each qualifies as ridden. */
+export function transferPairs(radius = 25) {
+  const out = [], lines = grindLines();
+  for (const A of lines) for (const end of ['auto', 'low']) {
+    const ex = railExit(A, end), sx = Math.sin(ex.h), sz = Math.cos(ex.h);
+    for (const B of lines) {
+      if (B === A) continue;
+      const r = railDist(B, ex.x, ex.z, sx, sz);
+      if (r.d <= radius && Math.abs(r.lat) <= 3 && r.ahead >= -1.5) out.push({ kind: 'RR', A, end, B, near: r.d, lat: r.lat, ahead: r.ahead });
+    }
+    for (const k of KICKERS) {
+      const hd = k.rot * DEG, kx = k.c[0] - Math.sin(hd) * k.L, kz = k.c[1] - Math.cos(hd) * k.L, ox = kx - ex.x, oz = kz - ex.z;
+      const ahead = ox * sx + oz * sz, lat = ox * sz - oz * sx;
+      if (ahead >= 0 && ahead <= radius + 1 && Math.abs(lat) <= k.W / 2 + 3 && Math.abs(Math.atan2(Math.sin(hd - ex.h), Math.cos(hd - ex.h))) <= 30 * DEG) out.push({ kind: 'RK', A, end, K: k, near: Math.hypot(ox, oz), lat, ahead });
+    }
+  }
+  return out;
+}
+/** One transfer ride: approach A (as a clean line, offset `off`, heading error `herr`), lock it (else the trial is void), ride it out; pass = the next feature (rail B locked, or K's take-off) within 4 s of leaving A.
+ *  mode 'aim': no input, the rider leaves at the end; 'tap': one tap in the rail's pop zone. */
+export function transferTrial(pr, { mode = 'aim', off = 0, herr = 0, maxT = 14 } = {}) {
+  const { rd } = railStart(pr.A, { off, herr, end: pr.end });
+  const want = pr.kind === 'RR' ? pr.B.q.id : pr.K.id;
+  let t = 0, seen = 0, onA = false, leftAt = null, ok = false, other = null, voidTrial = false, tapped = false, bad = false;
+  while (t < maxT && !ok && !bad) {
+    const pop = mode === 'tap' && rd.mode === 'GRIND' && !tapped && rd.grind && rd.grind.zone;
+    if (pop) tapped = true;
+    rd.step(1 / 120, { steer: 0, pop });
+    t += 1 / 120;
+    if (!Number.isFinite(rd.x + rd.y + rd.z)) { bad = true; break; }
+    for (; seen < rd.events.length; seen++) {
+      const e = rd.events[seen];
+      if (e.type === 'grind' && !onA && leftAt === null) { if (e.rail === pr.A.q.id) onA = true; else { voidTrial = true; } }
+      else if (e.type === 'grind-end' && e.rail === pr.A.q.id) leftAt = t;
+      else if (leftAt !== null && t - leftAt <= 4) {
+        if (e.type === 'grind') { if (e.rail === want) ok = true; else other = other || e.rail; }
+        if (e.type === 'takeoff' && e.from === want) ok = true;
+        else if (e.type === 'takeoff' && e.from && e.from !== pr.A.q.id) other = other || e.from;
+      }
+    }
+    if (voidTrial || (leftAt !== null && t - leftAt > 4.2)) break;
+    if (!onA && t > 5) { voidTrial = true; break; }
+  }
+  return { ok, void: voidTrial || !onA || bad, other };
+}
+/** Per pair: trials = 5 variants x (aim, tap); counted only where A was locked. */
+export function auditTransfers({ radius = 25 } = {}) {
+  const rows = [];
+  for (const pr of transferPairs(radius)) {
+    const r = { kind: pr.kind, from: pr.A.q.id + (pr.end === 'low' ? '(up)' : ''), to: pr.kind === 'RR' ? pr.B.q.id : pr.K.id, near: +pr.near.toFixed(1), lat: +pr.lat.toFixed(1), ahead: +pr.ahead.toFixed(1), n: 0, aim: 0, tap: 0, either: 0, other: {} };
+    for (const [off, herr] of [[0, 0], [-1, 0], [1, 0], [0, -4], [0, 4]]) {
+      const a = transferTrial(pr, { mode: 'aim', off, herr }), b = transferTrial(pr, { mode: 'tap', off, herr });
+      if (a.void && b.void) continue;
+      r.n++; r.aim += a.ok; r.tap += b.ok; r.either += a.ok || b.ok;
+      if (!(a.ok || b.ok)) { const o = a.other || b.other || 'none'; r.other[o] = (r.other[o] || 0) + 1; }
+    }
+    rows.push(r);
+  }
+  return rows;
+}
