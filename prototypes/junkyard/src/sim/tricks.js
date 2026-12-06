@@ -674,7 +674,8 @@ export function createTricks(r, emit) {
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
       st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null;
       st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null; st.latched = null; st.closingPeaked = false;
-      return { e, endedEarly, switched, tricks, finished, absorbed, onSide, overlap: st.grabOverlap || 0 };
+      // yawOff: the board's yaw to its travel at touch-down, radians, signed: plus is turned LEFT (the pose animator's landLeft / landRight)
+      return { e, yawOff: -yawRes, endedEarly, switched, tricks, finished, absorbed, onSide, overlap: st.grabOverlap || 0 };
     },
     /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
     chainMul,

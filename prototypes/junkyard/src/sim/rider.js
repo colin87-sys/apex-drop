@@ -1160,7 +1160,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   const landSpeedK = (res) => (res.saved ? 1 : 1 - AIR.SLOPPY_COST * res.e) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1);
   /** The land event's extra fields: only with a touch, so a landing with none is the same event as before. */
   // (and trick depth 3.4: how long a grab overlapped a rotation, for the GRABBED style mark)
-  const stompFields = (res) => ({ ...(res.overlap ? { overlap: res.overlap } : {}), ...(res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {}) });
+  const stompFields = (res) => ({ yawOff: res.yawOff || 0, ...(res.overlap ? { overlap: res.overlap } : {}), ...(res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {}) });
   /** After the land event: the stomp event (for the HUD), or the late window keeps what a late STOMP needs. */
   function afterLand(res, on) {
     if (res.stomp) { emit({ type: 'stomp', kind: res.stomp, grade: res.grade, saved: !!res.saved, on }); return; }
