@@ -72,6 +72,7 @@ export const LANE_WINDOW = M.LANE_WINDOW;
 // the Glacier's terrain and shapes (undefined / empty on map 1)
 export const HEIGHTFIELD = M.HEIGHTFIELD;
 export const PROFILES = M.PROFILES;
+export const PATCH_SURFACES = M.PATCH_SURFACES; // E2 height patches (undefined on map 1)
 export const MESH_SURFACES = M.MESH_SURFACES; // E1 mesh surfaces (undefined on map 1)
 export const OBSTACLES = M.OBSTACLES || [];
 export const COPING = M.COPING || [];

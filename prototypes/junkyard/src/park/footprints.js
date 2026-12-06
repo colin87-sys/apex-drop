@@ -1,8 +1,9 @@
 // Ground footprints of every feature, in park coordinates: rectangles (turned by a shape's `rot`), capsules
 // (rails, pipes, gullies) and circles (bonk targets, bowls). Used for the snow-noise clearance (the feature
 // distance field), the overlap test, the bins and the debug maps. Pure data.
-import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM, PROFILES, MESH_SURFACES, HEIGHTFIELD } from './layout.js';
+import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM, PROFILES, MESH_SURFACES, PATCH_SURFACES, HEIGHTFIELD } from './layout.js';
 import { meshOutline } from './meshSurface.js';
+import { patchOutline } from './heightPatch.js';
 import { makeProfile } from './profileShape.js';
 import { hyp } from '../sim/hyp.js';
 
@@ -83,6 +84,10 @@ export function buildFootprints() {
   for (const m of MESH_SURFACES || []) {
     const hull = HEIGHTFIELD ? meshOutline(m, HEIGHTFIELD.at) : [];
     if (hull.length >= 3) out.push({ id: m.id, group: m.id, type: 'poly', pts: hull, kind: 'mesh', terrain: true });
+  }
+  for (const m of PATCH_SURFACES || []) {
+    const hull = HEIGHTFIELD ? patchOutline(m, HEIGHTFIELD.at) : [];
+    if (hull.length >= 3) out.push({ id: m.id, group: m.id, type: 'poly', pts: hull, kind: 'patch', terrain: true });
   }
   for (const r of RAMPS) {
     const back = r.backFace && typeof r.h1 === 'number' ? r.h1 : 0;

@@ -1,7 +1,8 @@
 // The Glacier's meshes at runtime: decode a mesh of data/meshes.js, and instance a record's `mesh_parts` into the map frame.
 // world = matrix x [v, 1] (row-major 4 x 4) in Float64, then to the map frame (heightfield.js: worldToMap, y - HF.y0), and only then Float32:
 // world x is about 4,000 m (Float32 would resolve 0.5 mm), map coordinates are under 2,000 m (0.1 mm).
-import { MESHES } from './data/meshes.js';
+import { MESHES, PATCHES } from './data/meshes.js';
+import { makePatch } from '../../heightPatch.js';
 import { inflateZlib } from '../../inflate.js';
 import { HF } from '../../heightfield.js';
 
@@ -55,4 +56,27 @@ export function recordTriangles(rec, roles = ['collider']) {
   let at = 0;
   for (const p of parts) { instanceTriangles(p.mesh, p.matrix, tri, at); at += MESHES[p.mesh].nt * 9; }
   return tri;
+}
+
+const pcache = new Map();
+/** A timber pad's height patch (E2) in the map frame. The spec's field: cell (i, j) centre at s = origin_s + (i + 0.5) ds along forward_xz and t = origin_t
+ *  + (j + 0.5) dt to the LEFT (world left = (-fz, fx)), world (x, z) = centre_xz + s f + t left. The forward and left vectors are carried through the
+ *  world-to-map frame, so the patch keeps the spec's own orientation whichever way the frame turns (u = -t when the engine's u points right). */
+export function patchSurfaceOf(id) {
+  let o = pcache.get(id);
+  if (o) return o;
+  const d = PATCHES[id];
+  if (!d) throw new Error('no patch ' + id);
+  const w = bytes(d.y, d.ns * d.nt * 4), y = new Float32Array(w.buffer);
+  const [fx, fz] = d.forward_xz, lxw = -fz, lzw = fx;
+  const mapY = new Float32Array(y.length);
+  for (let i = 0; i < y.length; i++) mapY[i] = y[i] - Y0; // NaN stays NaN
+  const cx = d.centre_xz[0] - OX, cz = d.centre_xz[1] - OZ;
+  o = makePatch({
+    id, ox: cx * RX + cz * RZ, oz: cx * UX + cz * UZ,
+    fx: fx * RX + fz * RZ, fz: fx * UX + fz * UZ, lx: lxw * RX + lzw * RZ, lz: lxw * UX + lzw * UZ,
+    s0: d.origin_s, t0: d.origin_t, ds: d.ds, dt: d.dt, ns: d.ns, nt: d.nt, y: mapY,
+  });
+  pcache.set(id, o);
+  return o;
 }

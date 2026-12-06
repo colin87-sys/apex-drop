@@ -33,6 +33,7 @@ export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
 export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
 export const PROFILES = B.PROFILES;
 export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps, pipes, hips, pads, snow bodies)
+export const PATCH_SURFACES = B.PATCH_SURFACES || []; // E2 (src/park/heightPatch.js): the 10 timber pads' height patches
 export const OBSTACLES = B.OBSTACLES || []; // solid boxes (colliders.js)
 export const COPING = B.COPING || []; // the coping lines EDGE1 to EDGE5: lip markers
 /** Kicker span along the kicker's heading: foot (c - L) to the end of its front face (c + after). */

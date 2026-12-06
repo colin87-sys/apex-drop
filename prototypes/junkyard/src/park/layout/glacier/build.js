@@ -6,7 +6,7 @@
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
 import { FEATURES as SPEC_FEATURES, STAMPS, FRAME } from './data/features.real.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
-import { recordTriangles } from './meshes.js';
+import { recordTriangles, patchSurfaceOf } from './meshes.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { ADAPT, GLACIER, designSpeedOf } from './adapt.js';
 
@@ -211,7 +211,7 @@ export function build() {
   // its step (D5 kickers and jumps, D6 shapes, D7 rails) replaces the builder. Removed with them.
   const attempt = (r, fn) => { try { return fn(); } catch (e) { row(r, { status: 'not built', notes: `D2 to D6 interim: ${e.message}` }); return null; } };
 
-  const MESH_SURFACES = [];
+  const MESH_SURFACES = [], PATCH_SURFACES = [];
   for (const r of [...byCls.PK, ...byCls.AJ]) {
     if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
     const surface = meshSurfaceOf(r); MESH_SURFACES.push(surface);
@@ -226,7 +226,14 @@ export function build() {
   for (const cls of SNOW_CLASSES) {
     for (const r of byCls[cls]) {
       if (cls === 'EXTRA' && !hasCollider(r)) continue; // X1 to X6: below
-      if (cls === 'PAD' && r.grade !== 'EXACT') { row(r, { status: 'not built', approx: true, notes: 'D8: a baked height patch (and for LB4, LB8, MB7 their snow mesh too)' }); continue; }
+      if (cls === 'PAD' && r.grade !== 'EXACT') { // D8 (E2): the 10 timber pads are a baked height patch; LB4, LB8, MB7 also have their snow mesh, the higher wins
+        if (!shown({ grade: 'DERIVED' })) { row(r, { status: 'hidden', approx: true, notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
+        const snow = hasCollider(r);
+        if (snow) MESH_SURFACES.push(meshSurfaceOf(r));
+        PATCH_SURFACES.push(patchSurfaceOf(r.id));
+        row(r, { as: snow ? 'height patch + snow mesh (the higher wins)' : 'height patch', ref: r.id, approx: true, notes: `baked 0.25 m top surface (${r.geometry.heightfield.cells_with_surface} cells)${snow ? ' and its snow mesh (D6 path)' : ''}` });
+        continue;
+      }
       if (!isSnowMesh(r)) { row(r, { status: 'not built', notes: 'no collider mesh' }); continue; }
       if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
       MESH_SURFACES.push(meshSurfaceOf(r));
@@ -291,7 +298,7 @@ export function build() {
   const START_MARK = byCls.MARK[0] ? { px: byCls.MARK[0].map[0], pz: byCls.MARK[0].map[1], py: byCls.MARK[0].map[2] } : null;
   const STAMP_LINES = STAMPS.map((s) => ({ name: s.name, kind: s.kind, nodes: s.nodes.map(([x, y, z]) => [...m2(x, z), y - Y0]), conn: s.connections }));
 
-  return { KICKERS, MESH_SURFACES, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
+  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
 }
 
 export { rotOf, m2 };
