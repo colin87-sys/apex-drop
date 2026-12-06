@@ -422,6 +422,15 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
   // air plan H1: the four corner words (active-reload A4: with the timing bar; the grab ring is gone)
   const cornerEls = { tl: $('.corner.tl'), tr: $('.corner.tr'), bl: $('.corner.bl'), br: $('.corner.br') };
   let gTimer = 0, cornerKey = '';
+  // two-thumb playtest: the lower corner words sit at 68% unless the score list (lower right) reaches up to them;
+  // then both rise to just above the list, so INDY is never under a chip
+  function placeLowCorners() {
+    const { bl, br } = cornerEls;
+    bl.style.top = br.style.top = '';
+    const a = br.getBoundingClientRect(), b = tricks.getBoundingClientRect(), o = root.getBoundingClientRect();
+    if (!chips.length || !(b.height > 0) || !(a.height > 0) || a.bottom + 6 <= b.top) return;
+    bl.style.top = br.style.top = `${Math.max(0, b.top - o.top - a.height - 8)}px`;
+  }
   // air plan H1: the upper-centre band (notes, hints, lane banners, zone cards), one at a time, quiet in the air
   const bandQ = createBandQueue();
   const pops = []; // fun pass 1g: score pop-ups riding with the rider
@@ -555,6 +564,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
         el.classList.toggle('tick', !!ck && !words);
         if (ck) el.textContent = corners[k] || '';
       }
+      if (ck) placeLowCorners();
     },
     /** Air plan H1: a tap grabbed in the corner `k` ('tl', 'tr', 'bl', 'br'): it flashes lime. */
     grabPick(k) {
@@ -630,6 +640,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
       tricks.insertBefore(c, timer);
       chips.push(c);
       while (chips.length > 4) chips.shift().remove();
+      if (cornerKey) placeLowCorners();
     },
     /** The line banked: clear the list and show the banked total under the score for a moment. */
     bank({ total: t, line = t, style = 0 }) {

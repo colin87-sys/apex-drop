@@ -166,7 +166,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
+  const hintTally = { duck: false, grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -200,6 +200,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // controls plan v3: a rider over 79 km/h on the snow for 2 s who has not checked this run is shown the slash
     H.fastT = rider.mode === 'RIDE' && rider.speedKmh() > 79 ? H.fastT + 1 / 60 : 0;
     if (H.fastT > 2 && !H.checks) { hint('check'); H.fastT = 0; }
+    // two-thumb playtest: a crouch let go on a kicker's run with no pop taken yet (its charge fades in CHARGE_KEEP s)
+    if (H.duck && !rider.popPrep && rider.mode === 'RIDE' && rider.crouchZone && !rider.popAt) hint('crouch');
+    H.duck = !!rider.popPrep;
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
@@ -794,7 +797,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         tmpV.set(zx, zoneAhead.lipY + 0.4, -zz).project(camera);
         if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) ring = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
       }
-      shell.update({ mode: rider.mode, zoneAhead, ring });
+      const tst = rider.tricks.state;
+      shell.update({ mode: rider.mode, zoneAhead, ring, busy: rider.mode === 'AIR' && (tst.grabBlend > 0.05 || !!(tst.active && !tst.active.done)) });
     }
     if (game.playing) hintStep();
     const tHud = performance.now();
