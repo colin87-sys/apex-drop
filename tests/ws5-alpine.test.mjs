@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MountainTerrain } from '../src/sim/terrain.js';
 import { HeightModel, LIP_U } from '../src/render/next/terrain/heights.js';
-import { scatterAlpine, streamD, inSetPiece, LODGE, LIFTS, CHALETS, SNOWCATS, MIN_D, RANGE, RIDGES } from '../src/render/next/biomes/alpine/scatter.js';
+import { scatterAlpine, streamD, inSetPiece, ALPINE_LEN, CYCLE_LEN, LODGE, LIFTS, CHALETS, SNOWCATS, MIN_D, RANGE, RIDGES } from '../src/render/next/biomes/alpine/scatter.js';
 import { pineGeo, rockGeo, driftGeo, chairGeo, PINE_VARIANTS } from '../src/render/next/biomes/alpine/geo.js';
 import { ridgeGeo, ridgeBase } from '../src/render/next/biomes/alpine/range.js';
 import { AlpineKit } from '../src/render/next/biomes/alpine/kit.js';
@@ -26,7 +26,7 @@ test('alpine scatter is deterministic and stays off the course corridor', () => 
   for (const r of [...a.trees, ...a.rocks, ...a.drifts, ...a.poles]) {
     assert.ok(Number.isFinite(r.x) && Number.isFinite(r.y) && Number.isFinite(r.z));
     assert.ok(Math.abs(r.u) >= LIP_U + MIN_D - 1e-6, `${r.kind} at u ${r.u.toFixed(2)} is inside the corridor`);
-    assert.ok(r.s >= 0 && r.s <= 840, `${r.kind} at s ${r.s} outside the alpine biome`);
+    assert.ok(r.s >= 0 && r.s <= ALPINE_LEN, `${r.kind} at s ${r.s} outside the alpine biome`);
   }
   // trees keep out of the stream gully on the left flank and off the set pieces
   for (const t of a.trees) {
@@ -41,7 +41,7 @@ test('alpine scatter is deterministic and stays off the course corridor', () => 
   // a second cycle is a different forest at the same layout
   const c = scatterAlpine(T, H, 1, 1);
   assert.notEqual(c.trees[0].u, a.trees[0].u);
-  assert.ok(c.trees.every((t) => t.s >= 3360 && t.s <= 3360 + 840));
+  assert.ok(c.trees.every((t) => t.s >= CYCLE_LEN && t.s <= CYCLE_LEN + ALPINE_LEN));
 });
 
 test('alpine set pieces sit on the flanks, clear of the playable width and the flank walls', () => {
@@ -152,7 +152,7 @@ test('alpine kit streams in a fixed number of draws within the tier triangle bud
     kit.frame({ cameraPos: camera.position, time: 3 });
     assert.equal(stats(kit).draws, 0, `${tier}: no draws in the canyon`);
     // the next alpine instance streams in ahead of the camera
-    camera.position.z = -(3360 - 300);
+    camera.position.z = -(CYCLE_LEN - 300);
     kit.frame({ cameraPos: camera.position, time: 3 });
     await settle();
     kit.frame({ cameraPos: camera.position, time: 3 });

@@ -5,12 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MountainTerrain } from '../src/sim/terrain.js';
 import { HeightModel } from '../src/render/next/terrain/heights.js';
-import { makeEnv, buildChunk, chunkJob, CHUNK, ARCH, archS, canyonLocal } from '../src/render/next/biomes/canyon/scatter.js';
+import { makeEnv, buildChunk, chunkJob, CHUNK, ARCH, ARCH_LOCAL, archS, canyonLocal } from '../src/render/next/biomes/canyon/scatter.js';
+import { TRACK } from '../src/sim/constants.js';
 
 const T = new MountainTerrain(229);
 const hm = new HeightModel(T);
 const CANYON_CHUNKS = [];
-for (let ci = Math.floor(840 / CHUNK); ci <= Math.floor(1680 / CHUNK); ci++) CANYON_CHUNKS.push(ci);
+const BL = TRACK.biomeLength; // (was 840: plans/course-pacing Phase B)
+for (let ci = Math.floor(BL / CHUNK); ci <= Math.floor((2 * BL) / CHUNK); ci++) CANYON_CHUNKS.push(ci);
 
 test('canyon kit: chunks are deterministic and only in the canyon', () => {
   const env = makeEnv(T, hm, 'high', T.seed);
@@ -19,8 +21,8 @@ test('canyon kit: chunks are deterministic and only in the canyon', () => {
   assert.equal(a.ni, b.ni);
   assert.deepEqual(Array.from(a.pos.slice(0, 300)), Array.from(b.pos.slice(0, 300)));
   assert.equal(buildChunk(env, 5), null, 'alpine chunk has no canyon props');
-  assert.equal(canyonLocal(1212), 372);
-  assert.equal(archS(1100), 1250);
+  assert.equal(canyonLocal(BL + 372), 372);
+  assert.equal(archS(BL + 260), BL + ARCH_LOCAL);
 });
 
 test('canyon kit: geometry is valid and inside the triangle budget', () => {

@@ -27,17 +27,20 @@ import { boulder, block, spire, mesa, shrub, cactus, flowers, fence, tower, rock
 export const CHUNK = 40;
 const CANYON = BIOME_IDS.indexOf('canyon');
 const CYCLE = BIOME_LEN * BIOME_IDS.length;
-export const ARCH_LOCAL = 410; // canyon local s of the arch (s = 1250 in the first cycle)
+// Set pieces were placed for 840 m biomes; K keeps them at the same share of the biome
+// (plans/course-pacing Phase B: 1120 m biomes)
+const K = BIOME_LEN / 840;
+export const ARCH_LOCAL = Math.round(410 * K); // canyon local s of the arch (410 of 840)
 // hero rock stacks on the left shoulder (the key art's tagged monolith + agave): canyon local s,
 // u of the centre, size; the first fills the top-left of H2 (s 1168 chase camera)
 const HERO = [
-  { local: 358, u: -29, size: 4.6, tags: {} },
-  { local: 300, u: -28, size: 4.0, tags: { top: CELL.STAR, topCol: PAINT.yellow, low: CELL.BOLT, lowCol: PAINT.pink } },
-  { local: 560, u: -28.5, size: 4.3, tags: { top: CELL.CROWN, topCol: PAINT.cyan } },
+  { local: Math.round(358 * K), u: -29, size: 4.6, tags: {} },
+  { local: Math.round(300 * K), u: -28, size: 4.0, tags: { top: CELL.STAR, topCol: PAINT.yellow, low: CELL.BOLT, lowCol: PAINT.pink } },
+  { local: Math.round(560 * K), u: -28.5, size: 4.3, tags: { top: CELL.CROWN, topCol: PAINT.cyan } },
 ];
 const TOWERS = [
-  { local: 192, side: -1, d: 7.5 },
-  { local: 702, side: 1, d: 7.2 },
+  { local: Math.round(192 * K), side: -1, d: 7.5 },
+  { local: Math.round(702 * K), side: 1, d: 7.2 },
 ];
 // hero stacks: normals bent toward the cel key + the chase camera so their camera faces are lit
 const HERO_BEND = new THREE.Vector3(-0.32, 0.44, 1.07).normalize();
@@ -125,7 +128,7 @@ export function* chunkJob(env, ci, stats = null) {
   const dens = (s) => {
     const l = canyonLocal(s);
     if (l < 0) return 0;
-    return smooth(8, 70, l) * (1 - smooth(770, 825, l));
+    return smooth(8, 70, l) * (1 - smooth(BIOME_LEN - 70, BIOME_LEN - 15, l));
   };
   const arch = archS(s0);
   const nearArch = (s, pad) => Math.abs(s - arch) < pad;

@@ -64,10 +64,13 @@ export class InputController {
     this.secondY = 0;
     this._moveT = 0;
     this._secondMoveT = 0;
-    // Air tricks v2 (main sets airV2): whichever finger moves is the stick, and a boost finger held through
-    // the takeoff isn't read as a grab in the air
-    this.airV2 = false;
+    // Whichever finger moves is the stick, and a boost finger held through the takeoff isn't read as a grab in
+    // the air
     this.secondCarried = false;
+    // jib=2 on a rail (main sets it each frame): a touch pops the moment the finger lands, not when it lifts, so a
+    // pop timed to the gold zone isn't late by the length of the tap. The finger's release then fires nothing.
+    this.railTapOnDown = false;
+    this._downTapId = null;
 
     this.onPauseToggle = null;
     this.onMuteToggle = null;
@@ -212,6 +215,7 @@ export class InputController {
         this._capture(e);
         this.moveHist.length = 0;
         this.moveHist.push([performance.now(), e.clientX, e.clientY]);
+        this._railDownTap(e.pointerId);
         return;
       }
 
@@ -226,6 +230,7 @@ export class InputController {
         this.secondY = e.clientY;
         this._capture(e);
         this.secondCarried = false;
+        this._railDownTap(e.pointerId);
       }
     });
 
@@ -237,7 +242,7 @@ export class InputController {
       }
       // v2: the boost finger starts moving (it went down first, or the steering thumb lifted): it becomes the stick
       // and the other finger keeps boosting. Otherwise a swipe with the "wrong" thumb did nothing.
-      if (this.airV2 && e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
+      if (e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
         if (Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY) < 14) return;
         // ...but never while the steering thumb is pushed: it is holding a trick (or a carve), and a resting boost
         // finger that shifts a little must not take the stick away mid-spin
@@ -336,7 +341,7 @@ export class InputController {
         this.swipeConsumed = false;
       }
 
-      if (!this.swipeConsumed && dy < -36 && (!this.airV2 || this._upFlick(tNow))) {
+      if (!this.swipeConsumed && dy < -36 && this._upFlick(tNow)) {
         this.latched.jumpPressed = true;
         this.swipeConsumed = true;
       } else if (!this.swipeConsumed && dy > 50) {
@@ -350,7 +355,9 @@ export class InputController {
       if (this.secondPointerId !== null && e.pointerId === this.secondPointerId) {
         const dur = performance.now() - this.secondStartTime;
         const dist = Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY);
-        if (dur < 220 && dist < 24) {
+        if (this._downTapId === e.pointerId || this.railTapOnDown) {
+          this._downTapId = null; // on a rail the finger landing is the tap: a release never is
+        } else if (dur < 220 && dist < 24) {
           // A quick 2nd-finger tap: pop on the ground / switch-up on a rail (the sim decides)
           this.latched.tapPressed = true;
           this.latched.deployPressed = true;
@@ -366,7 +373,9 @@ export class InputController {
       const totalDx = Math.abs(e.clientX - this.startX);
       const totalDy = Math.abs(e.clientY - this.startY);
       // Crisp tap anywhere on slope/air -> Ollie / Grab / Grind Switch-Up! (the sim decides by mode)
-      if (totalDx < 16 && totalDy < 16) {
+      if (this._downTapId === e.pointerId || this.railTapOnDown) {
+        this._downTapId = null; // on a rail the finger landing is the tap: a release never is
+      } else if (totalDx < 16 && totalDy < 16) {
         this.latched.tapPressed = true;
         this.latched.deployPressed = true;
         this.latched.grabPressed = true;
@@ -452,6 +461,14 @@ export class InputController {
     return -dy >= FLICK_UP && -dy >= Math.abs(dx) * FLICK_STEEP;
   }
 
+  /** On a jib=2 rail a finger landing is the tap (see railTapOnDown). */
+  _railDownTap(id) {
+    if (!this.railTapOnDown) return;
+    this.latched.tapPressed = true;
+    this._downTapId = id;
+    this.dbg.lastRailDownTap = performance.now();
+  }
+
   /** Keep a gameplay finger's up/cancel coming to window even if the node it landed on leaves the page. */
   _capture(e) {
     if (e.pointerType !== 'touch') return;
@@ -507,17 +524,7 @@ export class InputController {
    *   tail can't commit a backflip by accident.
    * - A thumb at rest or carving slowly: re-centre once, so a held carve reads as neutral and the next push counts in full.
    */
-  reanchorStick(takeoff = true) {
-    if (!this.airV2) {
-      // handling v2 without air tricks v2: only the vertical axis re-centres, so a held press can't become a
-      // flip while a held sideways steer stays live
-      if (!this.pointerActive) return;
-      this.anchorY = this.lastY;
-      this.touchPitch = 0;
-      this.swipeConsumed = false;
-      this._yHist.length = 0;
-      return;
-    }
+  reanchorStick(takeoff = true, kicker = false) {
     const now = performance.now();
     this._yHist.length = 0;
     this.dbg.reanchors++;
@@ -525,7 +532,7 @@ export class InputController {
     this.dbg.lastReanchorHeld = this.pointerActive;
     this.reanchorUntil = 0;
     // a boost finger already down at takeoff keeps boosting but isn't a grab (press a new finger to grab)
-    if (takeoff && this.airV2 && this.secondPointerId !== null) this.secondCarried = true;
+    if (takeoff && this.secondPointerId !== null) this.secondCarried = true;
     if (!this.pointerActive) {
       this.dbg.lastTakeoff = 'no thumb down';
       return;
@@ -549,6 +556,19 @@ export class InputController {
       this.swipeConsumed = true;
       this.latched.prewind = true;
       this.dbg.lastTakeoff = `flick ${Math.round(dx)}px kept as the trick`;
+      return;
+    }
+    // Off a kicker or boss lip (owner 2026-12-03): a drag up through the lip is the pop AND the backflip, so the
+    // stick keeps reading it (held up, it counts more flips). An ollie's swipe up off flat snow stays a plain jump.
+    if (takeoff && kicker && flick && dy < 0 && -dy >= Math.abs(dx) * 1.2) {
+      const sy = this.lastY - this.anchorY;
+      if (sy > -30) this.anchorY = this.lastY + 30;
+      this.touchPitch = Math.min(1, Math.max(0, (this.anchorY - this.lastY - 10) / 36));
+      this.touchSteer = 0;
+      this.anchorX = this.lastX;
+      this.swipeConsumed = true;
+      this.latched.prewind = true;
+      this.dbg.lastTakeoff = `up drag ${Math.round(-dy)}px kept as the backflip`;
       return;
     }
     this.anchorX = this.lastX;

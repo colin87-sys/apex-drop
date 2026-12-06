@@ -1,0 +1,2317 @@
+{
+ "note": "Boss jumps, lip-relative (tests/lib/boss-snapshot.mjs), recorded on the base before plans/course-pacing. They must not change.",
+ "jumps": {
+  "1337-0": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 256.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 54.4,
+    "landEndX": 230.2,
+    "landmark": "chairlift",
+    "lipH": 18.08,
+    "lipS": 0,
+    "n": 1,
+    "name": "LIFT GAP",
+    "rampS": -42,
+    "s": -189,
+    "short": {
+     "apex": 8.008,
+     "drop": 19.08,
+     "x": 60.4
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -189,
+    "zones": {
+     "LEGEND": {
+      "apex": 36.4,
+      "drop": 42.08,
+      "s0": 148.8,
+      "s1": 171.2,
+      "x": 160,
+      "x0": 148.8,
+      "x1": 171.2
+     },
+     "PRO": {
+      "apex": 26.572,
+      "drop": 34.64,
+      "s0": 123.2,
+      "s1": 145.6,
+      "x": 134.4,
+      "x0": 123.2,
+      "x1": 145.6
+     },
+     "ROOKIE": {
+      "apex": 20.02,
+      "drop": 28.16,
+      "s0": 97.6,
+      "s1": 120,
+      "x": 108.8,
+      "x0": 97.6,
+      "x1": 120
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 264.9,
+    "finale": false,
+    "gap": {
+     "depth": 110,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 81.7,
+     "rimDrop": 23.712,
+     "x0": 8,
+     "x1": 101.7
+    },
+    "knuckleX": 106.7,
+    "landEndX": 238.9,
+    "landmark": "canyon-gap",
+    "lipH": 18.3,
+    "lipS": 0,
+    "n": 2,
+    "name": "CANYON GAP",
+    "rampS": -42,
+    "s": -231,
+    "short": {
+     "apex": 11.55,
+     "drop": 128.3,
+     "x": 54.85
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -231,
+    "zones": {
+     "LEGEND": {
+      "apex": 42,
+      "drop": 45.3,
+      "s0": 158.1,
+      "s1": 181.9,
+      "x": 170,
+      "x0": 158.1,
+      "x1": 181.9
+     },
+     "PRO": {
+      "apex": 30.66,
+      "drop": 36.93,
+      "s0": 130.9,
+      "s1": 154.7,
+      "x": 142.8,
+      "x0": 130.9,
+      "x1": 154.7
+     },
+     "ROOKIE": {
+      "apex": 23.1,
+      "drop": 29.64,
+      "s0": 103.7,
+      "s1": 127.5,
+      "x": 115.6,
+      "x0": 103.7,
+      "x1": 127.5
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 291.3,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 64.6,
+    "landEndX": 265.3,
+    "landmark": "torii",
+    "lipH": 18.74,
+    "lipS": 0,
+    "n": 4,
+    "name": "TORII RUN",
+    "rampS": -42,
+    "s": -243,
+    "short": {
+     "apex": 11.22,
+     "drop": 19.74,
+     "x": 70.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -243,
+    "zones": {
+     "LEGEND": {
+      "apex": 51,
+      "drop": 51.74,
+      "s0": 176.7,
+      "s1": 203.3,
+      "x": 190,
+      "x0": 176.7,
+      "x1": 203.3
+     },
+     "PRO": {
+      "apex": 37.23,
+      "drop": 41.51,
+      "s0": 146.3,
+      "s1": 172.9,
+      "x": 159.6,
+      "x0": 146.3,
+      "x1": 172.9
+     },
+     "ROOKIE": {
+      "apex": 28.05,
+      "drop": 32.6,
+      "s0": 115.9,
+      "s1": 142.5,
+      "x": 129.2,
+      "x0": 115.9,
+      "x1": 142.5
+     }
+    }
+   }
+  ],
+  "1337-1": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 306.35,
+    "finale": false,
+    "gap": {
+     "depth": 14,
+     "fail": "THROUGH THE ICE",
+     "floor0": 28,
+     "floor1": 103.05,
+     "rimDrop": 28.112,
+     "x0": 8,
+     "x1": 123.05
+    },
+    "knuckleX": 128.05,
+    "landEndX": 280.35,
+    "landmark": "breach",
+    "lipH": 19.18,
+    "lipS": 0,
+    "n": 5,
+    "name": "BREACH",
+    "rampS": -42,
+    "s": -201.25,
+    "short": {
+     "apex": 14.108,
+     "drop": 33.18,
+     "x": 65.525
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -201.25,
+    "zones": {
+     "LEGEND": {
+      "apex": 51.3,
+      "drop": 57.18,
+      "s0": 190.65,
+      "s1": 219.35,
+      "x": 205,
+      "x0": 190.65,
+      "x1": 219.35
+     },
+     "PRO": {
+      "apex": 37.449,
+      "drop": 45.4,
+      "s0": 157.85,
+      "s1": 186.55,
+      "x": 172.2,
+      "x0": 157.85,
+      "x1": 186.55
+     },
+     "ROOKIE": {
+      "apex": 28.215,
+      "drop": 35.14,
+      "s0": 125.05,
+      "s1": 153.75,
+      "x": 139.4,
+      "x0": 125.05,
+      "x1": 153.75
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 324.05,
+    "finale": false,
+    "gap": {
+     "depth": 140,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 109.15,
+     "rimDrop": 29.632,
+     "x0": 8,
+     "x1": 129.15
+    },
+    "knuckleX": 134.15,
+    "landEndX": 298.05,
+    "landmark": "freight-bridge",
+    "lipH": 19.4,
+    "lipS": 0,
+    "n": 6,
+    "name": "FREIGHT GAP",
+    "rampS": -42,
+    "s": -246.75,
+    "short": {
+     "apex": 14.3,
+     "drop": 159.4,
+     "x": 68.575
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -246.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 52,
+      "drop": 61.4,
+      "s0": 199.95,
+      "s1": 230.05,
+      "x": 215,
+      "x0": 199.95,
+      "x1": 230.05
+     },
+     "PRO": {
+      "apex": 37.96,
+      "drop": 48.38,
+      "s0": 165.55,
+      "s1": 195.65,
+      "x": 180.6,
+      "x0": 165.55,
+      "x1": 195.65
+     },
+     "ROOKIE": {
+      "apex": 28.6,
+      "drop": 37.04,
+      "s0": 131.15,
+      "s1": 161.25,
+      "x": 146.2,
+      "x0": 131.15,
+      "x1": 161.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 352.8,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 81.6,
+    "landEndX": 326.8,
+    "landmark": "festival-stage",
+    "lipH": 20.28,
+    "lipS": 0,
+    "n": 8,
+    "name": "THE DROP",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 12.144,
+     "drop": 21.28,
+     "x": 87.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 55.2,
+      "drop": 70.28,
+      "s0": 223.2,
+      "s1": 256.8,
+      "x": 240,
+      "x0": 223.2,
+      "x1": 256.8
+     },
+     "PRO": {
+      "apex": 40.296,
+      "drop": 54.78,
+      "s0": 184.8,
+      "s1": 218.4,
+      "x": 201.6,
+      "x0": 184.8,
+      "x1": 218.4
+     },
+     "ROOKIE": {
+      "apex": 30.36,
+      "drop": 41.28,
+      "s0": 146.4,
+      "s1": 180,
+      "x": 163.2,
+      "x0": 146.4,
+      "x1": 180
+     }
+    }
+   }
+  ],
+  "1337-2": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 320.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 91,
+    "landEndX": 294.2,
+    "landmark": "big-frost-board",
+    "lipH": 20.72,
+    "lipS": 0,
+    "n": 9,
+    "name": "THE GIANT'S BOARD",
+    "rampS": -42,
+    "s": -213.5,
+    "short": {
+     "apex": 20.592,
+     "drop": 21.72,
+     "x": 97
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -213.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 57.2,
+      "drop": 76.72,
+      "s0": 241.8,
+      "s1": 278.2,
+      "x": 260,
+      "x0": 241.8,
+      "x1": 278.2
+     },
+     "PRO": {
+      "apex": 51.48,
+      "drop": 59.36,
+      "s0": 204.1,
+      "s1": 240.5,
+      "x": 222.3,
+      "x0": 204.1,
+      "x1": 240.5
+     },
+     "ROOKIE": {
+      "apex": 51.48,
+      "drop": 44.24,
+      "s0": 163.8,
+      "s1": 200.2,
+      "x": 182,
+      "x0": 163.8,
+      "x1": 200.2
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 388.25,
+    "finale": false,
+    "gap": {
+     "depth": 120,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 145.75,
+     "rimDrop": 37.76,
+     "x0": 8,
+     "x1": 165.75
+    },
+    "knuckleX": 170.75,
+    "landEndX": 362.25,
+    "landmark": "galleon",
+    "lipH": 21.16,
+    "lipS": 0,
+    "n": 10,
+    "name": "BROADSIDE",
+    "rampS": -42,
+    "s": -262.5,
+    "short": {
+     "apex": 16.17,
+     "drop": 141.16,
+     "x": 86.875
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -262.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 58.8,
+      "drop": 83.16,
+      "s0": 255.75,
+      "s1": 294.25,
+      "x": 275,
+      "x0": 255.75,
+      "x1": 294.25
+     },
+     "PRO": {
+      "apex": 42.924,
+      "drop": 63.94,
+      "s0": 211.75,
+      "s1": 250.25,
+      "x": 231,
+      "x0": 211.75,
+      "x1": 250.25
+     },
+     "ROOKIE": {
+      "apex": 32.34,
+      "drop": 47.2,
+      "s0": 167.75,
+      "s1": 206.25,
+      "x": 187,
+      "x0": 167.75,
+      "x1": 206.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 456.8,
+    "finale": true,
+    "gap": {
+     "depth": 40,
+     "fail": "INTO THE CRATER",
+     "floor0": 28,
+     "floor1": 185.4,
+     "rimDrop": 43.888,
+     "x0": 8,
+     "x1": 205.4
+    },
+    "knuckleX": 210.4,
+    "landEndX": 430.8,
+    "landmark": "volcano",
+    "lipH": 23.36,
+    "lipS": 0,
+    "n": 12,
+    "name": "ERUPTION",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 18.81,
+     "drop": 63.36,
+     "x": 106.7
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND",
+     "APEX"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "APEX": {
+      "apex": 78.66,
+      "drop": 109.61,
+      "s0": 367.2,
+      "s1": 414.8,
+      "x": 391,
+      "x0": 367.2,
+      "x1": 414.8
+     },
+     "LEGEND": {
+      "apex": 68.4,
+      "drop": 98.36,
+      "s0": 316.2,
+      "s1": 363.8,
+      "x": 340,
+      "x0": 316.2,
+      "x1": 363.8
+     },
+     "PRO": {
+      "apex": 49.932,
+      "drop": 75.11,
+      "s0": 261.8,
+      "s1": 309.4,
+      "x": 285.6,
+      "x0": 261.8,
+      "x1": 309.4
+     },
+     "ROOKIE": {
+      "apex": 37.62,
+      "drop": 54.86,
+      "s0": 207.4,
+      "s1": 255,
+      "x": 231.2,
+      "x0": 207.4,
+      "x1": 255
+     }
+    }
+   }
+  ],
+  "229-0": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 256.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 54.4,
+    "landEndX": 230.2,
+    "landmark": "chairlift",
+    "lipH": 18.08,
+    "lipS": 0,
+    "n": 1,
+    "name": "LIFT GAP",
+    "rampS": -42,
+    "s": -189,
+    "short": {
+     "apex": 8.008,
+     "drop": 19.08,
+     "x": 60.4
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -189,
+    "zones": {
+     "LEGEND": {
+      "apex": 36.4,
+      "drop": 42.08,
+      "s0": 148.8,
+      "s1": 171.2,
+      "x": 160,
+      "x0": 148.8,
+      "x1": 171.2
+     },
+     "PRO": {
+      "apex": 26.572,
+      "drop": 34.64,
+      "s0": 123.2,
+      "s1": 145.6,
+      "x": 134.4,
+      "x0": 123.2,
+      "x1": 145.6
+     },
+     "ROOKIE": {
+      "apex": 20.02,
+      "drop": 28.16,
+      "s0": 97.6,
+      "s1": 120,
+      "x": 108.8,
+      "x0": 97.6,
+      "x1": 120
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 264.9,
+    "finale": false,
+    "gap": {
+     "depth": 110,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 81.7,
+     "rimDrop": 23.712,
+     "x0": 8,
+     "x1": 101.7
+    },
+    "knuckleX": 106.7,
+    "landEndX": 238.9,
+    "landmark": "canyon-gap",
+    "lipH": 18.3,
+    "lipS": 0,
+    "n": 2,
+    "name": "CANYON GAP",
+    "rampS": -42,
+    "s": -231,
+    "short": {
+     "apex": 11.55,
+     "drop": 128.3,
+     "x": 54.85
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -231,
+    "zones": {
+     "LEGEND": {
+      "apex": 42,
+      "drop": 45.3,
+      "s0": 158.1,
+      "s1": 181.9,
+      "x": 170,
+      "x0": 158.1,
+      "x1": 181.9
+     },
+     "PRO": {
+      "apex": 30.66,
+      "drop": 36.93,
+      "s0": 130.9,
+      "s1": 154.7,
+      "x": 142.8,
+      "x0": 130.9,
+      "x1": 154.7
+     },
+     "ROOKIE": {
+      "apex": 23.1,
+      "drop": 29.64,
+      "s0": 103.7,
+      "s1": 127.5,
+      "x": 115.6,
+      "x0": 103.7,
+      "x1": 127.5
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 291.3,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 64.6,
+    "landEndX": 265.3,
+    "landmark": "torii",
+    "lipH": 18.74,
+    "lipS": 0,
+    "n": 4,
+    "name": "TORII RUN",
+    "rampS": -42,
+    "s": -243,
+    "short": {
+     "apex": 11.22,
+     "drop": 19.74,
+     "x": 70.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -243,
+    "zones": {
+     "LEGEND": {
+      "apex": 51,
+      "drop": 51.74,
+      "s0": 176.7,
+      "s1": 203.3,
+      "x": 190,
+      "x0": 176.7,
+      "x1": 203.3
+     },
+     "PRO": {
+      "apex": 37.23,
+      "drop": 41.51,
+      "s0": 146.3,
+      "s1": 172.9,
+      "x": 159.6,
+      "x0": 146.3,
+      "x1": 172.9
+     },
+     "ROOKIE": {
+      "apex": 28.05,
+      "drop": 32.6,
+      "s0": 115.9,
+      "s1": 142.5,
+      "x": 129.2,
+      "x0": 115.9,
+      "x1": 142.5
+     }
+    }
+   }
+  ],
+  "229-1": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 306.35,
+    "finale": false,
+    "gap": {
+     "depth": 14,
+     "fail": "THROUGH THE ICE",
+     "floor0": 28,
+     "floor1": 103.05,
+     "rimDrop": 28.112,
+     "x0": 8,
+     "x1": 123.05
+    },
+    "knuckleX": 128.05,
+    "landEndX": 280.35,
+    "landmark": "breach",
+    "lipH": 19.18,
+    "lipS": 0,
+    "n": 5,
+    "name": "BREACH",
+    "rampS": -42,
+    "s": -201.25,
+    "short": {
+     "apex": 14.108,
+     "drop": 33.18,
+     "x": 65.525
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -201.25,
+    "zones": {
+     "LEGEND": {
+      "apex": 51.3,
+      "drop": 57.18,
+      "s0": 190.65,
+      "s1": 219.35,
+      "x": 205,
+      "x0": 190.65,
+      "x1": 219.35
+     },
+     "PRO": {
+      "apex": 37.449,
+      "drop": 45.4,
+      "s0": 157.85,
+      "s1": 186.55,
+      "x": 172.2,
+      "x0": 157.85,
+      "x1": 186.55
+     },
+     "ROOKIE": {
+      "apex": 28.215,
+      "drop": 35.14,
+      "s0": 125.05,
+      "s1": 153.75,
+      "x": 139.4,
+      "x0": 125.05,
+      "x1": 153.75
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 324.05,
+    "finale": false,
+    "gap": {
+     "depth": 140,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 109.15,
+     "rimDrop": 29.632,
+     "x0": 8,
+     "x1": 129.15
+    },
+    "knuckleX": 134.15,
+    "landEndX": 298.05,
+    "landmark": "freight-bridge",
+    "lipH": 19.4,
+    "lipS": 0,
+    "n": 6,
+    "name": "FREIGHT GAP",
+    "rampS": -42,
+    "s": -246.75,
+    "short": {
+     "apex": 14.3,
+     "drop": 159.4,
+     "x": 68.575
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -246.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 52,
+      "drop": 61.4,
+      "s0": 199.95,
+      "s1": 230.05,
+      "x": 215,
+      "x0": 199.95,
+      "x1": 230.05
+     },
+     "PRO": {
+      "apex": 37.96,
+      "drop": 48.38,
+      "s0": 165.55,
+      "s1": 195.65,
+      "x": 180.6,
+      "x0": 165.55,
+      "x1": 195.65
+     },
+     "ROOKIE": {
+      "apex": 28.6,
+      "drop": 37.04,
+      "s0": 131.15,
+      "s1": 161.25,
+      "x": 146.2,
+      "x0": 131.15,
+      "x1": 161.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 352.8,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 81.6,
+    "landEndX": 326.8,
+    "landmark": "festival-stage",
+    "lipH": 20.28,
+    "lipS": 0,
+    "n": 8,
+    "name": "THE DROP",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 12.144,
+     "drop": 21.28,
+     "x": 87.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 55.2,
+      "drop": 70.28,
+      "s0": 223.2,
+      "s1": 256.8,
+      "x": 240,
+      "x0": 223.2,
+      "x1": 256.8
+     },
+     "PRO": {
+      "apex": 40.296,
+      "drop": 54.78,
+      "s0": 184.8,
+      "s1": 218.4,
+      "x": 201.6,
+      "x0": 184.8,
+      "x1": 218.4
+     },
+     "ROOKIE": {
+      "apex": 30.36,
+      "drop": 41.28,
+      "s0": 146.4,
+      "s1": 180,
+      "x": 163.2,
+      "x0": 146.4,
+      "x1": 180
+     }
+    }
+   }
+  ],
+  "229-2": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 320.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 91,
+    "landEndX": 294.2,
+    "landmark": "big-frost-board",
+    "lipH": 20.72,
+    "lipS": 0,
+    "n": 9,
+    "name": "THE GIANT'S BOARD",
+    "rampS": -42,
+    "s": -213.5,
+    "short": {
+     "apex": 20.592,
+     "drop": 21.72,
+     "x": 97
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -213.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 57.2,
+      "drop": 76.72,
+      "s0": 241.8,
+      "s1": 278.2,
+      "x": 260,
+      "x0": 241.8,
+      "x1": 278.2
+     },
+     "PRO": {
+      "apex": 51.48,
+      "drop": 59.36,
+      "s0": 204.1,
+      "s1": 240.5,
+      "x": 222.3,
+      "x0": 204.1,
+      "x1": 240.5
+     },
+     "ROOKIE": {
+      "apex": 51.48,
+      "drop": 44.24,
+      "s0": 163.8,
+      "s1": 200.2,
+      "x": 182,
+      "x0": 163.8,
+      "x1": 200.2
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 388.25,
+    "finale": false,
+    "gap": {
+     "depth": 120,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 145.75,
+     "rimDrop": 37.76,
+     "x0": 8,
+     "x1": 165.75
+    },
+    "knuckleX": 170.75,
+    "landEndX": 362.25,
+    "landmark": "galleon",
+    "lipH": 21.16,
+    "lipS": 0,
+    "n": 10,
+    "name": "BROADSIDE",
+    "rampS": -42,
+    "s": -262.5,
+    "short": {
+     "apex": 16.17,
+     "drop": 141.16,
+     "x": 86.875
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -262.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 58.8,
+      "drop": 83.16,
+      "s0": 255.75,
+      "s1": 294.25,
+      "x": 275,
+      "x0": 255.75,
+      "x1": 294.25
+     },
+     "PRO": {
+      "apex": 42.924,
+      "drop": 63.94,
+      "s0": 211.75,
+      "s1": 250.25,
+      "x": 231,
+      "x0": 211.75,
+      "x1": 250.25
+     },
+     "ROOKIE": {
+      "apex": 32.34,
+      "drop": 47.2,
+      "s0": 167.75,
+      "s1": 206.25,
+      "x": 187,
+      "x0": 167.75,
+      "x1": 206.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 456.8,
+    "finale": true,
+    "gap": {
+     "depth": 40,
+     "fail": "INTO THE CRATER",
+     "floor0": 28,
+     "floor1": 185.4,
+     "rimDrop": 43.888,
+     "x0": 8,
+     "x1": 205.4
+    },
+    "knuckleX": 210.4,
+    "landEndX": 430.8,
+    "landmark": "volcano",
+    "lipH": 23.36,
+    "lipS": 0,
+    "n": 12,
+    "name": "ERUPTION",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 18.81,
+     "drop": 63.36,
+     "x": 106.7
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND",
+     "APEX"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "APEX": {
+      "apex": 78.66,
+      "drop": 109.61,
+      "s0": 367.2,
+      "s1": 414.8,
+      "x": 391,
+      "x0": 367.2,
+      "x1": 414.8
+     },
+     "LEGEND": {
+      "apex": 68.4,
+      "drop": 98.36,
+      "s0": 316.2,
+      "s1": 363.8,
+      "x": 340,
+      "x0": 316.2,
+      "x1": 363.8
+     },
+     "PRO": {
+      "apex": 49.932,
+      "drop": 75.11,
+      "s0": 261.8,
+      "s1": 309.4,
+      "x": 285.6,
+      "x0": 261.8,
+      "x1": 309.4
+     },
+     "ROOKIE": {
+      "apex": 37.62,
+      "drop": 54.86,
+      "s0": 207.4,
+      "s1": 255,
+      "x": 231.2,
+      "x0": 207.4,
+      "x1": 255
+     }
+    }
+   }
+  ],
+  "4242-0": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 256.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 54.4,
+    "landEndX": 230.2,
+    "landmark": "chairlift",
+    "lipH": 18.08,
+    "lipS": 0,
+    "n": 1,
+    "name": "LIFT GAP",
+    "rampS": -42,
+    "s": -189,
+    "short": {
+     "apex": 8.008,
+     "drop": 19.08,
+     "x": 60.4
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -189,
+    "zones": {
+     "LEGEND": {
+      "apex": 36.4,
+      "drop": 42.08,
+      "s0": 148.8,
+      "s1": 171.2,
+      "x": 160,
+      "x0": 148.8,
+      "x1": 171.2
+     },
+     "PRO": {
+      "apex": 26.572,
+      "drop": 34.64,
+      "s0": 123.2,
+      "s1": 145.6,
+      "x": 134.4,
+      "x0": 123.2,
+      "x1": 145.6
+     },
+     "ROOKIE": {
+      "apex": 20.02,
+      "drop": 28.16,
+      "s0": 97.6,
+      "s1": 120,
+      "x": 108.8,
+      "x0": 97.6,
+      "x1": 120
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 264.9,
+    "finale": false,
+    "gap": {
+     "depth": 110,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 81.7,
+     "rimDrop": 23.712,
+     "x0": 8,
+     "x1": 101.7
+    },
+    "knuckleX": 106.7,
+    "landEndX": 238.9,
+    "landmark": "canyon-gap",
+    "lipH": 18.3,
+    "lipS": 0,
+    "n": 2,
+    "name": "CANYON GAP",
+    "rampS": -42,
+    "s": -231,
+    "short": {
+     "apex": 11.55,
+     "drop": 128.3,
+     "x": 54.85
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -231,
+    "zones": {
+     "LEGEND": {
+      "apex": 42,
+      "drop": 45.3,
+      "s0": 158.1,
+      "s1": 181.9,
+      "x": 170,
+      "x0": 158.1,
+      "x1": 181.9
+     },
+     "PRO": {
+      "apex": 30.66,
+      "drop": 36.93,
+      "s0": 130.9,
+      "s1": 154.7,
+      "x": 142.8,
+      "x0": 130.9,
+      "x1": 154.7
+     },
+     "ROOKIE": {
+      "apex": 23.1,
+      "drop": 29.64,
+      "s0": 103.7,
+      "s1": 127.5,
+      "x": 115.6,
+      "x0": 103.7,
+      "x1": 127.5
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 291.3,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 64.6,
+    "landEndX": 265.3,
+    "landmark": "torii",
+    "lipH": 18.74,
+    "lipS": 0,
+    "n": 4,
+    "name": "TORII RUN",
+    "rampS": -42,
+    "s": -243,
+    "short": {
+     "apex": 11.22,
+     "drop": 19.74,
+     "x": 70.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -243,
+    "zones": {
+     "LEGEND": {
+      "apex": 51,
+      "drop": 51.74,
+      "s0": 176.7,
+      "s1": 203.3,
+      "x": 190,
+      "x0": 176.7,
+      "x1": 203.3
+     },
+     "PRO": {
+      "apex": 37.23,
+      "drop": 41.51,
+      "s0": 146.3,
+      "s1": 172.9,
+      "x": 159.6,
+      "x0": 146.3,
+      "x1": 172.9
+     },
+     "ROOKIE": {
+      "apex": 28.05,
+      "drop": 32.6,
+      "s0": 115.9,
+      "s1": 142.5,
+      "x": 129.2,
+      "x0": 115.9,
+      "x1": 142.5
+     }
+    }
+   }
+  ],
+  "4242-1": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 306.35,
+    "finale": false,
+    "gap": {
+     "depth": 14,
+     "fail": "THROUGH THE ICE",
+     "floor0": 28,
+     "floor1": 103.05,
+     "rimDrop": 28.112,
+     "x0": 8,
+     "x1": 123.05
+    },
+    "knuckleX": 128.05,
+    "landEndX": 280.35,
+    "landmark": "breach",
+    "lipH": 19.18,
+    "lipS": 0,
+    "n": 5,
+    "name": "BREACH",
+    "rampS": -42,
+    "s": -201.25,
+    "short": {
+     "apex": 14.108,
+     "drop": 33.18,
+     "x": 65.525
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -201.25,
+    "zones": {
+     "LEGEND": {
+      "apex": 51.3,
+      "drop": 57.18,
+      "s0": 190.65,
+      "s1": 219.35,
+      "x": 205,
+      "x0": 190.65,
+      "x1": 219.35
+     },
+     "PRO": {
+      "apex": 37.449,
+      "drop": 45.4,
+      "s0": 157.85,
+      "s1": 186.55,
+      "x": 172.2,
+      "x0": 157.85,
+      "x1": 186.55
+     },
+     "ROOKIE": {
+      "apex": 28.215,
+      "drop": 35.14,
+      "s0": 125.05,
+      "s1": 153.75,
+      "x": 139.4,
+      "x0": 125.05,
+      "x1": 153.75
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 324.05,
+    "finale": false,
+    "gap": {
+     "depth": 140,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 109.15,
+     "rimDrop": 29.632,
+     "x0": 8,
+     "x1": 129.15
+    },
+    "knuckleX": 134.15,
+    "landEndX": 298.05,
+    "landmark": "freight-bridge",
+    "lipH": 19.4,
+    "lipS": 0,
+    "n": 6,
+    "name": "FREIGHT GAP",
+    "rampS": -42,
+    "s": -246.75,
+    "short": {
+     "apex": 14.3,
+     "drop": 159.4,
+     "x": 68.575
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -246.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 52,
+      "drop": 61.4,
+      "s0": 199.95,
+      "s1": 230.05,
+      "x": 215,
+      "x0": 199.95,
+      "x1": 230.05
+     },
+     "PRO": {
+      "apex": 37.96,
+      "drop": 48.38,
+      "s0": 165.55,
+      "s1": 195.65,
+      "x": 180.6,
+      "x0": 165.55,
+      "x1": 195.65
+     },
+     "ROOKIE": {
+      "apex": 28.6,
+      "drop": 37.04,
+      "s0": 131.15,
+      "s1": 161.25,
+      "x": 146.2,
+      "x0": 131.15,
+      "x1": 161.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 352.8,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 81.6,
+    "landEndX": 326.8,
+    "landmark": "festival-stage",
+    "lipH": 20.28,
+    "lipS": 0,
+    "n": 8,
+    "name": "THE DROP",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 12.144,
+     "drop": 21.28,
+     "x": 87.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 55.2,
+      "drop": 70.28,
+      "s0": 223.2,
+      "s1": 256.8,
+      "x": 240,
+      "x0": 223.2,
+      "x1": 256.8
+     },
+     "PRO": {
+      "apex": 40.296,
+      "drop": 54.78,
+      "s0": 184.8,
+      "s1": 218.4,
+      "x": 201.6,
+      "x0": 184.8,
+      "x1": 218.4
+     },
+     "ROOKIE": {
+      "apex": 30.36,
+      "drop": 41.28,
+      "s0": 146.4,
+      "s1": 180,
+      "x": 163.2,
+      "x0": 146.4,
+      "x1": 180
+     }
+    }
+   }
+  ],
+  "4242-2": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 320.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 91,
+    "landEndX": 294.2,
+    "landmark": "big-frost-board",
+    "lipH": 20.72,
+    "lipS": 0,
+    "n": 9,
+    "name": "THE GIANT'S BOARD",
+    "rampS": -42,
+    "s": -213.5,
+    "short": {
+     "apex": 20.592,
+     "drop": 21.72,
+     "x": 97
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -213.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 57.2,
+      "drop": 76.72,
+      "s0": 241.8,
+      "s1": 278.2,
+      "x": 260,
+      "x0": 241.8,
+      "x1": 278.2
+     },
+     "PRO": {
+      "apex": 51.48,
+      "drop": 59.36,
+      "s0": 204.1,
+      "s1": 240.5,
+      "x": 222.3,
+      "x0": 204.1,
+      "x1": 240.5
+     },
+     "ROOKIE": {
+      "apex": 51.48,
+      "drop": 44.24,
+      "s0": 163.8,
+      "s1": 200.2,
+      "x": 182,
+      "x0": 163.8,
+      "x1": 200.2
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 388.25,
+    "finale": false,
+    "gap": {
+     "depth": 120,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 145.75,
+     "rimDrop": 37.76,
+     "x0": 8,
+     "x1": 165.75
+    },
+    "knuckleX": 170.75,
+    "landEndX": 362.25,
+    "landmark": "galleon",
+    "lipH": 21.16,
+    "lipS": 0,
+    "n": 10,
+    "name": "BROADSIDE",
+    "rampS": -42,
+    "s": -262.5,
+    "short": {
+     "apex": 16.17,
+     "drop": 141.16,
+     "x": 86.875
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -262.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 58.8,
+      "drop": 83.16,
+      "s0": 255.75,
+      "s1": 294.25,
+      "x": 275,
+      "x0": 255.75,
+      "x1": 294.25
+     },
+     "PRO": {
+      "apex": 42.924,
+      "drop": 63.94,
+      "s0": 211.75,
+      "s1": 250.25,
+      "x": 231,
+      "x0": 211.75,
+      "x1": 250.25
+     },
+     "ROOKIE": {
+      "apex": 32.34,
+      "drop": 47.2,
+      "s0": 167.75,
+      "s1": 206.25,
+      "x": 187,
+      "x0": 167.75,
+      "x1": 206.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 456.8,
+    "finale": true,
+    "gap": {
+     "depth": 40,
+     "fail": "INTO THE CRATER",
+     "floor0": 28,
+     "floor1": 185.4,
+     "rimDrop": 43.888,
+     "x0": 8,
+     "x1": 205.4
+    },
+    "knuckleX": 210.4,
+    "landEndX": 430.8,
+    "landmark": "volcano",
+    "lipH": 23.36,
+    "lipS": 0,
+    "n": 12,
+    "name": "ERUPTION",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 18.81,
+     "drop": 63.36,
+     "x": 106.7
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND",
+     "APEX"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "APEX": {
+      "apex": 78.66,
+      "drop": 109.61,
+      "s0": 367.2,
+      "s1": 414.8,
+      "x": 391,
+      "x0": 367.2,
+      "x1": 414.8
+     },
+     "LEGEND": {
+      "apex": 68.4,
+      "drop": 98.36,
+      "s0": 316.2,
+      "s1": 363.8,
+      "x": 340,
+      "x0": 316.2,
+      "x1": 363.8
+     },
+     "PRO": {
+      "apex": 49.932,
+      "drop": 75.11,
+      "s0": 261.8,
+      "s1": 309.4,
+      "x": 285.6,
+      "x0": 261.8,
+      "x1": 309.4
+     },
+     "ROOKIE": {
+      "apex": 37.62,
+      "drop": 54.86,
+      "s0": 207.4,
+      "s1": 255,
+      "x": 231.2,
+      "x0": 207.4,
+      "x1": 255
+     }
+    }
+   }
+  ],
+  "90210-0": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 256.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 54.4,
+    "landEndX": 230.2,
+    "landmark": "chairlift",
+    "lipH": 18.08,
+    "lipS": 0,
+    "n": 1,
+    "name": "LIFT GAP",
+    "rampS": -42,
+    "s": -189,
+    "short": {
+     "apex": 8.008,
+     "drop": 19.08,
+     "x": 60.4
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -189,
+    "zones": {
+     "LEGEND": {
+      "apex": 36.4,
+      "drop": 42.08,
+      "s0": 148.8,
+      "s1": 171.2,
+      "x": 160,
+      "x0": 148.8,
+      "x1": 171.2
+     },
+     "PRO": {
+      "apex": 26.572,
+      "drop": 34.64,
+      "s0": 123.2,
+      "s1": 145.6,
+      "x": 134.4,
+      "x0": 123.2,
+      "x1": 145.6
+     },
+     "ROOKIE": {
+      "apex": 20.02,
+      "drop": 28.16,
+      "s0": 97.6,
+      "s1": 120,
+      "x": 108.8,
+      "x0": 97.6,
+      "x1": 120
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 264.9,
+    "finale": false,
+    "gap": {
+     "depth": 110,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 81.7,
+     "rimDrop": 23.712,
+     "x0": 8,
+     "x1": 101.7
+    },
+    "knuckleX": 106.7,
+    "landEndX": 238.9,
+    "landmark": "canyon-gap",
+    "lipH": 18.3,
+    "lipS": 0,
+    "n": 2,
+    "name": "CANYON GAP",
+    "rampS": -42,
+    "s": -231,
+    "short": {
+     "apex": 11.55,
+     "drop": 128.3,
+     "x": 54.85
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -231,
+    "zones": {
+     "LEGEND": {
+      "apex": 42,
+      "drop": 45.3,
+      "s0": 158.1,
+      "s1": 181.9,
+      "x": 170,
+      "x0": 158.1,
+      "x1": 181.9
+     },
+     "PRO": {
+      "apex": 30.66,
+      "drop": 36.93,
+      "s0": 130.9,
+      "s1": 154.7,
+      "x": 142.8,
+      "x0": 130.9,
+      "x1": 154.7
+     },
+     "ROOKIE": {
+      "apex": 23.1,
+      "drop": 29.64,
+      "s0": 103.7,
+      "s1": 127.5,
+      "x": 115.6,
+      "x0": 103.7,
+      "x1": 127.5
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 291.3,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 64.6,
+    "landEndX": 265.3,
+    "landmark": "torii",
+    "lipH": 18.74,
+    "lipS": 0,
+    "n": 4,
+    "name": "TORII RUN",
+    "rampS": -42,
+    "s": -243,
+    "short": {
+     "apex": 11.22,
+     "drop": 19.74,
+     "x": 70.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -243,
+    "zones": {
+     "LEGEND": {
+      "apex": 51,
+      "drop": 51.74,
+      "s0": 176.7,
+      "s1": 203.3,
+      "x": 190,
+      "x0": 176.7,
+      "x1": 203.3
+     },
+     "PRO": {
+      "apex": 37.23,
+      "drop": 41.51,
+      "s0": 146.3,
+      "s1": 172.9,
+      "x": 159.6,
+      "x0": 146.3,
+      "x1": 172.9
+     },
+     "ROOKIE": {
+      "apex": 28.05,
+      "drop": 32.6,
+      "s0": 115.9,
+      "s1": 142.5,
+      "x": 129.2,
+      "x0": 115.9,
+      "x1": 142.5
+     }
+    }
+   }
+  ],
+  "90210-1": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 306.35,
+    "finale": false,
+    "gap": {
+     "depth": 14,
+     "fail": "THROUGH THE ICE",
+     "floor0": 28,
+     "floor1": 103.05,
+     "rimDrop": 28.112,
+     "x0": 8,
+     "x1": 123.05
+    },
+    "knuckleX": 128.05,
+    "landEndX": 280.35,
+    "landmark": "breach",
+    "lipH": 19.18,
+    "lipS": 0,
+    "n": 5,
+    "name": "BREACH",
+    "rampS": -42,
+    "s": -201.25,
+    "short": {
+     "apex": 14.108,
+     "drop": 33.18,
+     "x": 65.525
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -201.25,
+    "zones": {
+     "LEGEND": {
+      "apex": 51.3,
+      "drop": 57.18,
+      "s0": 190.65,
+      "s1": 219.35,
+      "x": 205,
+      "x0": 190.65,
+      "x1": 219.35
+     },
+     "PRO": {
+      "apex": 37.449,
+      "drop": 45.4,
+      "s0": 157.85,
+      "s1": 186.55,
+      "x": 172.2,
+      "x0": 157.85,
+      "x1": 186.55
+     },
+     "ROOKIE": {
+      "apex": 28.215,
+      "drop": 35.14,
+      "s0": 125.05,
+      "s1": 153.75,
+      "x": 139.4,
+      "x0": 125.05,
+      "x1": 153.75
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 324.05,
+    "finale": false,
+    "gap": {
+     "depth": 140,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 109.15,
+     "rimDrop": 29.632,
+     "x0": 8,
+     "x1": 129.15
+    },
+    "knuckleX": 134.15,
+    "landEndX": 298.05,
+    "landmark": "freight-bridge",
+    "lipH": 19.4,
+    "lipS": 0,
+    "n": 6,
+    "name": "FREIGHT GAP",
+    "rampS": -42,
+    "s": -246.75,
+    "short": {
+     "apex": 14.3,
+     "drop": 159.4,
+     "x": 68.575
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -246.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 52,
+      "drop": 61.4,
+      "s0": 199.95,
+      "s1": 230.05,
+      "x": 215,
+      "x0": 199.95,
+      "x1": 230.05
+     },
+     "PRO": {
+      "apex": 37.96,
+      "drop": 48.38,
+      "s0": 165.55,
+      "s1": 195.65,
+      "x": 180.6,
+      "x0": 165.55,
+      "x1": 195.65
+     },
+     "ROOKIE": {
+      "apex": 28.6,
+      "drop": 37.04,
+      "s0": 131.15,
+      "s1": 161.25,
+      "x": 146.2,
+      "x0": 131.15,
+      "x1": 161.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 352.8,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 81.6,
+    "landEndX": 326.8,
+    "landmark": "festival-stage",
+    "lipH": 20.28,
+    "lipS": 0,
+    "n": 8,
+    "name": "THE DROP",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 12.144,
+     "drop": 21.28,
+     "x": 87.6
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "LEGEND": {
+      "apex": 55.2,
+      "drop": 70.28,
+      "s0": 223.2,
+      "s1": 256.8,
+      "x": 240,
+      "x0": 223.2,
+      "x1": 256.8
+     },
+     "PRO": {
+      "apex": 40.296,
+      "drop": 54.78,
+      "s0": 184.8,
+      "s1": 218.4,
+      "x": 201.6,
+      "x0": 184.8,
+      "x1": 218.4
+     },
+     "ROOKIE": {
+      "apex": 30.36,
+      "drop": 41.28,
+      "s0": 146.4,
+      "s1": 180,
+      "x": 163.2,
+      "x0": 146.4,
+      "x1": 180
+     }
+    }
+   }
+  ],
+  "90210-2": [
+   {
+    "approachGrade": -0.18,
+    "biomeId": "alpine",
+    "designSpeed": 49,
+    "exitS": 320.2,
+    "finale": false,
+    "gap": null,
+    "knuckleX": 91,
+    "landEndX": 294.2,
+    "landmark": "big-frost-board",
+    "lipH": 20.72,
+    "lipS": 0,
+    "n": 9,
+    "name": "THE GIANT'S BOARD",
+    "rampS": -42,
+    "s": -213.5,
+    "short": {
+     "apex": 20.592,
+     "drop": 21.72,
+     "x": 97
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -213.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 57.2,
+      "drop": 76.72,
+      "s0": 241.8,
+      "s1": 278.2,
+      "x": 260,
+      "x0": 241.8,
+      "x1": 278.2
+     },
+     "PRO": {
+      "apex": 51.48,
+      "drop": 59.36,
+      "s0": 204.1,
+      "s1": 240.5,
+      "x": 222.3,
+      "x0": 204.1,
+      "x1": 240.5
+     },
+     "ROOKIE": {
+      "apex": 51.48,
+      "drop": 44.24,
+      "s0": 163.8,
+      "s1": 200.2,
+      "x": 182,
+      "x0": 163.8,
+      "x1": 200.2
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "canyon",
+    "designSpeed": 63,
+    "exitS": 388.25,
+    "finale": false,
+    "gap": {
+     "depth": 120,
+     "fail": "INTO THE CANYON",
+     "floor0": 28,
+     "floor1": 145.75,
+     "rimDrop": 37.76,
+     "x0": 8,
+     "x1": 165.75
+    },
+    "knuckleX": 170.75,
+    "landEndX": 362.25,
+    "landmark": "galleon",
+    "lipH": 21.16,
+    "lipS": 0,
+    "n": 10,
+    "name": "BROADSIDE",
+    "rampS": -42,
+    "s": -262.5,
+    "short": {
+     "apex": 16.17,
+     "drop": 141.16,
+     "x": 86.875
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND"
+    ],
+    "u": 0,
+    "windupS": -262.5,
+    "zones": {
+     "LEGEND": {
+      "apex": 58.8,
+      "drop": 83.16,
+      "s0": 255.75,
+      "s1": 294.25,
+      "x": 275,
+      "x0": 255.75,
+      "x1": 294.25
+     },
+     "PRO": {
+      "apex": 42.924,
+      "drop": 63.94,
+      "s0": 211.75,
+      "s1": 250.25,
+      "x": 231,
+      "x0": 211.75,
+      "x1": 250.25
+     },
+     "ROOKIE": {
+      "apex": 32.34,
+      "drop": 47.2,
+      "s0": 167.75,
+      "s1": 206.25,
+      "x": 187,
+      "x0": 167.75,
+      "x1": 206.25
+     }
+    }
+   },
+   {
+    "approachGrade": -0.18,
+    "biomeId": "sunset",
+    "designSpeed": 67,
+    "exitS": 456.8,
+    "finale": true,
+    "gap": {
+     "depth": 40,
+     "fail": "INTO THE CRATER",
+     "floor0": 28,
+     "floor1": 185.4,
+     "rimDrop": 43.888,
+     "x0": 8,
+     "x1": 205.4
+    },
+    "knuckleX": 210.4,
+    "landEndX": 430.8,
+    "landmark": "volcano",
+    "lipH": 23.36,
+    "lipS": 0,
+    "n": 12,
+    "name": "ERUPTION",
+    "rampS": -42,
+    "s": -259.75,
+    "short": {
+     "apex": 18.81,
+     "drop": 63.36,
+     "x": 106.7
+    },
+    "tierNames": [
+     "ROOKIE",
+     "PRO",
+     "LEGEND",
+     "APEX"
+    ],
+    "u": 0,
+    "windupS": -259.75,
+    "zones": {
+     "APEX": {
+      "apex": 78.66,
+      "drop": 109.61,
+      "s0": 367.2,
+      "s1": 414.8,
+      "x": 391,
+      "x0": 367.2,
+      "x1": 414.8
+     },
+     "LEGEND": {
+      "apex": 68.4,
+      "drop": 98.36,
+      "s0": 316.2,
+      "s1": 363.8,
+      "x": 340,
+      "x0": 316.2,
+      "x1": 363.8
+     },
+     "PRO": {
+      "apex": 49.932,
+      "drop": 75.11,
+      "s0": 261.8,
+      "s1": 309.4,
+      "x": 285.6,
+      "x0": 261.8,
+      "x1": 309.4
+     },
+     "ROOKIE": {
+      "apex": 37.62,
+      "drop": 54.86,
+      "s0": 207.4,
+      "s1": 255,
+      "x": 231.2,
+      "x0": 207.4,
+      "x1": 255
+     }
+    }
+   }
+  ]
+ }
+}

@@ -61,7 +61,7 @@ function drawStats(scene) {
 
 test('stadium builds around the sunset fork and stays off the corridor', async () => {
   const env = setup('high');
-  await ride(env, 2700);
+  await ride(env, 3600); // (was 2700: the 1120 m biomes, plans/course-pacing)
   const { pieces, layers, pools } = env.kit._debug();
   assert.ok([...pieces.keys()].some((k) => k.startsWith('f')), 'a stadium piece was built');
   assert.ok([...pieces.keys()].some((k) => k.startsWith('c')), 'a scatter chunk was built');
@@ -101,7 +101,7 @@ test('draw calls and triangles per tier', async () => {
   const lim = { high: [6, 400000], medium: [6, 160000], low: [5, 38000] };
   for (const tier of ['high', 'medium', 'low']) {
     const env = setup(tier);
-    await ride(env, 2700);
+    await ride(env, 3600); // (was 2700: the 1120 m biomes, plans/course-pacing)
     const st = drawStats(env.scene);
     assert.ok(st.draws <= lim[tier][0], `${tier}: ${st.draws} main draws`);
     assert.ok(st.tris <= lim[tier][1], `${tier}: ${Math.round(st.tris / 1000)}k main triangles`);
@@ -113,8 +113,8 @@ test('draw calls and triangles per tier', async () => {
 
 test('pieces stream out behind and nothing draws away from the biome', async () => {
   const env = setup('high');
-  await ride(env, 2700);
-  await ride(env, 3500); // alpine of the next cycle
+  await ride(env, 3600); // (was 2700: the 1120 m biomes, plans/course-pacing)
+  await ride(env, 4667); // alpine of the next cycle (was 3500)
   const { pieces } = env.kit._debug();
   assert.equal(pieces.size, 0);
   assert.equal(drawStats(env.scene).draws, 0);

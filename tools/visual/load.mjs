@@ -21,6 +21,7 @@ import { gzipSync } from 'node:zlib';
 import os from 'node:os';
 import path from 'node:path';
 import { arg, launch, ROOT, VIEWPORT } from './lib/harness.mjs';
+import { TRACK } from '../../src/sim/constants.js';
 
 const gfx = arg('gfx', 'next');
 const walk = String(arg('walk', '1')) !== '0';
@@ -152,7 +153,7 @@ try {
     await page.setViewportSize({ width: 640, height: 360 });
     await page.waitForTimeout(300);
     const frames = [];
-    const end = 4 * 840 + 20;
+    const end = 4 * TRACK.biomeLength + 20;
     let s = 5;
     while (s < end) {
       const chunk = await page.evaluate(([s0, end]) => {

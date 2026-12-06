@@ -1794,7 +1794,7 @@ export class RiderRig {
       const carry = Math.exp(-game.airT / 0.22);
       const lipPitch = Math.atan2(base + (game.launchRampSlope || 0), 1) * carry;
       const toLand = Math.min(1, Math.max(0, 1 - (at.remaining || 0) / 0.4));
-      const landPitch = Math.atan2(base, 1) * (1 - carry) * (at.phase === 'window' || at.phase === 'straight' || at.phase === 'spotted' || at.phase === 'none' ? Math.max(toLand, 0.35) : toLand);
+      const landPitch = Math.atan2(base, 1) * (1 - carry) * (at.phase === 'window' || at.phase === 'straight' || at.phase === 'style' || at.phase === 'spotted' || at.phase === 'none' ? Math.max(toLand, 0.35) : toLand);
       _qLip.setFromAxisAngle(_AX_X, lipPitch + landPitch);
       if (!at.axis) {
         _qSpin.setFromAxisAngle(_AX_Z, -steer * 0.18);

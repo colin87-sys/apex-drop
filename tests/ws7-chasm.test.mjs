@@ -126,7 +126,9 @@ test('chasm kit streams in and stays within its per-tier draw allowance', () => 
     assert.ok(main > 2 && main <= maxMain, `${tier}: ${main} draws`);
     assert.ok(casters <= maxShadowMeshes, `${tier}: ${casters} shadow casters`);
     if (tier === 'low') assert.ok(tris < 40000, `low: ${tris} tris`);
-    if (tier === 'medium') assert.ok(tris < 140000, `medium: ${tris} tris`);
+    // (plans/course-pacing Phase B: the 1150 m window now also holds the chasm biome's 330 m
+    // post-Out deck, about +10 % of props; was < 140000)
+    if (tier === 'medium') assert.ok(tris < 150000, `medium: ${tris} tris`);
     kit.dispose();
   }
 });

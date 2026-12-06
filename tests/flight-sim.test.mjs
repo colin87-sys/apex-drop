@@ -10,7 +10,7 @@ const F0 = flightFor(0);
 const SEEDS = [1337, 229, 4242];
 const GROUND = ['board', 'ski', 'bike'];
 const tag = (o) => JSON.stringify(o);
-const isDefaultFlags = (f) => ['boss', 'bots', 'handling', 'air', 'balance'].every((k) => f[k] === DEFAULT_FLAGS[k]);
+const isDefaultFlags = (f) => ['boss', 'bots', 'handling', 'balance'].every((k) => f[k] === DEFAULT_FLAGS[k]);
 const FAIL_EVENTS = new Set(['wipeout', 'riftScrape', 'riftFreefall', 'wingStall', 'landSketchy', 'gameOver', 'railSpinOut']);
 
 /** The design path's apex (highest world point of the line in the first 80 m). */
@@ -87,7 +87,7 @@ test('T3 the line holds: matrix, four vehicles, lip speeds 35-80, every deploy t
       }
     }
   }
-  assert.ok(runs >= 400, `ran ${runs}`);
+  assert.ok(runs >= 380, `ran ${runs}`);
 });
 
 // T4: control at 5 stations (local s): dive, skim, pull-out, two in the slipstream
@@ -222,7 +222,7 @@ test('T9 no fail states: 200 SLOPPY runs on default flags, 40 on each other comb
       noFail(r, tag({ flags, i, seed, vehicle, speed }), seed === 1337 ? handsT : null);
     }
   }
-  assert.ok(runs >= 800, `ran ${runs}`);
+  assert.ok(runs >= 480, `ran ${runs}`);
 });
 
 test('T9 scripted cases', () => {
@@ -240,7 +240,7 @@ test('T9 scripted cases', () => {
     'boost held': { pilot: () => ({ boost: true }) },
     'swap every 0.3 s': { pilot: (g, f) => (f % 18 === 0 ? { swapVehicle: ['ski', 'bike', 'board', 'wing'][(f / 18) % 4], smartSwap: true } : {}) },
   };
-  for (const flags of [DEFAULT_FLAGS, { ...DEFAULT_FLAGS, air: 2, handling: 2 }]) {
+  for (const flags of [DEFAULT_FLAGS, { ...DEFAULT_FLAGS, handling: 2 }]) {
     for (const [name, c] of Object.entries(cases)) {
       const r = fly({ flags, seed: 1337, speed: 50, ...c });
       noFail(r, `${name} ${tag(flags)}`, isDefaultFlags(flags) ? handsT : null);

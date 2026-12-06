@@ -1,7 +1,7 @@
 // node tools/visual/border.mjs [--borders 1,2,3,4] [--from -66] [--to 14] [--step 2.5]
 //                             [--gfx next] [--tier high] [--out dir]
-// Biome hand-off stepper (WS11). For each biome border (840 m apart; 4 = the sunset -> alpine
-// wrap at 3360 m) stages the transition shot, then walks the local rider from border+from to
+// Biome hand-off stepper (WS11). For each biome border (one biome length apart; 4 = the sunset -> alpine
+// wrap) stages the transition shot, then walks the local rider from border+from to
 // border+to in `step` metre increments, re-snapping the chase camera and rendering one frame per
 // step. Writes every frame, a filmstrip sheet per border and border.json with the per-step image
 // change (mean absolute RGB difference of a 96 x 54 downsample, whole frame and the upper "far"
@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { arg, launch, openGame, PLAN_DIR, startServer } from './lib/harness.mjs';
+import { TRACK } from '../../src/sim/constants.js';
 
 function median(a) {
   const b = a.slice().sort((x, y) => x - y);
@@ -41,7 +42,7 @@ sheet.save(out)
 print(json.dumps({'all': allv, 'far': far}))
 `;
 
-const BIOME_LEN = 840;
+const BIOME_LEN = TRACK.biomeLength;
 const shots = JSON.parse(readFileSync(path.join(PLAN_DIR, 'shots.json'), 'utf8'));
 const borders = String(arg('borders', '1,2,3,4')).split(',').map(Number);
 const from = Number(arg('from', -66));

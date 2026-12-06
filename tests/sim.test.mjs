@@ -72,13 +72,16 @@ test('Mega kicker launches heroic big air, tricks score cleanly, and APEX Overdr
   assert.ok(kicker, 'First fork has a mega kicker');
 
   // Position right before kicker in its lane and hold jump for perfect pop!
+  // (plans/course-pacing: the kicker is a long ramp now and a pop is held for its lip, so ride
+  // up it and press jump in the last few metres)
   game.s = kicker.s - 3;
   game.u = kicker.u;
   game.speed = 46;
-  stepFrames(game, 35, (i) => ({
-    jumpPressed: i === 18,
-    jumpHeld: i < 20,
-  }));
+  for (let i = 0; i < 150 && game.mode !== 'air'; i++) {
+    const near = game.s > kicker.sEnd - 8;
+    game.step(TICK, { jumpPressed: near && game.s < kicker.sEnd - 6, jumpHeld: near });
+  }
+  game.consumeEvents();
   assert.equal(game.mode, 'air', 'Should launch into air off kicker');
   assert.ok(game.vy > 8 || game.h > 4, 'Should gain huge vertical height');
 
@@ -136,7 +139,13 @@ test('MTB Bike smashes through Smash Gauntlet crates naturally and earns repair 
   game.repairShards = 2; // 1 more repair shard should heal a shield!
   game.boosting = false;
 
-  const ev = stepFrames(game, 50, {});
+  // (plans/course-pacing: crate rows are 0.28-0.35 s apart now, so ride the whole row)
+  const ev = [];
+  for (let i = 0; i < 240 && game.s < smashFeat.sEnd + 2; i++) {
+    game.u = smashFeat.u;
+    game.step(TICK, {});
+    ev.push(...game.consumeEvents());
+  }
   assert.ok(game.cratesSmashed >= 3, 'MTB Bike should smash crates without needing Boost');
   assert.ok(ev.some((e) => e.type === 'crateSmash'), 'Should emit crateSmash events');
   assert.equal(game.shields, 3, 'Collecting 3rd repair shard should restore lost Flow Shield');
@@ -288,7 +297,17 @@ test('Live Calls trigger at s >= 140, track progress, award rewards, and clear a
   assert.ok(game.liveCall !== null, 'Live Call should activate once s >= 140');
   assert.ok(evStart.some((e) => e.type === 'liveCallStart'), 'Should emit liveCallStart');
 
-  // Force a MANUAL_2S call to test deterministic completion & reward payout
+  // Force a MANUAL_2S call to test deterministic completion & reward payout, on open snow (the
+  // opening fork's long ramps and rails now cover s = 142: plans/course-pacing)
+  let quiet = 160;
+  for (let tries = 0; tries < 60; tries++, quiet += 20) {
+    game.course.update(quiet);
+    const busy = [...game.course.features, ...game.course.miniKickers, ...game.course.pads].some((f) => (f.sEnd ?? f.s + (f.length || 10)) > quiet - 5 && f.s < quiet + 140);
+    if (!busy) break;
+  }
+  game.s = quiet;
+  game.course.update(game.s);
+  game._nextLiveCallS = game.s + 5000; // (the jump ahead must not start the next call)
   game.liveCall = {
     id: 'MANUAL_2S',
     title: 'BUTTER / WHEELIE 1.5s',
@@ -513,7 +532,7 @@ test('Rhythm course breathes: tuck lulls every biome, forks spaced, and big air 
   const forks = new Map();
   const lulls = new Map();
 
-  for (let s = 0; s <= 3360; s += 150) {
+  for (let s = 0; s <= 4 * TRACK.biomeLength; s += 150) {
     game.course.update(s);
     for (const f of game.course.forks) forks.set(f.id, f);
     for (const l of game.course.lulls) lulls.set(l.id, l);
@@ -536,7 +555,8 @@ test('Rhythm course breathes: tuck lulls every biome, forks spaced, and big air 
   g2.s = kicker.s - 2;
   g2.u = kicker.u;
   g2.speed = 48;
-  for (let i = 0; i < 40 && g2.mode !== 'air'; i++) g2.step(TICK, {});
+  // (plans/course-pacing: the fork kicker is a 0.8 s ramp now)
+  for (let i = 0; i < 90 && g2.mode !== 'air'; i++) g2.step(TICK, {});
   assert.equal(g2.mode, 'air', 'Should launch off fork kicker');
   const launchS = g2.s;
   let guard = 0;
@@ -546,34 +566,39 @@ test('Rhythm course breathes: tuck lulls every biome, forks spaced, and big air 
   }
   assert.equal(g2.mode, 'ground', 'Should land cleanly');
   const airDist = g2.s - launchS;
-  assert.ok(airDist >= 35 && airDist <= 85, `Big-air landing distance should be 35-85m, got ${airDist.toFixed(1)}m`);
+  // (the one air system has the apex float: about 1.85 s and 88 m here, where the old air flew 66 m)
+  assert.ok(airDist >= 35 && airDist <= 95, `Big-air landing distance should be 35-95m, got ${airDist.toFixed(1)}m`);
 });
 
-test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap launches smoothly upward', () => {
-  // 1. Bike landing backwards (180° switch/fakie) succeeds and triggers smooth auto-revert
-  const g1 = new ApexGame({ seed: 55, vehicle: 'bike' });
-  g1.mode = 'air';
-  g1.h = 0.2;
-  g1.vy = -8;
-  g1.airT = 0.7;
-  g1.spinDeg = 180;
-  g1.accumSpinDeg = 180;
-  g1.flipDeg = 0;
-  stepFrames(g1, 4, {});
-  assert.equal(g1.mode, 'ground', 'Bike must land 180° switch/fakie without crashing');
-  assert.ok(g1.fakieT > 0, 'Switch landing should initiate smooth auto-revert');
+test('Switch & mid-spin landings never crash, and chasm-lip wingsuit swap launches smoothly upward', () => {
+  // 1. A board touching down half a turn round (a 180) rides away switch and reverts smoothly
+  const midSpin = (vehicle, angle, seed) => {
+    const g = new ApexGame({ seed, vehicle });
+    g.mode = 'air';
+    g.h = 0.2;
+    g.vy = -8;
+    g.airT = 0.7;
+    g.speed = 40;
+    Object.assign(g.airTrick, { vehicle, phase: 'rotating', axis: 'spin', dir: 1, unit: vehicle === 'bike' ? 360 : 180, angle, rate: 0, unitsTarget: 1, unitsHeld: 1 });
+    const ev = [];
+    for (let i = 0; i < 4; i++) {
+      g.step(TICK, {});
+      ev.push(...g.consumeEvents());
+    }
+    return { g, ev };
+  };
+  const b1 = midSpin('board', 180, 55);
+  assert.equal(b1.g.mode, 'ground', 'Board must land a 180 switch without crashing');
+  assert.ok(b1.g.fakieT > 0, 'Switch landing should initiate smooth auto-revert');
 
-  // 2. Bike landing mid-steer (90° yaw) must NOT wipeout
-  const g2 = new ApexGame({ seed: 56, vehicle: 'bike' });
-  g2.mode = 'air';
-  g2.h = 0.2;
-  g2.vy = -8;
-  g2.airT = 0.7;
-  g2.spinDeg = 90;
-  g2.accumSpinDeg = 90;
-  g2.flipDeg = 0;
-  stepFrames(g2, 4, {});
-  assert.equal(g2.mode, 'ground', 'Mid-air yaw steering must never wipe out the bike');
+  // 2. A bike touching down sideways or backwards (mid 360) must NOT wipe out: it rides away slower
+  for (const angle of [90, 180]) {
+    const { g, ev } = midSpin('bike', angle, 56);
+    assert.equal(g.mode, 'ground', `Bike landing ${angle} deg into a 360 must ride away`);
+    assert.ok(!ev.some((e) => e.type === 'wipeout'), `Bike landing ${angle} deg into a 360 must not wipe out`);
+    assert.ok(ev.some((e) => e.type === 'landSketchy'), 'a half-finished spin is a sketchy landing');
+    assert.ok(g.speed < 40, 'and it costs speed');
+  }
 
   // 3. Swapping to wingsuit right at the top of a chasm ramp preserves upward climb cleanly
   const g3 = new ApexGame({ seed: 57, vehicle: 'board' });
@@ -600,7 +625,8 @@ test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, a
   const skyEventsSeen = new Map();
   const chasmLaunchers = [];
 
-  for (let s = 0; s <= TRACK.biomeLength * 4; s += 100) {
+  // two laps (plans/course-pacing: about half the pieces a lap, so pads can skip a lap's acts)
+  for (let s = 0; s <= TRACK.biomeLength * 8; s += 100) {
     game.course.update(s);
     zonesSeen.add(game.terrain.getZoneInfo(s).zone.id);
     for (const g of game.course.zoneGates) gatesSeen.set(g.id, g);
@@ -691,8 +717,8 @@ test('Mass Drop mode spawns 32/64-rider packs, auto-swaps vehicles by zone, trac
   assert.equal(g64.rivals.length, 63, '64-rider Mega Drop should spawn 63 bots');
 
   // Verify bots auto-swap to zone exclusive sport (bike in bike_downhill, wing in wing_corridor)
-  g32.rivals[0].s = 1200; // inside bike_downhill (1100..1680)
-  g32.rivals[1].s = 1900; // inside wing_corridor (1680..2520)
+  g32.rivals[0].s = 1600; // inside bike_downhill (1120..1893)
+  g32.rivals[1].s = 2533; // inside wing_corridor (2240..3360)
   g32.rivals[1].h = 0;
   stepFrames(g32, 30, {});
   assert.equal(g32.rivals[0].vehicle, 'bike', 'Bot in Downhill MTB zone should auto-swap to bike');
@@ -808,7 +834,7 @@ test('MultiplayerClient syncs remote human riders with smooth interpolation and 
 test('Live Slipstream Drafting builds slingshot burst and incoming PvP Shove / APEX Wave nudges cleanly without shield loss', () => {
   const game = new ApexGame({ seed: 4242, vehicle: 'ski', massDrop: true, packSize: 32 });
   game.s = 20;
-  game.u = -12;
+  game.u = -10; // (was -12: the arrival calm's edge scenery now stands at -12.9, s 80: plans/course-pacing)
   game.speed = 45;
   game.boost = 0.2;
 

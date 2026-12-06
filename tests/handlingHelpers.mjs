@@ -2,7 +2,7 @@
 import { ApexGame } from '../src/sim/game.js';
 import { TICK } from '../src/sim/constants.js';
 
-export const HOME_S = { board: 300, ski: 300, bike: 1000, wing: 300 }; // alpine snow / canyon dirt
+export const HOME_S = { board: 100, ski: 100, bike: 1500, wing: 100 }; // alpine snow / canyon dirt (was 300 / 1000: moved onto flat calm for the 1120 m biomes, plans/course-pacing)
 
 /** Build a v2 game parked on an empty stretch (no features, obstacles, rivals) at steady cruise. */
 export function cleanGame(vehicle, { handling = 2, s = HOME_S[vehicle], settle = 3 } = {}) {

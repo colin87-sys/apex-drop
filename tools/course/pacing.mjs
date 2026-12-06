@@ -10,6 +10,7 @@
 import { MountainTerrain } from '../../src/sim/terrain.js';
 import { CourseGenerator } from '../../src/sim/course.js';
 import { BIOMES, TRACK } from '../../src/sim/constants.js';
+import { BIOME_DESIGN } from '../../src/sim/grammar.js';
 
 export const INTENSITY = {
   rail: 0.6, kicker: 0.9, rings: 0.8, smash: 0.6, pipe: 0.6,
@@ -18,8 +19,8 @@ export const INTENSITY = {
   iceArch: 0.95, speedCheck: 0.15, swapGate: 0.1, carveLine: 0.15,
 };
 
-// Design speeds per biome id (centre of each biome's home band); legacy fallback per zone.
-export const DESIGN_SPEED = { alpine: 49, canyon: 63, chasm: 66, sunset: 67 };
+// The speed riders really ride each biome at (plans/course-pacing 6.8: BIOME_DESIGN.paceSpeed).
+export const DESIGN_SPEED = Object.fromEntries(Object.entries(BIOME_DESIGN).map(([id, d]) => [id, d.paceSpeed]));
 
 /** Collect every interactive element of laps [0, laps) as {s, w, kind}. */
 export function collectEvents(seed, laps = 2, step = 5, opts = {}) {
@@ -61,7 +62,7 @@ export function collectEvents(seed, laps = 2, step = 5, opts = {}) {
   return { terrain, course, segments, events: [...ev.values()].filter((e) => e.s < lapLen * laps).sort((a, b) => a.s - b.s), lapLen, laps };
 }
 
-/** Time (s) at which the design rider reaches every metre, integrating 1/designSpeed. */
+/** Time (s) at which the design rider reaches every metre, integrating 1/paceSpeed. */
 export function timeline(terrain, totalS) {
   const t = new Float64Array(Math.ceil(totalS) + 2);
   let time = 0;

@@ -126,8 +126,8 @@ test('Only designed knuckles launch riders: no stray crests anywhere on the fall
 
 test('Designed jumps land in the sweet spot anywhere in their speed band, and grade misses', () => {
   const HOME = { alpine: 'board', canyon: 'bike', sunset: 'ski' };
-  const fly = (seed, j, speed, vehicle) => {
-    const g = new ApexGame({ seed, vehicle });
+  const fly = (seed, j, speed, vehicle, air = 1) => {
+    const g = new ApexGame({ seed, vehicle, air });
     g.s = j.rampS - 3;
     g.u = j.u;
     g.speed = speed;
@@ -148,13 +148,21 @@ test('Designed jumps land in the sweet spot anywhere in their speed band, and gr
     const jumps = new ApexGame({ seed }).terrain.planner.plan(0).jumps;
     for (const j of jumps) {
       const veh = HOME[j.biomeId] || 'board';
-      for (const v of [j.band[0], (j.band[0] + j.band[1]) / 2, j.band[1]]) {
-        const grade = fly(seed, j, v, veh);
-        assert.ok(['sweet', 'deep'].includes(grade), `${j.biomeId} ${j.size} at ${v} m/s landed ${grade} (seed ${seed})`);
-        checked++;
+      // plans/course-pacing 6.2/6.3: under air v1 gravity and the air v2 float, across the band,
+      // and a rider 8 m/s over the band still lands on the landing (deep), not on the flat
+      for (const air of [1, 2]) {
+        for (const v of [j.band[0], (j.band[0] + j.band[1]) / 2, j.band[1]]) {
+          const grade = fly(seed, j, v, veh, air);
+          assert.ok(['sweet', 'deep'].includes(grade), `${j.biomeId} ${j.size} at ${v} m/s (air ${air}) landed ${grade} (seed ${seed})`);
+          checked++;
+        }
+        const over = fly(seed, j, j.band[1] + 8, veh, air);
+        assert.ok(['sweet', 'deep', 'rail'].includes(over), `${j.biomeId} ${j.size} at band top + 8 (air ${air}) landed ${over} (seed ${seed})`);
       }
-      // Far too fast overshoots the landing; that is graded, not hidden
-      const fast = fly(seed, j, Math.min(95, j.band[1] + 22), veh);
+      // Far too fast overshoots the landing; that is graded, not hidden (air v2: the float-designed
+      // distance; an air v1 rider is aimed at a constant air time and lands inside the longer
+      // landing even 30 m/s over the band: plans/course-pacing build notes)
+      const fast = fly(seed, j, Math.min(110, j.band[1] + 30), veh, 2);
       assert.ok(['deep', 'flat', 'rail'].includes(fast), `overspeed on ${j.size} should land deep or flat, got ${fast}`);
     }
   }
@@ -164,14 +172,15 @@ test('Designed jumps land in the sweet spot anywhere in their speed band, and gr
 test('Pacing gates: calms, build-ups and peaks (plans/course-redesign section 5.4)', () => {
   for (const seed of GATE_SEEDS) {
     const r = analyze(seed, 2);
-    assert.ok(r.calmShare >= 0.18 && r.calmShare <= 0.36, `calm share ${r.calmShare} (seed ${seed})`);
+    // plans/course-pacing: re-measured at pace speed with the longer features (was 0.18-0.36)
+    assert.ok(r.calmShare >= 0.18 && r.calmShare <= 0.42, `calm share ${r.calmShare} (seed ${seed})`);
     assert.ok(r.longestCalm_s >= 3 && r.longestCalm_s <= 9, `longest calm ${r.longestCalm_s}s (seed ${seed})`);
     assert.ok(r.longestIntense_s <= 10, `longest intense ${r.longestIntense_s}s (seed ${seed})`);
     // Playtest round 2 ("calm, but not a lot to do"): calms are flow stretches with optional low
     // hits, so interactions come a little closer together than the original 1.2 s floor
-    assert.ok(r.medianGap_s >= 0.9 && r.medianGap_s <= 2.0, `median gap ${r.medianGap_s}s (seed ${seed})`);
-    // Round 3 adds bowls and two-line park sections; a peak every ~6 s at most
-    assert.ok(r.peaksPerMin >= 4 && r.peaksPerMin <= 10, `peaks ${r.peaksPerMin}/min (seed ${seed})`);
+    // plans/course-pacing: fewer, longer features with time between them (was 0.9-2.0 s and 4-10 peaks/min)
+    assert.ok(r.medianGap_s >= 1.8 && r.medianGap_s <= 3.5, `median gap ${r.medianGap_s}s (seed ${seed})`);
+    assert.ok(r.peaksPerMin >= 3 && r.peaksPerMin <= 7, `peaks ${r.peaksPerMin}/min (seed ${seed})`);
   }
 });
 
@@ -373,11 +382,14 @@ test('Chains: a landing rolls into its jib, and jib lines link piece to piece', 
       shapes.add(r.shape);
       lengths.push(r.length);
     }
-    const groups = [];
+    // one group per jib (round 3: a jib line's segments share a chainId; a single is its own)
+    const byKey = new Map();
     for (const r of rails) {
-      if (r.lineStart) groups.push([r]);
-      else if (groups.length) groups[groups.length - 1].push(r);
+      const k = r.chainId ?? r.id;
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k).push(r);
     }
+    const groups = [...byKey.values()].map((g) => g.sort((a, b) => a.s - b.s));
     for (const line of groups) {
       const veh = line[0].biomeId === 'sunset' ? 'ski' : 'board';
       // Chained lines: ride the jump before it at its band centre
