@@ -162,11 +162,11 @@ test('the carve posture: spine near upright, knees deeper than riding, feet on t
     // leans a little further back, 21 deg of the 13 (F4: taller at full lean); J17b holds the body's share of the roll)
     assert.ok(Math.abs(c.spine - 13) <= (FLOWLAYER.ON ? 21 : 16), `steer ${steer}: spine ${c.spine.toFixed(1)} deg`);
     if (FLOWLAYER.ON && FLOWLAYER.STAGE >= 4) {
-      // (flow layer F4: low through light steering, taller at full lean: 4 to 8 cm under the ride at steer 1, lower at 0.25 than at 1)
+      // (flow layer F4: low through light steering, taller at full lean: 4 to 9.5 cm under the ride at steer 1 (visibility pass: was 8, 8.2 at flow gain 1.5), lower at 0.25 than at 1)
       const light = pose(0.25 * steer);
       assert.ok(light.hipsY < c.hipsY, `steer ${steer}: light ${light.hipsY.toFixed(3)} lower than full ${c.hipsY.toFixed(3)}`);
       const under = ride.hipsY - c.hipsY;
-      assert.ok(under > 0.03 && under < 0.08, `steer ${steer}: ${(under * 100).toFixed(1)} cm under the ride`);
+      assert.ok(under > 0.03 && under < 0.095, `steer ${steer}: ${(under * 100).toFixed(1)} cm under the ride`);
     } else assert.ok(c.hipsY < ride.hipsY - 0.03, `steer ${steer}: hips ${c.hipsY.toFixed(3)} under the ride's ${ride.hipsY.toFixed(3)}`);
     for (const [side, mount] of [['L', 'bindFront'], ['R', 'bindBack']]) {
       const k = ankleWorld(c.a.pose, side), p = [0, 0, 0], q = [0, 0, 0, 1], d = [0, 0, 0];

@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, applyLook } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -120,8 +120,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   // trick layer plan 4.9: ?tricklayer=0 gives back the body without it; ?trickgain= scales its offsets (0.6 to 1.6); ?flowgain= the flow
   // layer's (1 is the study's numbers, the shipped value is 1.25); ?trickdebug=1 prints the layer's phase, tuck, pull and gain
   if (params.get('tricklayer') === '0') TRICKLAYER.ON = false;
+  // visibility pass: ?look=big sets the strongest settings in one go (config.js applyLook); ?flowgain= and ?trickgain= after it still win
+  applyLook(params.get('look'));
   { const g = parseFloat(params.get('trickgain')); if (Number.isFinite(g)) TRICKLAYER.GAIN = Math.min(TRICKLAYER.GAIN_MAX, Math.max(TRICKLAYER.GAIN_MIN, g)); }
-  { const g = parseFloat(params.get('flowgain')); if (Number.isFinite(g)) FLOWLAYER.GAIN = Math.min(1.6, Math.max(0.6, g)); }
+  { const g = parseFloat(params.get('flowgain')); if (Number.isFinite(g)) FLOWLAYER.GAIN = Math.min(3, Math.max(0.6, g)); }
   let trickDebug = null;
   if (params.get('trickdebug') === '1') {
     trickDebug = document.createElement('div');

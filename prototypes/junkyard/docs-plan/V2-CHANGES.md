@@ -1949,3 +1949,7 @@ short hop under the long landing by 0.2 s.
 ## Trick layer T3: the landing (stage 3)
 
 The last 0.5 s of a long air reaches for the snow (legs to 0.97, hands up about 19 cm), the absorb is graded on four channels (bottom, speed, spine, squash), a STOMP rebounds, a landed rotation settles, `board_land_hard` is HARD's alone. Limits changed: J28 second difference 1.5 to 2.0, J33 max 2.0 to 2.5, J29 order is HARD < STOMPED < SKETCHY < GOOD < CLEAN (HARD asked 0.50, the plan's 0.56 sat above the big-air STOMP), J30 reads the load as the reach, J40's tail reads stillness.
+
+## Visibility pass (coin saw no difference)
+
+Defaults raised: flow gain 1.25 to 1.5, trick gain 1.0 to 1.4 (caps 1.6 to 3.0), POP_STRETCH 1.14 to 1.22, the figure's squash and stretch from the flow layer's stretch (`FLOWLAYER.FIGURE_SQ` 0.14, scaled about the feet, as the landing squash), portrait camera RIDE 3.1 to 2.85 m, AIR 3.6 to 3.3 m, HFOV_MIN 60 to 56 (rider about 1.2x bigger, J13 17.8 to 21 %). `?look=big` sets the strongest in one go (gains 2.4, FIGURE_SQ 0.3, pop 1.4, landing squash 0.3, camera 2.5 / 3.0 m, HFOV_MIN 50); `?flowgain=` and `?trickgain=` still win. `node tools/rider-beats.mjs [--look big]` measures each beat in px on a 390 x 844 phone. Limits moved (not the layers): J20b 8 to 9, J21 second difference 3 to 5, carve posture 8 to 9.5 cm, and both stored baselines (J13 rider size; the flow baseline for the new gain).
