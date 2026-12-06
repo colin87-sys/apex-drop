@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, applyLook } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -20,7 +20,8 @@ import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
 import { createRiderView } from './render/riderView.js';
 import { createTailsView } from './render/tailsView.js';
-import { createRiderAnim, riderState } from './render/riderAnim.js';
+import { riderState } from './render/riderAnim.js';
+import { createPoseAnim } from './render/poseAnim/index.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
@@ -81,7 +82,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const view = createRiderView(scene, { skin: params.get('skin'), shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   // look plan L2: the scarf (two tails from the collar; ?tails=0 leaves it out, to compare)
   const tails = params.get('tails') !== '0' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
-  const anim = createRiderAnim();
+  // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
+  if (params.get('anim') === 'old') POSEANIM.ON = false;
+  const anim = createPoseAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
   scene.add(zones.mesh);
@@ -147,8 +150,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
-    onSetting: (k) => { settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings(settings, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
-  hud.setSettings(settings, { buzz: haptics.available });
+    onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
+  hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride

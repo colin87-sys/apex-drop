@@ -1,0 +1,77 @@
+// The pose animator's gates (rider animation overhaul, /mnt/project-files/junkyard-proto/v3-pose-anim/PLAN.md section 7).
+// The old jank rows (riderJank, riderFlow, riderTrick, the response tests) stay on the old animator, which ANIM: OLD and
+// the fallback still show. Here the same engine (tests/jank.mjs) runs the pose animator:
+//   - the contact and no-snap rows keep their old limits: the whole-figure turn (J1, J2, J10), the legs whole and the
+//     feet on the bindings (J8, J14, J8g), no arm twisted over (J9), the figure never a statue in the air (J12)
+//   - the rows that cap how far and fast the body moves were set for the old layers' 1.5 to 6 px moves; the pose
+//     animator's beats are 30 to 70 px, so their limits are re-based on its own numbers with margin (old limit -> new):
+//     J3 12 -> 15 deg a frame (the arms' rate guard ARM_RATE is 12), J4 6 -> 14 cm, J5 3 -> 11, J6 5 -> 11, J7 8; 12 ->
+//     12; 18, J20 / J20b 10 / 9 -> 26 (the take-off's and landing's squash), J21 10; 5 -> 14; 8, J24 8 -> 24 (the cross-fade
+//     onto the old animator's rail stances, P4 replaces it)
+//   - the beats must read on a phone: each at least 20 px (PLAN 3.3)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { POSEANIM } from '../src/config.js';
+import { fullReport, verdicts, groundReport, rideVerdicts } from './jank.mjs';
+import { poseBeats } from './poseBeats.mjs';
+import { createChannels } from '../src/render/poseAnim/channels.js';
+import { toArc, fromArc } from '../src/render/poseAnim/arms.js';
+
+POSEANIM.ON = true;
+const rep = fullReport({ portrait: true });
+const v = verdicts(rep);
+// the judged scenarios' values, as the verdict's text lists them ('cork1440 12.6, spin540 ...'; 'x; y' pairs: part i)
+const vals = (text, i = 0) => [...text.matchAll(/[A-Za-z0-9]+ ([\d.]+)(?:; ([\d.]+))?/g)].map((m) => +m[1 + i]);
+const max = (id, i = 0) => Math.max(...vals(v[id].text, i));
+
+for (const id of ['J1', 'J2', 'J10', 'J8', 'J14', 'J13', 'J15', 'J16']) {
+  test(`pose animator keeps ${id} (old limit)`, (tc) => { tc.diagnostic(v[id].text); assert.ok(v[id].ok, `${id}: ${v[id].text}`); });
+}
+test('pose animator J9: no upper arm or thigh twisted over (60 / 75 deg)', (tc) => {
+  tc.diagnostic(v.J9.text); assert.ok(max('J9', 0) <= 60 && max('J9', 1) <= 75, v.J9.text);
+});
+test('pose animator J12: never a statue in the air (longest still run 0.2 s)', (tc) => {
+  tc.diagnostic(v.J12.text); assert.ok(max('J12') <= 0.2, v.J12.text);
+});
+const NEW = { J3: 15, J4: 14, J5: 11, J6: 11 };
+for (const [id, lim] of Object.entries(NEW)) {
+  test(`pose animator ${id} under ${lim} (re-based)`, (tc) => { tc.diagnostic(v[id].text); assert.ok(max(id) <= lim, `${id}: ${v[id].text}`); });
+}
+test('pose animator J7: the landing moves fast but never snaps (12 cm, 18 deg a frame)', (tc) => {
+  tc.diagnostic(v.J7.text); assert.ok(max('J7', 0) <= 12 && max('J7', 1) <= 18, v.J7.text);
+});
+
+const g = groundReport({ portrait: true });
+const rv = rideVerdicts(g);
+test('pose animator J8g: legs whole and feet on the bindings in every ground window', (tc) => { tc.diagnostic(rv.J8g.text); assert.ok(rv.J8g.ok, rv.J8g.text); });
+for (const id of ['J17', 'J18', 'J19', 'J22', 'J25']) test(`pose animator keeps ${id} (old limit)`, (tc) => { tc.diagnostic(rv[id].text); assert.ok(rv[id].ok, rv[id].text); });
+test('pose animator J20 / J20b / J21 / J24 (re-based)', (tc) => {
+  const n = (t) => parseFloat(t);
+  tc.diagnostic(`J20 ${rv.J20.text}; J20b ${rv.J20b.text}; J21 ${rv.J21.text}; J24 ${rv.J24.text}`);
+  assert.ok(n(rv.J20.text) <= 26 && n(rv.J20b.text) <= 26, 'J20');
+  const [a, b] = rv.J21.text.split(';').map(n); assert.ok(a <= 14 && b <= 8, 'J21');
+  const [c, d] = rv.J24.text.split(';').map(n); assert.ok(c <= 24 && d <= 24, 'J24');
+});
+
+test('the beats read on a phone: pop, air and landing each move the outline 20 px or more (portrait 390 x 844)', (tc) => {
+  const b = poseBeats('plain');
+  tc.diagnostic(`pop ${b.pop.toFixed(1)} px, air ${b.air.toFixed(1)} px, landing ${b.land.toFixed(1)} px`);
+  for (const k of ['pop', 'air', 'land']) assert.ok(b[k] >= 20, `${k} ${b[k].toFixed(1)} px`);
+});
+
+test('channels: a critically damped channel settles in its time at any frame rate', () => {
+  for (const fps of [30, 60, 120]) {
+    const c = createChannels({ hipY: 0 }); c.target.hipY = 1;
+    for (let i = 0; i < Math.round(0.07 * fps); i++) c.step(1 / fps);
+    assert.ok(c.x.hipY > 0.9 && c.x.hipY <= 1.0001, `${fps} fps: ${c.x.hipY}`);
+  }
+});
+test('arms: a hand target goes to an arc and back to the same place', () => {
+  const o = {}, t = [0, 0, 0];
+  for (const [side, p] of [['L', [0.3, 0.5, -0.4]], ['R', [-0.2, 0.5, 0.35]]]) {
+    toArc(side, ...p, o);
+    const sh = side === 'L' ? [0.05, 0.4, -0.22] : [0.05, 0.4, 0.22];
+    fromArc(side, o.a, o.e, o.r, sh, t);
+    for (let i = 0; i < 3; i++) assert.ok(Math.abs(t[i] - p[i]) < 1e-6, `${side} ${t} vs ${p}`);
+  }
+});

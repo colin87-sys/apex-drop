@@ -1,0 +1,271 @@
+// The pose animator (rider animation overhaul, /mnt/project-files/junkyard-proto/v3-pose-anim/PLAN.md). Replaces the
+// clip blender and its layers (riderAnim.js, flowLayer.js, trickFlow.js) for the rider's body with one set of body
+// channels (channels.js) driven by authored key poses (poses.js) chosen and timed from the game's state and
+// events (the director below), solved onto the shared toy rig (solve.js).
+//
+// Same interface as createRiderAnim(), which it wraps: the old animator still runs every frame (its pose, grab and
+// trick read-outs stay valid), and its pose is shown where this one has no sequence yet (P1: rails, the tow, the pipe's
+// lip, presses, a wall ride, a hit's stagger) and whenever POSEANIM.ON is false (the pause menu's ANIM: OLD).
+//
+// Phases (PLAN 3.2): ride and carve (the carve pump), wind-up, pop (0.15 s up, then into the air), air, spin, flip
+// (ball), grab (reach, hold, tweak), prepare-to-land (the last 0.35 s), land by grade (absorb, hold, STOMP rebound
+// or sketchy wobble), recover, slash.
+import { createRiderAnim } from '../riderAnim.js';
+import { Pose } from '../../vendor/apex/pose.js';
+import { qnlerp, ikFootToMount } from '../../vendor/apex/ik.js';
+import { POSEANIM } from '../../config.js';
+import { createChannels, NAMES } from './channels.js';
+import { toArc } from './arms.js';
+import { POSES, RIDE, GRABS } from './poses.js';
+import { solvePose } from './solve.js';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+
+/** Times (s) of the one-shot sequences. */
+/** m: the arms' balance drift in the air (each hand on a slow circle of this radius) */
+export const AIR_DRIFT = 0.15;
+
+export const SEQ = {
+  POP_UP: 0.1, // the pop pose holds this long, then the air takes over
+  POP_OUT: 0.2, // over this
+  LAND_IN: 0.05, // into the absorb (the legs: their own settle is faster still)
+  LAND_HOLD: { PERFECT: 0.16, CLEAN: 0.14, GOOD: 0.16, STOMPED: 0.2, SKETCHY: 0.28, HARD: 0.3 },
+  RECOVER: 0.35, // the recovery pose, then back to the ride
+  STOMP_UP: 0.32, // a STOMP's rebound pose after the hold
+  PREPLAND: 0.38, // s before touchdown the legs reach for the snow
+  PREPLAND_MIN_AIR: 0.45, // airs shorter than this skip the reach (a hop)
+  SLASH: 0.45,
+  HIT_HOLD: 0.7, // s the old animator's stagger shows after a hit
+  FADE: 0.25, // s, the cross-fade to and from the old animator's pose (the feet are re-locked after it)
+};
+
+export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
+  const L = legacy.pose.L;
+  const pose = new Pose(L), mine = new Pose(L), prev = new Pose(L);
+  let first = true;
+  const ch = createChannels(arcOf({ ...RIDE }));
+  const tgt = ch.target;
+  const overT = {};
+  // the phase clocks
+  let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
+  let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
+  const info = { phase: 'ride', legacy: 0, onCh: ch.x };
+
+  // the director mixes authored fields (KEYS: the spring channels' names but the hands as hLx..hRz); arcOf() then turns
+  // the hands into their arcs for the springs
+  const want = { ...RIDE };
+  const KEYS = Object.keys(RIDE);
+  const mix = (p, w) => { if (w <= 0) return; for (const n of KEYS) want[n] += (p[n] - want[n]) * w; };
+  const setT = (o) => { for (const k in overT) delete overT[k]; if (o) Object.assign(overT, o); };
+
+  function director(dt, s) {
+    for (const n of KEYS) want[n] = RIDE[n];
+    setT(null);
+    const air = s.mode === 'AIR';
+    const tr = s.trick || {};
+    let phase = 'ride';
+    if (!air) {
+      if (held && ch.x.reach < 0.02) held = null;
+      // the carve pump: deepest at the edge's peak, out of it as the edge lets go
+      const cv = s.carve;
+      const e = cv ? clamp(cv.edge ?? 0, -1, 1) : clamp(s.steer || 0, -1, 1);
+      const k = Math.pow(Math.abs(e), 0.8) * smooth01(((s.speed || 0) - 2) / 6);
+      mix(e >= 0 ? POSES.CARVE_TOE : POSES.CARVE_HEEL, k);
+      if (k > 0.2) phase = 'carve';
+      // the wind-up: the duck's charge, the finger's pull, a pop kept for the lip, the gold zone
+      const charge = s.set && s.set.charge ? s.set.charge : 0;
+      const wind = Math.max(charge, s.duck ? 1 : 0, (s.pull || 0) * 0.9, s.armed ? 1 : 0, s.zone ? 0.35 : 0);
+      if (wind > 0.02) { mix(POSES.WINDUP, smooth01(wind)); phase = 'windup'; }
+      // the slash
+      if (slashT < SEQ.SLASH) { mix(POSES.SLASH, Math.sin(Math.PI * Math.min(1, slashT / SEQ.SLASH)) * 1.0); phase = 'slash'; }
+      // the landing: absorb, hold, then the STOMP's rebound or the recovery, then the ride
+      if (landT < 2) {
+        const hold = SEQ.LAND_HOLD[landGrade] ?? SEQ.LAND_HOLD.CLEAN;
+        const sk = landGrade === 'SKETCHY' || landGrade === 'HARD';
+        const deep = landGrade === 'STOMPED' ? 1.15 : landGrade === 'HARD' ? 1.2 : 1;
+        if (landT < SEQ.LAND_IN + hold) {
+          mix(POSES.LAND, 1);
+          if (deep !== 1) { want.hipY -= 0.04 * (deep - 1) / 0.15; want.squash *= deep; }
+          if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22) ; want.hLy += 0.25 * Math.sin(landT * 18); want.hRy -= 0.25 * Math.sin(landT * 18); }
+          // the board's settle is slower on a landing (Shredders' board position +0.3 s)
+          setT({ bPitch: 0.3, bYaw: 0.3, bRoll: 0.3, hipY: 0.14 });
+          phase = 'land';
+        } else {
+          const u = landT - SEQ.LAND_IN - hold;
+          if (landGrade === 'STOMPED' && u < SEQ.STOMP_UP) { mix(POSES.STOMP_UP, 1); phase = 'stomp'; }
+          else {
+            const u2 = landGrade === 'STOMPED' ? u - SEQ.STOMP_UP : u;
+            const w = 1 - smooth01(u2 / SEQ.RECOVER);
+            if (w > 0) { mix(POSES.RECOVER, w); if (sk) want.side += 0.15 * Math.sin(landT * 14) * w; phase = 'recover'; }
+          }
+          setT({ hipY: 0.18, lean: 0.35, bend: 0.3 });
+        }
+      }
+    } else {
+      // the air: the pop, then the tuck; spins and flips their own shapes; grabs; the reach for the landing
+      mix(POSES.AIR, 1);
+      phase = 'air';
+      const active = tr.active && tr.active !== 'shifty' ? tr.active : null;
+      if (active) {
+        trickKind = active; trickSign = tr.sign || trickSign;
+        if (active === 'spin') { mix(POSES.SPIN, 1); want.twist *= trickSign; want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign; }
+        else mix(POSES.BALL, 1);
+        phase = active;
+      }
+      // the grab: the hand shown (held) changes only once the last one has let go, so a grab switch is a let-go and a
+      // new reach, never a jump of the hand between two mounts
+      const g = tr.grab && GRABS[tr.grab] ? tr.grab : null;
+      if (g && !held) { held = g; grabT = 0; }
+      if (g && held !== g && ch.x.reach < 0.08) { held = g; grabT = 0; }
+      if (!g && held && ch.x.reach < 0.02) held = null;
+      if (held) {
+        grabT += dt;
+        const on = g === held;
+        mix(POSES.GRAB, on ? 1 : 0.6);
+        want.reach = on ? 1 : 0;
+        // the grab hand's side reaches down; the other arm flung out wide (not overhead: the chest is folded, and a hand
+        // up along the spine is where the elbow's swing turns over)
+        const G = GRABS[held];
+        if (G.hand === 'L') { want.hRx = -0.45; want.hRy = 0.4; want.hRz = 0.3; } else { want.hLx = 0.5; want.hLy = 0.4; want.hLz = -0.3; }
+        // the grab hand's own target goes down by its mount (the reach then only closes the last few cm onto the board):
+        // a hand never sweeps across the body on its way to the board
+        const gx = /^heel/.test(G.mount) ? -0.22 : /^toe/.test(G.mount) ? 0.3 : 0.15;
+        const gz = /Front$|^nose/.test(G.mount) ? -0.3 : /Back$|^tail/.test(G.mount) ? 0.25 : 0;
+        if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
+        // the tweak, after a third of a second held: the board turns hard
+        const tw = on ? smooth01((grabT - 0.35) / 0.3) : 0;
+        want.bPitch += G.tweak[0] * tw; want.bYaw += G.tweak[1] * tw; want.bRoll += G.tweak[2] * tw;
+        phase = 'grab';
+      } else want.reach = 0;
+      // the pop's first moment: up tall, arms overhead
+      if (popT < SEQ.POP_UP + SEQ.POP_OUT) {
+        const w = popT < SEQ.POP_UP ? 1 : 1 - smooth01((popT - SEQ.POP_UP) / SEQ.POP_OUT);
+        mix(POSES.POP, w);
+        // the arms lead the pop (Shredders: the leading arm 0.1 s ahead): the front arm and the hips faster
+        setT({ hipY: 0.11, hLa: 0.2, hLe: 0.2, hLr: 0.2, bPitch: 0.1, squash: 0.08 });
+        if (w > 0.5) phase = 'pop';
+      }
+      // the balance drift: each hand circles slowly (a circle never stops, a sway does at its ends), so the figure is
+      // never a statue in the air (J12)
+      const dc = Math.cos(time * 4.4) * AIR_DRIFT, ds = Math.sin(time * 4.4) * AIR_DRIFT;
+      want.hLy += ds; want.hLx += dc * 0.8; want.hRy += dc; want.hRx -= ds * 0.8; want.twist += 0.05 * Math.sin(time * 1.7);
+      // the reach for the landing (not while still turning: the rotation ends before it)
+      const left = s.landLeft > 0 ? s.landLeft : s.airLeft;
+      if (airTotal >= SEQ.PREPLAND_MIN_AIR && left > 0 && left < SEQ.PREPLAND && !g) {
+        const w = smooth01(1 - left / SEQ.PREPLAND) * (active ? 0.5 : 1);
+        mix(POSES.PREPLAND, w);
+        if (w > 0.5) phase = 'prepland';
+      }
+    }
+    for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
+    arcOf(want, tgt);
+    return phase;
+  }
+
+  const api = {
+    pose,
+    legacy,
+    get grabState() { return legacy.grabState; },
+    get mirrored() { return legacy.mirrored; },
+    get flow() { return legacy.flow; },
+    get trick() { return legacy.trick; },
+    get swapping() { return legacy.swapping; },
+    get carveOut() { return legacy.carveOut; },
+    clips: () => legacy.clips(),
+    /** The figure's own squash (+) and stretch (-) for riderFrame's holder, 0 when the old pose shows. */
+    get figureSquash() { return POSEANIM.ON ? ch.x.squash * (1 - legacyW) : 0; },
+    get info() { return info; },
+    get switch() { return legacy.switch; },
+    event(e) {
+      legacy.event(e);
+      switch (e.type) {
+        case 'takeoff':
+          airTotal = e.air || 0;
+          landT = 9;
+          if (e.kind !== 'push') popT = e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end' ? 0 : 0.05;
+          break;
+        case 'land':
+          if (e.rail) break;
+          landT = 0; popT = 9;
+          landGrade = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.grade || 'CLEAN';
+          // a hop barely folds: the absorb's depth by air time
+          if ((e.airTime ?? airTotal) < 0.35 && landGrade !== 'STOMPED') landGrade = 'HOP';
+          break;
+        case 'stomp': if (e.late && e.kind === 'STOMPED' && landT < 0.3) landGrade = 'STOMPED'; break;
+        case 'slash': slashT = 0; break;
+        case 'smack': case 'knock-exit': case 'wall': case 'air-hit': hitT = 0; break;
+        case 'respawn': landT = 9; popT = 9; hitT = 0.3; ch.reset(arcOf({ ...RIDE })); first = true; break;
+        default: break;
+      }
+    },
+    update(dt, s) {
+      legacy.update(dt, s);
+      time += Math.max(dt, s.rdt ?? 0); popT += dt; landT += dt; slashT += dt; hitT += dt;
+      const air = s.mode === 'AIR';
+      if (air && !wasAir && popT > 1) popT = 0.08; // left the snow without a take-off event (a roll off a lip)
+      wasAir = air;
+      // where the old animator's pose shows (P1: no sequence yet for these)
+      const fallback = !POSEANIM.ON || s.mode === 'GRIND' || s.press || !!s.lip || s.wallLock || hitT < SEQ.HIT_HOLD;
+      const phase = director(dt, s);
+      if (landGrade === 'HOP' && landT < 1) { /* a hop: half the fold */ }
+      // the arms keep real time through hang time (the world slows, the balance does not freeze)
+      ch.step(dt, overT, Math.max(dt, s.rdt ?? 0), air ? ARM_CH : null);
+      // the legacy cross-fade on its own spring (critically damped, FADE s)
+      const w = 4.7 / SEQ.FADE, to = fallback ? 1 : 0;
+      const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+      for (let i = 0; i < steps; i++) { legacyV += (w * w * (to - legacyW) - 2 * w * legacyV) * h; legacyW += legacyV * h; }
+      legacyW = clamp(legacyW, 0, 1);
+      if (!POSEANIM.ON) legacyW = 1;
+      info.phase = fallback ? 'old' : phase; info.legacy = legacyW;
+      if (legacyW >= 0.999) { pose.copy(legacy.pose); return; }
+      const g = held ? GRABS[held] : null;
+      solvePose(ch.x, mine, g);
+      limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
+      if (legacyW <= 0.001) { pose.copy(mine); return; }
+      blendPose(pose, mine, legacy.pose, legacyW);
+      // a blend of two poses lets the feet drift off the bindings: lock them again
+      // (the old pose's own stance: mirrored on a lipslide; not while it swaps its feet between the bindings)
+      if (!legacy.swapping) { const m = legacy.mirrored; ikFootToMount(pose, 'L', m ? 'bindBack' : 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', m ? 'bindFront' : 'bindBack', 1, 'board'); }
+    },
+  };
+  return api;
+}
+
+/** deg/s: the most an arm bone turns (the jank guard: a hand target that swings past the shoulder cannot whip the arm) */
+export const ARM_RATE = 720;
+const ARM_CH = new Set(['hLa', 'hLe', 'hLr', 'hRa', 'hRe', 'hRr']);
+const ARM_BONES = ['armL', 'elbowL', 'armR', 'elbowR'];
+const _p = [0, 0, 0, 1], _n = [0, 0, 0, 1];
+function limitArms(pose, prev, dt, first) {
+  if (first || dt <= 0) return;
+  const max = ARM_RATE * Math.PI / 180 * dt;
+  for (const b of ARM_BONES) {
+    prev.getQ(b, _p); pose.getQ(b, _n);
+    const d = Math.abs(_p[0] * _n[0] + _p[1] * _n[1] + _p[2] * _n[2] + _p[3] * _n[3]);
+    const ang = 2 * Math.acos(Math.min(1, d));
+    if (ang <= max) continue;
+    qnlerp(_p, _n, max / ang);
+    pose.setQ(b, _p[0], _p[1], _p[2], _p[3]);
+  }
+}
+const _arc = { a: 0, e: 0, r: 0 };
+/** The hands of `p` (hLx..hRz) as arcs (hLa, hLe, hLr, ...) into `o` (default: p itself). */
+function arcOf(p, o = p) {
+  toArc('L', p.hLx, p.hLy, p.hLz, _arc); o.hLa = _arc.a; o.hLe = _arc.e; o.hLr = _arc.r;
+  toArc('R', p.hRx, p.hRy, p.hRz, _arc); o.hRa = _arc.a; o.hRe = _arc.e; o.hRr = _arc.r;
+  return o;
+}
+const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
+/** out = a nlerp'd toward b by w (rotations), translations lerped. */
+function blendPose(out, a, b, w) {
+  const nb = out.L.nb;
+  for (let i = 0; i < nb; i++) {
+    const o = i * 4;
+    _a[0] = a.q[o]; _a[1] = a.q[o + 1]; _a[2] = a.q[o + 2]; _a[3] = a.q[o + 3];
+    _b[0] = b.q[o]; _b[1] = b.q[o + 1]; _b[2] = b.q[o + 2]; _b[3] = b.q[o + 3];
+    qnlerp(_a, _b, w);
+    out.q[o] = _a[0]; out.q[o + 1] = _a[1]; out.q[o + 2] = _a[2]; out.q[o + 3] = _a[3];
+  }
+  for (let i = 0; i < out.t.length; i++) out.t[i] = a.t[i] + (b.t[i] - a.t[i]) * w;
+}
