@@ -84,27 +84,30 @@ export const POSES = {
 // (P12) each grab's body and board from Shredders' own clip of it (shredGrabData.js), held and at the tweak's peak: the
 // hips, spine and chest, and the board's own turn and lift toward the hand (the hands stay the director's: the grab
 // hand's reach onto the mount, the free arm's sequences). The hips are held at AIR_HIP, the board keeps its place under them.
-const ANKLE_GAP = 0.205 - 0.135; // m
 const BODY = ['hipX', 'hipY', 'hipZ', 'yaw', 'twist', 'bend', 'lean', 'side', 'bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
 // (the head lifts by as much as their chest folds past our old grab's, so it still looks ahead, not at the board)
 const grabBody = (f) => {
   const o = {}; for (const k of BODY) o[k] = f[k];
   o.bY -= f.hipY - AIR_HIP; o.hipY = AIR_HIP;
-  // their ankles sit 0.135 m over their board (scaled), ours 0.205: the board goes down its own up by the difference,
-  // so our feet are where theirs are (a method's board is on its side: the shift is sideways)
-  const sr = Math.sin(f.bRoll), cr = Math.cos(f.bRoll), sp = Math.sin(f.bPitch), cp = Math.cos(f.bPitch), sy = Math.sin(f.bYaw), cy = Math.cos(f.bYaw);
-  const ux = -sr, uy = cr * cp, uz = cr * sp;
-  o.bX -= ANKLE_GAP * (ux * cy + uz * sy); o.bY -= ANKLE_GAP * uy; o.bZ -= ANKLE_GAP * (-ux * sy + uz * cy);
+  // (grab reach) no ankle-gap shift here: gen_shredGrabs.py's hip height already stands our taller ankle over their
+  // board (0.235 from the board to our ankle line), so shifting the board down by it again (as P12 did) counted it
+  // twice and put the board 7 cm further from the hand
   // (kept within 0.3 rad of the old grab's, so a switch between two grabs never whips the head)
   o.headP = POSES.GRAB.headP + Math.max(-0.3, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - f.bend - f.lean));
   return o;
 };
+const HEAD_UP = 0.9; // rad: the most the neck cranes back over a deep fold
 export const GRAB_BODY_RAW = Object.fromEntries(Object.entries(GRAB_DATA).map(([g, v]) => [g, { hold: grabBody(v.hold), tweak: grabBody(v.tweak) }]));
-// the board fitted to our legs (tools/shredders/fit_grabs.mjs): the feet on the bindings, the legs whole and untwisted
+// the board and torso fitted to our figure (tools/shredders/fit_grabs.mjs): the grab hand on their grip, the feet on the
+// bindings, the legs whole and untwisted
 const noTurn = (o) => { const r = { ...o }; delete r.yaw; delete r.twist; delete r.bYaw; return r; };
 export const GRAB_BODY = Object.fromEntries(Object.entries(GRAB_BODY_RAW).map(([g, v]) => {
   const hold = { ...v.hold, ...GRAB_FIT[g]?.hold }, tweak = { ...v.tweak, ...GRAB_FIT[g]?.tweak };
-  return [g, { hold, tweak, holdSpin: noTurn(hold), tweakSpin: noTurn(tweak) }]; // (in a spin: the spin's own turn of the hips, chest and board kept)
+  // the head lifts by as much as the fitted torso folds past the old grab's, so it still looks ahead (J35)
+  const look = (o) => { o.headP = POSES.GRAB.headP + Math.max(-HEAD_UP, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - o.bend - o.lean)); return o; };
+  look(hold); look(tweak);
+  // (in a spin: the spin's own turn of the hips, chest and board kept; the rest fitted for the reach on its own)
+  return [g, { hold, tweak, holdSpin: look({ ...noTurn(hold), ...GRAB_FIT[g]?.holdSpin }), tweakSpin: look({ ...noTurn(tweak), ...GRAB_FIT[g]?.tweakSpin }) }];
 }));
 
 /** Grab hands and board mounts (the old animator's table), and which way the tweak turns the board. */
@@ -119,3 +122,9 @@ export const GRABS = {
   nose: { hand: 'L', mount: 'noseTip', tweak: [0.45, 0, 0] },
   rocket: { hand: 'L', mount: 'toeFront', tweak: [0.4, 0, 0] },
 };
+// (grab reach) each grab hand's target is where Shredders' wrist holds their board (gen_shredGrabs.py: board-frame, from
+// its centre), not the generic mount: the hand closes on their grip
+for (const [g, v] of Object.entries(GRAB_DATA)) {
+  const G = GRABS[g], f = v.hold, s = G?.hand;
+  if (G && f['grip' + s + 'x'] !== undefined) G.grip = [f['grip' + s + 'x'], f['grip' + s + 'y'], f['grip' + s + 'z']];
+}

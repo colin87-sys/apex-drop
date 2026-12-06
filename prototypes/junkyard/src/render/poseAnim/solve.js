@@ -4,15 +4,17 @@
 // file maps the channels onto a key and adds the grab: the grab hand travels from its free target to the board
 // mount by `reach`.
 import { poseFromKey, armTo, gripPoint } from '../riderAnimKeys.js';
-import { riderWorld, qrot, ankleWorld } from '../../vendor/apex/ik.js';
+import { riderWorld, qrot, ankleWorld, mountWorld } from '../../vendor/apex/ik.js';
 import { TOY_REST } from '../../vendor/apex/rig.js';
-import { fromArc } from './arms.js';
+import { fromArc, ARM } from './arms.js';
 
 /** m: hips joint over the board at the leg's floor (ankle 0.205 over the board, the leg 0.34, and room for the hips' pitch and shift) */
 export const LEG_FLOOR = 0.6;
 export const LEG_FLOOR_AIR = 0.45;
 /** m: (P12) hip joint to ankle, at least (the J8 gate's 0.34 and a little room) */
 export const LEG_MIN_3D = 0.352;
+/** (grab reach) the board comes to the grab hand where the shoulder is further from the grip than GRAB_REACH x ARM, by at most GRAB_PULL m */
+export const GRAB_REACH = 0.96, GRAB_PULL = 0.06, GRAB_TWIST = 56 * Math.PI / 180;
 const _lh = [0, 0, 0], _lq = [0, 0, 0, 1], _lo = [0, 0, 0], _la = [0, 0, 0];
 const key = { hip: [0, 0.7, 0], head: [0, 0], hL: [0, 0, 0], hR: [0, 0, 0], aL: null, aR: null, eL: null, eR: null, board: [0, 0, 0], boardP: [0, 0, 0] };
 const _w = [0, 0, 0], _q = [0, 0, 0, 1], _g = [0, 0, 0], _t = [0, 0, 0];
@@ -50,19 +52,27 @@ export function solvePose(c, pose, grab = null) {
   // (P12) the legs whole in three dimensions too (J8): a board turned and shifted under the hips (a copied grab, or the
   // blend between two of them) can bring a binding nearer a hip joint than the vertical floor sees; the board then
   // moves straight away from that hip by the shortfall, and the pose is solved again
-  for (let pass = 0; pass < 2; pass++) {
-    riderWorld(pose, 'hips', _lh, _lq);
-    let need = 0; const dir = [0, 0, 0];
-    for (const s of ['L', 'R']) {
-      qrot(_lq, TOY_REST[`hip${s}`], _lo); ankleWorld(pose, s, _la);
-      const dx = _la[0] - _lh[0] - _lo[0], dy = _la[1] - _lh[1] - _lo[1], dz = _la[2] - _lh[2] - _lo[2], n = Math.hypot(dx, dy, dz) || 1;
-      if (LEG_MIN_3D - n > need) { need = LEG_MIN_3D - n; dir[0] = dx / n; dir[1] = dy / n; dir[2] = dz / n; }
+  legGuard(c, pose);
+  // (grab reach) the board comes to the hand: where the grab shoulder is further from the grip than GRAB_REACH of the
+  // arm (a blend between two fitted grabs, a stalefish in a spin), the board moves toward that shoulder by the
+  // shortfall, at most GRAB_PULL in all and by the reach's weight; then the legs' guard again
+  if (grab && c.reach > 0.01 && c.bY > 0.05 && !c.ground && !c.noPull) {
+    const r0 = Math.min(1, c.reach), k0 = r0 * r0 * (3 - 2 * r0);
+    let room = GRAB_PULL;
+    for (let pass = 0; pass < 2 && room > 1e-4; pass++) {
+      shoulderOf(pose, grab.hand, _sh); gripOf(pose, grab, _g);
+      const dx = _sh[0] - _g[0], dy = _sh[1] - _g[1], dz = _sh[2] - _g[2], n = Math.hypot(dx, dy, dz) || 1, short = Math.min(room, n - GRAB_REACH * ARM);
+      if (short <= 1e-4) break;
+      room -= short;
+      // never by twisting a thigh over (J9): the pull is halved until the thighs keep under GRAB_TWIST, or as they were
+      const tw0 = Math.max(GRAB_TWIST, thighTwist(pose)), bx = key.boardP[0], by = key.boardP[1], bz = key.boardP[2];
+      for (let f = 1, i = 0; i < 4; i++, f *= 0.5) {
+        const m = i === 3 ? 0 : short * k0 * f;
+        key.boardP[0] = bx + dx / n * m; key.boardP[1] = by + dy / n * m; key.boardP[2] = bz + dz / n * m;
+        poseFromKey(key, pose); legGuard(c, pose);
+        if (thighTwist(pose) <= tw0 + 1e-6) break;
+      }
     }
-    if (need <= 0) break;
-    // in the air the board moves away from the hip; on the snow (the board stays on it) the hips rise
-    if (c.bY > 0.05 && !c.ground) { key.boardP[0] += dir[0] * need; key.boardP[1] += dir[1] * need; key.boardP[2] += dir[2] * need; }
-    else key.hip[1] += need / Math.max(0.3, -dir[1]);
-    poseFromKey(key, pose);
   }
   // the arms on their arcs, from the shoulders where the spine put them
   for (const side of ['L', 'R']) {
@@ -74,7 +84,7 @@ export function solvePose(c, pose, grab = null) {
   if (grab && r > 0.01) {
     const side = grab.hand;
     riderWorld(pose, `hand${side}`, _w, _q);
-    gripPoint(pose, grab.mount, _g);
+    gripOf(pose, grab, _g);
     const k = r * r * (3 - 2 * r);
     for (let i = 0; i < 3; i++) _t[i] = _w[i] + (_g[i] - _w[i]) * k;
     // the elbow's pole from the same swing as a free arm's, so the reach never turns the upper arm over
@@ -110,4 +120,44 @@ function shoulderOf(pose, side, out) {
   qrot(_cq, TOY_REST[`arm${side}`], _so);
   out[0] = _cp[0] + _so[0]; out[1] = _cp[1] + _so[1]; out[2] = _cp[2] + _so[2];
   return out;
+}
+
+const _bp = [0, 0, 0], _bq = [0, 0, 0, 1], _bo = [0, 0, 0];
+/** (grab reach) where the grab hand's wrist holds the board: grab.grip (board frame from its centre: Shredders' own
+ * wrist on their board), placed from the toeMid mount (0.13 toward the toes and 0.03 up from the centre), else the
+ * mount's grip point. */
+export function gripOf(pose, grab, out) {
+  if (!grab.grip) return gripPoint(pose, grab.mount, out);
+  mountWorld(pose, 'toeMid', _bp, _bq); qrot(_bq, [grab.grip[0] - 0.13, grab.grip[1] - 0.03, grab.grip[2]], _bo);
+  out[0] = _bp[0] + _bo[0]; out[1] = _bp[1] + _bo[1]; out[2] = _bp[2] + _bo[2]; return out;
+}
+
+/** (P12) the legs' 3D guard: hip joint to ankle at least LEG_MIN_3D (see solvePose) */
+function legGuard(c, pose) {
+  for (let pass = 0; pass < 2; pass++) {
+    riderWorld(pose, 'hips', _lh, _lq);
+    let need = 0; const dir = [0, 0, 0];
+    for (const s of ['L', 'R']) {
+      qrot(_lq, TOY_REST[`hip${s}`], _lo); ankleWorld(pose, s, _la);
+      const dx = _la[0] - _lh[0] - _lo[0], dy = _la[1] - _lh[1] - _lo[1], dz = _la[2] - _lh[2] - _lo[2], n = Math.hypot(dx, dy, dz) || 1;
+      if (LEG_MIN_3D - n > need) { need = LEG_MIN_3D - n; dir[0] = dx / n; dir[1] = dy / n; dir[2] = dz / n; }
+    }
+    if (need <= 0) break;
+    // in the air the board moves away from the hip; on the snow (the board stays on it) the hips rise
+    if (c.bY > 0.05 && !c.ground) { key.boardP[0] += dir[0] * need; key.boardP[1] += dir[1] * need; key.boardP[2] += dir[2] * need; }
+    else key.hip[1] += need / Math.max(0.3, -dir[1]);
+    poseFromKey(key, pose);
+  }
+}
+
+/** rad: the larger of the two thighs' twist about their own length (the J9 measure). */
+function thighTwist(pose) {
+  let tw = 0; const L = pose.L, q = pose.q;
+  for (const [b, ch] of [['hipL', 'kneeL'], ['hipR', 'kneeR']]) {
+    const o = L.index[b] * 4, a = TOY_REST[ch], l = Math.hypot(a[0], a[1], a[2]);
+    let t = 2 * Math.atan2((q[o] * a[0] + q[o + 1] * a[1] + q[o + 2] * a[2]) / l, q[o + 3]);
+    while (t > Math.PI) t -= 2 * Math.PI; while (t < -Math.PI) t += 2 * Math.PI;
+    tw = Math.max(tw, Math.abs(t));
+  }
+  return tw;
 }

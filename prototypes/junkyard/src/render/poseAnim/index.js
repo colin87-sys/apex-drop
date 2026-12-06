@@ -113,7 +113,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1, landYaw = null;
   // (P5) the responses: a finger down, a side flick, the arms' check, a dip
   let flinchT = 9, flickT = 9, flickDir = 1, checkT = 9, dipT = 9, dipK = 0, windSign = 1;
-  let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY;
+  let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY, shownHeadP = RIDE.headP;
   const info = { phase: 'ride', legacy: 0, onCh: ch.x };
 
   // the director mixes authored fields (KEYS: the spring channels' names but the hands as hLx..hRz); arcOf() then turns
@@ -570,9 +570,15 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (legacyW >= 0.999) { pose.copy(legacy.pose); return; }
       const g = held ? GRABS[held] : null;
       const hy = ch.x.headY, hr = LOOK.HEAD_RATE * Math.PI / 180 * Math.max(dt, s.rdt ?? 0);
-      shownHeadY = first ? lookHead() : shownHeadY + clamp(lookHead() - shownHeadY, -hr, hr); ch.x.headY = shownHeadY;
+      // (grab reach) the nod with the turn: the two together never over HEAD_RATE (a whip while the chest folds to a grab)
+      const hp = ch.x.headP;
+      if (first) { shownHeadY = lookHead(); shownHeadP = hp; } else {
+        const dy = clamp(lookHead() - shownHeadY, -hr, hr), dp = hp - shownHeadP, n = Math.hypot(dy, dp), k = n > hr ? hr / n : 1;
+        shownHeadY += dy * k; shownHeadP += dp * k;
+      }
+      ch.x.headY = shownHeadY; ch.x.headP = shownHeadP;
       ch.x.ground = !air; solvePose(ch.x, mine, g);
-      ch.x.headY = hy;
+      ch.x.headY = hy; ch.x.headP = hp;
       limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
       if (legacyW <= 0.001) { pose.copy(mine); return; }
       blendPose(pose, mine, legacy.pose, legacyW);
