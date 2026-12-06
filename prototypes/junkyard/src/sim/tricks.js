@@ -133,6 +133,10 @@ export function createTricks(r, emit) {
     // fun pass 1d: a trick scores at the chain's multiplier when it starts; a flick trick then raises the chain
     t.mult = chainMul();
     if (t.kind !== 'shifty') { st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; emit({ type: 'chain', steps: st.chain, mult: chainMul() }); }
+    // the turn's pace carries over: a trick that follows one on the same axis starts at the pace that one ended on
+    // and eases to its own (SPIN_ACCEL), a body does not change its spin at once
+    const prev = st.lastRot;
+    if (TRICK.FILL && t.rate && prev && prev.axis === t.axis && prev.w && st.completedAt !== null && r.time - st.completedAt < TRICK.CARRY_WITHIN) { t.w = prev.w; t.eased = true; }
     st.active = t;
     st.list.push(t);
     emit({ type: 'trick-start', kind: t.kind, dir: t.flick, name: nameOf(t), left: t.leftAtStart, mult: t.mult, n: st.airChain,
@@ -272,8 +276,10 @@ export function createTricks(r, emit) {
   /** A2: the trick turning ends at `until` s from now (a second flick re-sizes it), never slower than it turns. */
   function resize(a, until) {
     const u = Math.max(0.05, until);
+    // (spin-speed fix) the rate it must reach; the pace eases up to it (SPIN_ACCEL) instead of jumping there
     a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, Math.max(a.rate, remaining(a) / u));
     a.endAt = r.time + u;
+    if (TRICK.FILL) a.eased = true;
   }
   /** A2: a second flick the same way: a half turn more (a flip more) to the same end; false when it cannot. */
   function bigger(a, left, pace = Infinity) {
@@ -529,7 +535,11 @@ export function createTricks(r, emit) {
           // a buffered flick waits: past HURRY_AT of the turn, finish within HURRY_TIME
           if (st.queue.length && !st.queue[0].calm && a.progress / a.target >= TRICK.HURRY_AT) a.hurry = true;
           if (a.hurry) a.rate = Math.max(a.rate, Math.min(TRICK.SPIN_RATE_RESCUE, rem / TRICK.HURRY_TIME));
-          const d = Math.min(rem, a.rate * dt);
+          // a chained trick's pace (re-sized for the next, or carried from the last) eases toward its rate (SPIN_ACCEL), save
+          // when the landing needs it now; the hold's own ramp (HOLD_RAMP) sets it as before
+          if (!a.eased || a.w === undefined || until < TRICK.CARRY_RESCUE) a.w = a.rate;
+          else a.w += clamp(a.rate - a.w, -TRICK.SPIN_ACCEL * dt, TRICK.SPIN_ACCEL * dt);
+          const d = Math.min(rem, a.w * dt);
           a.progress += d;
           if (a.kind === 'flip') st.pitch += a.sign * d;
           else st.yaw += a.sign * d;

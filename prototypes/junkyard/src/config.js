@@ -753,6 +753,12 @@ export const TRICK = {
   CHAIN_MAX: 1.2,
   HURRY_AT: 0.7,
   HURRY_TIME: 0.1,
+  // spin-speed fix: a turn's pace never jumps. It eases toward the rate it is asked for at SPIN_ACCEL (rad/s/s); a
+  // trick that starts within CARRY_WITHIN s of one on the same axis begins at that one's pace; within CARRY_RESCUE s
+  // of the landing the pace is the rate (the landing must finish the turn)
+  SPIN_ACCEL: 900 * DEG,
+  CARRY_WITHIN: 0.3,
+  CARRY_RESCUE: 0.3,
   HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
   HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
   FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
