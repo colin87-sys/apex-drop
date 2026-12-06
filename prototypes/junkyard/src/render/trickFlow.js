@@ -44,7 +44,7 @@ export function createTrickFlow() {
   };
   const air = { stretch: 1, pitch: 0, arms: 0 };
   const head = { mode: 'spot', lead: 0, pitch: 0, w: 0 };
-  const land = { squash: 0, twist: 0, rebound: 0 };
+  const land = { squash: 0, twist: 0, pitch: 0, rebound: 0 };
   const kindW = { flip: 0, spin: 0 };
   const out = { phase: 'ground', tuck: 0, kindW, air: null, wind: 0, board: 0, trail: 0, spread: 0, head, pull: 0, handGo: 0, pop: 0, level: 0, land, te: 9, gain: 1, profile: null };
   const gainOf = () => clamp(T.GAIN, T.GAIN_MIN, T.GAIN_MAX);
@@ -76,13 +76,14 @@ export function createTrickFlow() {
     },
     stomp() { if (st.landed && st.landT < 0.5) { st.landKind = 'STOMPED'; st.stomped = true; st.landT = 0; } },
     step(dt, inp) {
-      const G = gainOf(), mode = inp.mode;
+      const G = gainOf(), mode = inp.mode, S = T.STAGE;
       st.mode = mode;
       const live = mode === 'air' || mode === 'ride';
       let phase = 'ground';
       let want = null; // the air target the flow layer gets, or null
       // ---- the rotation: te, the tuck curve, the open ----
       const act = mode === 'air' && !!inp.active && inp.active !== 'shifty';
+      const rot = act && S >= 4; // the tuck, open, trail and the stop check are stage T4's; the throw T6's; the grab T5's
       if (act !== st.active && act) { st.active = true; st.tAct = 0; }
       if (!act) st.active = false;
       let te = 9;
@@ -94,9 +95,9 @@ export function createTrickFlow() {
       }
       st.te = te; out.te = te;
       const openT = clamp(T.OPEN_SHARE * st.len, T.OPEN_MIN, T.OPEN_MAX);
-      const opening = act && te < openT && !inp.canGrow;
+      const opening = rot && te < openT && !inp.canGrow;
       const short = smooth01((st.len - T.SHORT_FROM) / T.SHORT_SPAN);
-      const tuckOn = act && st.tAct > T.WIND_T && !opening && !st.grabOn;
+      const tuckOn = rot && st.tAct > T.WIND_T && !opening && !st.grabOn;
       crit(st.tuck, tuckOn ? 1 : 0, T.TUCK_IN, dt);
       // the open: in as the rotation ends, then the pose is held (a flip on a long air floats on it) until the reach takes over
       if (opening) crit(st.open, 1, 0.12, dt);
@@ -110,19 +111,19 @@ export function createTrickFlow() {
       out.tuck = clamp(st.tuck.x, 0, 1) * short;
       // ---- the arms: trail, spread, the stop check ----
       const flip = kindKey === 'flip';
-      const trailTo = act && !flip && !st.grabOn ? -st.sign * T.TRAIL * smooth01(Math.abs(inp.omega || 0) / T.TRAIL_RATE) * G : 0;
+      const trailTo = rot && !flip && !st.grabOn ? -st.sign * T.TRAIL * smooth01(Math.abs(inp.omega || 0) / T.TRAIL_RATE) * G : 0;
       spring(st.trail, trailTo, T.TRAIL_W, T.TRAIL_ZETA, dt);
-      const reachOn = mode === 'air' && st.air >= T.REACH_MIN_AIR && (inp.landLeft || 0) > 0 && (inp.landLeft || 0) < T.REACH_AT;
+      const reachOn = S >= 3 && mode === 'air' && st.air >= T.REACH_MIN_AIR && (inp.landLeft || 0) > 0 && (inp.landLeft || 0) < T.REACH_AT;
       crit(st.reach, reachOn ? 1 : 0, T.REACH_RAMP, dt);
       const spreadTo = reachOn ? T.REACH_SPREAD : op > 0.3 ? T.SPREAD : 0;
       spring(st.spread, spreadTo * (reachOn ? 1 : G), 4 / T.SPREAD_T, T.SPREAD_ZETA, dt);
       crit(st.level, reachOn || (st.landed && st.landT < 0.2) ? 1 : 0, T.LEVEL_T, dt);
-      const checkTo = act && te < T.CHECK_AT ? -st.sign * T.CHECK * G : 0;
+      const checkTo = rot && te < T.CHECK_AT ? -st.sign * T.CHECK * G : 0;
       crit(st.check, checkTo, checkTo ? T.CHECK_T * 0.5 : T.CHECK_T, dt);
       // ---- the throw: the counter-wind against the turn, the swing with it, the lead ----
       const tierK = T.TIER_K[st.tier] * (st.takeoffKind === 'quarter' || st.takeoffKind === 'push' ? T.PIPE_K : st.takeoffKind === 'rail-end' && st.tAct < T.RAIL_OUT_T ? T.PIPE_K : 1);
       let windTo = 0, boardTo = 0;
-      if (act) {
+      if (act && S >= 6) {
         if (flip) windTo = st.tAct < T.WIND_T ? -T.FLIP_WIND * tierK : 0;
         else if (st.tAct < T.WIND_T) windTo = -st.sign * T.WIND * tierK;
         else if (st.tAct < T.THROW_T) { windTo = st.sign * T.LEAD_THROW * tierK; boardTo = -st.sign * T.BOARD_TRAIL * tierK; }
@@ -142,7 +143,7 @@ export function createTrickFlow() {
       crit(st.headPitch, pitchTo, 0.2, dt);
       head.lead = st.headLead.x; head.pitch = st.headPitch.x; head.w = clamp(st.headW.x, 0, 1);
       // ---- the grab (4.6): the board comes to the hand ----
-      const gOn = mode === 'air' && st.grabOn && !!inp.grab;
+      const gOn = S >= 5 && mode === 'air' && st.grabOn && !!inp.grab;
       if (gOn) st.grabT += dt;
       const left = inp.landLeft || 0;
       if (gOn && st.grabLeft < 0) st.grabLeft = Math.max(left, 0.0001); // the air left when the grab began: a short air pulls less
@@ -159,7 +160,7 @@ export function createTrickFlow() {
       // ---- the landing: the grade's profile, the rotation's carry-on ----
       if (st.landed) st.landT += dt;
       let squashTo = 0;
-      if (st.landed) {
+      if (st.landed && S >= 3) {
         const P = T.LAND[st.landKind];
         out.profile = P;
         const k = smooth01(st.landT / 0.04);
@@ -175,7 +176,7 @@ export function createTrickFlow() {
         if (st.landT > 1.6) { st.landed = false; st.twistK = 0; }
       } else { st.twistK = 0; }
       st.squash += (squashTo * G - st.squash) * Math.min(1, dt * 60);
-      land.squash = clamp(st.squash, 0, 1.6); land.twist = st.twist.x; land.rebound = clamp(st.rebound.x, 0, 1.2);
+      land.squash = clamp(st.squash, 0, 1.6); land.twist = st.twist.x; land.pitch = st.pitchSettle.x; land.rebound = clamp(st.rebound.x, 0, 1.2);
       // ---- the air target the flow layer gets while a trick turns, opens or reaches ----
       const rk = clamp(st.reach.x, 0, 1);
       if (mode === 'air') {
@@ -189,14 +190,16 @@ export function createTrickFlow() {
         pch += (T.OPEN_PITCH - pch) * clamp(st.open.x, 0, 1);
         pch += (T.REACH_PITCH - pch) * rk * G;
         s = Math.max(FL.STRETCH_MIN, s); // the safety clamp, after the gain
-        air.stretch = s; air.pitch = pch; air.arms = clamp(st.spread.x, 0, 1);
-        want = air;
-        phase = left > 0 && left < T.REACH_AT && st.air >= T.REACH_MIN_AIR ? 'reach' : opening || st.open.x > 0.3 ? 'open' : tuckOn || st.tuck.x > 0.3 ? 'tuck' : act && st.tAct < T.THROW_T ? 'throw' : 'ground';
+        air.stretch = s; air.pitch = pch; air.arms = FL.ARMS.air + clamp(st.spread.x, 0, 1.2) * (T.ARMS_OPEN - FL.ARMS.air) + st.tuck.x * (FL.ARMS.tuck - FL.ARMS.air);
+        // the flow layer's own air stands unless this layer has something to say: a tuck or an open (T4), the reach (T3)
+        const soft = left > 0 && left < T.SOFT_AT && st.air >= T.REACH_MIN_AIR;
+        want = (S >= 4 && (st.tuck.x > 0.005 || st.open.x > 0.005)) || (S >= 3 && (rk > 0.005 || soft)) ? air : null;
+        phase = S >= 3 && left > 0 && left < T.REACH_AT && st.air >= T.REACH_MIN_AIR ? 'reach' : opening || st.open.x > 0.3 ? 'open' : tuckOn || st.tuck.x > 0.3 ? 'tuck' : act && st.tAct < T.THROW_T ? 'throw' : 'ground';
       } else if (mode === 'ride') {
         phase = st.landed && st.landT < T.LAND[st.landKind].down + T.LAND[st.landKind].hold ? 'impact' : st.landed && st.landT < 1.2 ? 'settle' : 'ground';
       } else phase = 'off';
       if (mode === 'off') { st.grabOn = false; }
-      out.phase = phase; out.air = want; out.gain = G;
+      out.phase = phase; out.air = want; out.gain = G; out.reachMode = S >= 3 && mode === 'air' && st.air >= T.REACH_MIN_AIR;
       out.wind = st.wind.x; out.board = st.board.x; out.trail = st.trail.x; out.spread = clamp(st.spread.x, 0, 1);
       out.pull = clamp(st.pull.x, 0, 1.2); out.handGo = clamp(st.handGo.x, 0, 1); out.pop = clamp(st.pop.x, 0, 1); out.level = clamp(st.level.x, 0, 1);
       return out;

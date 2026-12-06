@@ -129,9 +129,11 @@ export function j39() {
 /** J40: the rotation settle: the chest's twist change after a 540 touches down: its largest in 0 to 0.3 s against its value at 0.7 s (deg). */
 export function j40() {
   const { rows, land } = trickRows('spinStomp');
-  const base = at(rows, land - 0.05).chestTwist, late = at(rows, land + 0.7).chestTwist;
+  const base = at(rows, land - 0.05).chestTwist, late = at(rows, land + 0.7).chestTwist, end = rows.at(-1).chestTwist;
   const sw = between(rows, land, land + 0.3).map((r) => Math.abs(r.chestTwist - base));
-  return { settle: max(sw), late: Math.abs(late - base) };
+  // (what is left: still turning between +0.7 s and the scenario's end, +0.8 s. The twist's own base is the air's lead plus the
+  // switch chest's fade after a 540, so the settle is judged by whether it has stopped, not by the air's value)
+  return { settle: max(sw), late: Math.abs(end - late) };
 }
 /** J41: done before contact: the turn rate (deg/s) and the board's tilt (deg) from 0.25 s out, over the rotations (rate); the gripping hand's reach at touchdown. */
 export function j41() {

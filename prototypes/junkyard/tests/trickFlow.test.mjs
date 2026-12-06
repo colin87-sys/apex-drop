@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createTrickFlow } from '../src/render/trickFlow.js';
 import { TRICKLAYER as T } from '../src/config.js';
 
+// the module alone is the whole design: every stage on (the animator applies the stages one PR at a time, TRICKLAYER.STAGE)
+const STAGE_KEPT = T.STAGE; T.STAGE = 6;
 const DT = 1 / 60;
 const base = { mode: 'air', active: null, sign: 1, progress: 0, target: 0, omega: 0, canGrow: false, airT: 0, airLeft: 0, landLeft: 0, peak: null, grab: false, grabReach: 0, switch: false, speed: 16 };
 /** A 540 spin at 353 deg/s from t = 0.05, `air` s long: the sim's view of it at time t. */
@@ -139,4 +141,17 @@ test('step() allocates (almost) nothing', () => {
   const one = () => { let best = Infinity; for (let k = 0; k < 3; k++) { const before = process.memoryUsage().heapUsed; for (let i = 0; i < 100000; i++) { inp.progress = (i % 900) / 100; inp.omega = 353; inp.active = 'spin'; inp.landLeft = 2 - (i % 200) / 100; tf.step(DT, inp); } best = Math.min(best, process.memoryUsage().heapUsed - before); } return best; };
   const bytes = one();
   assert.ok(bytes < 10e6, `${(bytes / 1e6).toFixed(1)} MB over 100k steps`);
+});
+
+test('the stages: below T4 no tuck or open, below T3 no reach or landing, below T5 no grab, below T6 no throw', () => {
+  const at = (stage, fn) => { const was = T.STAGE; T.STAGE = stage; try { return fn(); } finally { T.STAGE = was; } };
+  const spun = (stage) => at(stage, () => { const tf = createTrickFlow(); tf.takeoff({ kind: 'pop', air: 2.27, tier: 2 }); tf.trickStart({ kind: 'spin', sign: 1 }); let w = 0, tk = 0; for (let t = 0; t < 0.9; t += DT) { const o = tf.step(DT, spin(t)); w = Math.max(w, Math.abs(o.wind)); tk = Math.max(tk, o.tuck); } return { w, tk, air: tf.out.air }; });
+  assert.ok(spun(3).tk === 0 && spun(3).air === null, 'T3: no tuck, the flow layer keeps its air');
+  assert.ok(spun(4).tk > 0.9 && spun(4).w < 0.01, 'T4: tuck, no throw');
+  assert.ok(spun(6).w > 0.3, 'T6: the throw');
+  const reach = (stage) => at(stage, () => { const tf = createTrickFlow(); tf.takeoff({ kind: 'pop', air: 2.27, tier: 2 }); const o = run(tf, 2.1, (t) => ({ ...base, airT: t, airLeft: 2.27 - t, landLeft: 2.27 - t })); return o.air; });
+  assert.equal(reach(2), null, 'T2: no reach');
+  assert.ok(reach(3) && reach(3).stretch > 0.93, 'T3: the reach');
+  const land = (stage) => at(stage, () => { const tf = createTrickFlow(); tf.takeoff({ kind: 'pop', air: 2.27, tier: 2 }); tf.land({ kind: 'STOMPED', air: 2.27, turned: 0, impact: 12 }); return run(tf, 0.2, () => ({ ...base, mode: 'ride' })).land.squash; });
+  assert.equal(land(2), 0, 'T2: no landing squash'); assert.ok(land(3) > 0.5, 'T3: the squash');
 });

@@ -1420,6 +1420,7 @@ export const FLOWLAYER = {
   ABSORB_TIME: { STOMPED: 0.10, GOOD: 0.15, CLEAN: 0.15, PERFECT: 0.15, SKETCHY: 0.18, HARD: 0.20 },
   HOLD_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.25, HARD: 0.35 },
   RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.70, HARD: 0.45 },
+  HOLD_CREEP: 0.2, // the graded hold rises by this share of its depth over the hold (T3)
   ABSORB_RAMP: 0.025, // s: the absorb's target eases in from where the body is (a touchdown inside a frame moves the same at 30 and 120 fps)
   IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
   HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.28, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
@@ -1443,7 +1444,7 @@ export const FLOWLAYER = {
 // phases, as FLOWLAYER.STAGE did: 1 the module steps and owns nothing, 2 the head, 3 the landing, 4 the rotation, 5 the grabs, 6 the
 // take-off. GAIN scales every offset from its neutral (?trickgain=, 0.6 to 1.6) before the safety clamps. Deleted with the flag in T8.
 export const TRICKLAYER = {
-  ON: true, STAGE: 2, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
+  ON: true, STAGE: 3, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
   DEBUG: false, // ?trickdebug=1: the phase, tuck, pull and gain on the HUD
   // the tuck curve over the rotation (4.3)
   TUCK_IN: 0.16, TUCK_ZETA: 0.9, // s, the spring that brings the tuck in
@@ -1471,10 +1472,11 @@ export const TRICKLAYER = {
   PULL_T: 0.16, HAND_DELAY: 0.05, PEAK_OVER: 1.10, PEAK_ZETA: 0.55, PEAK_T: 0.2, PULL_AIR_FROM: 0.45, PULL_AIR_SPAN: 0.45,
   UNWIND_AT: 0.57, UNWIND_T: 0.5, READY_KNEE: 0.02, READY_HAND: 0.05,
   // before landing (4.7)
-  REACH_AT: 0.5, REACH_RAMP: 0.25, REACH_STRETCH: 0.97, SOFT_AT: 0.12, SOFT_STRETCH: 0.92, REACH_PITCH: 0.14, REACH_SPREAD: 0.75, REACH_MIN_AIR: 0.8, LEVEL_T: 0.2,
+  REACH_AT: 0.5, REACH_RAMP: 0.25, REACH_STRETCH: 0.97, SOFT_AT: 0.12, SOFT_STRETCH: 0.92, REACH_PITCH: 0.14, REACH_SPREAD: 0.75, ARMS_OPEN: 1.6, // arms value at spread 1 (flow ARMS air 0.7)
+   REACH_MIN_AIR: 0.8, LEVEL_T: 0.2,
   // the absorb by grade (4.7): bottom stretch asked, the way down (s), the spring's damping, the spine added (rad), the squash share, the hold (s), the way up (s), the rebound
   LAND: {
-    STOMPED: { bottom: 0.60, down: 0.08, settle: 0.04, zeta: 0.9, spine: 0.38, squash: 1.0, hold: 0.12, up: 0.25, rebound: 1.04, reboundAt: 0.38, reboundZeta: 0.55 },
+    STOMPED: { bottom: 0.60, down: 0.08, settle: 0.03, zeta: 0.9, spine: 0.38, squash: 1.0, hold: 0.12, up: 0.25, rebound: 1.04, reboundAt: 0.38, reboundZeta: 0.55 },
     GOOD: { bottom: 0.66, down: 0.12, settle: 0.06, zeta: 0.8, spine: 0.30, squash: 0.75, hold: 0.22, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     PERFECT: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     CLEAN: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },

@@ -361,7 +361,9 @@ export function createRiderAnim() {
       mode: ride ? 'ride' : air && time >= hitUntil ? 'air' : 'off', speed: s.speed,
       edge: stg >= 4 && !land ? (cv ? Math.min(cv.load, s.fingerSteer != null ? Math.abs(s.fingerSteer) : 1) : Math.abs(s.steer)) : 0,
       crouch: stg >= 3 ? ch : 0, pull: stg >= 3 ? clamp(s.pull || 0, 0, 1) : 0, armed: stg >= 3 && ride && s.armed,
-      turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0
+      turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0,
+      // the trick layer's air (4.2): the reach, the tuck, the open; the pre-landing load is then its reach's
+      air: TRICKLAYER.ON ? trickInfo.air : null, noPrepare: TRICKLAYER.ON && trickInfo.reachMode
     });
     // ownership (2.4): the layer's share of the body now
     const trick = air && tr.active && tr.active !== 'shifty';
@@ -473,7 +475,9 @@ export function createRiderAnim() {
           break;
         case 'land': {
           if (e.rail) break; // the grind's own enter clip
-          const hard = (e.drop || 0) > 3;
+          const tl3 = TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 3;
+          // (T3: board_land_hard is the HARD grade's alone, a high drop that was not cased lands on the soft clip)
+          const hard = tl3 ? !!e.cased : (e.drop || 0) > 3;
           const name = hard ? 'board_land_hard' : e.grade === 'SKETCHY' ? 'board_land_sketchy' : 'board_land_soft';
           const drop = e.drop || 0;
           const grade = e.stomp === 'STOMPED' ? 'STOMPED' : e.grade;
@@ -488,7 +492,10 @@ export function createRiderAnim() {
           } else { land = null; play(name, { fadeIn: 0.05, fadeOut: 0.2 }); }
           if (FLOWLAYER.ON) {
             const kind = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade;
-            flow.land({ kind, impact: e.impact || 0, air: e.airTime ?? airTotal });
+            const prof = tl3 ? TRICKLAYER.LAND[kind] || TRICKLAYER.LAND.CLEAN : null, ta = e.airTime ?? airTotal;
+            const big = 1 + (TRICKLAYER.BIG_K - 1) * smooth01((ta - 0.8) / (TRICKLAYER.BIG_AIR - 0.8));
+            const rot = tl3 ? TRICKLAYER.ROT_DEPTH * Math.min(1, Math.abs(e.turned || 0) / TRICKLAYER.ROT_FULL) : 0;
+            flow.land({ kind, impact: e.impact || 0, air: ta, prof, big, rot });
             if (TRICKLAYER.ON) tflow.land({ kind, air: e.airTime ?? airTotal, turned: e.turned || 0, impact: e.impact || 0 });
             // 2.6: the held low ride and the stand-up take their times from the layer (absorb + hold, then the recover); a
             // STOMP's flourish keeps its own time for the arms
@@ -496,6 +503,7 @@ export function createRiderAnim() {
               const K = FLOWLAYER.LAND_DEPTH[kind] !== undefined ? kind : 'CLEAN', hop = flow.state.hop;
               land.low = (FLOWLAYER.ABSORB_TIME[K] + FLOWLAYER.HOLD_TIME[K]) * hop;
               land.out = Math.max(FLOWLAYER.RECOVER_TIME[K], land.grade === 'STOMPED' ? ANIM.RIDEOUT.STOMPED : 0);
+              if (prof) { land.low = (prof.down + prof.hold) * hop; land.out = prof.up; }
             }
           }
           const k = drop > 4 ? ANIM.CROUCH_LAND + (ANIM.CROUCH_LAND_BIG - ANIM.CROUCH_LAND) * smooth01((drop - 4) / (ANIM.CROUCH_BIG_DROP - 4)) : ANIM.CROUCH_LAND;
@@ -505,7 +513,7 @@ export function createRiderAnim() {
           break;
         }
         // control review L1: a STOMP touched late (after the land event) still gets its knees-absorb
-        case 'stomp': if (FLOWLAYER.ON && e.late && e.kind === 'STOMPED') flow.stomp();
+        case 'stomp': if (FLOWLAYER.ON && e.late && e.kind === 'STOMPED') flow.stomp(TRICKLAYER.ON && TRICKLAYER.STAGE >= 3 ? TRICKLAYER.LAND.STOMPED : null);
           if (TRICKLAYER.ON && e.late && e.kind === 'STOMPED') tflow.stomp(); if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
           sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED;
           // LF2: a late STOMP still holds low and stands up with its flourish
@@ -867,16 +875,24 @@ export function createRiderAnim() {
       }
       layerAir(pose, s, tr, dt);
       // shifty: the board turns under the rider (the hips follow a little, the feet stay locked by the IK)
+      // (T3: while the body is reaching for the snow the board's own offsets fade out, the level board is the reach's)
+      const lvl = TRICKLAYER.ON && TRICKLAYER.STAGE >= 3 ? 1 - clamp(trickInfo.level, 0, 1) : 1;
       if (s.mode === 'AIR' && Math.abs(tr.shifty) > 1e-3) {
-        qaxis(0, 1, 0, tr.shifty * 0.9, _r);
+        qaxis(0, 1, 0, tr.shifty * 0.9 * lvl, _r);
         pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);
         rotateBody(pose, 'torso', 0, 1, 0, -tr.shifty * 0.35);
+      }
+      // T3: the landed rotation's settle, the chest carries on and the arms answer (the layer's land.twist / pitch)
+      if (TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 3) {
+        const L = trickInfo.land;
+        if (Math.abs(L.twist) > 1e-4) { rotateBody(pose, 'chest', 0, 1, 0, L.twist); rotateBody(pose, 'armL', 0, 1, 0, -0.5 * L.twist); rotateBody(pose, 'armR', 0, 1, 0, -0.5 * L.twist); }
+        if (Math.abs(L.pitch) > 1e-4) rotateBody(pose, 'chest', 1, 0, 0, L.pitch);
       }
       // the grab's tweak: the board turns about its axis (the feet and the hand follow it below)
       if (rMax > 1e-3 && mixSum > 0) for (const [n, m] of grab.mix) {
         const tw = GRAB[n].tweak;
         if (!tw || m.tweak.x < 1e-4) continue;
-        qaxis(tw[0], tw[1], tw[2], tw[3] * ANIM.TWEAK_MAX * m.tweak.x * (m.w / mixSum) * bodyW, _r);
+        qaxis(tw[0], tw[1], tw[2], tw[3] * ANIM.TWEAK_MAX * m.tweak.x * (m.w / mixSum) * bodyW * lvl, _r);
         pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);
       }
       // animation plan A3 (3.5 rule 1): in the air no bone the IK does not own turns faster than its budget
