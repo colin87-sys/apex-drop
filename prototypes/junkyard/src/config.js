@@ -1510,6 +1510,6 @@ export function applyLook(name) {
 export const POSEANIM = {
   ON: true,
   // deg: the carve's board roll while the pose animator draws (Shredders' carve clips: 45); null keeps CARVE.ROLL_MAX
-  // (27). ?carveroll=45 in the URL.
-  CARVE_ROLL: null,
+  // (27). ?carveroll=27 in the URL for the old cap. The owner's call (2026-12-06): try Shredders' 45.
+  CARVE_ROLL: 45,
 };

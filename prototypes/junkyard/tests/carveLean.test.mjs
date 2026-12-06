@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCarveLean, speedShare, modeShare } from '../src/render/carveLean.js';
-import { CARVE } from '../src/config.js';
+import { CARVE, POSEANIM } from '../src/config.js';
+
+// the CARVE law itself (the pose animator's 45 deg override, POSEANIM.CARVE_ROLL, is poseAnim.test's)
+POSEANIM.CARVE_ROLL = null;
 
 const DEG = 180 / Math.PI;
 const ride = (o = {}) => ({ steer: 0, speed: 14, mode: 'RIDE', flowLean: 0, trick: null, grab: false, grind: null, press: false, lip: null, wall: false, paused: false, ...o });

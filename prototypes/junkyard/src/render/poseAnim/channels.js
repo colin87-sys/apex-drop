@@ -39,24 +39,54 @@ export const CHANNELS = {
 export const NAMES = Object.keys(CHANNELS);
 
 /**
+ * (P9) Shredders' PoseWeights: a pose change takes longer the further it has to go (s per unit of the change: the
+ * hips' place GroundPositionError 0.3 x GroundPositionErrorScale 3; the hips' and board's turn BipRotError /
+ * BoardRotError 0.3; the spine SpineError 0.2; the arms ArmError 0.15 x ArmErrorScale 2), and a change's channels
+ * finish together (MaxSyncTime 0.5: each body channel takes at least SYNC of the slowest one's time). A small nudge
+ * stays as quick as the channel's own time; a whole new shape (into a grab, out of a spin) eases over up to 0.5 s.
+ */
+export const BLEND = {
+  RATE: {
+    hipY: 0.9, hipX: 0.9, hipZ: 0.9, bY: 0.9, bX: 0.9, bZ: 0.9,
+    yaw: 0.3, bend: 0.3, roll: 0.3, bPitch: 0.3, bYaw: 0.3, bRoll: 0.3,
+    twist: 0.2, lean: 0.2, side: 0.2,
+    hLa: 0.3, hLe: 0.3, hLr: 0.3, hRa: 0.3, hRe: 0.3, hRr: 0.3, reach: 0.3,
+  },
+  MAX: 0.5, // s, MaxSyncTime
+  SYNC: 0.7, // a change's channels take at least this share of the slowest one's time
+  DECAY: 0.4, // s: a channel's stretched time eases back to its own once the change is done
+  IN: 0.03, // s: only a channel itself in a change (stretched by more than this) is synced; a nudge stays quick
+};
+
+/**
  * A second-order follower per channel: x'' = w^2 (target - x) - 2 z w x', w = 4.7 / T (critically damped it is
  * ~95% there in T). Sub-stepped at 1/240 s so any frame rate gives the same motion. `scaleT` multiplies every
  * settle time (per channel overrides in `overT`).
  */
 export function createChannels(rest) {
-  const x = {}, v = {}, target = {};
-  for (const n of NAMES) { x[n] = rest[n] ?? 0; v[n] = 0; target[n] = x[n]; }
+  const x = {}, v = {}, target = {}, tb = {};
+  for (const n of NAMES) { x[n] = rest[n] ?? 0; v[n] = 0; target[n] = x[n]; tb[n] = 0; }
   return {
-    x, v, target,
-    reset(p) { for (const n of NAMES) { x[n] = p[n] ?? 0; v[n] = 0; target[n] = x[n]; } },
+    x, v, target, tb,
+    reset(p) { for (const n of NAMES) { x[n] = p[n] ?? 0; v[n] = 0; target[n] = x[n]; tb[n] = 0; } },
     /** realDt, realSet: channels in realSet step on realDt (the arms' balance through hang time's slow motion) */
     step(dt0, overT = null, realDt = dt0, realSet = null) {
+      // (P9) each channel's blend time for the change in front of it: its own time plus RATE x the distance, held
+      // while the change runs (a change shrinking as it is made must not speed up at its end), eased back after
+      let slow = 0;
+      for (const n of NAMES) {
+        const r = BLEND.RATE[n];
+        if (!r || (overT && overT[n])) { tb[n] = 0; continue; }
+        const want = Math.min(BLEND.MAX, CHANNELS[n][0] + r * Math.abs(target[n] - x[n]));
+        tb[n] = want > tb[n] ? want : tb[n] + (CHANNELS[n][0] - tb[n]) * Math.min(1, dt0 / BLEND.DECAY);
+        if (tb[n] > slow) slow = tb[n];
+      }
       for (const n of NAMES) {
         const dt = realSet && realSet.has(n) ? realDt : dt0;
         if (dt <= 0) continue;
         const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
         const [T0, z, vmax = Infinity] = CHANNELS[n];
-        const T = (overT && overT[n]) || T0;
+        const T = (overT && overT[n]) || (BLEND.RATE[n] ? Math.max(T0, tb[n], tb[n] > T0 + BLEND.IN ? BLEND.SYNC * slow : 0) : T0);
         const w = 4.7 / T, w2 = w * w, c = 2 * z * w, to = target[n];
         let p = x[n], u = v[n];
         for (let i = 0; i < steps; i++) { u += (w2 * (to - p) - c * u) * h; if (u > vmax) u = vmax; else if (u < -vmax) u = -vmax; p += u * h; }
