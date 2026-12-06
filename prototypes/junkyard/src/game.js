@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -25,6 +25,7 @@ import { createPoseAnim } from './render/poseAnim/index.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
+import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
@@ -36,7 +37,7 @@ import { createTracks } from './render/tracks.js';
 import { createPaintRules, heatOf } from './render/paintRules.js';
 import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
-import { SPOT_IDS } from './park/layout.js';
+import { SPOT_IDS, PARAMS } from './park/layout.js';
 import { skinOf, paintColours, hudVars } from './render/skins.js';
 import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
@@ -103,6 +104,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
+  const sledView = PARAMS?.sled ? createSledView(scene) : null; // S3: the snowmobile and its rope (Glacier only)
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1, particles: params.get('fx') !== '0' });
   // look plan L1: the ground map follows the rider over the whole mountain (512 on the low tier); the paint rules
   // stamp grooves, the paint band and the landing splats into it. ?paint=0 leaves the grooves only (A/B on a phone)
@@ -157,7 +159,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
@@ -336,6 +338,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (d || k.left || k.right) start(held ? d.id : null);
     }
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
+    if (game.sledPress) { game.sledPress = false; if (game.playing) input.sled = true; } // S3: the HUD button
     rider.step(dt, input);
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
     // (feel plan 3.3: where the drawn rider is, so the idle arcs cut an S)
@@ -543,6 +546,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         game.hitAtLip = false; game.armed = false;
       }
       if (e.type === 'respawn' || e.type === 'lift') { game.hitAtLip = false; game.armed = false; }
+      if (e.type === 'sled' && e.phase === 'refuse') game.sledWhy = SLED_WHY_TEXT[e.why] || '';
       if (e.type === 'lap' && !game.playing && LINE_ORDER.includes(game.lineName)) {
         // the title ride shows each line in turn
         const next = LINE_ORDER[(LINE_ORDER.indexOf(game.lineName) + 1) % LINE_ORDER.length];
@@ -676,6 +680,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     wallZones.update(rider, dt, camera);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
+    if (sledView) sledView.update(rider, p);
     fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
@@ -798,6 +803,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
     if (game.playing) hintStep();
     const tHud = performance.now();
+    if (PARAMS?.sled) { // S3: the snowmobile button's face and the refusal's reason
+      const sl = rider.sled, face = !game.playing ? 'hidden' : sl.state === 'tow' ? 'towing' : sl.cooldown > 0 ? 'cool' : sl.state === 'idle' ? (sl.ready ? 'ready' : 'off') : 'towing';
+      hud.setSled(face, game.sledWhy || ''); game.sledWhy = '';
+      if (face === 'ready' && !game.sledHinted) { game.sledHinted = true; try { if (!localStorage.getItem('jj-sled-hint')) { localStorage.setItem('jj-sled-hint', '1'); hud.setSled(face, 'SLOW? CALL THE SLED (T)'); } } catch (e) { /* no storage */ } }
+    }
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);

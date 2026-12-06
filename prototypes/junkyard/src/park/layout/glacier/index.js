@@ -28,6 +28,7 @@ export const PARAMS = {
   stuckDisplacement: { dist: 3, time: 3 }, // under 3 m in 3 s on the ground (PLAN 7.10, AD11)
   steepQuarter: true, // D15: split cells with a face over 60 degrees are drawn on a quarter-metre grid (render/tilebuild.js)
   magnetTurnMax: 60 * (Math.PI / 180), // a turned kicker's magnet pulls only a rider heading within this of its own heading
+  sled: ACTIVE && GLACIER.SLED && GLACIER.PLAY_ASSIST ? { id: 'sled' } : null, // S3: the snowmobile tow (src/config.js SLED); needs the play layer's region for its edge rule
   play: ACTIVE && GLACIER.PLAY_ASSIST ? (GLACIER.PLAY_PREDICT ? PLAY : { ...PLAY, predict: null }) : null, // the play layer (play.js); null: the faithful first pass
 };
 

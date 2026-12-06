@@ -31,6 +31,7 @@ import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, spanLeft, TOWS_Q, towAt } from './railQuery.js';
 import { hyp } from './hyp.js';
 import { entryScore } from './entryChoice.js';
+import { createSled } from './sled.js';
 
 // collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
 // sides out of the hop's reach (top more than BOX_HOP_MAX + 0.1 over the feet); lower sides keep the hop and riding on
@@ -460,6 +461,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.dispT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.knockT = 0; r.hitGrace = DEFLECT.GRACE; touches.reset();
+    if (r.sledSim) r.sledSim.reset();
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     jib.groundEnd('respawn');
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
@@ -485,6 +487,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.slowT = 0; r.pushing = false; r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.railZone = false;
       r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
       r.stats.lifts++;
+      if (r.sledSim) r.sledSim.reset();
       emit({ type: 'lift', gate: g.id, phase: 'off', wipe: RIDE.LIFT_WIPE });
       newRun();
       return;
@@ -2767,6 +2770,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.y <= g) land(g);
   }
 
+  // S3: the snowmobile tow (sim/sled.js; Glacier only, PARAMS.sled). `r.sled` always exists (inert where the map has none).
+  const sled = createSled(r, {
+    emit, takeoff: (vy, kind) => takeoff(vy, kind), kickerAt, govZoneAt, clampEdges: (x, z) => clampEdges(x, z), blockSolids: (a, b, c, d, e) => blockSolids(a, b, c, d, e),
+    onSolid: () => { const sl = solidAt(r.x, r.z); return !!(sl && groundAt(r.x, r.z) > snowAt(r.x, r.z) + 0.3) || !!shapeInfo(r.x, r.z).kind; }, // (a box top, a pipe floor, a shape)
+  });
+  r.sledSim = sled;
+
   r.step = (dt, input = {}) => {
     const ox = r.x, oy = r.y, oz = r.z, ev0 = r.events.length;
     r.time += dt;
@@ -2775,8 +2785,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.boost) burst();
     input = landingTouch(input);
     r.input = input; // trick depth: the stance at a rail lock reads the finger
+    sled.tick(dt, input);
     if (r.mode === MODE.AIR) stepAir(dt, input);
-    else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }
+    else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else if (r.grind.kind === 'sled') sled.stepTow(dt, input); else stepRail(dt, input); }
     else stepRide(dt, input);
     if (r.mode !== MODE.GRIND) r.railZone = false;
     r.speedNow = r.mode === MODE.AIR ? hyp(r.vx, r.vz) : r.speed;
