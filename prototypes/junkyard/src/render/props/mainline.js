@@ -12,7 +12,7 @@ import { addPaintedTube, addPosts } from './rails.js';
 import { buildContainer } from './container.js';
 import { lattice, beam, rng } from './parts.js';
 import {
-  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, PAINT_PATHS, FINISH, LIFT_GATES, ZONES, TERRAFORM,
+  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, PAINT_PATHS, FINISH, LIFT_GATES, ZONES, TERRAFORM, MAP_ID,
 } from '../../park/layout.js';
 import { SOLIDS } from '../../park/solids.js';
 import { seamWalls } from '../../park/seams.js';
@@ -894,7 +894,7 @@ export function buildMainlineProps() {
     solidProp(pick((s.pz0 + s.pz1) / 2, (s.px0 + s.px1) / 2), s, b, i);
   });
   for (const k of KICKERS) {
-    if (!k.zone || k.zone === 'garden') continue;
+    if (!k.zone || k.zone === 'garden' || k.noProps) continue; // (noProps: the Glacier's kickers are dressed by render/props/glacier.js)
     const pb = pick(k.c[1], k.c[0]);
     // zone themes Z3a: a natural-skin kicker has no paint and no flags, one wand at its lip (naturalLip)
     const natural = !SKINS[skinOf(k)].paint;
@@ -906,13 +906,17 @@ export function buildMainlineProps() {
   }
   for (const w of seamWalls(KICKERS)) seamWall(pick(w.pts[0][0], w.x), w);
   for (const q of QUARTERS) quarterProps(pick(q.pz0, q.lipPx), q);
+  if (MAP_ID === 'junkyard') { // map 1's fences, pool and stairs stand at map 1's coordinates
   catchFence(pick(1200), [[-17, 1160], [-17, 1480]]);
     for (const s of [-1, 1]) catchFence(pick(2100), [[s * 17.6, 2115], [s * 19, 2180]]); // (physics audit C3: from 2115 to 2180, clear of the Quad row's landings and the Array behind it)
+  }
   for (const t of TERRAFORM) if (t.id === 'COURT-1' || t.id === 'COURT-2') courtFloor(pick(t.pz0, t.px0), t);
   // fidelity pass: the tennis net, the pool and slides, the Spiral's stairs, the Sump's splash pad
   for (const t of TERRAFORM) if (t.id === 'COURT-1') courtNet(pick(t.pz0, t.px0), t);
-  poolAndSlides(pick(FIDELITY.POOL_AT[1], FIDELITY.POOL_AT[0]));
-  spiralStairs(pick(730, -115));
+  if (MAP_ID === 'junkyard') {
+    poolAndSlides(pick(FIDELITY.POOL_AT[1], FIDELITY.POOL_AT[0]));
+    spiralStairs(pick(730, -115));
+  }
   for (const g of TERRAFORM) if (g.id === 'SUMP') splashPad(pick(g.c[1], g.c[0]), g);
   for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden') (WOOD_RAILS[path.rail.material] || railProp)(pick(path.pts[2], path.pts[0]), path);
   for (const s of STAIR_PROPS) stairProp(pick(s.pz0, s.px0), s);
@@ -924,8 +928,8 @@ export function buildMainlineProps() {
   }
   for (const l of PAINT_LINES) paintLine(pick(l.pz, (l.px0 + l.px1) / 2), l);
   for (const p of PAINT_PATHS) paintPath(pick(p.pts[0][1], p.pts[0][0]), p);
-  finishArch(pick(FINISH.pz), FINISH);
-  for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
+  if (!FINISH.noArch) finishArch(pick(FINISH.pz), FINISH);
+  if (MAP_ID === 'junkyard') for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
   // world objects (stage W2): rings, taps, rocks, gates, spray targets, in their own small builders (120 m of a zone),
   // so a ring standing off to the side does not stretch a zone builder's bounds and keep it drawn when out of view
   buildObjectProps((pz, px = 0) => (builders[`objects:${zoneKey(pz, px)}:${Math.floor(pz / 120)}`] ||= new PropBuilder()), 'mountain');

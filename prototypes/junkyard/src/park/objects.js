@@ -8,11 +8,13 @@
 //
 // Stage W0 is dark: only tests/objects.test.mjs and tools/fit-objects.mjs import this. The sim (W1), the props (W2)
 // and the collision system (W3) come later.
-import { OBJECTS } from './layout/objects.js';
+import { OBJECTS as MAP1_OBJECTS } from './layout/objects.js';
+import { MAP_ID } from './map.js';
 import { snowAt, BIN } from './terrain.js';
 import { KICKERS } from './layout.js';
 
-export { OBJECTS };
+// map 1's world objects are solid colliders; another map has none (its layout exports [])
+export const OBJECTS = MAP_ID === 'junkyard' ? MAP1_OBJECTS : [];
 
 /** Sensor and body sizes (plan 3.3 and 4.1). */
 export const OBJ = {

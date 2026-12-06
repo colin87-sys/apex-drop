@@ -33,7 +33,7 @@ import { snowAt } from '../park/terrain.js';
 import { hyp } from './hyp.js';
 import { createDiamondSense } from './diamonds.js';
 
-const H1 = { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HOOP_MAGNET, gap: GAPS.find((g) => g.through === HOOP_ZONE.id) || null };
+const H1 = HOOP_ZONE ? { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HOOP_MAGNET, gap: GAPS.find((g) => g.through === HOOP_ZONE.id) || null } : null;
 
 // rings: the first ring of each lane (by pz) pulls at RING_MAGNET_FIRST, the later ones at RING_MAGNET_LATER (D2)
 const seenLane = new Set();
@@ -45,7 +45,7 @@ const OBJ_RINGS = RING_ZONES.slice().sort((a, b) => a.z - b.z).map((z) => {
   return { ...z, lane, gold, name: o.name, magnet: gold ? OBJ_CFG.GOLD.MAGNET : first ? OBJ_CFG.RING_MAGNET_FIRST : OBJ_CFG.RING_MAGNET_LATER, o };
 });
 /** H1 and the object rings. */
-export const RINGS = [H1, ...OBJ_RINGS];
+export const RINGS = H1 ? [H1, ...OBJ_RINGS] : [...OBJ_RINGS];
 const RING_BY_VIA = new Map(), GOLD_BY_VIA = new Map();
 for (const g of RINGS) { const by = g.gold ? GOLD_BY_VIA : RING_BY_VIA; if (!by.has(g.via)) by.set(g.via, g); }
 // kickers with a GOLD target of another kind (stage N2: OVER THE CULVERT): a PERFECT POP off them goes for it, so

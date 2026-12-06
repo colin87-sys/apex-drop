@@ -1,6 +1,7 @@
 // Top-down debug map, drawn from the layout data only. Same scale and framing as docs-plan/park-map.png
 // (1344 x 1392 px, 5.3 px per metre, park corner at 282.5, 112.5) so the two can be overlaid feature for feature.
 import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, HOOP, TOWS, LINES, GARDEN_RESPAWNS as RESPAWNS, GARDEN_DECK as START_PAD, GARDEN, SCENERY, TREES } from '../park/layout.js';
+import { MAP_ID } from '../park/layout.js';
 import { quarterExtent } from '../park/footprints.js';
 import { POP_ZONES } from '../park/zones.js';
 
@@ -15,6 +16,11 @@ const PARK = { PX_LIMIT: 66, PZ_MIN: gz(-14), PZ_MAX: gz(195) };
 const LINE_COLOURS = { gardenCentre: 'rgba(120,160,225,0.55)', gardenLeft: 'rgba(236,150,128,0.5)', gardenRight: 'rgba(110,200,170,0.5)' };
 
 export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
+  if (MAP_ID !== 'junkyard') { // the Garden-only debug view (tools/map.mjs draws the other maps)
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, MAP_W, MAP_H); ctx.fillStyle = '#1b1f2a'; ctx.font = '600 24px system-ui, sans-serif';
+    ctx.fillText('map view: junkyard only', 42, 50);
+    return;
+  }
   ctx.save();
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, MAP_W, MAP_H);

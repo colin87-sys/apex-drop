@@ -28,6 +28,15 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // glacier map (map 2): the summit, a kicker in the air, a rail, the pipe, the icefall, the Sendoff, the finish; the title chip and the
+  // pause menu's MAP button. Run with --map glacier (the page then loads ?map=glacier).
+  glacier: [
+    ...[['start', 'main', 0.05], ['serac-kicker-air', 'main', 12.6], ['icefall-air', 'main', 41.8], ['sendoff-air', 'main', 97.6], ['finish', 'main', 114.5],
+      ['rail-funbox', 'courts', 21.2], ['blue-pipe', 'yard', 63.4], ['crevasse-air', 'main', 36.0]]
+      .map(([name, line, t]) => ({ name: `glacier-${name}`, q: `?line=${line}&t=${t}&freeze=1&tricks=0`, view: 'landscape', wait: '__shotReady', settle: 1500 })),
+    { name: 'glacier-selector-title', q: '?', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'glacier-selector-pause', q: '?', view: 'landscape', wait: '__shotReady', settle: 1500, eval: 'window.__game.hud.showPause(true, [])' },
+  ],
   // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf as a cliff from the top of the face, its card,
   // its lip and from below; the trail signs; the split sign's second line
   n5: [
@@ -305,7 +314,8 @@ async function main() {
   const setName = process.argv.includes('--paint') ? 'paint' : arg('set', 'step01');
   const only = arg('only');
   const out = path.resolve(arg('out', path.join(root, 'shots', setName)));
-  const extraQ = arg('q', '');
+  // --map glacier | junkyard: the page loads ?map=<id> (src/park/map.js)
+  const extraQ = [arg('q', ''), arg('map') ? `map=${arg('map')}` : ''].filter(Boolean).join('&');
   const set = SETS[setName];
   if (!set) throw new Error(`unknown set ${setName}`);
   fs.mkdirSync(out, { recursive: true });
@@ -336,6 +346,7 @@ async function main() {
       const flag = shot.wait || '__ready';
       await page.waitForFunction((f) => !!window[f], flag, { timeout: 180000, polling: 250 });
       await page.waitForTimeout(shot.settle ?? 400);
+      if (shot.eval) { await page.evaluate(shot.eval); await page.waitForTimeout(300); }
       if (shot.ride) {
         results.push({ name: shot.name, url, ...(await ride(page, shot, out)), logs });
         if (logs.length) console.log('  ' + logs.join('\n  '));

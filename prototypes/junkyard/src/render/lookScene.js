@@ -25,6 +25,7 @@ import { buildDecalGeometry, toAtlas } from './props/decals.js';
 import { getGraffitiAtlas } from './graffiti.js';
 import { buildPlaceholderRider, planarShadowGeometry } from './placeholderRider.js';
 import { groundAt } from '../park/terrain.js';
+import { MAP_ID } from '../park/layout.js';
 import { pickTier as pickTierFor } from './quality.js';
 
 /** The quality tier for this device (src/render/quality.js), or the one ?tier= forced. */
@@ -73,15 +74,18 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // props: one merged mesh and ink hull per region (behind the start, Terrace A, B, C), so a region out of view
   // is culled whole; the tow ropes have their own. Graffiti, fences and tag outlines share one decal mesh.
-  const { builders, decals, fences, d1: c1 } = buildParkProps();
+  // (the Scrap Garden's props and its JAM wall decal are map 1's; another map has none)
+  const { builders, decals, fences, d1: c1 } = MAP_ID === 'junkyard' ? buildParkProps() : { builders: {}, decals: [], fences: [], d1: null };
   const tows = new PropBuilder();
   buildTows(tows);
   const junkMat = createJunkMaterial();
   const inkMat = createOutlineMaterial();
   // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
-  const { builders: mainline } = buildMainlineProps();
+  const { builders: mainline } = buildMainlineProps(); // (the Glacier's rails come from here too: the rail kinds are the shared ones)
+  if (MAP_ID === 'glacier') Object.assign(mainline, (await import('./props/glacier.js')).buildGlacierProps().builders); // its own dressing: render/props/glacier.js
   const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
+    if (!pb.parts.length) continue; // (a map with no tows or no Garden props has empty builders)
     const { geo, ink } = pb.build();
     const props = new THREE.Mesh(geo, junkMat);
     props.name = `props:${key}`;
@@ -102,23 +106,31 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // snapped to whole ribs so they line up
   const { texture: atlas } = await getGraffitiAtlas();
   scene.userData.atlas = atlas; // the tag spots (step 11) share it
-  const wallA0 = -c1.hl + c1.post, wallRib = (2 * c1.hl - 2 * c1.post) / 22;
-  const a0 = wallA0 + 6 * wallRib, a1 = wallA0 + 16 * wallRib;
-  const jam = corrugatedWall({ axis: 'x', a0, a1, y0: c1.top - c1.H + 0.25, y1: c1.top - 0.22, face: c1.hw, out: 1, ribs: 10, lift: 0.004 });
-  jam.applyMatrix4(c1.toWorld);
-  const decalGeo = buildDecalGeometry(decals, fences, [toAtlas(jam, 'JAM')]);
-  const decalMesh = new THREE.Mesh(decalGeo, createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide }));
-  decalMesh.name = 'graffiti';
-  decalMesh.userData.far = true;
+  let jamExtra = [];
+  if (c1) {
+    const wallA0 = -c1.hl + c1.post, wallRib = (2 * c1.hl - 2 * c1.post) / 22;
+    const a0 = wallA0 + 6 * wallRib, a1 = wallA0 + 16 * wallRib;
+    const jam = corrugatedWall({ axis: 'x', a0, a1, y0: c1.top - c1.H + 0.25, y1: c1.top - 0.22, face: c1.hw, out: 1, ribs: 10, lift: 0.004 });
+    jam.applyMatrix4(c1.toWorld);
+    jamExtra = [toAtlas(jam, 'JAM')];
+  }
+  const decalGeo = decals.length || fences.length || jamExtra.length ? buildDecalGeometry(decals, fences, jamExtra) : null; // (none on a map without the Garden)
+  const decalMat = createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide });
   for (const [key, parts] of decalSets) {
-    const g = new THREE.Mesh(mergeGeometries(parts), decalMesh.material);
+    if (!parts.length) continue;
+    const g = new THREE.Mesh(mergeGeometries(parts), decalMat);
     g.name = `graffiti:${key}`;
     g.renderOrder = 2;
     g.userData.far = true;
     scene.add(g);
   }
-  decalMesh.renderOrder = 2;
-  scene.add(decalMesh);
+  if (decalGeo) {
+    const decalMesh = new THREE.Mesh(decalGeo, decalMat);
+    decalMesh.name = 'graffiti';
+    decalMesh.userData.far = true;
+    decalMesh.renderOrder = 2;
+    scene.add(decalMesh);
+  }
 
   // stand-in rider for scale, with a planar shadow
   if (cam.rider) {

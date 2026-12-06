@@ -3,13 +3,19 @@
 // the simulation when an airborne rider lands on a rail, so a predicted rail landing is the one the rider makes.
 // Pure: no three.js, no DOM.
 import { AIR } from '../config.js';
+import { PARAMS } from '../park/layout.js';
 import { groundAt, snowAt } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
-import { railsNear, nearestOnRail, railAt } from './railQuery.js';
+import { railsNear, nearestOnRail, railAt, RAIL_Q_BY_ID } from './railQuery.js';
 import { bodyInside } from './collide.js';
 import { hyp } from './hyp.js';
+import { lockScore } from './entryChoice.js';
 
 const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
+// play assist (glacier only: layout/glacier/play.js): wider lock windows, and per-rail overrides; null on map 1
+const PL = PARAMS?.play?.railLock || null, PLF = PARAMS?.play?.features || null;
+const PCH = PARAMS?.play?.choose || null;
+const COS_PL = PL ? Math.cos(PL.angle) : COS_LOCK;
 const _n = {}, _a = {};
 
 /**
@@ -20,24 +26,41 @@ const _n = {}, _a = {};
  * caught while rising and with a wider window (a hop-on or a gap pop aimed at it) }.
  */
 export function railLock(x, y, z, vx, vy, vz, opts = {}) {
+  let best = null, bs = Infinity;
+  // play assist (choose): a rider on its way to the rail it aimed at (a hop-on, an air aim) is not taken by another rail it passes on the way: the aimed rail is ahead, close and not
+  // above the rider's reach, so the others wait for it (once it is passed or out of reach they lock as ever)
+  let committed = false;
+  if (PCH && opts.target && opts.target !== opts.exclude && !opts.off && RAIL_Q_BY_ID[opts.target]) {
+    const tq = RAIL_Q_BY_ID[opts.target], nt = nearestOnRail(tq, x, z, _n);
+    if (nt.d <= PL.targetSide + PCH.commitSide && y - nt.y >= -PL.targetBelow) {
+      const a = railAt(tq, nt.s, _a);
+      if ((a.x - x) * vx + (a.z - z) * vz > PCH.commitAhead * (hyp(vx, vz) || 1) && Math.min(nt.s, tq.length - nt.s) > -1) committed = true;
+    }
+  }
   for (const q of railsNear(x, z)) {
     if (q.id === opts.exclude) continue;
     const isT = q.id === opts.target;
+    if (committed && !isT) continue;
     if (!isT && (opts.off || vy > 0)) continue;
     const n = nearestOnRail(q, x, z, _n);
-    if (n.d > (isT ? Math.max(q.lockSide, AIR.RAIL_TARGET_SIDE) : q.lockSide)) continue;
+    const ov = PL ? PLF?.[q.id]?.lock : null;
+    if (n.d > (PL ? Math.max(q.lockSide, ov?.side ?? PL.side, isT ? PL.targetSide : 0) : isT ? Math.max(q.lockSide, AIR.RAIL_TARGET_SIDE) : q.lockSide)) continue;
     const dy = y - n.y;
-    if (dy > AIR.RAIL_LOCK_ABOVE || dy < -(isT ? AIR.RAIL_TARGET_BELOW : AIR.RAIL_LOCK_BELOW)) continue;
+    if (PL) { if (dy > (ov?.above ?? PL.above) || dy < -Math.max(ov?.below ?? PL.below, isT ? PL.targetBelow : 0)) continue; }
+    else if (dy > AIR.RAIL_LOCK_ABOVE || dy < -(isT ? AIR.RAIL_TARGET_BELOW : AIR.RAIL_LOCK_BELOW)) continue;
     const a = railAt(q, n.s, _a);
     const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
     const c = (vx * a.tx + vz * a.tz) / (th * hs);
-    const dir = c >= COS_LOCK ? 1 : c <= -COS_LOCK ? -1 : 0;
+    const cl = PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
     if (!dir) continue;
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
-    return { q, s: n.s, dir };
+    // play assist (choose): of the rails inside the window the best fit locks (lateral offset, heading error, height, the aimed one first), not the first in the list
+    if (!PCH) return { q, s: n.s, dir };
+    const sc = lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT);
+    if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; }
   }
-  return null;
+  return best;
 }
 
 /**

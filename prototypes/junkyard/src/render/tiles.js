@@ -25,9 +25,11 @@ import * as THREE from 'three';
 import { buildCoarse, buildTile, runToEnd, mergePieces, LEVELS, FAR_BLOCK } from './tilebuild.js';
 import { limitsAt } from '../park/terrain.js';
 import { PARK } from '../park/layout.js';
+import { MAP_ID } from '../park/map.js';
 
 export const TILES = {
-  X0: -512, Z0: -512, COLS: 4, ROWS: 16, // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584
+  // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584 (the Glacier: px -768 to 512, its heightmap's extent; pz as map 1)
+  X0: MAP_ID === 'glacier' ? -768 : -512, Z0: -512, COLS: MAP_ID === 'glacier' ? 5 : 4, ROWS: 16,
   L0_RANGE: 110, // m from the camera: level-0 tiles (plan 150, its fallback 110; QUALITY[tier].l0Range sets it)
   L1_RANGE: 340, // level-1 blocks (plan 520; 400 in step 4; 340 with the dense park's fields, V2-CHANGES stage 6)
   HYSTERESIS: 20,
@@ -140,7 +142,7 @@ export function createTerrain(scene, material, opts = {}) {
   const keyOf = (p) => (p.level === 0 ? `t:${p.tile.key}` : p.q !== undefined ? `q:${p.node.key}:${p.q}` : `n:${p.node.key}`);
   if (T.worker && typeof Worker !== 'undefined') {
     try {
-      worker = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module', name: `jj-map:${MAP_ID}` }) // the worker has no page URL or storage: its name carries the map (park/map.js);
       const ids = new Map();
       worker.onmessage = (e) => {
         const p = ids.get(e.data.id);

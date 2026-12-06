@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { POP_ZONES } from '../park/zones.js';
 import { LIGHT } from '../config.js';
 import { groundAt } from '../park/terrain.js';
-import { RAILS_Q, railAt } from '../sim/railQuery.js';
+import { toLocal, toWorldFrame } from '../park/footprints.js';
+import { RAILS_Q, railAt, zoneRange } from '../sim/railQuery.js';
 import { WALL_GEOM, wallSurfacePoint, wallArcLeft } from '../sim/rider.js';
 
 const GOLD = '#FFC21A';
@@ -32,6 +33,7 @@ function chevronTexture() {
   return t;
 }
 
+const _pw = [0, 0];
 function buildPopZoneChunk(ZONES_IN) {
   const pos = [], uv = [], zone = [], idx = [];
   const NX = 8, NZ = 10;
@@ -39,11 +41,13 @@ function buildPopZoneChunk(ZONES_IN) {
     const base = pos.length / 3;
     const W = p.px1 - p.px0, L = p.pz1 - p.pz0;
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const px = p.px0 + 0.3 + (W - 0.6) * (i / NX), pz = p.pz0 + L * (j / NZ);
+      const lx = p.px0 + 0.3 + (W - 0.6) * (i / NX), lz = p.pz0 + L * (j / NZ);
+      // a turned kicker's zone is written in its own frame (zones.js `fr`); the chevrons are laid out in the world
+      const px = p.fr ? toWorldFrame(p.fr, lx, lz, _pw)[0] : lx, pz = p.fr ? _pw[1] : lz;
       pos.push(px, groundAt(px, pz) + 0.035, -pz);
       // chevrons about 1 m wide, two rows over the 3 m zone; v runs downhill
       // v grows toward the lip; the texture's chevron points to +v
-      uv.push((px - p.px0) / 1.4, (pz - p.pz0) / 1.5);
+      uv.push((lx - p.px0) / 1.4, (lz - p.pz0) / 1.5);
       zone.push(k);
     }
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
@@ -69,9 +73,11 @@ function buildPopZoneChunk(ZONES_IN) {
       mat.uniforms.uTime.value += dt;
       ZONES_IN.forEach((p, k) => {
         const cx = (p.px0 + p.px1) / 2;
-        const ahead = p.pz0 - r.z; // metres before the zone starts
-        const inside = r.x >= p.px0 - 1 && r.x <= p.px1 + 1 && r.z >= p.pz0 - 0.5 && r.z <= p.pz1;
-        const lateral = Math.abs(r.x - cx) - (p.px1 - p.px0) / 2;
+        let rx = r.x, rz = r.z;
+        if (p.fr) { toLocal(p.fr, r.x, r.z, _pw); rx = _pw[0]; rz = _pw[1]; }
+        const ahead = p.pz0 - rz; // metres before the zone starts
+        const inside = rx >= p.px0 - 1 && rx <= p.px1 + 1 && rz >= p.pz0 - 0.5 && rz <= p.pz1;
+        const lateral = Math.abs(rx - cx) - (p.px1 - p.px0) / 2;
         let g = 0;
         if (inside) g = 1;
         else if (ahead > 0 && ahead < 30 && lateral < 6) g = (1 - ahead / 30) * (1 - Math.max(0, lateral) / 6);
@@ -186,16 +192,31 @@ function buildWallZoneChunk(WALLS_IN) {
 // rider comes toward the rail and pulsing while it is in the zone. ----
 const RAIL_ZONE_LEN = 3.5;
 
-function buildRailZoneChunk(RAILS_IN) {
+// The zone sits at the exit end of the direction of travel. Map 1's rails run the way they are ridden (`rail.exit` unset: the last 3.5 m of the path). A Glacier rail
+// carries `exit` ('end' | 'start' | 'both', derived from its downhill direction, layout/glacier/build.js): its zone is drawn at that end, and the other end's zone
+// appears (dimmed in) only while the rider grinds toward it (the rail ridden uphill from its far end, D17).
+function railZoneList(rails) {
+  const out = [];
+  for (const q of rails) {
+    const ex = q.rail.exit;
+    if (!ex) out.push({ q, end: 'end', base: 1 });
+    else if (ex === 'both') out.push({ q, end: 'end', base: 0.5 }, { q, end: 'start', base: 0.5 }); // a flat rail is entered from either end: both zones dimmed until the rider is on it
+    else out.push({ q, end: ex, base: 1 }, { q, end: ex === 'end' ? 'start' : 'end', base: 0 });
+  }
+  return out;
+}
+
+function buildRailZoneChunk(ZONES_IN) {
   const pos = [], uv = [], zone = [], idx = [];
   const a = {};
-  RAILS_IN.forEach((q, k) => {
+  ZONES_IN.forEach((zn, k) => {
+    const q = zn.q, fromStart = zn.end === 'start';
     const wide = q.shape === 'pipe' || q.shape === 'boom' || q.shape === 'ledge';
     const half = q.shape === 'pipe' ? 0.26 : q.shape === 'boom' ? 0.2 : q.shape === 'ledge' ? 0.16 : Math.max(0.05, (q.rail.d || 0.06) / 2 + 0.012);
-    const s0 = Math.max(0, q.length - RAIL_ZONE_LEN), N = 14, R = wide ? 1 : 8;
+    const [z0, z1] = zoneRange(q, zn.end, RAIL_ZONE_LEN), N = 14, R = wide ? 1 : 8;
     const base = pos.length / 3;
     for (let j = 0; j <= N; j++) {
-      const s = s0 + (q.length - s0) * (j / N);
+      const s = fromStart ? z1 - (z1 - z0) * (j / N) : z0 + (z1 - z0) * (j / N); // a start-end zone is walked from its inner edge to the start (stripes run toward the exit)
       railAt(q, s, a);
       const th = Math.hypot(a.tx, a.tz) || 1, px = a.tz / th, pz = -a.tx / th;
       for (let i = 0; i <= R; i++) {
@@ -207,7 +228,7 @@ function buildRailZoneChunk(RAILS_IN) {
           x = a.x + px * Math.cos(ang) * half; z = a.z + pz * Math.cos(ang) * half; y = a.y - rc + Math.sin(ang) * half;
         }
         pos.push(x, y, -z);
-        uv.push(i / R, (s - s0) / 1.2);
+        uv.push(i / R, fromStart ? (z1 - s) / 1.2 : (s - z0) / 1.2);
         zone.push(k);
       }
     }
@@ -222,24 +243,27 @@ function buildRailZoneChunk(RAILS_IN) {
   geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
-  const glow = new Float32Array(CHUNK);
+  const NZ = Math.max(1, ZONES_IN.length), glow = new Float32Array(NZ), show = new Float32Array(NZ).map((_, i) => (ZONES_IN[i] ? ZONES_IN[i].base : 0));
   const mat = new THREE.ShaderMaterial({
     name: 'RailZones',
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uGlow: { value: glow }, uTime: { value: 0 } },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uGlow: { value: glow }, uShow: { value: show }, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute float zone;
       varying vec2 vUv;
       varying float vGlow;
-      uniform float uGlow[${CHUNK}];
+      varying float vShow;
+      uniform float uGlow[${NZ}];
+      uniform float uShow[${NZ}];
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         int z = int(zone + 0.5);
-        float gl = 0.0;
-        for (int i = 0; i < ${CHUNK}; i++) if (i == z) gl = uGlow[i];
+        float gl = 0.0, sh = 0.0;
+        for (int i = 0; i < ${NZ}; i++) if (i == z) { gl = uGlow[i]; sh = uShow[i]; }
         vGlow = gl;
+        vShow = sh;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -248,6 +272,7 @@ function buildRailZoneChunk(RAILS_IN) {
       uniform float uTime;
       varying vec2 vUv;
       varying float vGlow;
+      varying float vShow;
       #include <fog_pars_fragment>
       void main() {
         // gold stripes running toward the rail's end
@@ -256,7 +281,8 @@ function buildRailZoneChunk(RAILS_IN) {
         float pulse = 0.8 + 0.2 * sin(uTime * 10.0);
         vec3 gold = vec3(1.0, 0.76, 0.1);
         vec3 col = mix(gold * 0.85, vec3(1.0, 0.93, 0.6), stripe) * (1.0 + 0.4 * vGlow * pulse);
-        float a = mix(0.55, 1.0, vGlow) * mix(0.75, 1.0, stripe);
+        float a = mix(0.55, 1.0, vGlow) * mix(0.75, 1.0, stripe) * vShow;
+        if (a < 0.01) discard;
         gl_FragColor = vec4(col, a);
         #include <fog_fragment>
         #include <colorspace_fragment>
@@ -270,15 +296,21 @@ function buildRailZoneChunk(RAILS_IN) {
     /** Brighten a rail's zone as the rider comes toward it and while grinding it; pulse in the zone. */
     update(r, dt) {
       mat.uniforms.uTime.value += dt;
-      RAILS_IN.forEach((q, k) => {
-        let g = 0;
-        if (r.mode === 'GRIND' && r.grind && r.grind.q === q) g = r.railZone ? 1 : 0.75;
-        else {
-          railAt(q, 0, a);
+      ZONES_IN.forEach((zn, k) => {
+        const q = zn.q;
+        let g = 0, sh = zn.base;
+        if (r.mode === 'GRIND' && r.grind && r.grind.q === q) {
+          const ahead = !q.rail.exit || (r.grind.dir > 0) === (zn.end === 'end'); // (map 1: always the end)
+          // the zone at the end the rider is travelling toward
+          if (q.rail.exit) sh = ahead ? 1 : 0; // on the rail: only the zone ahead
+          g = ahead ? (r.railZone ? 1 : 0.75) : 0;
+        } else {
+          railAt(q, zn.end === 'end' ? 0 : q.length, a); // the far (entry) end of this zone
           const d = Math.hypot(a.x - r.x, a.z - r.z);
           if (d < 20) g = 0.5 * (1 - d / 20);
         }
         glow[k] += (g - glow[k]) * Math.min(1, dt * 8);
+        show[k] += (sh - show[k]) * Math.min(1, dt * 8);
       });
     },
   };
@@ -312,7 +344,7 @@ function chunked(list, keyZ, build, name) {
   };
 }
 export const buildPopZones = () => chunked(POP_ZONES, (p) => p.pz0, buildPopZoneChunk, 'popZones');
-export const buildRailZones = () => chunked(RAILS_Q, (q) => q.z0, buildRailZoneChunk, 'railZones');
+export const buildRailZones = () => chunked(railZoneList(RAILS_Q), (z) => z.q.z0, buildRailZoneChunk, 'railZones');
 export const buildWallZones = () => chunked(Object.values(WALL_GEOM), (g) => g.q.pz0, buildWallZoneChunk, 'wallZones');
 
 // ---- Pipe plan P3 (2.2, 2.10): the lip marker. From the moment a wall locks: a bar 3 m long on the lip where the

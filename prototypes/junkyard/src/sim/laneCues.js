@@ -3,8 +3,8 @@
 // it returns:
 //   { type: 'split', sign }  the rider passed a split's lane sign (layout/themes.js SPLIT_SIGNS): show its ways
 //   { type: 'lane', lane, theme, stakes }  the rider is in a lane, after the top split or on a lane switch
-import { SPLIT_SIGNS, LANE_ROLES, LANE_WINDOW, STAKE_WORDS } from '../park/layout/themes.js';
-import { SCENERY_BOXES } from '../park/layout.js';
+import { LANE_ROLES, STAKE_WORDS } from '../park/layout/themes.js';
+import { SCENERY_BOXES, SPLIT_SIGNS, LANE_WINDOW } from '../park/layout.js';
 
 const SIGN_AT = Object.fromEntries(SCENERY_BOXES.filter((b) => b.kind === 'lanesign').map((b) => [b.id, b.c]));
 export const CUE = { SIGN_X: 40, LANE_FROM: 100, LANE_GAP: 4 }; // m across a sign; pz of the first lane banner; s
