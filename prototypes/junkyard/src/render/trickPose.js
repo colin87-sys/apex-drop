@@ -117,7 +117,9 @@ export function createTrickPose(C = TRICK_POSE) {
         const pitchTurn = s.active === 'flip';
         // a jump the filter cannot follow (a respawn, a tool's fast-forward): show the sim's angle
         if (Math.abs(s.yaw - Y.phi) > 2 * PI || Math.abs(s.pitch - P.phi) > 2 * PI) { Y.phi = s.yaw; P.phi = s.pitch; Y.om = P.om = 0; Y.Sprev = P.Sprev = null; }
-        const remSim = (s.sign || 0) * Math.max(0, (s.target || 0) - (s.progress || 0));
+        let remSim = (s.sign || 0) * Math.max(0, (s.target || 0) - (s.progress || 0));
+        // (spin-speed fix) a flick waiting to follow on: the turn carries on into it, so it does not ease out first
+        if (s.queued && yawTurn) remSim += (s.sign || 0) * PI;
         // while the hold may still add a half turn the end is not known: brake late (ACC_MAX), not early
         const decel = s.hold || airLeft < C.TAIL_MAX ? C.ACC_MAX : C.TAIL_DECEL;
         forced = air(Y, s.yaw, yawTurn, airLeft, dt, yawTurn ? remSim : 0, decel) | air(P, s.pitch, pitchTurn, airLeft, dt, pitchTurn ? remSim : 0, decel);

@@ -194,7 +194,7 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
       state.peak = typeof rider.peakOf === 'function' ? rider.peakOf() : null;
       const tp = trickPose.update(adt, {
         yaw: same ? lerp(prev.ty, now.ty, alpha) : now.ty, pitch: same ? lerp(prev.tp, now.tp, alpha) : now.tp,
-        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: state.canGrow, airLeft: state.airLeft,
+        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: state.canGrow, queued: tr.queued || 0, airLeft: state.airLeft,
         mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap, lip: state.lip,
       });
       state.tp = tp;
