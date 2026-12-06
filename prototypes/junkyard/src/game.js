@@ -478,6 +478,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // world objects (stage W2): a named ring is a stamp (SWISH), any other ring a note; the rest use the trick list
       if (e.type === 'hoop' && e.through && !e.h1) { if (e.label) hud.stamp(e.label); else hud.note('THREAD', 800); chase.shake(0.04); }
       if (e.type === 'hoop' && !e.through && e.rim) hud.note('RIM', 600);
+      if (e.type === 'diamond' && e.through) chase.shake(0.02); // the diamond run: a tick per frame (the run's stamp comes from score.js)
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
         // collisions stage C7 (plan 3): the shake and haptic by severity (HITFX); a knockback always pauses and
@@ -560,7 +561,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
       else if (o.type === 'grade') { if (!beat) hud.grade(o.grade); }
       else if (o.type === 'style') { if (!beat) mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
-      else if (o.type === 'gap' || o.type === 'slalom') hud.stamp(o.label);
+      else if (o.type === 'gap' || o.type === 'slalom' || o.type === 'diamond-run') hud.stamp(o.label);
       else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
