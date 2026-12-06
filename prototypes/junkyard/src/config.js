@@ -11,6 +11,23 @@ export const SIM = {
 };
 
 // ---- RIDE ----
+// controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
+// thumb down keeps the skid going. `ds/dt -= K (s - floor)` while it lasts, so it needs no cooldown and never stops
+// the rider. Near a jump any thumb-down is the pop crouch, never a manual, a butter or a slash.
+export const CHECK = {
+  ON: true, // false: the slash is only the look (today)
+  T: 0.4, // s a flick's check lasts (it removes about 45% of the speed above the floor)
+  K: 1.5, // 1/s, the skid's rate
+  FLOOR: 12, // m/s (43 km/h): a check never takes the rider under it
+  HOLD_MAX: 1.2, // s the longest a kept thumb extends one skid
+  GOV_OFF: 3, // s after a check in which a run-in governor pushes only up to GOV_SHARE of its speed
+  GOV_SHARE: 0.75, // a checked rider can arrive at a governed lip at 75% of its built-for speed
+};
+export const CROUCH = {
+  ON: true, // false: the crouch exists on a kicker's own ramp only (today)
+  AHEAD: 1.2, // s of travel: a kicker (or a locking wall) this close ahead makes any thumb-down the crouch
+};
+
 export const RIDE = {
   // park v2 speed rule (PLAN-v2 section 6), outside the Scrap Garden:
   //   ds/dt = G sin(slope) - F - D s^2 - SCRUB |steer| s + KUP max(0, FLOOR - s) + GOV (v - s) in a run-in

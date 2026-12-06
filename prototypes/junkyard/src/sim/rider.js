@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
+import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
 import { deflect, knockOf, freeGraze } from './deflect.js';
 import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
@@ -343,6 +343,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
     popAt: null, // a pop kept for the kicker's lip: { up, perfect, t, dir, loaded }
     // control review C1: the take-off set (config.js SET)
+    crouchZone: false, // controls plan: a kicker's run, or a kicker or locking wall within CROUCH.AHEAD s ahead: a thumb down is the crouch
+    popPrep: false, // the thumb-down this step is the pop crouch (the pose shows the jump crouch, never a press)
+    checkT: 0, checkSide: 1, checkGov: 0, checkHeld: 0, // the speed check: s left, the edge it skids on, the governor guard, the kept thumb
     kickerRun: false, // on a kicker's run-in (a duck there is a crouch; a diagonal swipe up pops into a spin)
     setZone: false, // on a kicker's run, SET.WINDOW s or less from its lip (the finger's lean steers at half)
     leanRing: [], // [dt, lean] over the last SET.WINDOW s of riding
@@ -409,6 +412,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
     r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
+    r.checkT = 0; r.checkGov = 0; r.checkHeld = 0; r.popPrep = false; r.crouchZone = false;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.knockT = 0; r.hitGrace = DEFLECT.GRACE; touches.reset();
@@ -967,6 +971,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.takeoff(set, { from, ...trick }); // trick: a pop off a rail's { out, stance, onSide } (trick depth)
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
+    r.checkT = 0; r.checkHeld = 0; r.popPrep = false; r.crouchZone = false; // a check ends at take-off
     r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null; r.landJam = null; r.grabJam = false;
     r.railEta = -1;
     r.predictIn = 0;
@@ -1906,7 +1911,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
-    if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : gov.v - s);
+    if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE; a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > gov.v && !gov.oneSided ? gov.v - s : 0); }
+    else if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : gov.v - s);
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
     return a;
@@ -1986,6 +1992,17 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (p) { r.popDir = p.dir; r.popCharge = p.charge; takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect }); }
     else takeoff(r.vy, 'lip');
   }
+  /** Controls plan v3: a kicker's run, or a kicker's ramp or a locking wall within CROUCH.AHEAD s of travel ahead. */
+  function crouchZoneNow() {
+    if (r.kickerRun || r.wallAhead) return true;
+    if (r.mode !== 'RIDE' || r.speed < 1) return false;
+    const hx = Math.sin(r.heading), hz = Math.cos(r.heading);
+    for (let f = 1 / 3; f <= 1.0001; f += 1 / 3) {
+      const d = r.speed * CROUCH.AHEAD * f;
+      if (kickerAt(r.x + hx * d, r.z + hz * d)) return true;
+    }
+    return false;
+  }
   /** How far short of its lip (x, z) is, along a kicker's run (in its own frame). */
   function toLip(k, x, z) {
     let v = z;
@@ -2002,7 +2019,16 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.hitGrace = Math.max(0, r.hitGrace - dt);
     if (Math.abs(input.steer || 0) >= PIPE.ASSIST_STEER) r.steerAt = r.time;
 
-    if (input.slash) emit({ type: 'slash' });
+    // controls plan v3: the slash is a speed check (never in the crouch zone, where a stroke down is the crouch)
+    const zone = CROUCH.ON ? crouchZoneNow() : r.kickerRun;
+    r.crouchZone = zone;
+    if (input.slash && CHECK.ON && !zone && !r.wallRide) {
+      r.checkSide = Math.abs(input.steer || 0) > 0.05 ? Math.sign(input.steer) : (r.checkSide || 1);
+      emit({ type: 'slash', check: true, from: r.speed });
+      r.checkT = CHECK.T; r.checkGov = CHECK.GOV_OFF; r.checkHeld = 0; r.burstT = 0;
+    } else if (input.slash) emit({ type: 'slash' });
+    else if (r.checkT > 0 && input.hold && CHECK.ON && (r.checkHeld += dt) < CHECK.HOLD_MAX) r.checkT = Math.max(r.checkT, dt * 1.5);
+    r.checkGov = Math.max(0, r.checkGov - dt);
     // control review C1: where the set is read (a kicker's run, its last SET.WINDOW s), the approach's lean ring,
     // the duck (a drag down kept: on a kicker's run a crouch that scores nothing) and a quiet side flick's pre-wind
     const kRun = KICKER_BY_ID[kickerAt(r.x, r.z)];
@@ -2016,7 +2042,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.preFlick) r.prewind = { dir: input.preFlick.includes('left') ? 'left' : 'right', t: r.time };
     // trick-depth stage 2: presses, manuals and butter spins (src/sim/jib.js). On a kicker's run a drag down is the
     // duck (control review C1): a crouch that scores nothing and keeps the full turn rate
-    const crouch = r.kickerRun && input.pressDir === 'down';
+    const crouch = (CROUCH.ON ? r.crouchZone : r.kickerRun) && input.pressDir === 'down';
+    r.popPrep = crouch;
     // (an input with only the old `press` boolean, as tools and tests send, is a tail press)
     const gin = crouch ? { ...input, pressDir: null, butter: null, pressKick: false } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
     const sb0 = solidAt(r.x, r.z), onTop = !!(sb0 && r.y > snowAt(r.x, r.z) + 1e-3);
@@ -2138,6 +2165,11 @@ export function createRider({ spawn = SPAWN } = {}) {
       const slope = slopeAlong(r.x, r.z, r.heading);
       if (!garden) pump(dt);
       r.speed += accel(slope, garden) * dt;
+      if (r.checkT > 0) {
+        r.checkT -= dt;
+        const gz = govZoneAt(r.x, r.z), fl = Math.max(CHECK.FLOOR, gz ? CHECK.GOV_SHARE * gz.v : 0);
+        if (r.speed > fl) r.speed = Math.max(fl, r.speed - CHECK.K * (r.speed - fl) * dt);
+      }
       if (r.pressDrag) r.speed = Math.max(Math.min(r.speed, JIB.PRESS_DRAG_ABOVE), r.speed - r.pressDrag * dt); // never under PRESS_DRAG_ABOVE
       r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     }

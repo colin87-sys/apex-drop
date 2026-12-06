@@ -29,7 +29,7 @@ export const PROFILE = {
 export function createThumb({ mode = 'RIDE', rnd = Math.random, sampleMs = 8, jitter = 1.5, wobble = 0.8, onFrame = () => {}, gate = true } = {}) {
   const h = { mode, t: 0, frames: [], events: [] };
   const rider = { get mode() { return h.mode; }, get time() { return h.t / 1000; }, get grind() { return h.mode === 'GRIND' ? { kind: 'rail' } : null; }, meter: 0 };
-  const rec = createRecognizer({ inAir: () => h.mode === 'AIR', mode: gate ? () => h.mode : null });
+  const rec = createRecognizer({ inAir: () => h.mode === 'AIR', mode: gate ? () => h.mode : null, crouchZone: () => !!h.zone }); // (controls plan v3: tests set h.zone for the crouch zone)
   const source = { drain: () => { const ev = rec.drain(); h.events.push(...ev); return ev; }, steer: () => rec.steer, holding: () => rec.holding, press: () => rec.press, pressDir: () => rec.pressDir, grab: () => rec.grab, grabCell: () => rec.grabCell };
   const control = createControl(source);
   const queue = []; // [t, fn]

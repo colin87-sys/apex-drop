@@ -162,7 +162,7 @@ export const PAGES = [
     ['DRAG UP SLOWLY, KEEP', 'nose manual (a quick flick up pops)'],
     ['THEN FLICK SIDEWAYS', 'butter spin'],
     ['THEN FLICK UP OR TAP', 'OLLIE or NOLLIE: the longer the press, the higher (letting go just ends it)'],
-    ['SLIDE DOWN WHILE TURNING HARD', 'SLASH'],
+    ['FLICK DOWN', 'SLASH: scrubs speed (keep your thumb down to keep braking). Near a jump a thumb down is the pop crouch'],
     ['PIPE: SWIPE UP AT THE LIP', 'pops out of the wall (on the gold lip: PERFECT) &middot; at an angle: a spin'],
     ['PIPE: FLICK BACK OFF THE WALL', 'PUSH-OFF &middot; drag down and hold at the lip: HANDPLANT'],
     ['TAP AT A WALL', 'wall tap (in the air: WALL BONK)'],

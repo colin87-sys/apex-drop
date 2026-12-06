@@ -4,7 +4,7 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB } from '../config.js';
+import { GESTURE, JIB, CHECK } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
 /** Trick depth: the grab each of the eight cells of the hold's drag picks (the four diagonals past JIB.GRAB_DIAG_PX). */
@@ -88,7 +88,8 @@ export function flickDirection(dx, dy) {
  * fast (inside FLICK_FAST_MS_*) fires at once, a slower one only if the finger lifts or carries on to
  * JIB.FLICK_CONFIRM_PX within JIB.FLICK_CONFIRM_MS; a finger that stops short is a stance or press drag, not a flick.
  */
-export function createRecognizer({ inAir = () => false, mode = null, screen = null, kickerRun = null } = {}) {
+export function createRecognizer({ inAir = () => false, mode = null, screen = null, kickerRun = null, crouchZone = null } = {}) {
+  const zoneNow = () => !!(crouchZone ? crouchZone() : kickerRun && kickerRun());
   const fingers = new Map(); // id -> finger
   const events = [];
   const R = {
@@ -124,7 +125,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       f.pdBlock = null; f.pdSince = t;
     }
     // animation plan A1: on a kicker's run a duck starts sooner (no manual there to be confused with it)
-    const dwell = want === 'down' && kickerRun && kickerRun() ? JIB.PRESS_DWELL_MS_KICKER : JIB.PRESS_DWELL_MS;
+    const dwell = want === 'down' && zoneNow() ? JIB.PRESS_DWELL_MS_KICKER : JIB.PRESS_DWELL_MS;
     if (t - f.pdSince >= dwell - 1e-6) { f.pressDir = want; f.pressT0 = t; }
   }
 
@@ -144,20 +145,22 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   }
   const steerOf = (f) => { const dx = f.x - f.ax, m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX); return m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0; };
   /** Air plan A1: a stroke down by the steering finger on plain snow, not steering hard, is a tail press. */
+  // controls plan v3 (CHECK.ON): in the crouch zone a fast stroke down is the crouch at any steer; outside it, a SLASH
   const downPress = (f, dir) => JIB.DOWN_FLICK_PRESS && dir === 'down' && !f.holding && !inAir() && mode && mode() === 'RIDE'
-    && f === primary() && Math.abs(steerOf(f)) <= JIB.SLASH_STEER;
+    && f === primary() && (CHECK.ON ? zoneNow() : Math.abs(steerOf(f)) <= JIB.SLASH_STEER);
 
   function update(t) {
     const f = primary();
     if (!f) {
       // no finger down: nothing held (before C2 `holding` and `grab` kept their last values until the next touch)
-      R.steer = 0; R.press = false; R.pressDir = null; R.holding = false; R.grab = null; R.holdAt = null;
+      R.steer = 0; R.press = false; R.pressDir = null; R.holding = false; R.grab = null; R.holdAt = null; R.ax = NaN; R.ay = NaN;
       R.grabCell = null; R.grabDir = null; R.grabPlace = null; R.pull = 0; R.push = 0;
       return;
     }
     if (Number.isFinite(t)) f.lastT = t;
     pressState(f, f.lastT);
     R.pressDir = f.pressDir;
+    R.ax = f.ax; R.ay = f.ay; // (controls plan v3: the thumb's anchor, where the rail pad sits)
     const dx = f.x - f.ax;
     const m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX);
     R.steer = m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0;
@@ -345,8 +348,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
  * Bind a recognizer to the page. Returns { recognizer, keys, detach }.
  * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds, S presses.
  */
-export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, now = () => performance.now(), eventTime = true } = {}) {
-  const rec = createRecognizer({ inAir, mode, kickerRun, screen: () => ({ w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }) });
+export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, crouchZone = null, now = () => performance.now(), eventTime = true } = {}) {
+  const rec = createRecognizer({ inAir, mode, kickerRun, crouchZone, screen: () => ({ w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }) });
   // time each sample by when the touch happened, not when a busy main thread got round to it (tools that drive the
   // frames pass their own clock and eventTime: false, so every sample is timed by that clock)
   const stamp = (e) => (eventTime && e.timeStamp > 0 && Math.abs(e.timeStamp - now()) < 5000 ? e.timeStamp : now());
@@ -436,6 +439,8 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, n
     pull() { return rec.fingers ? rec.pull : keys.press ? 1 : 0; },
     /** Animation plan A1: the steering finger's push above its anchor, 0..1. */
     push() { return rec.fingers ? rec.push : 0; },
+    /** Controls plan v3: where the steering thumb's anchor is (CSS px), or null with no finger down. */
+    anchorAt() { return Number.isFinite(rec.ax) ? { x: rec.ax, y: rec.ay } : null; },
     /** Trick depth: 'up' (nose) or 'down' (tail) while a press is on (W and S on the keyboard), else null. */
     pressDir() { return rec.pressDir || (keys.press ? 'down' : keys.pressUp ? 'up' : null); },
     /** Trick depth: the 8-way grab while holding (the keyboard's hold gives the 4-way one). */
