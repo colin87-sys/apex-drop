@@ -237,6 +237,9 @@ ${CIRCLE_CSS}
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
 const POPUP = { TIME: 1.1, MAX: 4, RISE: 70 };
+// the build's commit (vite define), shown in the pause panel and on the title prompt so a stale cached page is easy to spot
+const BUILD_ID = typeof __JJ_BUILD__ !== 'undefined' ? __JJ_BUILD__ : 'dev';
+
 export function configurePopups(o) { Object.assign(POPUP, o); }
 // lane themes L4 (FABLE-LANE-THEMES-PLAN 3.4, H1): each lane by its theme's word and colour
 const LANE_NAMES = { yard: 'FLOW', main: 'AIR', courts: 'STREET' };
@@ -331,8 +334,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
     <div class="laneban"></div>
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
-    <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
-    <div class="paused"><div class="panel"><h2>PAUSED</h2>
+    <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small><small class="buildid">build ${BUILD_ID}</small></div>
+    <div class="paused"><div class="panel"><h2>PAUSED</h2><small class="buildid">build ${BUILD_ID}</small>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="map">MAP: JUNKYARD</button></div>
       <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>

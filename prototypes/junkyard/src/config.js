@@ -1381,3 +1381,108 @@ export const TAILS = {
   TIP: 0.18, // the last share drawn in the primary
   INK_PX: 1.5, INK_MIN: 0.2, // the ink edge: at least INK_PX pixels, at least INK_MIN of the half width
 };
+
+// ---- The flow layer (FABLE-FLOW-LAYER-PORT-PLAN.md, 2.2; src/render/flowLayer.js) ----
+// One channel for the body's height through a jump: the rider's stretch (1 neutral, under 1 crouched), its forward
+// pitch and its arms. While the layer is on it owns the hips' height and the spine's pitch (the old height layers
+// yield); `?flowlayer=0` switches it off and gives back today's body. M: measured in the study, O: our tuning in
+// the main game, P: changed for the prototype.
+export const FLOWLAYER = {
+  ON: true,
+  // the stage the layer is built to (the port's PRs): 1 steps it and owns nothing, 2 the landing (the load, the absorb, the
+  // hold, the recover), 3 the crouch and the pop, 4 the carve, 5 the air and the arms. Deleted with the flag in F6
+  STAGE: 5,
+  // GAIN: how much more the body reads on a phone than the study measured (1: as measured): scales the depth of the landing's
+  // absorb and load, the crouch, the carve and the arms' lift. GAIN_FLOOR: the stretch it never goes under
+  GAIN: 1.25, GAIN_MAX: 0.6, GAIN_FLOOR: 0.5,
+  LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
+  STRETCH_MIN: 0.5, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
+  TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
+  SUB_DT: 1 / 240, // s: the springs' fixed sub-step (30 and 120 frames a second alike, J23)
+  // spring settle times (s) and damping ratios by what the target is
+  SETTLE: { ground: 0.05, crouch: 0.09, pop: 0.045, air: 0.16, prepare: 0.10, absorb: 0.06, recover: 0.2, pitch: 0.4, arms: 0.25, off: 0.1 },
+  ZETA: { ground: 0.62, crouch: 0.62, pop: 0.7, air: 1, prepare: 1, absorb: 0.8, recover: 0.75, off: 1 },
+  // the crouch: decision 7 (deepen to 0.61 so the head still drops 20 cm); no decay (decision 3: the charge is a hold)
+  CROUCH_STRETCH: 0.61, WINDUP_RISE: 0.25, WINDUP_DECAY: 0, WINDUP_DECAY_T: 0.4, // M, M, P, O
+  PULL_SHARE: 0.5, // the finger's pull counts this much of a full crouch, at once (the coil's own: ANIM.COIL_PULL)
+  // the pop: the weight each take-off kind plays at (the ollie clip's own, riderAnim.js), the stretch it runs to
+  POP_KIND: { pop: 1, 'perfect-pop': 1, 'rail-end': 0.6, lip: 0.6, quarter: 0.6, push: 0, drop: 0, other: 0.4 },
+  POP_START: 0.96, POP_STRETCH: 1.14, KICKER_STRETCH: 1.33, POP_TIME: 0.15, POP_PEAK: 0.6, TURN_AT: 0.6, // M, M, M, O, O
+  // the air; the tuck only matters if the trick gate is opened later (decision 10)
+  AIR_STRETCH: 0.90, TUCK_STRETCH: 0.72,
+  // before landing: the legs load (decision 4) from LAND_AT s out (the circle's clock, rider.landView().left)
+  PREPARE_AT: 0.5, PREPARE_STRETCH: 0.80, PREPARE_RAMP: 0.22, PREPARE_MIN_AIR: 0.2,
+  LAND_HOLD: 0.755, // M: the held pose after a landing
+  // the landing by grade: extra depth under the held pose (stretch), the way down (s), the spring, the hold, the recover
+  LAND_DEPTH: { STOMPED: 0.05, GOOD: 0.03, CLEAN: 0, PERFECT: 0, SKETCHY: 0.09, HARD: 0.13 },
+  LAND_SETTLE: { STOMPED: 0.045, GOOD: 0.06, CLEAN: 0.06, PERFECT: 0.06, SKETCHY: 0.07, HARD: 0.06 },
+  LAND_ZETA: { STOMPED: 0.9, GOOD: 0.8, CLEAN: 0.8, PERFECT: 0.8, SKETCHY: 0.5, HARD: 0.8 },
+  ABSORB_TIME: { STOMPED: 0.10, GOOD: 0.15, CLEAN: 0.15, PERFECT: 0.15, SKETCHY: 0.18, HARD: 0.20 },
+  HOLD_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.25, HARD: 0.35 },
+  RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.70, HARD: 0.45 },
+  ABSORB_RAMP: 0.025, // s: the absorb's target eases in from where the body is (a touchdown inside a frame moves the same at 30 and 120 fps)
+  IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
+  HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.28, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
+  // the carve (F4): low through light turns, taller at full lean, gated so straight stays tall
+  CARVE_LOW: 0.66, CARVE_HIGH: 0.85, CARVE_GATE: 0.2, CARVE_V_FROM: 3, CARVE_V_SPAN: 10, CARVE_GATE_T: 0.22, CARVE_T: 0.10,
+  // the spine's forward pitch targets (rad), added to the stance's own
+  PITCH: { crouch: 0.28, edge: 0.05, pop: -0.05, air: 0.08, tuck: 0.12, prepare: 0.20, absorb: 0.30, hold: 0.18 },
+  // the arms' lift targets (rest 0.3; the output is relative to it)
+  ARMS: { rest: 0.3, edge: 0.1, pop: 0.55, popKick: 0.3, air: 0.7, tuck: -0.3, prepare: 0.15, land: 0.15 },
+  ANGULATE: 0.62, // CARVE.ANGULATE while the layer owns the height (was 0.45)
+  ARMS_GAIN: 0.6, ARM_LIFT: 0.9, // the share added onto the clips', rad of the upper arm per unit
+  STAGE_OUT_T: 0.4, REF_EASE_T: 0.3, // s: a phase handed back to the old body, the frozen reference eased back to the live one
+  OWN_T_FAST: 0.04, // s: the crouch and the pop take the body over this fast (the finger moves the rider inside 50 ms)
+  OWN_T: 0.15, OWN_T_AIR: 0.40, // s: the ownership spring on the snow, in the air (0.30 was needed for J4)
+  DEBUG: false, // ?flowdebug=1: the phase, stretch and ownership on the HUD
+};
+
+// ---- The trick layer (FABLE-TRICK-JUMP-LANDING-ANIMATION-PLAN.md 4; src/render/trickFlow.js) ----
+// The rotating air, the grab's timing, the take-off's throw, the head's aim and the reach and the graded landing, as one pure
+// module the animator reads from; `?tricklayer=0` gives back today's body exactly. STAGE (1 to 6) lets each PR apply only its
+// phases, as FLOWLAYER.STAGE did: 1 the module steps and owns nothing, 2 the head, 3 the landing, 4 the rotation, 5 the grabs, 6 the
+// take-off. GAIN scales every offset from its neutral (?trickgain=, 0.6 to 1.6) before the safety clamps. Deleted with the flag in T8.
+export const TRICKLAYER = {
+  ON: true, STAGE: 2, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
+  DEBUG: false, // ?trickdebug=1: the phase, tuck, pull and gain on the HUD
+  // the tuck curve over the rotation (4.3)
+  TUCK_IN: 0.16, TUCK_ZETA: 0.9, // s, the spring that brings the tuck in
+  OPEN_MIN: 0.18, OPEN_MAX: 0.34, OPEN_SHARE: 0.3, // s: the open's length, a share of the trick's length
+  FILL_RATE_MIN: 90, // deg/s: the rate floor `te` is read at
+  TUCK: { spin: 0.76, cork: 0.70, rodeo: 0.70, flip: 0.64 }, // the stretch asked at the tuck's hold (the plain air's is FLOWLAYER.AIR_STRETCH)
+  TUCK_HOLD_EXTRA: -0.04, HOLD_RATE: 600, // a held trick (over HOLD_RATE deg/s) tucks tighter
+  TUCK_PITCH: { spin: 0.10, cork: 0.20, rodeo: 0.14, flip: 0.30 }, // rad, added to the air's pitch
+  TUCK_W: { spin: 0.6, cork: 0.85, rodeo: 0.85, flip: 1.0 }, // the flip-tuck clip's weight at the full tuck
+  SPIN_ARMS_W: { spin: 0.5, cork: 0.3, rodeo: 0, flip: 0 }, // the spin clips' weight
+  OPEN_STRETCH: 1.00, OPEN_PITCH: 0.02, SPREAD: 0.85, SPREAD_T: 0.22, SPREAD_ZETA: 0.5,
+  SHORT_FROM: 0.35, SHORT_SPAN: 0.4, // s: a trick under SHORT_FROM s long gets none of its depth, over FROM + SPAN all of it
+  TRAIL: 0.314, TRAIL_W: 14, TRAIL_ZETA: 0.45, TRAIL_RATE: 400, // rad: the arms hang back about the body's up axis (18 deg); the spring
+  CHECK: 0.28, CHECK_AT: 0.12, CHECK_T: 0.3, // rad (16 deg): the chest against the turn as it stops, keyed on `te`
+  // the throw (4.4)
+  WIND: 0.244, WIND_T: 0.07, THROW_T: 0.25, LEAD_THROW: 0.454, LEAD: 0.21, BOARD_TRAIL: 0.21, // rad (14, 26, 12 deg)
+  TIER_K: [0.6, 0.8, 1.0, 1.2], // LATE, POPPED, SET, WOUND
+  FLIP_WIND: 0.175, // rad: a flip's chest and head back before the chin comes in
+  RAIL_OUT_T: 0.4, PIPE_K: 0.5,
+  // the head (4.5)
+  HEAD_YAW_MAX: 1.4, SPOT_CONE: 1.745, SPOT_OMEGA_MAX: 500, HEAD_LEAD: 0.61, SPOT_LAST: 0.6, HEAD_AFTER: 0.6, // rad, rad, deg/s, rad, s
+  HEAD_PITCH: [-0.785, -0.175], HEAD_PITCH_NONE: -0.436, HEAD_FLIP_IN: 0.35, HEAD_FLIP_BACK: -0.436, FLIP_CHIN_SHARE: 0.55,
+  SWITCH_OPEN: 0.9, HEAD_YAW_SWITCH: 1.57, // rad: riding or landing switch (the chest sits about 174 deg from the travel, not the plan's 130): the chest opens toward it by this much and the head turns up to this far
+  // the grab (4.6)
+  PULL_T: 0.16, HAND_DELAY: 0.05, PEAK_OVER: 1.10, PEAK_ZETA: 0.55, PEAK_T: 0.2, PULL_AIR_FROM: 0.45, PULL_AIR_SPAN: 0.45,
+  UNWIND_AT: 0.57, UNWIND_T: 0.5, READY_KNEE: 0.02, READY_HAND: 0.05,
+  // before landing (4.7)
+  REACH_AT: 0.5, REACH_RAMP: 0.25, REACH_STRETCH: 0.97, SOFT_AT: 0.12, SOFT_STRETCH: 0.92, REACH_PITCH: 0.14, REACH_SPREAD: 0.75, REACH_MIN_AIR: 0.8, LEVEL_T: 0.2,
+  // the absorb by grade (4.7): bottom stretch asked, the way down (s), the spring's damping, the spine added (rad), the squash share, the hold (s), the way up (s), the rebound
+  LAND: {
+    STOMPED: { bottom: 0.60, down: 0.08, settle: 0.04, zeta: 0.9, spine: 0.38, squash: 1.0, hold: 0.12, up: 0.25, rebound: 1.04, reboundAt: 0.38, reboundZeta: 0.55 },
+    GOOD: { bottom: 0.66, down: 0.12, settle: 0.06, zeta: 0.8, spine: 0.30, squash: 0.75, hold: 0.22, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    PERFECT: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    CLEAN: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    SKETCHY: { bottom: 0.62, down: 0.18, settle: 0.07, zeta: 0.5, spine: 0.30, squash: 0.7, hold: 0.20, up: 0.70, rebound: 1, reboundAt: 0, reboundZeta: 0.5 },
+    HARD: { bottom: 0.56, down: 0.20, settle: 0.06, zeta: 0.8, spine: 0.42, squash: 1.0, hold: 0.35, up: 0.45, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+  },
+  BIG_K: 1.15, BIG_AIR: 2.0, // the hop factor continues to this at BIG_AIR s of air (ANIM.BIG_AIR)
+  ROT_DEPTH: 0.03, ROT_SPINE: 0.06, ROT_FULL: 12.566, // rad of stretch and spine at 720 deg landed or more
+  SETTLE_TWIST: 0.314, SETTLE_PER: 0.105, SETTLE_T: 0.35, SETTLE_ZETA: 0.5, // rad (18 deg at most, 6 per 180), the chest's carry-on after a landed rotation
+  FLIP_SETTLE: 0.14, // rad (8 deg) on the pitch axis after a flip
+};

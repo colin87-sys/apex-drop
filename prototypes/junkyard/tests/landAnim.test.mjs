@@ -68,7 +68,8 @@ test('a long landing holds the low ride 0.5 to 1 s, then stands up; a short hop 
     // standing again once the carve out is done (the carve itself rides a little lower, as any carve)
     const back = r.out.find((o) => o.t > 2.0);
     console.log(`  ${grade}: low (6 cm under riding) until ${low.toFixed(2)} s, at 2.0 s ${(100 * (r.rest - back.hips)).toFixed(1)} cm under; feet ${(r.worst * 1000).toFixed(2)} mm`);
-    if (grade === 'SKETCHY') assert.ok(low > 0.3 && low < 0.8, `${grade} ${low}`);
+    if (grade === 'SKETCHY') assert.ok(low > 0.3 && low < 0.9, // (the flow layer's gain: a SKETCHY sags a little deeper and so stays under the 6 cm line a little longer)
+       `${grade} ${low}`);
     else assert.ok(low >= 0.5 && low <= 1.05, `${grade} low until ${low}`);
     assert.ok(r.rest - back.hips < 0.015, `${grade}: standing again by 2.0 s`);
     assert.ok(r.clips.has('board_land_low'), grade);

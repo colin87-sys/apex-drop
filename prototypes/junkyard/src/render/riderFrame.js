@@ -25,6 +25,7 @@ import { createCarveLean } from './carveLean.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
+import { normalAt } from '../park/terrain.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
@@ -111,6 +112,7 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
 }
 
 export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
+  const vAir = [0, 0, 0]; // the rider's velocity in its last airborne frame
   let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
   // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
   let squashDur = FEEL.SQUASH_TIME, kickT = 9, kickDeg = 0, kickNx = 0, kickNz = 0;
@@ -118,6 +120,14 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
   return {
     anim, trickPose, flow, carve,
     event(e) {
+      // flow layer 2.6: a landing's impact is the last airborne velocity along the snow's normal (m/s, + into the slope);
+      // render side only, the event and the simulation are not changed
+      if (e.type === 'land' && !e.rail) {
+        const n = normalAt(e.x, e.z);
+        // trick layer 4.2: and the rotation landed this air (rad, summed from the event's tricks), render side only
+        let turned = 0; if (e.tricks) for (const k of e.tricks) turned += Math.abs(k.turned ?? k.target ?? 0);
+        e = { ...e, impact: Math.max(0, -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2])), turned };
+      }
       anim.event(e);
       if (e.type === 'respawn') carve.reset();
       if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME; }
@@ -137,6 +147,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
         x: lerp(prev.x, now.x, alpha), y: lerp(prev.y, now.y, alpha), z: lerp(prev.z, now.z, alpha),
         yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha), steer: lerp(prev.steer ?? now.steer, now.steer, alpha),
       } : { x: now.x, y: now.y, z: now.z, yaw: now.yaw, lean: now.lean, steer: now.steer };
+      if (rider.mode === 'AIR') { vAir[0] = rider.vx; vAir[1] = rider.vy; vAir[2] = rider.vz; }
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
       const state = riderState(rider, { zone, paused });
@@ -150,6 +161,8 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
         state.steer = clamp((rider.steer || 0) + fm.lean / RIDE.LEAN_MAX, -1, 1);
       }
       state.flowCrouch = fm.crouch;
+      // the finger's own steer (the idle arcs are not it): the flow layer's carve gate reads this (flow layer F4)
+      state.fingerSteer = p.steer;
       // FABLE-RIDE-LEAN-AND-FLOW-PLAN P1: the drawn carve. The steer shown (interpolated like the position) and the
       // arcs' own lean, capped, speed-scaled and springed; the mode changes the target, never the value, so a
       // take-off, a landing or a rail never snaps the roll. The animator's counter-lean reads it (state.carve)
@@ -168,9 +181,12 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       // the trick rotation, interpolated like the position (not across a take-off or a landing), then filtered
       const same = prev && prev.mode === now.mode;
       const tr = state.trick;
+      // trick layer 4.2: what the animator's trick layer reads, read-only: may the hold still grow the trick, and the PEAK circle's window
+      state.canGrow = canGrow(rider, tr, state.airLeft);
+      state.peak = typeof rider.peakOf === 'function' ? rider.peakOf() : null;
       const tp = trickPose.update(adt, {
         yaw: same ? lerp(prev.ty, now.ty, alpha) : now.ty, pitch: same ? lerp(prev.tp, now.tp, alpha) : now.tp,
-        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: canGrow(rider, tr, state.airLeft), airLeft: state.airLeft,
+        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: state.canGrow, airLeft: state.airLeft,
         mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap, lip: state.lip,
       });
       state.tp = tp;
