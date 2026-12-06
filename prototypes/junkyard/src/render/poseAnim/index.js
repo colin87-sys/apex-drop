@@ -12,7 +12,7 @@
 // or sketchy wobble), recover, slash.
 import { createRiderAnim } from '../riderAnim.js';
 import { Pose } from '../../vendor/apex/pose.js';
-import { qnlerp, ikFootToMount } from '../../vendor/apex/ik.js';
+import { qnlerp, ikFootToMount, riderWorld, qrot, qinv } from '../../vendor/apex/ik.js';
 import { POSEANIM } from '../../config.js';
 import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
@@ -40,6 +40,19 @@ export const SEQ = {
   FADE: 0.25, // s, the cross-fade to and from the old animator's pose (the feet are re-locked after it)
 };
 
+/** The look (P2): the head finds the travel. */
+export const LOOK = {
+  CONE: 1.75, // rad: in a spin the head holds the travel while it is inside this of the hips, then whips round to lead
+  OMEGA_MAX: 520, // deg/s: faster than this a spin only leads
+  LAST: 0.6, // s: the last of every air always spots the landing
+  AFTER: 0.6, // s on the snow after a landing the head still holds the travel
+  OPEN: 0.9, // rad: a switch look opens the chest this far toward the travel, the head turns the rest
+  OPEN_FROM: 1.2, // rad: the travel this far off the head's line before the chest opens
+  HEAD_MAX: 1.65, // rad: the head's own yaw on the chest, at most
+  HEAD_RATE: 800, // deg/s: the fastest the head turns on the chest (a spot's whip; the jank guard J3)
+  LEAD: 0.75, // rad: a spin's head leads the turn by this when it is not spotting
+};
+
 export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   const L = legacy.pose.L;
   const pose = new Pose(L), mine = new Pose(L), prev = new Pose(L);
@@ -50,6 +63,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   // the phase clocks
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
+  let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY;
   const info = { phase: 'ride', legacy: 0, onCh: ch.x };
 
   // the director mixes authored fields (KEYS: the spring channels' names but the hands as hLx..hRz); arcOf() then turns
@@ -158,9 +172,65 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         if (w > 0.5) phase = 'prepland';
       }
     }
+    look(dt, s, air, tr);
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
     return phase;
+  }
+
+  // the look: the head (and on a switch line the chest) turned onto the travel. The travel in the figure's space is the
+  // pivot's rotation undone from the holder's forward; the hips' yaw (which no look moves) is read off the last solved
+  // pose, and the spine's twist and the head's yaw add on it (both turn about the figure's up).
+  const _hp = [0, 0, 0], _hq = [0, 0, 0, 1], _f = [0, 0, 0], _iq = [0, 0, 0, 1], _d = [0, 0, 0];
+  const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  function look(dt, s, air, tr) {
+    groundT = air ? 0 : groundT + dt;
+    const tp = s.tp;
+    const om = air && tp ? tp.omega || 0 : 0;
+    if (Math.abs(om) > 30) lastDir = om > 0 ? 1 : -1;
+    const flip = air && tr.active === 'flip';
+    let w = 0, extra = 0;
+    lookOk = false;
+    if (tp && tp.q) {
+      riderWorld(mine, 'hips', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
+      qinv(tp.q, _iq); qrot(_iq, [0, 0, -1], _d);
+      const horiz = Math.hypot(_d[0], _d[2]);
+      const hipsYaw = Math.atan2(-_f[2], _f[0]), travelYaw = Math.atan2(-_d[2], _d[0]);
+      const D = wrapA(travelYaw - hipsYaw);
+      // the head's yaw is not quite the sum (the spine's lean and bend tip the axes): what the last pose's head shows
+      // against the sum its channels asked, taken off the ask
+      riderWorld(mine, 'head', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
+      const resid = first ? 0 : wrapA(Math.atan2(-_f[2], _f[0]) - hipsYaw - (ch.x.twist + shownHeadY));
+      lookD = D; lookR = resid; lookOk = true;
+      // (the head's turn is read about the chest's facing, so a look behind goes round over the shoulder, never across the back)
+      extra = wrapA(D - want.twist - resid) - want.headY;
+      const last = air && s.airLeft > 0 && s.airLeft < LOOK.LAST;
+      if (air) {
+        if (flip) w = last ? 1 : 0;
+        else if (last) w = 1;
+        else w = Math.abs(D) < LOOK.CONE && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0;
+      } else w = s.switch || groundT < LOOK.AFTER ? 1 : 0;
+      if (horiz < 0.3) w = 0;
+    }
+    // the spot's own weight, critically damped (faster in the air: a spot is a snap)
+    const T = air ? 0.08 : 0.25, k = 4.7 / T;
+    const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+    for (let i = 0; i < steps; i++) { spotV += (k * k * (w - spotW) - 2 * k * spotV) * h; spotW += spotV * h; }
+    spotW = clamp(spotW, 0, 1);
+    // a spin not spotting: the head leads the turn
+    const spinning = air && !flip && smooth01((Math.abs(om) - 150) / 200);
+    if (spinning) want.headY += (-lastDir * LOOK.LEAD - (want.headY - RIDE.headY)) * spinning * (1 - spotW);
+    if (spotW < 1e-3) return;
+    const open = Math.abs(extra) > LOOK.OPEN_FROM && !flip && !(air && tr.grab) ? Math.sign(extra) * LOOK.OPEN : 0;
+    want.twist += open * spotW;
+    want.headY = clamp(want.headY + (extra - open) * spotW, -LOOK.HEAD_MAX, LOOK.HEAD_MAX);
+  }
+  /** After the springs: the spot holds the head on the travel against where the chest actually is (a look-at, not a
+   * spring chasing a moving target), by the spot's weight. Returns the head yaw to show. */
+  function lookHead() {
+    if (!lookOk || spotW < 1e-3) return ch.x.headY;
+    const on = clamp(wrapA(lookD - ch.x.twist - lookR), -LOOK.HEAD_MAX, LOOK.HEAD_MAX);
+    return ch.x.headY + (on - ch.x.headY) * spotW;
   }
 
   const api = {
@@ -220,7 +290,10 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       info.phase = fallback ? 'old' : phase; info.legacy = legacyW;
       if (legacyW >= 0.999) { pose.copy(legacy.pose); return; }
       const g = held ? GRABS[held] : null;
+      const hy = ch.x.headY, hr = LOOK.HEAD_RATE * Math.PI / 180 * Math.max(dt, s.rdt ?? 0);
+      shownHeadY = first ? lookHead() : shownHeadY + clamp(lookHead() - shownHeadY, -hr, hr); ch.x.headY = shownHeadY;
       solvePose(ch.x, mine, g);
+      ch.x.headY = hy;
       limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
       if (legacyW <= 0.001) { pose.copy(mine); return; }
       blendPose(pose, mine, legacy.pose, legacyW);
