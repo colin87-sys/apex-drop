@@ -657,10 +657,8 @@ export function patchTopOf(id, px, pz) {
 }
 export { binIndex };
 
-/** A Glacier gate pole's foot and top, the one height the collider and the drawn pole share. The scene height `py` is the truth where the pole stands
- *  above the built ground (the real scene raises the snow there with runtime stamp terrain, which the data does not hold: the pole then reaches down to the
- *  built snow, flagged); a pole under the built snow stands on it. */
+/** A Glacier gate pole's foot and top: a plain pole standing on the built ground (D9; the spec's pole feet are within 0.08 m of a surface). */
 export function poleSpan(p) {
   const foot = groundAt(p.px, p.pz);
-  return { foot, top: Math.max(p.py, foot) + p.h, floating: p.py - foot };
+  return { foot, top: foot + p.h, floating: p.py - foot };
 }

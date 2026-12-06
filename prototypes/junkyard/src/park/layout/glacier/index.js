@@ -106,9 +106,9 @@ function densify(pts, step = 25) {
   return out;
 }
 function sbxLine() {
-  if (!B.START_MARK || !B.POLES.length) return [];
+  if (!B.SBX_START || !B.POLES.length) return [];
   const p = Object.fromEntries(B.POLES.map((q) => [q.id, q]));
-  const pts = [[B.START_MARK.px, B.START_MARK.pz]];
+  const pts = [[B.SBX_START.px, B.SBX_START.pz]];
   for (const [, a, b] of GATE_ORDER) pts.push([(p[a].px + p[b].px) / 2, (p[a].pz + p[b].pz) / 2]);
   return densify(pts, 10);
 }
@@ -124,7 +124,7 @@ export const RESPAWNS = ACTIVE ? makeRespawns(
   [...B.KICKERS.map((k) => k.c), ...B.RAILS.map((r) => [(r.pts[0][0] + r.pts[r.pts.length - 1][0]) / 2, (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2]),
     ...B.POLES.map((p) => [p.px, p.pz]), ...B.FENCES.flatMap((f) => f.posts.map((q) => [q[0], q[1]])), ...B.TREE_LIST.map((t) => [t.px, t.pz])],
   B.KICKERS,
-  [[0, 2, -22.8 * DEG], ...(B.START_MARK ? [[B.START_MARK.px, B.START_MARK.pz, 0]] : [])],
+  [[0, 2, -22.8 * DEG], ...(B.SBX_START ? [[B.SBX_START.px, B.SBX_START.pz, 0]] : [])],
 ) : [];
 export const GARDEN_RESPAWNS = RESPAWNS;
 export { mapToWorld, worldToMap };

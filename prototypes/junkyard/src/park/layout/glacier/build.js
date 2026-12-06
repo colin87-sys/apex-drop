@@ -4,7 +4,7 @@
 // Every record of the spec has one MANIFEST row: { id, cls, grade, approx, status: 'built' | 'marker' | 'not built' |
 // 'hidden', as, ref, reason, notes }. `approx` is true for every record that is not EXACT (derived or placeholder), and
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
-import { FEATURES as SPEC_FEATURES, STAMPS, FRAME } from './data/features.real.js';
+import { FEATURES as SPEC_FEATURES, STAMPS, FRAME, BOARDERCROSS } from './data/features.real.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
 import { recordTriangles, patchSurfaceOf } from './meshes.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
@@ -193,12 +193,13 @@ function gtail(rec, ctx) {
 // ---------------------------------------------------------------------------------------------------------
 // The assembler
 // ---------------------------------------------------------------------------------------------------------
-// Gate pairs in course order (PLAN table A9: nearest same-colour pole within 25 m, chained from the start marker; derived)
-export const GATE_ORDER = [
-  ['blue', 'GT23', 'GT25'], ['red', 'GT03', 'GT08'], ['blue', 'GT15', 'GT19'], ['red', 'GT06', 'GT12'], ['blue', 'GT17', 'GT20'],
-  ['red', 'GT02', 'GT09'], ['blue', 'GT18', 'GT26'], ['red', 'GT07', 'GT11'], ['blue', 'GT24', 'GT27'], ['red', 'GT10', 'GT13'],
-  ['blue', 'GT22', 'GT28'], ['red', 'GT01', 'GT14'], ['blue', 'GT16', 'GT21'], ['red', 'GT04', 'GT05'],
-];
+// Gate pairs in course order (D9: from the spec's `boardercross.gates`: order, colour and the two pole name indices; each pole record carries its
+// `name_index`): [colour, poleIdA, poleIdB] in order 1 to 14.
+const POLE_BY_NAME_INDEX = new Map(SPEC_FEATURES.filter((r) => r.cls === 'GATE').map((r) => [r.name_index, r.id]));
+export const GATE_ORDER = BOARDERCROSS.gates.slice().sort((a, b) => a.order - b.order)
+  .map((g) => [g.colour, POLE_BY_NAME_INDEX.get(g.poles_name_index[0]), POLE_BY_NAME_INDEX.get(g.poles_name_index[1])]);
+/** The second start: the centre of the start net, `boardercross.start_line_centre_map` (px, pz, py). */
+export const SBX_START = { px: BOARDERCROSS.start_line_centre_map[0], pz: BOARDERCROSS.start_line_centre_map[1], py: BOARDERCROSS.start_line_centre_map[2] };
 
 export function build() {
   const byCls = {};
@@ -277,9 +278,9 @@ export function build() {
   }
 
   // gates, lift, fences, trees, props, start marker
-  const POLES = byCls.GATE.map((g) => ({ id: g.id, colour: g.kind === 'gate_red' ? 'red' : 'blue', px: g.map[0], pz: g.map[1], py: g.map[2], yaw: g.heading_deg, rot: g.rot_deg, scale: g.scale[0], h: PLACEHOLDER.GATE_POLE_H * g.scale[0], approx: false, sizeApprox: true }));
+  const POLES = byCls.GATE.map((g) => ({ id: g.id, colour: g.kind === 'gate_red' ? 'red' : 'blue', px: g.map[0], pz: g.map[1], py: g.map[2], yaw: g.heading_deg, rot: g.rot_deg, scale: g.scale[0], h: PLACEHOLDER.GATE_POLE_H * g.scale[0], approx: false, sizeApprox: true, nameIndex: g.name_index }));
   for (const g of byCls.GATE) row(g, { as: 'gate pole', ref: g.id, approx: false, notes: 'transform exact; pole size is a placeholder (not in the pack)' });
-  const GATES = GATE_ORDER.map(([colour, a, b], i) => ({ order: i + 1, colour, a, b }));
+  const GATES = GATE_ORDER.map(([colour, a, b], i) => ({ order: i + 1, colour, a, b, width: BOARDERCROSS.gates[i].width_m }));
   const LIFT = { stations: [], supports: [], cables: [] };
   for (const l of byCls.LIFT) {
     if (l.kind === 'lift_station') LIFT.stations.push({ id: l.id, px: l.map[0], pz: l.map[1], py: l.map[2], rot: l.rot_deg ?? rotOf(l.heading_deg), yaw: l.heading_deg, scale: l.scale ? l.scale[0] : 1 });
@@ -298,7 +299,7 @@ export function build() {
   const START_MARK = byCls.MARK[0] ? { px: byCls.MARK[0].map[0], pz: byCls.MARK[0].map[1], py: byCls.MARK[0].map[2] } : null;
   const STAMP_LINES = STAMPS.map((s) => ({ name: s.name, kind: s.kind, nodes: s.nodes.map(([x, y, z]) => [...m2(x, z), y - Y0]), conn: s.connections }));
 
-  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
+  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, SBX_START, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
 }
 
 export { rotOf, m2 };

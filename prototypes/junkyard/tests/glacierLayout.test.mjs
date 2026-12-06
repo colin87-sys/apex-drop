@@ -155,16 +155,40 @@ test('G9: the finish is the lift bottom station zone (45 m) or pz above 1700, an
   assert.equal(L.LIFT_GATES.length, 1);
 });
 
-test('G9: a gate pole is drawn and collides over the same span (the scene height where it stands above the built ground; the missing runtime stamp terrain is the reason)', () => {
-  let floating = 0;
+test('G9 (D9): a gate pole is a plain pole on the built ground: all 28 feet within 0.10 m of it; the collider and the drawing share the span', () => {
+  assert.equal(L.POLES.length, 28);
+  let worst = 0;
   for (const p of L.POLES) {
     const sp = T.poleSpan(p), c = COLLIDERS.find((x) => x.id === `POLE-${p.id}`);
     assert.ok(c, p.id);
+    assert.equal(sp.foot, T.groundAt(p.px, p.pz), `${p.id}: the foot is the built ground`);
+    assert.equal(sp.top, sp.foot + p.h, p.id);
     assert.ok(Math.abs(c.a[1] - sp.foot) < 1e-9 && Math.abs(c.b[1] - sp.top) < 1e-9, `${p.id}: collider ${c.a[1]}..${c.b[1]} against ${sp.foot}..${sp.top}`);
-    assert.ok(sp.top >= p.py + p.h - 1e-9 || sp.foot > p.py, p.id);
-    if (sp.floating > 0.3) floating++;
+    const d = Math.abs(p.py - sp.foot); worst = Math.max(worst, d);
+    assert.ok(d <= 0.10, `${p.id}: pole foot ${p.py} is ${d.toFixed(3)} m from the built ground`);
   }
-  assert.ok(floating > 0, 'some poles stand above the built ground (the data has no stamp terrain)');
+  assert.ok(worst > 0, 'worst ' + worst);
+});
+
+test('G9 (D9): the built course equals boardercross.gates (14 gates: order, colour, the two poles) and the gate midpoints fall monotonically in pz', async () => {
+  const { BOARDERCROSS, FEATURES } = await import('../src/park/layout/glacier/data/features.real.js');
+  assert.equal(L.GATES.length, 14);
+  const byName = new Map(FEATURES.filter((f) => f.cls === 'GATE').map((f) => [f.name_index, f]));
+  L.GATES.forEach((g, i) => {
+    const s = BOARDERCROSS.gates[i];
+    assert.equal(g.order, s.order); assert.equal(g.colour, s.colour);
+    assert.deepEqual([g.a, g.b], s.poles_name_index.map((n) => byName.get(n).id));
+    const pa = L.POLES.find((p) => p.id === g.a), pb = L.POLES.find((p) => p.id === g.b);
+    assert.equal(pa.colour, g.colour); assert.equal(pb.colour, g.colour);
+    const mid = [(pa.px + pb.px) / 2, (pa.pz + pb.pz) / 2];
+    assert.ok(Math.hypot(mid[0] - s.mid_map[0], mid[1] - s.mid_map[1]) < 0.01, `gate ${g.order}: midpoint ${mid} against ${s.mid_map}`);
+  });
+  // the spec's course falls monotonically in height except the last step up onto the butter pad; pz of the midpoints increases (map pz points down the hill)
+  const mz = L.GATES.map((g) => { const a = L.POLES.find((p) => p.id === g.a), b = L.POLES.find((p) => p.id === g.b); return (a.pz + b.pz) / 2; });
+  for (let i = 1; i < mz.length; i++) assert.ok(mz[i] > mz[i - 1] - 1e-9 || i === mz.length - 1, `gate ${i + 1}: pz ${mz[i]} after ${mz[i - 1]}`);
+  // the second start is the start net centre
+  const sbx = G.LINES.sbx[0];
+  assert.ok(Math.hypot(sbx[0] - BOARDERCROSS.start_line_centre_map[0], sbx[1] - BOARDERCROSS.start_line_centre_map[1]) < 1e-9);
 });
 
 test('D3: gravity 10, speed factor 1.224745, band from pz -130, field and bins to -160; the snow bridge O058 is inside the limits (P9)', async () => {
