@@ -1598,9 +1598,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const between = !ph && nL && nR && Math.abs(minL - minR) < GRIND.HOP_ON_BETWEEN;
     let pick = -1;
     for (let ci = 0; !between && ci < cands.length; ci++) {
-      if (!ph) { if (cands[ci].hop) { pick = ci; break; } continue; }
       // play assist (choose): the best entry by score (lateral offset with the steering intent, heading error, reach, height), not the nearest to the line
-      if (PLAY.choose) {
+      if (PLAY?.choose) {
         const c = cands[ci];
         c.score = entryScore(PLAY.choose, c, r.steer);
         if (PRED) { // D19: the path's closest approach to the rail's first railLen m from this entry decides, the D18 score is the tie-break; the entry chosen last step keeps a margin
@@ -2526,6 +2525,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (!r.air.off && r.vy < 0 && r.landing && !r.landing.rail) {
       // the nearest rail around the landing that the rider is still above
       const cands = railsNear(r.landing.x, r.landing.z, _nearLand);
+      let _nd = Infinity, _nq = null;
       for (let qi = 0; qi < cands.length; qi++) {
         const q = cands[qi];
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
@@ -2533,8 +2533,10 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : AIR.RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
         const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
+        if (!PLAY) { if (n.d < _nd) { _nd = n.d; _nq = q; } continue; } // map 1 (rail lock rule): the nearest wins
         if (pull(q, true)) break;
       }
+      if (_nq) pull(_nq, true);
     }
     r.vx += ax * dt; r.vz += az * dt;
     // a pull never slows the rider under the speed floor
