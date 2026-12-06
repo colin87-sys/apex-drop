@@ -90,7 +90,7 @@ for (const r of rows.filter((q) => q.cls === 'EDGE' && KNOWN_EDGE.has(`${q.id}|$
 
 test('D6 P4c: the built surface equals the stored heightfield at interior cells (rms 0.005, max 0.03) for the shapes the spec holds consistently', { skip: geom ? false : 'sidecar not on disk' }, () => {
   const mine = rows.filter((r) => r.check === 'P4c');
-  assert.equal(mine.length, 48); // 24 shapes
+  assert.equal(mine.length, 44); // 22 shapes (LB11 and LB12, the plan's own exceptions, are not gated)
   const bad = mine.filter((r) => !okRow(r) && !KNOWN.has(r.id));
   assert.equal(bad.length, 0, bad.map((r) => `${r.id} ${r.quantity}: ${r.built}`).join(' | '));
   assert.equal(new Set(mine.filter((r) => okRow(r) && !KNOWN.has(r.id)).map((r) => r.id)).size, 14); // the 14 that match
