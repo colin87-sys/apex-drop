@@ -202,6 +202,9 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       const sqk = squashT / squashDur;
       // (none while the landing still unwinds a turn: the holder's scale would shear the turning figure)
       out.squash = sqk < 1 ? FEEL.SQUASH * squashK * (sqk < 0.25 ? sqk / 0.25 : 1 - (sqk - 0.25) / 0.75) : 0;
+      // visibility pass: arcade squash and stretch on the figure from the flow layer's own stretch (a crouch squashes it, a pop and the
+      // reach stretch it), FLOWLAYER.FIGURE_SQ of the stretch's distance from 1; ?look=big raises it
+      if (FLOWLAYER.ON && FLOWLAYER.FIGURE_SQ > 0) { const fi = anim.flow; out.squash += FLOWLAYER.FIGURE_SQ * (1 - fi.stretch) * fi.apply; }
       out.squash *= Math.min(1, Math.max(0, (10 - tp.residual) / 5));
       for (let i = 0; i < 4; i++) out.q[i] = tp.q[i];
       out.trick = tr;

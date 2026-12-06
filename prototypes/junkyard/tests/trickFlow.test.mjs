@@ -5,7 +5,7 @@ import { createTrickFlow } from '../src/render/trickFlow.js';
 import { TRICKLAYER as T } from '../src/config.js';
 
 // the module alone is the whole design: every stage on (the animator applies the stages one PR at a time, TRICKLAYER.STAGE)
-const STAGE_KEPT = T.STAGE; T.STAGE = 6;
+const STAGE_KEPT = T.STAGE; T.STAGE = 6; T.GAIN = 1; // (the unit tests are the plan's numbers at gain 1; the shipped gain is the visibility pass's)
 const DT = 1 / 60;
 const base = { mode: 'air', active: null, sign: 1, progress: 0, target: 0, omega: 0, canGrow: false, airT: 0, airLeft: 0, landLeft: 0, peak: null, grab: false, grabReach: 0, switch: false, speed: 16 };
 /** A 540 spin at 353 deg/s from t = 0.05, `air` s long: the sim's view of it at time t. */

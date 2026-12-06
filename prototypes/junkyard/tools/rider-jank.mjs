@@ -44,6 +44,7 @@ const flowOnly = !!opt('flow');
 const trickOnly = !!opt('trick');
 if (opt('trickoff') && CONFIG.TRICKLAYER) CONFIG.TRICKLAYER.ON = false; // --trickoff: the body without the trick layer (the before of a strip)
 const trickOff = !!opt('trickoff');
+const lookName = opt('look'); if (lookName && CONFIG.applyLook) CONFIG.applyLook(String(lookName)); // --look big: the strongest settings (?look=big)
 if (opt('flowoff')) FLOWLAYER.ON = false; // --flowoff: today's body (the before of a strip)
 const every = +opt('every', 2);
 const zoom = +opt('zoom', 1.6); // strips: the camera's picture at this times a phone's CSS size (1.6 frames the whole rider; 3 the torso)
@@ -128,7 +129,7 @@ if (strip) {
         document.body.appendChild(box);
       }, { cols, cell, frames, zoom });
       await page.waitForFunction(() => window.__stripDone === true, null, { timeout: 300000 });
-      const file = path.join(strip, `${s}-${FLOWLAYER.ON ? '' : 'off-'}${trickOff ? 'trickoff-' : ''}${landscape ? 'landscape' : 'portrait'}.png`);
+      const file = path.join(strip, `${s}-${FLOWLAYER.ON ? '' : 'off-'}${trickOff ? 'trickoff-' : ''}${lookName ? 'look' + lookName + '-' : ''}${landscape ? 'landscape' : 'portrait'}.png`);
       await page.screenshot({ path: file });
       await page.close();
       console.log('strip', file, `${frames.length} frames`);
