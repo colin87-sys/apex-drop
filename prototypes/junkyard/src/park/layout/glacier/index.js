@@ -24,6 +24,7 @@ export const PARAMS = {
   lineGuide: false, // the lane guide is off (PLAN 7.10)
   respawn: { reach: 150, below: 2 }, // nearest respawn not below the rider (within 2 m) inside 150 m (PLAN 3.4)
   stuckDisplacement: { dist: 3, time: 3 }, // under 3 m in 3 s on the ground (PLAN 7.10, AD11)
+  steepQuarter: true, // D15: split cells with a face over 60 degrees are drawn on a quarter-metre grid (render/tilebuild.js)
   magnetTurnMax: 60 * (Math.PI / 180), // a turned kicker's magnet pulls only a rider heading within this of its own heading
 };
 

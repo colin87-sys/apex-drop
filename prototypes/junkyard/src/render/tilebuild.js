@@ -14,7 +14,7 @@
 //
 // Attributes: position (world), normal, groom (corduroy and the shape stripes), ao, surface (1 powder).
 import { snowAt, featureDistance, groomAt, limitsAt, surfaceAt } from '../park/terrain.js';
-import { PARK, TERRAFORM } from '../park/layout.js';
+import { PARK, TERRAFORM, PARAMS } from '../park/layout.js';
 import { SNOW_LOD } from '../config.js';
 import { FOOTPRINTS, distanceTo } from '../park/footprints.js';
 
@@ -29,6 +29,8 @@ export const LEVELS = [
 // dresses them)
 export const FAR_BLOCK = { step: 32, skirt: 10 };
 const SPLIT_ERROR = 0.05; // a level-0 cell near a feature is split when its half-metre points leave it by this (was 2 cm: V2-CHANGES step 4)
+const STEEP_QUARTER = !!PARAMS?.steepQuarter; // per map (glacier: kicker sides, pipe walls and cliffs are real 76 to 87 degree faces; map 1 draws today's tiles)
+const STEEP_TAN = Math.tan(60 * Math.PI / 180); // D15: a split cell whose half-metre lattice has a step steeper than this is drawn on a quarter-metre grid
 const SPLIT_REACH = 4.7; // level 0: only cells within this of a feature are tested
 const LOD_ERROR = 0.048; // a 2 m block may differ from the snow by this at its edge midpoints and centre (4 cm drew 110,600 snow triangles on the Three Sisters; the tiles test allows 5)
 // budget pass: the flat inside of a levelled pad (the Haul Road, the courts) is not "near a feature" for the 2 m
@@ -338,6 +340,24 @@ export function* buildTile(x0, z0) {
     }
   }
   const isSplit = (i, j) => i >= 0 && j >= 0 && i < nc && j < nc && split[j * nc + i] === 1;
+  // D15, steep faces: a split cell with a step over 60 degrees between two lattice points 0.5 m apart (a kicker's side, a pipe wall, an ice
+  // cliff, inside or at the edge of a mesh footprint) is drawn on a quarter-metre grid, so the face stands within 0.25 m (plan) of the real one
+  const quad4 = new Uint8Array(nc * nc);
+  let nQuad4 = 0;
+  for (let j = 0; j < nc; j++) {
+    for (let i = 0; i < nc; i++) {
+      if (!STEEP_QUARTER || !split[j * nc + i]) continue;
+      const xa = x0 + i, za = z0 + j;
+      let steep = false;
+      for (let v = 0; v <= 2 && !steep; v++) for (let u = 0; u <= 2; u++) {
+        const h = height(xa + u * 0.5, za + v * 0.5);
+        if ((u < 2 && Math.abs(height(xa + (u + 1) * 0.5, za + v * 0.5) - h) > STEEP_TAN * 0.5) || (v < 2 && Math.abs(height(xa + u * 0.5, za + (v + 1) * 0.5) - h) > STEEP_TAN * 0.5)) { steep = true; break; }
+      }
+      if (steep) { quad4[j * nc + i] = 1; nQuad4++; }
+      if (C.due()) yield;
+    }
+  }
+  const isQuad4 = (i, j) => i >= 0 && j >= 0 && i < nc && j < nc && quad4[j * nc + i] === 1;
   // shape grooming near features only (it reads the shapes); everywhere the corduroy
   const groomNear = (px, pz) => (featureDistance(px, pz) < 8 ? groomAt(px, pz) : 0);
   // 2 m blocks where four 1 m cells add nothing; blocks touching the border ring or a split cell stay fine
@@ -471,6 +491,31 @@ export function* buildTile(x0, z0) {
       }
       const A = V(xa, za), B = V(xb, za), Cc = V(xb, zb), D = V(xa, zb);
       if (!isSplit(i, j)) { O.quad(A, B, Cc, D); continue; }
+      if (quad4[j * nc + i]) {
+        // 4 x 4 quarter cells. A point on the cell's border is on the straight line of whatever the cell across draws: the 1 m edge where it is not split
+        // (and on the tile's border), the two 0.5 m halves where it is split but not steep, a true height where it is steep too
+        const side = (ni, nj) => (!isSplit(ni, nj) ? 1 : isQuad4(ni, nj) ? 0 : 2); // 1: straight 1 m edge, 2: straight halves, 0: true
+        const sT = side(i, j - 1), sB = side(i, j + 1), sL = side(i - 1, j), sR = side(i + 1, j);
+        const P = (u, v) => {
+          const px = xa + u / 4, pz = za + v / 4;
+          let st = -1, a0, a1, b0, b1;
+          if (v === 0 && u > 0 && u < 4) { st = sT; a0 = xa; a1 = za; b0 = xb; b1 = za; }
+          else if (v === 4 && u > 0 && u < 4) { st = sB; a0 = xa; a1 = zb; b0 = xb; b1 = zb; }
+          else if (u === 0 && v > 0 && v < 4) { st = sL; a0 = xa; a1 = za; b0 = xa; b1 = zb; }
+          else if (u === 4 && v > 0 && v < 4) { st = sR; a0 = xb; a1 = za; b0 = xb; b1 = zb; }
+          if (st < 0 || st === 0) return V(px, pz);
+          if (st === 1) return V(px, pz, [a0, a1, b0, b1]);
+          // straight halves: the midpoint itself is a true vertex; the quarter points lie on a half
+          const mid = (a0 === b0 ? v : u) === 2;
+          if (mid) return V(px, pz);
+          const first = (a0 === b0 ? v : u) < 2;
+          const mx = (a0 + b0) / 2, mz = (a1 + b1) / 2;
+          return V(px, pz, first ? [a0, a1, mx, mz] : [mx, mz, b0, b1]);
+        };
+        for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) O.quad(P(u, v), P(u + 1, v), P(u + 1, v + 1), P(u, v + 1));
+        if (C.due()) yield;
+        continue;
+      }
       const xm = xa + 0.5, zm = za + 0.5;
       // edge midpoints sit on the straight edge where the cell across is not split, and on the tile's border
       const mTop = V(xm, za, j === 0 || !isSplit(i, j - 1) ? [xa, za, xb, za] : null);
@@ -486,13 +531,13 @@ export function* buildTile(x0, z0) {
   // the skirt along the 1 m border (with the split midpoints that lie on it)
   const ring = [];
   const edge = (px, pz) => { const k = Math.round((px - x0) * 4) * IDW + Math.round((pz - z0) * 4); const a = idAt(k, false); return a !== undefined ? a : idAt(k, true); };
-  const walk = (ax, az, dx, dz, len) => { for (let s = 0; s < len; s += 0.5) { const id = edge(ax + dx * s, az + dz * s); if (id !== undefined) ring.push(id); } };
+  const walk = (ax, az, dx, dz, len) => { for (let s = 0; s < len; s += 0.25) { const id = edge(ax + dx * s, az + dz * s); if (id !== undefined) ring.push(id); } };
   yield;
   walk(x0, z0, 1, 0, size); walk(x0 + size, z0, 0, 1, size); walk(x0 + size, z0 + size, -1, 0, size); walk(x0, z0 + size, 0, -1, size);
   addSkirt(O, ring);
   IDS.push(ids);
   yield;
-  return O.finish({ samples: C.s, work: C.n, level: 0, x0, z0, size });
+  return O.finish({ samples: C.s, work: C.n, level: 0, x0, z0, size, steepCells: nQuad4 });
 }
 
 /** Run a builder generator to the end (tests, the pre-build behind a wipe). */

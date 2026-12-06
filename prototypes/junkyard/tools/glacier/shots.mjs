@@ -21,19 +21,30 @@ function kick(id, back = 16, side = 9, h = 4, fov = 0) {
 const at = (c, h, l, lh, fov = 0) => `at:${f1(c[0])},${h},${f1(c[1])},${f1(l[0])},${lh},${f1(l[1])}${fov ? ',' + fov : ''}`;
 const rail = (id, d = 12, h = 3) => { const r = L.RAILS.find((x) => x.id === id), a = r.pts[0], b = r.pts[r.pts.length - 1]; const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return at([mx + dz / l * d, mz - dx / l * d], h, [mx, mz], 0.8); };
 const pole = (id) => L.POLES.find((p) => p.id === id);
-const gp = pole('GT23'), gq = pole('GT25');
+const mesh = (id) => L.MESH_SURFACES.find((m) => m.id === id);
+const mid = (id) => { const m = mesh(id); return [(m.x0 + m.x1) / 2, (m.z0 + m.z1) / 2]; };
+const g1 = L.GATES[0], ga = pole(g1.a), gb = pole(g1.b), gm = [(ga.px + gb.px) / 2, (ga.pz + gb.pz) / 2];
+const sup = L.LIFT.supports, top = L.LIFT.stations.find((s) => s.id === 'LST_A'), bot = L.LIFT.stations.find((s) => s.id === 'LST_B');
+// 16 fixed cameras (no title, no HUD, no fps counter): the start, a wide Park Mid view, three exact kickers, an authored take-off, a log rail,
+// a rainbow rail, the superpipe, a hip, a timber pad, the gates, the lift, a kicker side wall and a pipe wall close up, the net fence, the summit
 const SH = [
-  ['01_wide_park_lower', at([-120, 1350], 70, [-60, 1200], -5, 60)],
-  ['02_exact_kicker_MK4', kick('MK4', 15, 9, 3.5)],
-  ['03_exact_kicker_LK42_turned', kick('LK42', 16, 8, 4)],
-  ['04_exact_kicker_MK25', kick('MK25', 18, 10, 4)],
-  ['05_placeholder_jump_MJ4', kick('MJ4', 16, 10, 5)],
-  ['06_gate_poles_GT23_GT25', at([(gp.px + gq.px) / 2 + 22, (gp.pz + gq.pz) / 2 - 34], 16, [(gp.px + gq.px) / 2, (gp.pz + gq.pz) / 2], 3, 55)],
-  ['07_rail_LR21', rail('LR21')],
-  ['08_halfpipe_UP2', (() => { const p = L.PROFILES.find((x) => /^UP1|^UP2|UP1-W/.test(x.id)); const c = p.profile.c; return at([c[0] + 22, c[1] - 30], 12, [c[0], c[1] + 20], 0, 70); })()],
-  ['09_lift_supports', (() => { const s = L.LIFT.supports; const a = s[2], b = s[3]; return at([a.px + 24, a.pz - 18], 8, [(a.px + b.px) / 2, (a.pz + b.pz) / 2], 8, 60); })()],
-  ['10_net_fence', (() => { const p = L.FENCES[0].posts[2]; return at([p[0] + 10, p[1] - 12], 3.5, [p[0], p[1]], 1); })()],
-  ['11_summit_icefall', (() => { const st = L.LIFT.stations.slice().sort((a, b) => b.py - a.py)[0]; return at([st.px - 6, st.pz - 22], 7, [st.px + 10, st.pz + 70], -14, 70); })()],
+  ['01_start', at([-9, -20], 4.5, [0, 40], 0, 62)],
+  ['02_wide_park_mid', at([-230, 560], 90, [-40, 760], -10, 62)],
+  ['03_exact_kicker_MK4', kick('MK4', 15, 9, 3.5)],
+  ['04_exact_kicker_LK42_turned', kick('LK42', 16, 8, 4)],
+  ['05_exact_kicker_MK25', kick('MK25', 18, 10, 4)],
+  ['06_authored_takeoff_MJ8', kick('MJ8', 16, 10, 5)],
+  ['07_log_rail_LR9', rail('LR9', 9, 3)],
+  ['08_rainbow_rails_LR47_LR49', at([-95, 1350], 7, [-66, 1364], 2, 62)],
+  ['09_superpipe_UP1', at([-48, 40], 6, [-50, 120], 0, 70)],
+  ['10_hip_MH1', at([mid('MH1')[0] - 30, mid('MH1')[1] - 34], 9, mid('MH1'), 3, 60)],
+  ['11_timber_pad_LB1', at([22 + 16, 1060 - 18], 7, [22, 1067], 1, 60)],
+  ['12_gates_GT25_GT23', at([gm[0] + 20, gm[1] - 30], 14, gm, 3, 55)],
+  ['13_lift_supports', (() => { const a = sup[2], b = sup[3]; return at([a.px + 24, a.pz - 18], 8, [(a.px + b.px) / 2, (a.pz + b.pz) / 2], 8, 60); })()],
+  ['14_kicker_side_wall_MK4', (() => { const k = K('MK4'), r = k.rot * DEG, sn = Math.sin(r), cs = Math.cos(r); const x = k.c[0] - sn * 2 + cs * (k.W / 2 + 4), z = k.c[1] - cs * 2 - sn * (k.W / 2 + 4); return at([x, z], 1.6, [k.c[0] - sn * 2 + cs * (k.W / 2), k.c[1] - cs * 2 - sn * (k.W / 2)], 1.0, 55); })()],
+  ['15_pipe_wall_UP1_close', at([-80, 70], 2.2, [-41, 70], 6, 70)],
+  ['16_net_fence', (() => { const p = L.FENCES[0].posts[2]; return at([p[0] + 10, p[1] - 12], 3.5, [p[0], p[1]], 1); })()],
+  ['17_summit_icefall', (() => { return at([top.px - 6, top.pz - 22], 7, [top.px + 10, top.pz + 70], -14, 70); })()],
 ];
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
