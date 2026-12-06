@@ -18,6 +18,7 @@ import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
 import { POSES, RIDE, GRABS } from './poses.js';
 import { solvePose } from './solve.js';
+import { capture } from './capture.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -63,6 +64,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   // the phase clocks
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
+  let lastEdge = 0, edgeRate = 0;
   let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY;
   const info = { phase: 'ride', legacy: 0, onCh: ch.x };
 
@@ -73,19 +75,35 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   const mix = (p, w) => { if (w <= 0) return; for (const n of KEYS) want[n] += (p[n] - want[n]) * w; };
   const setT = (o) => { for (const k in overT) delete overT[k]; if (o) Object.assign(overT, o); };
 
-  function director(dt, s) {
+  const caught = {};
+  function director(dt, s, cap) {
     for (const n of KEYS) want[n] = RIDE[n];
     setT(null);
     const air = s.mode === 'AIR';
     const tr = s.trick || {};
     let phase = 'ride';
-    if (!air) {
+    if (cap) {
+      // (P3) a rail, press, butter, the lip, the tow, a wall ride or a hit's stagger: the old animator's shape for it,
+      // read back as targets (capture.js), on this animator's springs
+      capture(legacy.pose, caught);
+      for (const n of KEYS) if (caught[n] !== undefined) want[n] = ANGLES.has(n) ? ch.x[n] + wrapA(caught[n] - ch.x[n]) : caught[n];
+      want.reach = 0; want.squash = 0;
+      held = null;
+      phase = cap;
+    } else if (!air) {
       if (held && ch.x.reach < 0.02) held = null;
       // the carve pump: deepest at the edge's peak, out of it as the edge lets go
       const cv = s.carve;
       const e = cv ? clamp(cv.edge ?? 0, -1, 1) : clamp(s.steer || 0, -1, 1);
-      const k = Math.pow(Math.abs(e), 0.8) * smooth01(((s.speed || 0) - 2) / 6);
+      const sp = smooth01(((s.speed || 0) - 2) / 6);
+      const k = Math.pow(Math.abs(e), 0.8) * sp;
       mix(e >= 0 ? POSES.CARVE_TOE : POSES.CARVE_HEEL, k);
+      // the pump (Shredders' CarveLeft, indexed by lean: stretched at full edge, lowest, 0.70 of the ride's stretch,
+      // where the edge changes): the crouch comes from how fast the edge is swinging over, not from the edge itself
+      const rate = Math.abs(e - lastEdge) / Math.max(dt, 1e-4); lastEdge = e;
+      edgeRate += (Math.min(rate, 8) - edgeRate) * Math.min(1, dt / 0.12);
+      const pump = smooth01(edgeRate / 3) * sp * (1 - k);
+      if (pump > 0.01) { want.hipY -= 0.1 * pump; want.bend += 0.2 * pump; want.lean += 0.25 * pump; want.squash += 0.08 * pump; }
       if (k > 0.2) phase = 'carve';
       // the wind-up: the duck's charge, the finger's pull, a pop kept for the lip, the gold zone
       const charge = s.set && s.set.charge ? s.set.charge : 0;
@@ -172,7 +190,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         if (w > 0.5) phase = 'prepland';
       }
     }
-    look(dt, s, air, tr);
+    if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
     return phase;
@@ -275,9 +293,13 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       const air = s.mode === 'AIR';
       if (air && !wasAir && popT > 1) popT = 0.08; // left the snow without a take-off event (a roll off a lip)
       wasAir = air;
-      // where the old animator's pose shows (P1: no sequence yet for these)
-      const fallback = !POSEANIM.ON || s.mode === 'GRIND' || s.press || !!s.lip || s.wallLock || hitT < SEQ.HIT_HOLD;
-      const phase = director(dt, s);
+      // where the old animator's shape is the target (P3: read back onto this animator's springs, capture.js)
+      const cap = s.lip ? 'lip' : s.mode === 'GRIND' ? (s.grind && s.grind.kind === 'rail' ? 'rail' : 'tow') : s.press ? 'press'
+        : s.wallLock ? 'wall' : hitT < SEQ.HIT_HOLD ? 'hit' : null;
+      // where its pose itself still shows: ANIM: OLD, and a mirrored stance (the lipslide, the blunts: the feet on
+      // the other bindings) or the feet swapping into one
+      const fallback = !POSEANIM.ON || legacy.mirrored || legacy.swapping;
+      const phase = director(dt, s, cap);
       if (landGrade === 'HOP' && landT < 1) { /* a hop: half the fold */ }
       // the arms keep real time through hang time (the world slows, the balance does not freeze)
       ch.step(dt, overT, Math.max(dt, s.rdt ?? 0), air ? ARM_CH : null);
@@ -307,6 +329,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
 
 /** deg/s: the most an arm bone turns (the jank guard: a hand target that swings past the shoulder cannot whip the arm) */
 export const ARM_RATE = 720;
+const ANGLES = new Set(['yaw', 'roll', 'twist', 'headY', 'bYaw', 'bRoll', 'bPitch', 'bend', 'lean', 'side', 'headP']);
 const ARM_CH = new Set(['hLa', 'hLe', 'hLr', 'hRa', 'hRe', 'hRr']);
 const ARM_BONES = ['armL', 'elbowL', 'armR', 'elbowR'];
 const _p = [0, 0, 0, 1], _n = [0, 0, 0, 1];

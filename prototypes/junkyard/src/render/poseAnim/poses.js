@@ -9,18 +9,20 @@ export const RIDE = {
   twist: 0.15, lean: 0.16, side: 0, headY: 0.75, headP: 0.12,
   // front hand loose out toward the nose, back hand low by the back hip
   hLx: 0.15, hLy: 0.05, hLz: -0.45, hRx: 0.1, hRy: 0.0, hRz: 0.4,
-  bPitch: 0, bYaw: 0, bRoll: 0, bY: 0, knee: 0.15, reach: 0, squash: 0,
+  bPitch: 0, bYaw: 0, bRoll: 0, bY: 0, bX: 0, bZ: 0, knee: 0.15, reach: 0, squash: 0,
 };
 
 const P = (o) => ({ ...RIDE, ...o });
 
 export const POSES = {
   RIDE,
+  // (P3: Shredders' carve is stretched at full edge, so a held edge rides near the ride's height; the crouch is the
+  // pump between edges, index.js)
   // carving on the toe edge: knees driven over the toes, chest low, the front arm out over the nose, the back arm
   // swept behind (the outline tilts and one arm sticks out)
-  CARVE_TOE: P({ hipY: 0.6, hipX: 0.07, bend: 0.42, lean: 0.42, twist: 0.35, side: 0.1, hLx: 0.45, hLy: 0.15, hLz: -0.35, hRx: -0.35, hRy: 0.2, hRz: 0.35, knee: 0.05 }),
+  CARVE_TOE: P({ hipY: 0.67, hipX: 0.07, bend: 0.42, lean: 0.42, twist: 0.35, side: 0.1, hLx: 0.45, hLy: 0.15, hLz: -0.35, hRx: -0.35, hRy: 0.2, hRz: 0.35, knee: 0.05 }),
   // carving on the heel edge: sat back over the heels, chest up, both arms reaching forward over the toes
-  CARVE_HEEL: P({ hipY: 0.6, hipX: -0.1, bend: -0.12, lean: 0.12, twist: -0.1, side: -0.1, hLx: 0.45, hLy: 0.25, hLz: -0.25, hRx: 0.42, hRy: 0.25, hRz: 0.25, knee: 0.3, headP: 0.2 }),
+  CARVE_HEEL: P({ hipY: 0.67, hipX: -0.1, bend: -0.12, lean: 0.12, twist: -0.1, side: -0.1, hLx: 0.45, hLy: 0.25, hLz: -0.25, hRx: 0.42, hRy: 0.25, hRz: 0.25, knee: 0.3, headP: 0.2 }),
   // the wind-up before a pop: as low as the legs go, folded over the knees, both arms swung back and down
   WINDUP: P({ hipY: 0.56, hipX: 0.03, bend: 0.55, lean: 0.75, twist: 0.25, hLx: -0.3, hLy: 0.25, hLz: -0.2, hRx: -0.35, hRy: 0.2, hRz: 0.25, headP: -0.15, squash: 0.14 }),
   // the pop: straight legs, chest up, both arms thrown up over the head, the tail snapped (nose up), the figure

@@ -25,6 +25,7 @@ export function solvePose(c, pose, grab = null) {
   key.board[0] = c.bPitch; key.board[1] = c.bYaw; key.board[2] = c.bRoll;
   // the leg's floor (hip joint to ankle 0.34 m, the old gates' J8): the hips never come nearer the board than LEG_FLOOR;
   // a deeper crouch reads through the figure's squash and the chest's fold instead
+  key.boardP[0] = c.bX || 0; key.boardP[2] = c.bZ || 0;
   key.boardP[1] = Math.min(c.bY, key.hip[1] - LEG_FLOOR);
   if (key.hip[1] - key.boardP[1] < LEG_FLOOR) key.hip[1] = key.boardP[1] + LEG_FLOOR;
   key.knee = c.knee;
