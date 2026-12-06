@@ -29,9 +29,16 @@ export function solvePose(c, pose, grab = null) {
   key.boardP[0] = c.bX || 0; key.boardP[2] = c.bZ || 0;
   // (P10) a board pulled up in the air (a spin's or a flip's tuck) may come nearer: their tucks fold the legs to about
   // 0.55 of their length, which the ground's rule kept the board from (the spin stood tall)
-  const floor = c.bY > 0.05 ? LEG_FLOOR_AIR : LEG_FLOOR;
+  // (P11) not on the snow: a press's or a slash's board is raised to keep its end or edge on the snow, not pulled up
+  const floor = c.bY > 0.05 && !c.ground ? LEG_FLOOR_AIR : LEG_FLOOR;
   key.boardP[1] = Math.min(c.bY, key.hip[1] - floor);
   if (key.hip[1] - key.boardP[1] < floor) key.hip[1] = key.boardP[1] + floor;
+  // (P11) a board on its edge (a slash) tips the ankles toward the hips' side: the floor as a distance from them
+  const br = c.bRoll || 0;
+  if (Math.abs(br) > 0.05) {
+    const ax = key.boardP[0] - 0.205 * Math.sin(br), ay = key.boardP[1] + 0.205 * Math.cos(br), need = floor - 0.205, dx = key.hip[0] - ax;
+    if (dx * dx + (key.hip[1] - ay) ** 2 < need * need) key.hip[1] = ay + Math.sqrt(Math.max(0, need * need - dx * dx));
+  }
   key.knee = c.knee;
   poseFromKey(key, pose);
   // the arms on their arcs, from the shoulders where the spine put them

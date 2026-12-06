@@ -21,6 +21,8 @@ import { solvePose } from './solve.js';
 import { capture } from './capture.js';
 import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
 import { RIDE_DATA, sampleTable, sampleLoop } from './shredRide.js';
+import { GROUND_DATA as GD } from './shredGroundData.js';
+import { RAIL_DATA as RD } from './shredRailData.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -29,6 +31,21 @@ const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); 
 /** m: the arms' balance drift in the air (each hand on a slow circle of this radius) */
 export const AIR_DRIFT = 0.1;
 const CARVE_IN = 0.25; // (heel fix) the depth by which the carve pose is all in
+/** (P11) Shredders' ground presses: one turn of their jibbing loop (s), and how far a butter leans into its turn
+ * (their jibbingnoseleft / right's last frame) */
+export const PRESS = { LOOP: 0.37, BUTTER_LEAN: 0.6 };
+/** a frame of a looping table of channel frames at `u` turns (linear between frames) */
+function sampleFrames(tab, u, out) {
+  const n = tab.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x) % n, f = x - Math.floor(x), a = tab[i], b = tab[(i + 1) % n];
+  for (const k in a) out[k] = a[k] + (b[k] - a[k]) * f;
+  return out;
+}
+const _pr = {};
+/** (P11) Shredders' rail clip for each of our rail stances (the slides on one end: the boardslide's body over the end
+ * the old pose puts the hips over); the lipslide and the blunts are mirrored stances (the old pose's) */
+const RAIL_FOR = { '5050': '5050', boardslide: 'boardslide', noseslide: 'boardslide', tailslide: 'boardslide', nosepress: 'nosepress', tailpress: 'tailpress' };
+const RAIL_LOOP = 0.33; // s: one turn of their rail loops
+const BOARD = ['bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
 /** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
 export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
 
@@ -69,6 +86,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   const tgt = ch.target;
   const overT = {};
   // the phase clocks
+  let slashSide = 1;
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
   let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1;
@@ -93,7 +111,34 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     const air = s.mode === 'AIR';
     const tr = s.trick || {};
     let phase = 'ride';
-    if (cap) {
+    if (cap === 'press' && s.pressSide) {
+      // (P11) a press or a butter on the snow: Shredders' jibbingnose / jibbingtail (the board tipped 15 deg, its centre
+      // raised so the low end stays on the snow, the hips over the pressed end), and a butter leans into its turn as
+      // their jibbingnoseleft / right do. The ends are the board's (a switch rider's travel ends are swapped)
+      const nose = (s.pressSide === 'nose') !== !!s.switch;
+      mixP(sampleFrames(nose ? GD.nose : GD.tail, time / PRESS.LOOP, _pr), 1);
+      if (s.butter) mixP(nose ? (s.butter < 0 ? GD.noseL : GD.noseR) : (s.butter < 0 ? GD.tailL : GD.tailR), PRESS.BUTTER_LEAN);
+      want.reach = 0; want.squash = 0;
+      held = null;
+      phase = s.butter ? 'butter' : 'press';
+    } else if (cap === 'rail' && s.grind && RAIL_FOR[s.grind.style]) {
+      // (P11) on a rail: the board where the old pose has it (on the rail, across it for a boardslide), and on it
+      // Shredders' body for that stance, measured in their board's frame and turned with ours
+      capture(legacy.pose, caught);
+      for (const n of BOARD) want[n] = ANGLES.has(n) ? ch.x[n] + wrapA(caught[n] - ch.x[n]) : caught[n];
+      want.headP = caught.headP; want.headY = caught.headY;
+      sampleFrames(RD[RAIL_FOR[s.grind.style]], time / RAIL_LOOP, _pr);
+      const by = caught.bYaw, c = Math.cos(by), sn = Math.sin(by);
+      const slide = s.grind.style === 'noseslide' || s.grind.style === 'tailslide' ? caught.hipX : 0;
+      want.hipX = _pr.hipX * c + _pr.hipZ * sn + caught.bX + slide; want.hipZ = -_pr.hipX * sn + _pr.hipZ * c + caught.bZ;
+      want.hipY = _pr.hipY + caught.bY;
+      want.yaw = ch.x.yaw + wrapA(_pr.yaw + by - ch.x.yaw);
+      for (const n of ['twist', 'bend', 'lean', 'side']) want[n] = _pr[n];
+      for (const h of ['hL', 'hR']) { const x = _pr[h + 'x'], z = _pr[h + 'z']; want[h + 'x'] = x * c + z * sn; want[h + 'y'] = _pr[h + 'y']; want[h + 'z'] = -x * sn + z * c; }
+      want.reach = 0; want.squash = 0;
+      held = null;
+      phase = cap;
+    } else if (cap) {
       // (P3) a rail, press, butter, the lip, the tow, a wall ride or a hit's stagger: the old animator's shape for it,
       // read back as targets (capture.js), on this animator's springs
       capture(legacy.pose, caught);
@@ -135,7 +180,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       const wind = Math.max(charge, s.duck ? 1 : 0, (s.pull || 0) * 0.9, s.armed ? 1 : 0, s.zone ? 0.35 : 0);
       if (wind > 0.02) { mix(POSES.WINDUP, smooth01(wind)); phase = 'windup'; }
       // the slash
-      if (slashT < SEQ.SLASH) { mix(POSES.SLASH, Math.sin(Math.PI * Math.min(1, slashT / SEQ.SLASH)) * 1.0); phase = 'slash'; }
+      // (P11) Shredders' ridingSkidRight (toe) / ridingSkidLeft (heel) at their deepest, on the edge the slash turns on
+      if (slashT < SEQ.SLASH) { mixP(slashSide > 0 ? GD.slashToe : GD.slashHeel, Math.sin(Math.PI * Math.min(1, slashT / SEQ.SLASH))); phase = 'slash'; }
       // the landing: absorb, hold, then the STOMP's rebound or the recovery, then the ride
       if (landT < 2) {
         const hold = SEQ.LAND_HOLD[landGrade] ?? SEQ.LAND_HOLD.CLEAN;
@@ -369,7 +415,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
           if ((e.airTime ?? airTotal) < 0.35 && landGrade !== 'STOMPED') landGrade = 'HOP';
           break;
         case 'stomp': if (e.late && e.kind === 'STOMPED' && landT < 0.3) landGrade = 'STOMPED'; break;
-        case 'slash': slashT = 0; break;
+        case 'slash': slashT = 0; slashSide = lastEdge >= 0 ? 1 : -1; break;
         case 'touch': flinchT = 0; break;
         case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
         case 'trick-check': case 'trick-flourish': case 'grab-jam': case 'land-jam': checkT = 0; break;
@@ -407,7 +453,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       const g = held ? GRABS[held] : null;
       const hy = ch.x.headY, hr = LOOK.HEAD_RATE * Math.PI / 180 * Math.max(dt, s.rdt ?? 0);
       shownHeadY = first ? lookHead() : shownHeadY + clamp(lookHead() - shownHeadY, -hr, hr); ch.x.headY = shownHeadY;
-      solvePose(ch.x, mine, g);
+      ch.x.ground = !air; solvePose(ch.x, mine, g);
       ch.x.headY = hy;
       limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
       if (legacyW <= 0.001) { pose.copy(mine); return; }
