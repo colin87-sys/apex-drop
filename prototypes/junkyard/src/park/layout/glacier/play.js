@@ -80,6 +80,17 @@ export const PLAY = {
     endExclude: 2.0, // s the rail just left (by its end) stays excluded when transfer is on
     transfer: true, // the hop off a rail's end may lock a neighbouring rail (rail to rail); the engine hops off with no rails at all
   },
+  /** D19, predictive and smooth capture (sim/approachPredict.js; GLACIER.PLAY_PREDICT, env JJ_GLACIER_PREDICT=0 turns this layer off alone). While a rider closes on a rail or take-off its path
+   *  (a line on the ground, the ballistic arc in the air) is read `horizon` s ahead (at most `maxLen` m on the ground); the candidate the path passes closest to wins, the D18 score is the tie-break
+   *  (`wFit`), a switch needs a better score by `hyst` (no flicker). The capture is eased: the magnet's steering rate is `turnRate` (a player turns 2.4 rad/s at full steer), ramped in over `ramp` s;
+   *  the lock blends onto the rail over `blend` s (smooth-step in position, heading and speed: no pop). */
+  predict: {
+    horizon: 0.9, maxLen: 15, railLen: 5, // s and m of path read; m of rail read from the entry
+    wMiss: 0.5, free: 0.15, wTime: 0, wDy: 0.4, wFit: 1, // score: m per m of miss beyond `free`, per s to the closest approach, per m of height error there, the D18 fit score (m)
+    hyst: 0.6, // a switch of the chosen entry needs a score better by this
+    turnRate: 0.85, ramp: 0.25, // rad/s, s
+    blend: 0.16, // s
+  },
   /** The soft guide at the region's edge (rider.edgeAssist): the heading eases back inside from `range` m before the edge, to full steer at it, as at the hard edges. The fence
    *  (regionFences, drawn by render/props/glacier.js) stands on the same line. Nothing is solid and nothing is removed. */
   region: { range: 18, REGION },

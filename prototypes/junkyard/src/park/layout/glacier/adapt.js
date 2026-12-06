@@ -41,6 +41,8 @@ export const GLACIER = {
   /** The PLAY LAYER (layout/glacier/play.js): assists on top of the faithful geometry (hop-on reach, rail lock windows, magnets, the perimeter guide). One switch;
    *  off (JJ_GLACIER_PLAY=0) is the first pass exactly. Never touches a feature, the terrain or a collider. */
   PLAY_ASSIST: flag('JJ_GLACIER_PLAY', true),
+  /** D19: the predictive, smooth capture inside the play layer (sim/approachPredict.js; PLAY.predict). Off (JJ_GLACIER_PREDICT=0, or the play layer off) is the D18 layer exactly. */
+  PLAY_PREDICT: flag('JJ_GLACIER_PREDICT', true),
 };
 
 /** The design speed of a jump: the real speed whose flight meets the real landing at the smallest angle, mapped (AD1). */
