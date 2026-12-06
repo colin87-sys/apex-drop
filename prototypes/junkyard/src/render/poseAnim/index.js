@@ -25,7 +25,7 @@ const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); 
 
 /** Times (s) of the one-shot sequences. */
 /** m: the arms' balance drift in the air (each hand on a slow circle of this radius) */
-export const AIR_DRIFT = 0.15;
+export const AIR_DRIFT = 0.2;
 
 export const SEQ = {
   POP_UP: 0.1, // the pop pose holds this long, then the air takes over
@@ -117,8 +117,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         const sk = landGrade === 'SKETCHY' || landGrade === 'HARD';
         const deep = landGrade === 'STOMPED' ? 1.15 : landGrade === 'HARD' ? 1.2 : 1;
         if (landT < SEQ.LAND_IN + hold) {
-          mix(POSES.LAND, 1);
-          if (deep !== 1) { want.hipY -= 0.04 * (deep - 1) / 0.15; want.squash *= deep; }
+          // landStraight, or landStraightDeep for a STOMP or a hard landing; a hop barely folds
+          mix(deep !== 1 ? POSES.LAND_DEEP : POSES.LAND, landGrade === 'HOP' ? 0.45 : 1);
           if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22) ; want.hLy += 0.25 * Math.sin(landT * 18); want.hRy -= 0.25 * Math.sin(landT * 18); }
           // the board's settle is slower on a landing (Shredders' board position +0.3 s)
           setT({ bPitch: 0.3, bYaw: 0.3, bRoll: 0.3, hipY: 0.14 });
@@ -175,13 +175,15 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         const w = popT < SEQ.POP_UP ? 1 : 1 - smooth01((popT - SEQ.POP_UP) / SEQ.POP_OUT);
         mix(POSES.POP, w);
         // the arms lead the pop (Shredders: the leading arm 0.1 s ahead): the front arm and the hips faster
-        setT({ hipY: 0.11, hLa: 0.2, hLe: 0.2, hLr: 0.2, bPitch: 0.1, squash: 0.08 });
+        setT({ hipY: 0.14, hLa: 0.2, hLe: 0.2, hLr: 0.2, bPitch: 0.13, squash: 0.08 });
         if (w > 0.5) phase = 'pop';
       }
       // the balance drift: each hand circles slowly (a circle never stops, a sway does at its ends), so the figure is
       // never a statue in the air (J12)
       const dc = Math.cos(time * 4.4) * AIR_DRIFT, ds = Math.sin(time * 4.4) * AIR_DRIFT;
       want.hLy += ds; want.hLx += dc * 0.8; want.hRy += dc; want.hRx -= ds * 0.8; want.twist += 0.05 * Math.sin(time * 1.7);
+      // (and the knees: the board breathes under the body, Shredders' indyIdle drift)
+      want.bY += 0.025 * Math.sin(time * 3.1); want.lean += 0.06 * Math.sin(time * 2.3);
       // the reach for the landing (not while still turning: the rotation ends before it)
       const left = s.landLeft > 0 ? s.landLeft : s.airLeft;
       if (airTotal >= SEQ.PREPLAND_MIN_AIR && left > 0 && left < SEQ.PREPLAND && !g) {
@@ -193,6 +195,12 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
+    // the balance drift on the arcs themselves (an angle never runs into the reach's limits, so the hands keep moving
+    // wherever the pose puts them; out of phase between the arms)
+    if (air && !cap) {
+      tgt.hLa += 0.22 * Math.sin(time * 3.7); tgt.hLe += 0.18 * Math.cos(time * 3.7);
+      tgt.hRa += 0.22 * Math.sin(time * 3.3 + 1.3); tgt.hRe += 0.18 * Math.cos(time * 3.3 + 1.3);
+    }
     return phase;
   }
 
