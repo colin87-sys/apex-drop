@@ -45,11 +45,7 @@ function sampleFrames(tab, u, out) {
 const _pr = {};
 /** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
 export const GRAB_OUT = [0.12, 0.3];
-/** (P11) Shredders' rail clip for each of our rail stances (the slides on one end: the boardslide's body over the end
- * the old pose puts the hips over); the lipslide and the blunts are mirrored stances (the old pose's) */
-const RAIL_FOR = { '5050': '5050', boardslide: 'boardslide', noseslide: 'boardslide', tailslide: 'boardslide', nosepress: 'nosepress', tailpress: 'tailpress' };
 const RAIL_LOOP = 0.33; // s: one turn of their rail loops
-const BOARD = ['bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
 /** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
 export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
 
@@ -128,20 +124,16 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       want.reach = 0; want.squash *= 1 - k;
       held = null;
       phase = s.butter ? 'butter' : k < 0.5 ? 'windup' : 'press';
-    } else if (cap === 'rail' && s.grind && RAIL_FOR[s.grind.style]) {
-      // (P11) on a rail: the board where the old pose has it (on the rail, across it for a boardslide), and on it
-      // Shredders' body for that stance, measured in their board's frame and turned with ours
-      capture(legacy.pose, caught);
-      for (const n of BOARD) want[n] = ANGLES.has(n) ? ch.x[n] + wrapA(caught[n] - ch.x[n]) : caught[n];
-      want.headP = caught.headP; want.headY = caught.headY;
-      sampleFrames(RD[RAIL_FOR[s.grind.style]], time / RAIL_LOOP, _pr);
-      const by = caught.bYaw, c = Math.cos(by), sn = Math.sin(by);
-      const slide = s.grind.style === 'noseslide' || s.grind.style === 'tailslide' ? caught.hipX : 0;
-      want.hipX = _pr.hipX * c + _pr.hipZ * sn + caught.bX + slide; want.hipZ = -_pr.hipX * sn + _pr.hipZ * c + caught.bZ;
-      want.hipY = _pr.hipY + caught.bY;
-      want.yaw = ch.x.yaw + wrapA(_pr.yaw + by - ch.x.yaw);
-      for (const n of ['twist', 'bend', 'lean', 'side']) want[n] = _pr[n];
-      for (const h of ['hL', 'hR']) { const x = _pr[h + 'x'], z = _pr[h + 'z']; want[h + 'x'] = x * c + z * sn; want[h + 'y'] = _pr[h + 'y']; want[h + 'z'] = -x * sn + z * c; }
+    } else if (cap === 'rail' && s.grind && RD[s.grind.style]) {
+      // (P11, plan step 2) on a rail: Shredders' pose for every stance of the pad, board and body, measured in the
+      // rail's frame (the travel), so the board's yaw, pitch and place on the rail are theirs: across it for a
+      // boardslide, the other way for a lipslide and the blunts, one end on it for the slides. A crouch-scrub clip is
+      // one frame (held), a loop clip turns
+      const tab = RD[s.grind.style];
+      if (tab.length > 1) sampleFrames(tab, time / RAIL_LOOP, _pr); else Object.assign(_pr, tab[0]);
+      for (const n in _pr) if (n !== 'yaw') want[n] = ANGLES.has(n) ? ch.x[n] + wrapA(_pr[n] - ch.x[n]) : _pr[n];
+      want.yaw = ch.x.yaw + wrapA(_pr.yaw - ch.x.yaw);
+      capture(legacy.pose, caught); want.headP = caught.headP; want.headY = caught.headY;
       want.reach = 0; want.squash = 0;
       held = null;
       phase = cap;
@@ -400,10 +392,10 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     pose,
     legacy,
     get grabState() { return legacy.grabState; },
-    get mirrored() { return legacy.mirrored; },
+    get mirrored() { return !POSEANIM.ON && legacy.mirrored; },
     get flow() { return legacy.flow; },
     get trick() { return legacy.trick; },
-    get swapping() { return legacy.swapping; },
+    get swapping() { return !POSEANIM.ON && legacy.swapping; },
     get carveOut() { return legacy.carveOut; },
     clips: () => legacy.clips(),
     /** The figure's own squash (+) and stretch (-) for riderFrame's holder, 0 when the old pose shows. */
@@ -449,9 +441,9 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // where the old animator's shape is the target (P3: read back onto this animator's springs, capture.js)
       const cap = s.lip ? 'lip' : s.mode === 'GRIND' ? (s.grind && s.grind.kind === 'rail' ? 'rail' : 'tow') : s.press ? 'press'
         : s.wallLock ? 'wall' : hitT < SEQ.HIT_HOLD ? 'hit' : null;
-      // where its pose itself still shows: ANIM: OLD, and a mirrored stance (the lipslide, the blunts: the feet on
-      // the other bindings) or the feet swapping into one
-      const fallback = !POSEANIM.ON || legacy.mirrored || legacy.swapping;
+      // where its pose itself still shows: ANIM: OLD (every rail stance is Shredders' own now, plan step 2: the old
+      // pose's mirrored lipslide and blunts, and its feet swapping into them, no longer take over)
+      const fallback = !POSEANIM.ON;
       const phase = director(dt, s, cap);
       if (landGrade === 'HOP' && landT < 1) { /* a hop: half the fold */ }
       // the arms keep real time through hang time (the world slows, the balance does not freeze)
@@ -474,7 +466,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       blendPose(pose, mine, legacy.pose, legacyW);
       // a blend of two poses lets the feet drift off the bindings: lock them again
       // (the old pose's own stance: mirrored on a lipslide; not while it swaps its feet between the bindings)
-      if (!legacy.swapping) { const m = legacy.mirrored; ikFootToMount(pose, 'L', m ? 'bindBack' : 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', m ? 'bindFront' : 'bindBack', 1, 'board'); }
+      if (!api.swapping) { const m = api.mirrored; ikFootToMount(pose, 'L', m ? 'bindBack' : 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', m ? 'bindFront' : 'bindBack', 1, 'board'); }
     },
   };
   return api;
