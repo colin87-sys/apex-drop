@@ -16,6 +16,7 @@ import { makeObb, makeHull } from '../../../sim/convex.js';
 import { designSpeedOf } from './adapt.js';
 import { exitOf, makeRotOf } from '../real/lib.js';
 import { ceilingBodies } from '../real/ceilings.js';
+import { TAKEOFFS } from './data/takeoffs.real.js';
 
 const { instanceTriangles, instanceMesh } = makeMeshes({ MESHES, PATCHES: {} });
 const DEG = Math.PI / 180;
@@ -88,8 +89,9 @@ function bodyOf(p) {
 }
 const surf = (id, tri) => makeMeshSurface({ id, tri, strict: true });
 const SPHERE_NU = 192, SPHERE_NV = 96;
-function topTriangles(p) {
-  if (p.shape === 'mesh') return instanceTriangles(p.mesh, p.matrix);
+export function topTriangles(p) {
+  // a ground mesh (a take-off, a transition) keeps Float64 triangles: the take-off lip is read off its near-flat run, where 6e-5 m of Float32 rounding moves the launch point by centimetres
+  if (p.shape === 'mesh') return p.role === 'ground' ? instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9)) : instanceTriangles(p.mesh, p.matrix);
   if (p.shape === 'hull') return instanceTriangles(p.hull, p.matrix);
   if (p.shape === 'box') return tris9(boxCorners(p), BOX_IDX);
   if (p.shape === 'capsule') return null;
@@ -117,14 +119,25 @@ function afterOf(surface, c, rotDeg) {
   }
   return MAX;
 }
+/**
+ * The rider's kicker record of a take-off. Its launch point (c, lipY), heading (rot), width at the launch line (W), launch angle (lip) and H are the table data/takeoffs.real.js
+ * (tools/realmap/takeoffs-frozenwood.mjs): fitted to the record's own collider mesh from the spec's F11 fields (launch_point, heading, lip width), so that the take-off measure of
+ * PLAN D1 (the transition top, the angle over the 0.4 m before it, the skew of the line, the width at the launch line, H) returns the record's own numbers. A record the measure
+ * cannot settle on (PK-SOFTPEAK_TOP-01 and -02: a slab that falls away from its first metre, the measure's window edge follows the point) keeps the spec's fields.
+ */
 function gkick(rec, surface) {
-  const t = rec.takeoff, ds = designSpeedOf(rec);
-  const lp = t.launch_point_map, c = [lp[0], lp[1]], rot = rotOf(rec.heading_deg);
-  const L = Math.max(1, (t.transition_top?.t ?? 0) - (t.profile_t?.[0] ?? -5)), g = hfAt(c[0], c[1]);
+  const t = rec.takeoff, ds = designSpeedOf(rec), fit = TAKEOFFS[rec.id];
+  const lp = t.launch_point_map, L0 = Math.max(1, (t.transition_top?.t ?? 0) - (t.profile_t?.[0] ?? -5));
+  let c = [lp[0], lp[1]], rot = rotOf(rec.heading_deg), W = t.lip_width_m, lip = t.launch_angle_deg, lipY = lp[2], L = L0, H = Math.max(0, lp[2] - hfAt(c[0], c[1]));
+  if (fit) {
+    const r0 = rot * DEG;
+    L = Math.max(1, L0 + (fit.c[0] - c[0]) * Math.sin(r0) + (fit.c[1] - c[1]) * Math.cos(r0));
+    c = [fit.c[0], fit.c[1]]; rot = fit.rot; W = fit.W; lip = fit.lip; lipY = fit.lipY; H = fit.H;
+  }
   return {
-    id: rec.id, name: `${rec.id} ${rec.scene_name}`, c, L: +L.toFixed(3), W: t.lip_width_m, H: Math.max(0, lp[2] - g), lip: t.launch_angle_deg,
+    id: rec.id, name: `${rec.id} ${rec.scene_name}`, c, L: +L.toFixed(3), W, H, lip,
     rot, v: ds.v, vReal: ds.vReal, after: afterOf(surface, c, rot), alt: false, zone: rec.zone, noProps: true, turned: true, mesh: true,
-    exact: rec.grade === 'EXACT', approx: approxOf(rec), grade: rec.grade, src: rec.id, lipY: lp[2], deck: t.deck_length_m,
+    exact: rec.grade === 'EXACT', approx: approxOf(rec), grade: rec.grade, src: rec.id, lipY, deck: t.deck_length_m, fitted: !!fit,
   };
 }
 
