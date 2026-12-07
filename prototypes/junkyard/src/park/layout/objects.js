@@ -159,18 +159,11 @@ spray('Y-LU3', 'Luge banner, bank 3', 'banner', 'LUB3', [-98.7, 1399], { phase: 
 spray('Y-CT1', 'Backstop: the snowed-in parked car on the deck', 'car', 'CTQ1', [151.5, 716], { reach: 6 });
 
 // ---------------- PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.2 to 3.5, stage N1) ----------------
-// A GOLD arc beside each plain arc (rule P1: PLAIN with a GOLD partner): five tokens on the PERFECT POP flight of the
-// same kicker, where that flight is 2.4 m or more from the no-pop and plain-pop rides (rule P2, SEP_MIN_ARC), so only
-// a PERFECT POP collects it. `set` is the plain arc's id: the pair counts once in the verb-variety rule (O4).
-// tools/fit-objects.mjs fits the tokens to the PERFECT POP ride (x and h; pz is chosen here).
-scrap('S-WR1-G', 'Windlip gold arc', 'WRC', [[0, 150, 10.2], [0, 151.8, 9.3], [0, 153.6, 8.2], [0, 155.4, 7.1], [0, 157.2, 4.7]], { tier: 'gold', set: 'S-WR1' });
-scrap('S-YD1-G', 'Scoop gold arc', 'YDK1', [[-115.7, 214, 21.9], [-115.6, 217.2, 22.9], [-115.5, 220.4, 23.2], [-115.5, 223.6, 23.1], [-115.4, 226.8, 22.5]], { tier: 'gold', set: 'S-YD1' });
-scrap('S-BC1-G', 'Wedge gold arc', 'CTK1', [[114.8, 221, 17.7], [114.8, 224.1, 18.8], [114.8, 227.2, 19.3], [114.8, 230.3, 19.3], [114.8, 233.4, 18.7]], { tier: 'gold', set: 'S-BC1' });
-scrap('S-TR1-G', 'Fence Hopper gold arc', 'TRK1', [[-85.4, 1270, 18.4], [-85.4, 1273.7, 19.3], [-85.4, 1277.4, 19.7], [-85.3, 1281.1, 19.6], [-85.3, 1284.8, 18.9]], { tier: 'gold', set: 'S-TR1' });
-scrap('S-PL1-G', 'King Three gold arc', 'PLX3', [[0, 1426, 20.6], [0, 1429.1, 21.2], [0, 1432.2, 21.3], [0, 1435.3, 20.8], [0, 1438.4, 19.8]], { tier: 'gold', set: 'S-PL1' });
-scrap('S-PL2-G', 'King Three far gold arc', 'PLK4', [[23.9, 1424, 12.9], [23.9, 1427, 13.9], [23.8, 1430, 14.3], [23.8, 1433, 14.3], [23.7, 1436, 13.8]], { tier: 'gold', set: 'S-PL2' });
-scrap('S-LS1-G', 'Chute gold arc', 'LSK2', [[0, 1944, 15.6], [0, 1948, 16.3], [0, 1952, 16.6], [0, 1956, 16.5], [0, 1960, 16.1]], { tier: 'gold', set: 'S-LS1' });
-scrap('S-LS2-G', 'Last Send gold arc', 'LSK1', [[0, 2111, 38.8], [0, 2114.2, 38.6], [0, 2117.4, 37.9], [0, 2120.6, 36.5], [0, 2123.8, 34.7]], { tier: 'gold', set: 'S-LS2' });
+// The eight GOLD arcs that sat above the plain arcs (S-WR1-G to S-LS2-G) were removed by the target layer
+// (fun-research/TARGET_LAYER_PLAN.md v2, section 3.5, owner's approval): every Yard jump carries one trail of tokens,
+// the plain arc on the ride line. The four GOLD targets that are one prop with an under and an over side stay
+// (V-YD2-G, V-YD3-G, V-PL1-G, V-PL2-G); the gold-arc code (`tier: 'gold'` in the sensor and the score, goldDots)
+// stays for the other maps (Glacier's PERFECT POP arcs, src/park/targets/glacier.js).
 
 // ---------------- Side-hit markers: a reason and a tap for eight existing side wedges (alt options) -------------
 // fitted by rule from the wedge's lip (SIDE_HIT: 1.3 m toward the line, 2.5 m past the lip, top 1.2 m);
