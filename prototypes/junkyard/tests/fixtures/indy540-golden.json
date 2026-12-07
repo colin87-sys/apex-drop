@@ -1,0 +1,33 @@
+{
+ "map": "indy540",
+ "points": 20000,
+ "terrainHash": "aaa97631fade5fe335fc27eda09502a240192134f213f6f8c7511eed25540ec7",
+ "sample": [
+  -176.01832951259888,
+  -176.01832951259888,
+  99,
+  -435.5395951521951,
+  99
+ ],
+ "lists": {
+  "RAILS": "c69cf3bfc4938c80516e5fb78f4d4582c6b3c5131cd178da2c4a45ed1229ec91",
+  "KICKERS": "9eea19fffc137fc32b9630590158c177171683ad4c7f9228ec0add64c744990e",
+  "COLLIDERS": "0d4fa33c83268ce643910998e6c1fd3192a1137b20f9496d001ac8f495ac2fe1",
+  "MANIFEST": "c6d5a32066cf2af2307517ef4268b73d93dc237e2956131bafd542864c21e4dc"
+ },
+ "counts": {
+  "RAILS": 29,
+  "KICKERS": 19,
+  "COLLIDERS": 390,
+  "MANIFEST": 259
+ },
+ "ride": {
+  "hash": "3761f9dc5bb597a32bab25575a442311c9633903cab435b3afeee1e268ffa5be",
+  "events": 2959117665,
+  "x": 0.11500080152201562,
+  "y": -354.57616574175756,
+  "z": 824.2153750702535,
+  "respawns": 0,
+  "takeoffs": 19
+ }
+}
