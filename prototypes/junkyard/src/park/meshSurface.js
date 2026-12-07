@@ -16,6 +16,7 @@
 export const CELL = 2;
 export const EDGE = 1e-6;
 export const MARGIN = 1e-3;
+const STRICT_MARGIN = 1e-5; // m: the loose pass of a strict surface (REVIEW_C 6.4 B): a point 0.1 to 0.9 mm outside a thin box's plan edge is not a top
 const STEEP_NY = 0.3;
 const MIN_AREA2 = 1e-12; // twice the plan area under which a triangle is vertical in plan
 
@@ -87,7 +88,7 @@ function withinMargin(tri, o, px, pz) {
   for (let e = 0; e < 3; e++) {
     const a = o + e * 3, b = o + ((e + 1) % 3) * 3, ax = tri[a], az = tri[a + 2], dx = tri[b] - ax, dz = tri[b + 2] - az, l2 = dx * dx + dz * dz;
     const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
-    if (Math.hypot(px - ax - dx * t, pz - az - dz * t) <= MARGIN) return true;
+    if (Math.hypot(px - ax - dx * t, pz - az - dz * t) <= STRICT_MARGIN) return true;
   }
   return false;
 }

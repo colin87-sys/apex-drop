@@ -327,7 +327,8 @@ export function launchShape(x, z, v, vyGround) {
   return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z));
 }
 
-const ROOF_HEAD = 1.7; // m: feet to head (COLLIDE.BODY_LEN)
+const ROOF_HEAD = PARAMS?.meshRoofs ? COLLIDE.BODY_LEN + COLLIDE.BODY_R : 1.7; // m: feet to the top of the head. 2.0 on a map with roofs (the body capsule's own reach, REVIEW_C 6.4 D); 1.7 on the others (they have no roofs)
+const HAS_CEIL = !!PARAMS?.meshRoofs;
 const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's surface is on it, not under it
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
@@ -591,6 +592,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (Math.abs(diff) > (ov?.cone ?? pm.railCone) || Math.abs(wrap(e.dir - r.heading)) > (ov?.align ?? pm.railAlign)) continue;
       } else if (Math.abs(diff) > ((e.tf && PLAY?.magnet?.kickCone) || RIDE.MAGNET_CONE)) continue;
       if (pm) lat = Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)); // a rail's: how far its entry lies from the heading line
+      if (pm && pm.railSide !== undefined && lat > pm.railSide) continue; // a rail entry further than railSide m off the heading line does not pull (REVIEW_C 6.4 C; only a map that sets it)
       if (e.tf || pm) { // a neighbour's magnet at 7 to 8 m must not capture a rider standing on another kicker's own line
         const hd = Math.abs(diffDir(e)), tol = pm ? 0.4 : 0.05;
         if (PLAY?.choose) { // play assist (choose): the best fit by score (lateral offset, heading error, nearer ahead), kickers and rails alike
@@ -989,8 +991,36 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
   }
 
+  /** REVIEW_C 6.4 E: headroom at (x, z) for feet at footY: the lowest roof underside (a CEIL plane whose plan triangle holds the point) over the feet, less footY; Infinity with none. */
+  function headroom(x, z, footY) {
+    let h = Infinity;
+    for (const w of wallsNear(z)) {
+      if (!w.ceil || x < w.px0 || x > w.px1 || z < w.pz0 || z > w.pz1) continue;
+      const t = Math.min(w.y1, Math.max(w.y0, w.ceil[0] * x + w.ceil[1] * z + w.ceil[2]));
+      if (footY < t - ROOF_BELOW && gapTo(w, x, z) <= 0.02) h = Math.min(h, t - footY);
+    }
+    return h;
+  }
+  /** A step that goes to a point with less headroom than a body needs, and less than where it stands, is not made: the move slides in the direction in which the headroom does not shrink (or stays).
+ *  The plan-polygon ceiling walls (objectHit) stay behind it as the backstop for a rider that arrives from the air or is already inside a triangle (measured: 24 penetrating steps of 96,000 with the walls alone, 365 with the height test alone, 11 with both). */
+  function ceilingStep(ox, oz, nx, nz, footY) {
+    if (!HAS_CEIL) return null;
+    const fy = Math.min(footY, groundAt(nx, nz)), hn = headroom(nx, nz, fy);
+    if (hn >= ROOF_HEAD) return null;
+    const ho = headroom(ox, oz, Math.min(footY, groundAt(ox, oz)));
+    if (hn >= ho - 1e-6) return null;
+    const mx = nx - ox, mz = nz - oz, L = Math.hypot(mx, mz) || 1;
+    let best = [ox, oz], bh = ho;
+    for (const sgn of [1, -1]) {
+      const qx = ox - mz * sgn, qz = oz + mx * sgn, hq = headroom(qx, qz, Math.min(footY, groundAt(qx, qz)));
+      if (hq >= bh + 1e-6 || (hq >= ROOF_HEAD && bh < ROOF_HEAD)) { best = [ox + (qx - ox) * 1, oz + (qz - oz) * 1]; bh = hq; }
+    }
+    return [best[0], best[1], true];
+  }
   /** Never move into a box whose top is out of reach: slide along its wall instead. */
   function blockSolids(ox, oz, nx, nz, footY) {
+    const cs = ceilingStep(ox, oz, nx, nz, footY);
+    if (cs) return cs;
     // physics audit C3: never into an object that stands on the snow; slide along its face, and a hard hit is a smack
     if (DEFLECT.LAW) {
       const h = objectHit(ox, oz, nx, nz, footY);

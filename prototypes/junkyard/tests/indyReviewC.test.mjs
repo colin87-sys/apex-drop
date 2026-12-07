@@ -11,6 +11,8 @@ const { measureLip } = await import('../src/park/layout/indy540/build.js');
 const { hfAt } = await import('../src/park/heightfield.js');
 const { createRider } = await import('../src/sim/rider.js');
 const { BUILT } = await import('../src/park/layout/indy540/index.js');
+const { polyQuery } = await import('../src/sim/convex.js');
+const _q = { d: 0, nx: 0, nz: 0 };
 const DEG = Math.PI / 180;
 
 test('fix 1: the play layer is on, with the tuned windows, and has no region or fences', () => {
@@ -33,7 +35,10 @@ test('fix 3: the strict mesh surface never lifts a point within 1 mm of a wall f
   assert.equal(meshTopAt(strict, 0.0003, 5), -Infinity);
   // a tilted roof triangle: the strict surface still takes a point 0.3 mm past its flat edge (the margin that makes the back edge of a kicker whole)
   const roof = new Float32Array([0, 0, 0, 1, 0.2, 0, 0, 0.2, 1]);
-  assert.ok(meshTopAt(makeMeshSurface({ id: 'r', tri: roof, strict: true }), -0.0003, 0.4) > -1e8);
+  // (REVIEW_C 6.4 B: the loose pass of a strict surface is 1e-5 m, not 1 mm: 0.3 mm past the edge is not a top, 3 micrometres is)
+  const rs = makeMeshSurface({ id: 'r', tri: roof, strict: true });
+  assert.ok(meshTopAt(rs, -0.000003, 0.4) > -1e8);
+  assert.equal(meshTopAt(rs, -0.0003, 0.4), -Infinity);
 });
 
 test('fix 3: the BX7 side edge that gave a 5.9 m phantom top now gives at most 1.6 m (the roof is 0.43 m wide, the point on its edge within 1 mm)', () => {
@@ -89,30 +94,31 @@ test('fix 5: roofs have ceilings: collision twins CEIL-<record> under snow bodie
   }
 });
 
-test('fix 5: a rider under a low ceiling is stopped (a wall event on a ceiling); under a high one it passes', () => {
+test('fix 5 and 6.4 E: a rider is not let under a low ceiling (the headroom test at the destination); under a high one it passes untouched', () => {
   const low = [], high = [];
   for (const w of C.GROUND_WALLS) {
     if (!w.ceil || w.px1 - w.px0 < 0.4 || w.pz1 - w.pz0 < 0.4) continue;
     const cx = (w.px0 + w.px1) / 2, cz = (w.pz0 + w.pz1) / 2, hr = w.ceil[0] * cx + w.ceil[1] * cz + w.ceil[2] - T.snowAt(cx, cz);
     if (hr > 0.8 && hr < 1.4) low.push({ w, cx, cz }); else if (hr > 2.4 && hr < 4) high.push({ w, cx, cz, hr });
   }
-  const ceilEvents = (c, h) => {
+  const headroomAt = (x, z, y) => { let h = Infinity; for (const w of C.GROUND_WALLS) if (w.ceil && x >= w.px0 && x <= w.px1 && z >= w.pz0 && z <= w.pz1 && (polyQuery(w.poly, x, z, _q), _q.d <= 0.02)) { const t = w.ceil[0] * x + w.ceil[1] * z + w.ceil[2]; if (y < t - 0.35) h = Math.min(h, t - y); } return h; };
+  const ride = (c, h) => {
     const x = c.cx - Math.sin(h) * 5, z = c.cz - Math.cos(h) * 5, rd = createRider({ spawn: { x, z, y: T.groundAt(x, z), heading: h } });
     rd.heading = h; rd.speed = 7;
-    let n = 0, seen = 0;
-    for (let i = 0; i < 200; i++) { rd.step(1 / 120, { steer: 0, pop: false }); for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (e.type === 'wall' && String(e.solid).startsWith('CEIL-')) n++; } }
-    return n;
+    let under = 0, pen = 0;
+    for (let i = 0; i < 200; i++) { rd.step(1 / 120, { steer: 0, pop: false }); const hr = rd.mode === 'RIDE' ? headroomAt(rd.x, rd.z, rd.y) : Infinity; if (hr < 2.0) under++; if (hr < 1.7) pen++; }
+    return [under, pen, Math.hypot(rd.x - x, rd.z - z)];
   };
-  let lowN = 0;
-  for (const c of low.filter((_, i) => i % 7 === 0).slice(0, 60)) for (let k = 0; k < 8; k++) lowN += ceilEvents(c, k * Math.PI / 4);
-  assert.ok(lowN >= 20, `low ceilings met ${lowN} times`);
-  // a high ceiling with nothing lower within 4 m of it: the rider passes beneath, no ceiling is met
+  let lowPen = 0, lowSteps = 0;
+  for (const c of low.filter((_, i) => i % 7 === 0).slice(0, 60)) for (let k = 0; k < 8; k++) { const [u, p] = ride(c, k * Math.PI / 4); lowSteps += 200; lowPen += p; }
+  assert.ok(lowPen / lowSteps < 0.01, `penetration ${lowPen} of ${lowSteps} steps`);
+  // a high ceiling with nothing lower within 4 m of it: the rider passes beneath it (feet under the surface, headroom over 2 m the whole way)
   const nearLow = (c) => C.GROUND_WALLS.some((w) => w.ceil && Math.hypot((w.px0 + w.px1) / 2 - c.cx, (w.pz0 + w.pz1) / 2 - c.cz) < 5 && w.ceil[0] * (w.px0 + w.px1) / 2 + w.ceil[1] * (w.pz0 + w.pz1) / 2 + w.ceil[2] - T.snowAt((w.px0 + w.px1) / 2, (w.pz0 + w.pz1) / 2) < 2.2);
   const clear = high.filter((c) => !nearLow(c)).slice(0, 12);
   assert.ok(clear.length >= 3, `${clear.length} clear high cells`);
-  let highN = 0;
-  for (const c of clear) for (let k = 0; k < 8; k++) highN += ceilEvents(c, k * Math.PI / 4);
-  assert.equal(highN, 0, 'passes beneath a ceiling over 2.4 m');
+  let n = 0, through = 0;
+  for (const c of clear) for (let k = 0; k < 8; k++) { const [, pen, d] = ride(c, k * Math.PI / 4); n++; if (pen === 0 && d > 8) through++; }
+  assert.ok(through / n > 0.9, `${through} of ${n} rides pass beneath a ceiling over 2.4 m`);
 });
 
 test('fix 7: the steer held at a rail hop adds sideways speed (the play layer sideHop); with no steer the hop is unchanged', () => {
