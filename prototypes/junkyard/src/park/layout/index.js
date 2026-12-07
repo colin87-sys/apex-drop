@@ -102,3 +102,5 @@ export const STAMP_LINES = M.STAMP_LINES || [];
 export const MANIFEST = M.MANIFEST || [];
 export const FLAGS = M.FLAGS || [];
 export const DECALS = M.DECALS || [];
+// a map's own spawn list (src/park/spawnList.js reads it for the map menu; empty where a map has none)
+export const SPAWNS = M.SPAWNS || [];

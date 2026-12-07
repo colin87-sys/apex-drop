@@ -3,8 +3,17 @@
 // Precedence: env JJ_MAP (Node tests and tools) or globalThis.JJ_MAP, then a worker name 'jj-map:<id>' (the tile
 // worker has no page URL and no storage), then ?map=<id> (also written to storage), then storage, then 'junkyard'.
 export const MAPS = ['junkyard', 'glacier', 'indy540'];
-export const MAP_LABEL = { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY' };
+export const MAP_LABEL = { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD' };
 export const labelOf = (id) => MAP_LABEL[id] || String(id).toUpperCase();
+/** The map menu's card for each map (src/ui/mapMenu.js): a one-line description and an accent. A map without a row still gets a card (its label, a rotating accent). */
+export const MAP_INFO = {
+  junkyard: { blurb: 'Scrapyard snow park, three terraces', accent: '#FF2E88' },
+  glacier: { blurb: 'The Glacier, rebuilt from the game', accent: '#19D3F3' },
+  indy540: { blurb: 'Slopestyle course, start to finish', accent: '#FFC21A' },
+  frozenwood: { blurb: 'Free ride: forest, villages, four lifts', accent: '#B6F01E' },
+};
+const ACCENTS = ['#FF2E88', '#19D3F3', '#FFC21A', '#B6F01E', '#FF7A1A'];
+export const infoOf = (id) => ({ id, label: labelOf(id), blurb: '', accent: ACCENTS[Math.max(0, MAPS.indexOf(id)) % ACCENTS.length], ...(MAP_INFO[id] || {}) });
 export const MAP_KEY = 'junkyard-jam-map';
 const WORKER_PREFIX = 'jj-map:';
 const valid = (id) => (MAPS.includes(id) ? id : null);
@@ -51,7 +60,7 @@ export function setMapAndReload(id) {
   if (!inPage || !valid(id)) return;
   let stored = false;
   try { localStorage.setItem(MAP_KEY, id); stored = localStorage.getItem(MAP_KEY) === id; } catch (e) { /* private mode */ }
-  try { sessionStorage.setItem('jj-map-switched', id); } catch (e) { /* private mode */ } // the glacier opens its spawn map on arrival (game.js)
+  try { sessionStorage.setItem('jj-map-switched', id); } catch (e) { /* private mode */ } // the map menu opens again on arrival, on the spawn list (game.js)
   try {
     const u = new URL(location.href);
     u.searchParams.delete('map');

@@ -11,7 +11,6 @@
 //   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
-import { MAP_ID, NEXT_MAP, labelOf, setMapAndReload } from '../park/map.js';
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
@@ -112,6 +111,10 @@ const CSS = `
 #hud .grabhint .l { left: -78px; top: 0; } #hud .grabhint .r { left: 78px; top: 0; }
 #hud .grabhint .u::after { content: ' \\2191'; } #hud .grabhint .d::after { content: ' \\2193'; }
 #hud .grabhint .l::before { content: '\\2190 '; } #hud .grabhint .r::after { content: ' \\2192'; }
+#hud .windpips { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; pointer-events: none; }
+#hud .windpips.on { opacity: 1; }
+#hud .windpips i { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #fff; background: transparent; box-sizing: border-box; }
+#hud .windpips i.lit { background: #B6F01E; border-color: #B6F01E; }
 #hud .grabhint .cur { left: 0; top: -104px; font-size: 18px; font-family: "JJ Spray", system-ui, sans-serif; font-weight: normal; color: #B6F01E; background: var(--ink); padding: 4px 10px 3px; }
 #hud .chain .pips { margin-left: 6px; letter-spacing: 1px; font: 800 12px system-ui, sans-serif; }
 #hud .link { width: 132px; margin: 5px 0 0 auto; text-align: right; opacity: 0; transition: opacity 0.2s; }
@@ -193,6 +196,7 @@ const CSS = `
 #hud .paused button.restart { background: #fff; }
 #hud .paused button.howto { background: #B6F01E; }
 #hud .paused button.feel { background: #7FD8FF; }
+#hud .paused button.exit { background: #FF2E88; color: #fff; }
 /* v2-circles2 A2: SOUND / CUES / BUZZ, a second row of small buttons */
 #hud .paused .settings { display: flex; gap: 8px; margin-top: 10px; justify-content: center; }
 #hud .paused .settings button { font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; padding: 6px 10px 5px; background: #fff; }
@@ -315,7 +319,7 @@ export function createBandQueue(o = BAND) {
   return q;
 }
 
-export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, onSled = null, sticky = false, peakStyle } = {}) {
+export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSled = null, sticky = false, peakStyle } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -342,14 +346,14 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-    <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
+    <div class="windpips"></div><div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
     <div class="laneban"></div>
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small><small class="buildid">build ${BUILD_ID}</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2><small class="buildid">build ${BUILD_ID}</small>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="map">MAP: JUNKYARD</button>${MAP_ID === 'glacier' ? '<button class="spawnsel">SPAWN: START</button>' : ''}</div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="exit">&#9666; EXIT TO MAPS</button></div>
       <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button><button data-k="anim">ANIM: NEW</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
@@ -416,13 +420,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
   feelLabel(FEEL.PROFILE);
   feelBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); window.dispatchEvent(new Event('jj:feel-toggle')); });
   window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
-  // maps: the other map, from the pause menu. A change of map reloads the page (every park module caches its map at load)
-  const mapBtn = $('.map');
-  mapBtn.textContent = `MAP: ${labelOf(MAP_ID)}`;
-  mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(NEXT_MAP(MAP_ID)); });
-  // the Glacier's spawn selector (src/ui/spawnMap.js), from the pause menu (glacier only)
-  const spawnBtn = $('.spawnsel');
-  if (spawnBtn) spawnBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSpawns && onSpawns(); });
+  // EXIT TO MAPS: the map menu (src/ui/mapMenu.js, game.js), to change the map or the spawn point
+  $('.exit').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onMaps && onMaps(); });
   // v2-circles2 A2: the three settings cycle on a press (game.js keeps and saves them)
   const setBtns = [...root.querySelectorAll('.paused .settings button')];
   for (const b of setBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSetting && onSetting(b.dataset.k); });
@@ -432,7 +431,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
   const wallsEl = $('.score .walls'); let shownWalls = 0;
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
-  let trickTimer = 0, hintKey = '';
+  const windEl = $('.windpips');
+  let trickTimer = 0, hintKey = '', windKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   const runEl = $('.score .run span'), runMedal = $('.score .run em'), paceEl = $('.score .run .pace'), paceBar = $('.score .run .pace i');
@@ -615,7 +615,32 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
       hintCur.textContent = h.name;
       for (const [k, el] of Object.entries(hintDirs)) {
         if (h.labels && h.labels[k]) el.textContent = h.labels[k];
+        el.style.display = h.labels && !h.labels[k] ? 'none' : ''; // (a blank label hides its word: the live grab name alone)
         el.classList.toggle('sel', k === h.sel);
+      }
+    },
+    /**
+     * Throw and Hold E2: the winding thumb's pips, in an arc 46 px above it: `lit` of `max` (one more each half circle of a
+     * spin, circle of a flip). null hides them.
+     */
+    windPips(w) {
+      const key = w && w.max > 0 ? `${Math.round(w.at.x / 4)},${Math.round(w.at.y / 4)}|${w.lit}|${w.max}` : '';
+      if (key === windKey) return;
+      windKey = key;
+      windEl.classList.toggle('on', !!key);
+      if (!key) return;
+      const n = Math.min(8, w.max);
+      while (windEl.children.length < n) windEl.appendChild(document.createElement('i'));
+      const x = Math.min(innerWidth - 60, Math.max(60, w.at.x)), y = Math.max(70, w.at.y - 46);
+      windEl.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+      for (let i = 0; i < windEl.children.length; i++) {
+        const el = windEl.children[i];
+        el.style.display = i < n ? '' : 'none';
+        if (i < n) {
+          const a = n === 1 ? 0 : -0.9 + (1.8 * i) / (n - 1); // radians off straight up, an arc
+          el.style.left = `${(Math.sin(a) * 38).toFixed(1)}px`; el.style.top = `${(-Math.cos(a) * 14 + 14).toFixed(1)}px`;
+          el.classList.toggle('lit', i < w.lit);
+        }
       }
     },
     /** Fun pass 1e: the LINE link multiplier, its timer (0..1) and the lane's name. */
@@ -824,7 +849,6 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
     },
     lastTouchAt: -1,
     touchLatency: -1,
-    setSpawnLabel(name) { if (spawnBtn) spawnBtn.textContent = `SPAWN: ${String(name).toUpperCase()}`; },
     get promptVisible() { return !prompt.classList.contains('gone'); },
     showPause(on, spots) {
       paused.classList.toggle('show', on);

@@ -50,7 +50,7 @@
 // Pipe plan P4 (2.6): on the way up a wall, a flick away from it (on a wall on the rider's left: right or down-right;
 // on the right: left or down-left) or straight down is `push` (that direction), one step: the push-off (down: a
 // cutback). It is not a carve, a pre-wind or a slash there.
-import { BOOST, SET, AIRFLOW, PIPE } from '../config.js';
+import { BOOST, SET, AIRFLOW, PIPE, CONTROLS } from '../config.js';
 import { placeOf } from './gestures.js';
 
 export function createControl(source) {
@@ -61,14 +61,24 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     pressWas: null,
     input(r) {
+      // Throw and Hold (PLAN-popular-tricks D1): on when the config and the source (the game) both ask for it
+      const throwMode = !!(CONTROLS.THROW && source.throwOn && source.throwOn());
+      const wind = [];
+      let stickUp = false;
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false, sled = false;
       const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
+      let switchUp = false, railSpin = null, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
       // (or just back off its lip from a lip slash, or just past a carve's top, within LATE_POP: a flick read just after
       // still pushes)
       const wr = r.mode === 'RIDE' ? r.wallRide : null;
       const upWall = wr && (wr.ws > 0 || (wr.slash && r.time - wr.slash.t <= PIPE.LATE_POP) || (wr.topAt != null && r.time - wr.topAt <= PIPE.LATE_POP)) ? wr : null;
       for (const e of source.drain()) {
+        if (throwMode && r.mode === 'AIR') {
+          // in the air the right thumb throws (flick, wind) and the left thumb is the stick (tap, swipe, press)
+          if (e.type === 'wind') { wind.push(e.axis); continue; }
+          if (e.type === 'stick') { grabTap = { stick: e.dir }; c.lastTouch = r.time; continue; }
+          if (e.type === 'stick-up') { stickUp = true; continue; }
+        }
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
         if (e.type === 'press-kick') { if (r.mode === 'RIDE') pressKick = true; continue; }
         if (e.type === 'down') { land = true; continue; }
@@ -83,15 +93,22 @@ export function createControl(source) {
           c.lastTapAt = at;
         }
         if (e.type === 'tap') {
+          if (throwMode && r.mode === 'AIR') { grabTap = { stick: 'tap' }; continue; }
           const size = AIRFLOW.TAP_GRAB && r.mode === 'AIR' && source.screen ? source.screen() : null;
           const place = size && Number.isFinite(e.x) ? placeOf(e.x, e.y, size) : null;
           if (place) grabTap = place;
           else if (r.mode === 'AIR') tap = true;
           else { pop = true; popTap = true; }
         } else if (e.type === 'flick') {
-          if (r.mode === 'AIR') flick = e.dir;
+          if (r.mode === 'AIR') { if (!(throwMode && e.side === 'hold')) flick = e.dir; }
           else if (r.mode === 'GRIND') {
             const rail = r.grind && r.grind.kind === 'rail';
+            // Throw and Hold on a rail (coin, 7 Dec): the hold thumb's side swipe is a lean (the slides), never a hop off; the
+            // throw thumb's side flick spins the rider ON the rail, half a turn a flick, until the rail's pop zone, where it
+            // spins him off as before
+            const side = e.dir === 'left' || e.dir === 'right' || e.dir === 'down-left' || e.dir === 'down-right';
+            if (throwMode && rail && e.side === 'hold' && (side || e.dir === 'up-left' || e.dir === 'up-right')) continue;
+            if (throwMode && rail && e.side !== 'hold' && side && !r.grind.zone) { railSpin = e.dir.includes('left') ? 'left' : 'right'; continue; }
             if (e.dir === 'down') { flipPress = rail; switchUp = rail; }
             else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
             else if (rail) flick = e.dir;
@@ -103,7 +120,7 @@ export function createControl(source) {
           } else {
             actions.push({ type: 'carve', dir: e.dir });
             if (e.press) butter = e.dir.includes('left') ? 'left' : 'right';
-            else if (e.quiet !== false) preFlick = e.dir; // a swipe in a run of steering is not a pre-wind
+            else if (e.quiet !== false && !(throwMode && e.side === 'hold')) preFlick = e.dir; // (Throw and Hold: a steering swipe is no pre-wind) // a swipe in a run of steering is not a pre-wind
           }
         }
       }
@@ -115,11 +132,12 @@ export function createControl(source) {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost, sled,
         press: source.press ? source.press() : false,
         pressDir: pd,
-        popPress, switchUp, butter, preFlick, release, pressKick, grabTap, push,
+        popPress, switchUp, railSpin, butter, preFlick, release, pressKick, grabTap, push,
         grabCell: source.grabCell ? source.grabCell() : null,
-        hold: source.holding ? source.holding() : false,
+        hold: source.holding && !(throwMode && r.mode === 'AIR') ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
         // control review C2: with grabDir in the source, tricks.js names the grab by board geometry (grabOf)
+        ...(throwMode ? { throwMode: true, wind, stickUp } : {}),
         ...(source.grabDir ? { grabDir: source.grabDir(), grabPlace: source.grabPlace ? source.grabPlace() : null } : {}),
       };
     },

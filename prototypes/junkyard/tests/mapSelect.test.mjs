@@ -93,7 +93,7 @@ test('M8: indy540 resolves from env, worker name, ?map=, #map-indy540 and storag
 test('M8: the chip cycles junkyard > glacier > indy540 > junkyard and labels read 540 INDY', () => {
   assert.equal(NEXT_MAP('junkyard'), 'glacier'); assert.equal(NEXT_MAP('glacier'), 'indy540'); assert.equal(NEXT_MAP('indy540'), 'junkyard');
   assert.equal(OTHER_MAP, NEXT_MAP);
-  assert.deepEqual(MAP_LABEL, { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY' });
+  assert.deepEqual(MAP_LABEL, { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD' });
   assert.equal(labelOf('indy540'), '540 INDY');
 });
 test('M8: a 540 best is stored in save.maps.indy540 and leaves the others unchanged', () => {

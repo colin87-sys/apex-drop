@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -53,7 +53,11 @@ import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
-import { GLACIER_SPAWNS, chosenSpawnId, spawnPoint, SPAWN_KEY } from './park/layout/glacier/spawns.js';
+import { GLACIER_SPAWNS } from './park/layout/glacier/spawns.js';
+import { spawnsOf, chosenSpawn, spawnAt, spawnKey } from './park/spawnList.js';
+import { MAPS, infoOf, setMapAndReload } from './park/map.js';
+import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
+import { createMapMenu } from './ui/mapMenu.js';
 import { LINES as G_LINES, LIFT as G_LIFT } from './park/layout/glacier/index.js';
 import { regionAt as gRegionAt } from './park/layout/glacier/play.js';
 import { createSpawnMap } from './ui/spawnMap.js';
@@ -66,7 +70,7 @@ const tmpV = new THREE.Vector3();
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
 const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
 import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
-import { grabOf, grabLabel } from './sim/tricks.js'; // control review C2: grabs by place
+import { grabOf, grabLabel, stickGrab } from './sim/tricks.js'; // control review C2: grabs by place
 
 const _zl = [0, 0];
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
@@ -75,11 +79,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   // (the glacier has no Scrap Garden: those params fall back to the summit and the main line)
   const gardenLine = MAP_ID === 'junkyard' && (['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || ''));
   const summit = MAP_ID !== 'junkyard' || (params.get('start') !== 'garden' && !gardenLine);
-  // the Glacier's spawn points (src/park/layout/glacier/spawns.js): ?spawn=<id> or the saved choice; 'start' is the crest start
+  // every map's spawn points (src/park/spawnList.js; the Glacier's are the game's own): ?spawn=<id> or the saved choice
+  // for this map; the first is the map's default start. ?start=garden / ?line= on map 1 still start in the Garden.
   const storage = (() => { try { return window.localStorage; } catch (e) { return null; } })();
-  const spawnById = (id) => GLACIER_SPAWNS.find((s) => s.id === id);
-  let spawnId = MAP_ID === 'glacier' ? chosenSpawnId({ search: typeof location !== 'undefined' ? location.search : '', storage }) : 'start';
-  const spawnOf = (id) => (MAP_ID === 'glacier' && id !== 'start' ? spawnPoint(spawnById(id), groundAt) : SUMMIT_SPAWN);
+  const SPAWN_LIST = spawnsOf(MAP_ID, { layoutSpawns: LAYOUT_SPAWNS, park: LAYOUT_PARK });
+  const DEFAULT_SPAWN = SPAWN_LIST[0].id;
+  const spawnById = (id) => SPAWN_LIST.find((s) => s.id === id);
+  let spawnId = summit ? chosenSpawn(MAP_ID, SPAWN_LIST, { search: typeof location !== 'undefined' ? location.search : '', storage }) : (spawnById('garden') ? 'garden' : DEFAULT_SPAWN);
+  const spawnOf = (id) => (id === DEFAULT_SPAWN || !spawnById(id) ? SUMMIT_SPAWN : spawnAt(spawnById(id), groundAt));
   let SPAWN = summit ? spawnOf(spawnId) : GARDEN_SPAWN;
   const rider = createRider({ spawn: params.has('spawn') || params.has('t') || params.get('play') === '1' ? SPAWN : (summit ? SUMMIT_SPAWN : GARDEN_SPAWN) }); // (the title ride starts on the crest)
   const LINE_ALIAS = { centre: 'gardenCentreLap', left: 'gardenLeftLap', right: 'gardenRightLap' };
@@ -171,7 +178,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), onSpawns: () => openSpawns(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), onMaps: () => openMaps(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
@@ -179,15 +186,21 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     lift: (() => { const st = G_LIFT.stations || []; const a = st.find((q) => q.id === 'LST_T') || st[0], b = st.find((q) => q.id === 'LST_B'); return a && b ? [[a.px, a.pz], [b.px, b.pz]] : null; })(),
     where: () => ({ x: rider.x, z: rider.z }),
     onPick: (id) => pickSpawn(id),
-    onClose: () => { if (game.paused) hud.showPause(true); },
+    onClose: () => mapMenu.open(spawnId), // (opened from the map menu: back to it)
   }) : null;
-  if (spawnMap) hud.setSpawnLabel(spawnById(spawnId).name);
-  /** Pick a Glacier spawn: saved, used by RESTART from now on, and the rider goes there now (the run starts if it had not). */
+  // the map menu (src/ui/mapMenu.js): every map, and this map's spawns. From the title's map chip and the pause menu's EXIT TO MAPS
+  const mapMenu = createMapMenu({
+    maps: MAPS.map(infoOf), current: MAP_ID, spawns: SPAWN_LIST,
+    onSpawn: (id) => pickSpawn(id),
+    onMap: (id) => setMapAndReload(id),
+    onClose: () => { if (game.paused) hud.showPause(true); },
+    onMapView: spawnMap ? () => spawnMap.open(spawnId) : null,
+  });
+  /** Pick a spawn: saved for this map, used by RESTART from now on, and the rider goes there now (the run starts if it had not). */
   function pickSpawn(id) {
     if (!spawnById(id)) return;
-    spawnId = id; SPAWN = spawnOf(id);
-    try { storage?.setItem(SPAWN_KEY, id); } catch (e) { /* private mode */ }
-    hud.setSpawnLabel(spawnById(id).name);
+    spawnId = id; SPAWN = spawnOf(id); mapMenu.spawnId = id;
+    try { storage?.setItem(spawnKey(MAP_ID), id); } catch (e) { /* private mode */ }
     shell.setSpawnName(spawnById(id).name);
     record({ type: 'spawn-pick', id });
     if (!game.playing) start();
@@ -200,7 +213,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { duck: false, grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
+  const hintTally = { duck: false, grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0, plainSpins: 0, plain360: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -219,7 +232,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.type === 'wall' && e.kind === 'carve' && e.top >= 0.6 * e.height && ++H.highCarves >= 2) hint('push');
     if (e.type === 'takeoff') H.pushed = e.kind === 'push';
     if (e.type === 'land' && H.pushed) { H.pushed = false; hint('plant'); }
-    if (e.type === 'trick-refused' && e.why === 'axis' && ++H.axis >= 2) hint('axis'); // one rotation at a time
+    if (e.type === 'trick-refused' && e.why === 'axis' && !CONTROLS.THROW && ++H.axis >= 2) hint('axis'); // one rotation at a time
+    if (CONTROLS.THROW && e.type === 'land' && e.tricks) {
+      // Throw and Hold: the left thumb after a long air with no grab, the cork after the second plain spin, the wind after the third 360
+      const spins = e.tricks.filter((t) => t.family === 'spin');
+      if (e.airTime > 1 && !e.tricks.some((t) => t.family === 'grab')) hint('grab');
+      if (spins.length && ++H.plainSpins >= 2) hint('axis');
+      if (spins.some((t) => /\b360$/.test(t.name)) && ++H.plain360 >= 3) hint('wind');
+    }
     if (e.type === 'takeoff' && e.kind === 'quarter' && e.pop && WALL_GEOM[e.from] && !(e.set && e.set.dir) && ++H.pipePops >= 3) hint('pipeSpin');
   }
   /** Each frame: the hints that wait on a state rather than an event. */
@@ -230,7 +250,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (g && !g.spin && g.halves === 0 && g.t > 0.5) hint('butter');
     // (pipe plan P3: never on a pipe wall or its floor: the pipe's own hints teach it)
     if (score.line && rider.mode === 'RIDE' && !g && !rider.wallRide && !pipeFloorAt(rider.x, rider.z) && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
-    if (rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
+    if (!CONTROLS.THROW && rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
     // controls plan v3: a rider over 79 km/h on the snow for 2 s who has not checked this run is shown the slash
     H.fastT = rider.mode === 'RIDE' && rider.speedKmh() > 79 ? H.fastT + 1 / 60 : 0;
     if (H.fastT > 2 && !H.checks) { hint('check'); H.fastT = 0; }
@@ -239,10 +259,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     H.duck = !!rider.popPrep;
   }
   function openGuide() { hud.showPause(false); guide.show(); }
-  function openSpawns() { if (!spawnMap) return; hud.showPause(false); spawnMap.open(spawnId); }
-  const shell = createShell(hud, { title: titleMode, save, onSpawns: spawnMap ? () => spawnMap.open(spawnId) : null, spawnName: spawnMap ? spawnById(spawnId).name : '' });
-  // arriving on the glacier from the start screen's map switch: the spawn map opens at once
-  if (spawnMap && titleMode) { let sw = null; try { sw = sessionStorage.getItem('jj-map-switched'); sessionStorage.removeItem('jj-map-switched'); } catch (e) { sw = null; } if (sw === 'glacier') setTimeout(() => spawnMap.open(spawnId), 300); }
+  function openMaps() { hud.showPause(false); mapMenu.open(spawnId); }
+  const shell = createShell(hud, { title: titleMode, save, onMaps: () => mapMenu.open(spawnId), spawnName: spawnById(spawnId).name, spawnCount: SPAWN_LIST.length });
+  // arriving from the map menu's RIDE <MAP>: the menu opens again on this map's spawns (when it has a choice)
+  { let sw = null; try { sw = sessionStorage.getItem('jj-map-switched'); sessionStorage.removeItem('jj-map-switched'); } catch (e) { sw = null; } if (sw === MAP_ID && titleMode && SPAWN_LIST.length > 1) setTimeout(() => mapMenu.open(spawnId), 300); }
   const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
   const tagsDone = new Set(progressOf(save, MAP_ID).tags);
   const runTags = new Set(), tagQueue = []; // fun pass 1f: the line tags sprayed this run, and those to show
@@ -279,6 +299,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     grabPlace: () => gestures.grabPlace(),
     // air plan G1: the screen, for the quarter a tap in the air touched (AIRFLOW.TAP_GRAB)
     screen: () => gestures.screen(),
+    // Throw and Hold: the right thumb throws and the left holds in the air (CONTROLS.THROW; control.js reads it)
+    throwOn: () => true,
   };
   const control = createControl(source);
 
@@ -294,7 +316,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     hitPause: 0, hang: 1, pipeCues: {}, // (pipe plan P3: MORE ANGLE and MORE SPEED shown so far)
     log: [], // recent events for tests and tools
     lineName: firstLine,
-    spawnMap, pickSpawn, get spawnId() { return spawnId; },
+    spawnMap, mapMenu, spawnList: SPAWN_LIST, pickSpawn, get spawnId() { return spawnId; },
   };
   // the snow streams and the near shadow follows this point (src/render/lookScene.js)
   scene.userData.focus = () => ({ x: rider.x, z: rider.z, heading: rider.mode === 'AIR' ? Math.atan2(rider.vx, rider.vz) : rider.heading });
@@ -318,8 +340,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     sfx.unlock();
     // the first ride on this device (not the tools' fast-forwards and driven pages): a glance at the gestures
     if ((titleMode || params.get('guide') === '1') && params.get('drive') !== '1' && guide.firstRun()) guide.show({ auto: true });
-    // a chosen Glacier spawn other than the crest: the run starts there (the title ride rode from the crest)
-    if (titleMode && spawnId !== 'start' && MAP_ID === 'glacier') rider.respawn('restart', SPAWN);
+    // a chosen spawn other than the default start: the run starts there (the title ride rode from the default)
+    if (titleMode && summit && spawnId !== DEFAULT_SPAWN) rider.respawn('restart', SPAWN);
     record({ type: 'start', t: rider.time });
   }
   if (params.get('play') === '1') start();
@@ -484,6 +506,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
       if (e.type === 'rail-mul') hud.note(`RAIL x${e.mul}`, 900);
       if (e.type === 'switch-up') hud.note('SWITCH-UP', 700);
+      // Throw and Hold: a spin on the rail (a throw-thumb side flick), named the way the air's are (right is BS)
+      if (e.type === 'rail-spin') { hud.note(`${e.dir === 'right' ? 'BS' : 'FS'} ${e.halves * 180} ON RAIL`, 800); haptics.pulse(8); }
       // trick depth stage 2: the ground tricks' names as they land
       if (e.type === 'press') hud.note(e.name, 900);
       if (e.type === 'ollie') hud.note(e.name, 700);
@@ -518,7 +542,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         barCtl.grab(!!e.peaked); // (its cue: the PERFECT GRAB chime, or the dull click of a plain grab)
         game.airGrab = e.name;
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
-        if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
+        if (e.place && !CONTROLS.THROW) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
       }
       if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
       if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
@@ -791,7 +815,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       game.bar = b.draw;
       game.peakUp = !!(circlesOn && b.draw && !b.draw.gone && b.draw.circles && b.draw.circles.peak);
       let corners = null;
-      if (game.barUp && game.bar.grab && !st.latches && AIRFLOW.TAP_GRAB && (!circlesOn || game.peakUp)) { // (circles: with the PEAK circle)
+      if (!CONTROLS.THROW && game.barUp && game.bar.grab && !st.latches && AIRFLOW.TAP_GRAB && (!circlesOn || game.peakUp)) { // (circles: with the PEAK circle)
         const toeRight = !st.switchAtTakeoff;
         corners = {};
         for (const row of ['top', 'bottom']) for (const col of ['left', 'right']) corners[row[0] + col[0]] = GRAB_SHORT[grabOf(null, { row, col }, toeRight)] || '';
@@ -842,7 +866,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) ring = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
       }
       const tst = rider.tricks.state;
-      shell.update({ mode: rider.mode, zoneAhead, ring, busy: rider.mode === 'AIR' && (tst.grabBlend > 0.05 || !!(tst.active && !tst.active.done)) });
+      shell.update({ mode: rider.mode, zoneAhead, ring, busy: rider.mode === 'AIR' && (tst.grabBlend > 0.05 || !!(tst.active && !tst.active.done) || (CONTROLS.THROW && (tst.latches > 0 || tst.grabHeld))) });
     }
     if (game.playing) hintStep();
     const tHud = performance.now();
@@ -864,8 +888,34 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
       // controls plan v3: on a rail the same four-way pad shows at the thumb: NOSE above, TAIL below, the slides beside it
       const jr = rider.jib && rider.jib.rail, railAt = !on && game.playing && rider.mode === 'GRIND' && jr && !jr.wall && rider.grind && rider.grind.kind === 'rail' ? gestures.anchorAt() : null;
-      hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) }
-        : railAt ? { at: railAt, sel: gestures.pressDir(), labels: RAIL_PAD, name: STYLE_NAMES[jr.stance] || '' } : null);
+      // Throw and Hold E2: the left thumb's stick shows NOSE, TAIL, MELON and MUTE round where it landed until a grab is taken
+      // (or the grab cut-off passes), then the live name of the grab, tweak included; the winding thumb's pips sit over it
+      let stickHint = null, windHud = null;
+      if (CONTROLS.THROW && game.playing && rider.mode === 'AIR') {
+        const so = gestures.stickAt();
+        if (so) game.stickOrigin = so;
+        const pk = rider.peakOf();
+        if (so && !st.latches && !(pk && rider.airTime > pk.cut)) {
+          stickHint = { at: so, sel: null, name: '', labels: { up: GRAB_SHORT.nose, down: GRAB_SHORT.tail, left: GRAB_SHORT[stickGrab('left', toeRight)], right: GRAB_SHORT[stickGrab('right', toeRight)] } };
+        } else if (st.latches && st.grab && game.stickOrigin) {
+          stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER), labels: { up: '', down: '', left: '', right: '' } };
+        }
+        // (Opus check: the trick line follows the tweak too, so a melon kept down reads "BS 540 · METHOD" like the stick's chip)
+        if (st.latched && st.grab && game.airGrab) {
+          const nm = grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER);
+          if (nm !== game.airGrab) { game.airGrab = nm; hud.trickName(game.airName ? `${game.airName} · ${nm}` : nm, '#B6F01E', '', 1400); }
+        }
+        const wa = gestures.windAt(), a = st.active && !st.active.done ? st.active : null;
+        if (wa && a && a.kind !== 'shifty' && a.axis === wa.axis) {
+          const tier = a.tier || SET.TIERS[SET.TIERS.length - 1];
+          windHud = a.axis === 'yaw'
+            ? { at: wa, lit: Math.round(a.target / Math.PI) - 2, max: Math.min(tier.halves, 8) - 2 }
+            : { at: wa, lit: Math.round(a.target / (2 * Math.PI)) - 1, max: tier.flips - 1 };
+        }
+      } else game.stickOrigin = null;
+      hud.windPips(windHud);
+      hud.grabHint(stickHint || (on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) }
+        : railAt ? { at: railAt, sel: gestures.pressDir(), labels: RAIL_PAD, name: STYLE_NAMES[jr.stance] || '' } : null));
       // the press, live: POP while crouching (its underline fills with the charge), the manual or the rail press as it counts
       let live = null;
       if (game.playing && rider.mode === 'RIDE' && rider.popPrep) { const ch = Math.min(1, rider.setView().charge); live = { name: 'POP', secs: -1, pts: 0, charge: ch, gold: ch >= 1 - 1e-6 }; }

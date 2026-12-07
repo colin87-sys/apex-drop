@@ -233,15 +233,21 @@ async function main() {
     report.checks.performance = { ...a, ...adaptReport };
     await ctx3.close();
 
-    // D3: the pause menu's MAP button stores the other map and the reload lands on it
+    // D3: the pause menu's EXIT TO MAPS opens the map menu; RIDE on another map stores it and the reload lands on it
     const ctx4 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const p4 = await ctx4.newPage();
     const mapReport = { consoleErrors: [], pageErrors: [], failedRequests: [], otherOrigin: [] };
     watch(p4, origin, mapReport);
     await p4.goto(origin + SUB + MAPQ, { waitUntil: 'load' });
     await p4.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
-    const before = await p4.evaluate(() => ({ id: window.__game.mapId, label: document.querySelector('#hud .paused .map').textContent, chip: document.querySelector('#hud .mapchip').textContent }));
-    await p4.evaluate(() => document.querySelector('#hud .paused .map').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
+    const before = await p4.evaluate(() => {
+      const down = (el) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      down(document.querySelector('#hud .paused .exit'));
+      const cards = [...document.querySelectorAll('#mapmenu .card')], other = cards.find((c) => !c.classList.contains('sel'));
+      const r = { id: window.__game.mapId, chip: document.querySelector('#hud .mapchip').textContent, cards: cards.map((c) => c.dataset.map), spawns: document.querySelectorAll('#mapmenu .sp[data-sp]').length };
+      down(other); down(document.querySelector('#mapmenu .go'));
+      return r;
+    });
     await p4.waitForFunction((id) => window.__game && window.__game.mapId && window.__game.mapId !== id, before.id, { timeout: 180000, polling: 250 });
     const after = await p4.evaluate(() => ({ id: window.__game.mapId, storage: localStorage.getItem('junkyard-jam-map') }));
     report.checks.mapSwitch = { before, after, ...mapReport };
