@@ -24,6 +24,7 @@ export const HINTS = {
   plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed
   check: 'TOO FAST? FLICK DOWN TO SLASH', // controls plan v3: 2 s over 79 km/h on snow with no check yet this run
   checkHold: 'KEEP YOUR THUMB DOWN TO KEEP BRAKING', // the second check
+  crouch: 'KEEP THE CROUCH DOWN, TAP THE LIP WITH YOUR OTHER THUMB', // a crouch on a kicker's run let go before the pop
   axis: 'ONE AT A TIME: FLICK DIAGONALLY FOR A CORK', // one rotation at a time: the second flick refused for the other axis
 };
 
