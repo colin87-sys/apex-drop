@@ -2435,7 +2435,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.crouchZone = zone;
     // coin (7 Dec): a crouch must never brake. A stroke down is the crouch at once (gestures.js), so the SLASH is the
     // flick down that lifts straight off: a release under SET.RELEASE_DUCK s of duck, away from a kicker
-    if (CROUCH.ANYWHERE && !CROUCH.UP_BRAKE && input.release === 'down' && r.duckT < SET.RELEASE_DUCK && !zone && !r.wallRide && !input.slash) input = { ...input, slash: true };
+    if (CROUCH.ANYWHERE && !CROUCH.UP_BRAKE && !(CROUCH.V2 && CROUCH.NO_SLASH) && input.release === 'down' && r.duckT < SET.RELEASE_DUCK && !zone && !r.wallRide && !input.slash) input = { ...input, slash: true };
     // coin (7 Dec, CROUCH.UP_BRAKE): down builds speed, up takes it off. A swipe up kept up (the old nose manual's
     // drag) is the SLASH, skidding for as long as it is held (never under CHECK.FLOOR); a quick flick up still pops.
     // Near a jump too, but not on a kicker's own ramp, a box top or toward a locking wall (where up pops)

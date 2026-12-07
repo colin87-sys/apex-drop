@@ -43,7 +43,7 @@ function runIns() {
 
 /** An open stretch of snow: the first grid point where a rider settles and then rides 4.5 s at each of 12.5 to 28 m/s, crouched, on the snow with no kicker, governor or wall. */
 const spotCache = {};
-function openSpot() {
+export function openSpot() {
   if (spotCache[RIDE.SLOPE_ACCEL]) return spotCache[RIDE.SLOPE_ACCEL];
   const { inGarden } = TERRAIN;
   for (let z = 200; z < 2500; z += 40) for (let x = -200; x <= 200; x += 20) {
@@ -63,7 +63,7 @@ function openSpot() {
   return null;
 }
 /** A rider at c at speed v; with settle it has ridden at 20 m/s until it is on the snow (at least 0.5 s), as the spot scan did, so it is on the snow. */
-function mk(c, v = 20, settle = false) {
+export function mk(c, v = 20, settle = false) {
   const r = createRider({ spawn: { x: c[0], z: c[1], y: groundAt(c[0], c[1]), heading: c[2] } }); r.heading = c[2]; r.speed = v;
   if (settle) { for (let t = 0; t < 3 && !(t >= 0.5 && r.mode === 'RIDE'); t += DT) { r.speed = 20; r.step(DT, { steer: 0 }); } r.speed = v; }
   return r;

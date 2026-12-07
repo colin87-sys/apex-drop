@@ -50,7 +50,7 @@
 // Pipe plan P4 (2.6): on the way up a wall, a flick away from it (on a wall on the rider's left: right or down-right;
 // on the right: left or down-left) or straight down is `push` (that direction), one step: the push-off (down: a
 // cutback). It is not a carve, a pre-wind or a slash there.
-import { BOOST, SET, AIRFLOW, PIPE, CONTROLS } from '../config.js';
+import { BOOST, SET, AIRFLOW, PIPE, CONTROLS, CROUCH } from '../config.js';
 import { placeOf } from './gestures.js';
 
 export function createControl(source) {
@@ -114,7 +114,7 @@ export function createControl(source) {
             else if (rail) flick = e.dir;
           } else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
           else if (upWall && !e.dir.startsWith('up') && (e.dir === 'down' || (e.dir.includes('left') ? -1 : 1) === -upWall.g.side)) push = e.dir;
-          else if (e.dir === 'down') slash = true;
+          else if (e.dir === 'down') { if (!(CROUCH.V2 && CROUCH.NO_SLASH)) slash = true; } // crouch-pop plan: a stroke down is never the slash
           else if (SET.DIAG_POP && (e.dir === 'up-left' || e.dir === 'up-right') && (r.kickerRun || e.press === 'down' || toWall)) {
             pop = true; popDir = e.dir; popPress = e.press || null;
           } else {

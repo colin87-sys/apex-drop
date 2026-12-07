@@ -115,12 +115,14 @@ test('a tap in a gold zone gives a PERFECT POP; elsewhere a plain pop', () => {
   }
 });
 
-test('flick up pops on the snow; flick down slashes; a tap in the air does something visible (TRICK.FILL off)', oldDirector(() => {
+test('flick up pops on the snow; flick down is never a slash (crouch-pop plan); a tap in the air does something visible (TRICK.FILL off)', oldDirector(() => {
   const r = gardenRider();
   const q = [];
   const c = createControl({ drain: () => q.splice(0), steer: () => 0, holding: () => false });
   q.push({ type: 'flick', dir: 'down' });
   r.step(1 / 120, c.input(r));
+  assert.ok(!r.events.some((e) => e.type === 'slash'), 'no slash');
+  r.step(1 / 120, { steer: 0, slash: true }); // (a slash sent straight to the rider still checks)
   assert.ok(r.events.some((e) => e.type === 'slash'), 'slash');
   q.push({ type: 'flick', dir: 'up' });
   r.step(1 / 120, c.input(r));

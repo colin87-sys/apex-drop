@@ -273,7 +273,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   document.body.appendChild(wipe);
 
   // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, ...(clock ? { now: clock, eventTime: false } : {}) });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, wall: () => !!(rider.wallRide || rider.wallAhead), crouching: () => !!rider.popPrep, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => {
     hud.touch(e.clientX, e.clientY, e.timeStamp);
     // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
