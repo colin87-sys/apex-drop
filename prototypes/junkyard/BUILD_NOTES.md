@@ -78,3 +78,23 @@ The "plan said 76 of 80" baseline counted four trials per rail from both ends; t
 | bowl rollers (anchor lips at 20 m/s): tap | 0.2 to 0.6 s | 1.12 to 2.08 s (tap), 0.52 to 1.28 s with no tap |
 
 The line V follower steers to points, not to lips, so it meets only four natural lips on its way (NH038 cornice, NH048 bowl roller, NH049, NH050 tent wind lip); a player who steers to lips has up to 55 to use.
+
+## S5: tree glade and powder look (backcountry-flow)
+
+- `src/park/layout/glacier/glade.js` plants 134 trees (84 on the BC-SHELF island, 50 in BC-GLADE; cap 260) from a fixed seed, clumped, scale 1.3 to 1.9, spacing 3.4 m. Flag `JJ_GLACIER_BC_TREES`; the trees are invented (flagged `invented` in `GLADE_MANIFEST`), not map data.
+- Keep-outs: the tow lane, line V and the side lanes, rails, kickers, lift, poles, mesh surfaces, natural-lip strips (12 m before, 25 m after), region edge 10 m.
+- Deviation: the tow lane is 9 m half width, not 6. The sled's 30 degree clearance cone over 15 m is 8.7 m wide; a tree inside it refuses the tow (SL4/SL5 regressed with 6 m).
+- Sled: a solid obstacle within `SLED.SOLID_R` (1.6 m) of the sled releases the tow (why 'solid'). SL4b is now a real test (13 tows, nearest tree centre 2.04 m).
+- Powder look (`powderLook`) is render only (tiles and roost); physics and SURFACES unchanged.
+- Triangles: analytic peak along line V is 4,698 glade triangles plus 1,160 for the natural cues; the 250k and 120 draw call budgets pass. `tools/perf.mjs` could not run here (no chromium), so there is no measured frame time.
+
+## S6: governor, rail chain, transfer, all 80 rails (backcountry-flow)
+
+- Governor (`JJ_GLACIER_GOV`): a fast rider is no longer braked toward the design speed, up to a cap of 1.35 x it. Map 1 is untouched (map1Golden).
+- `railChain`: a rail end within 1 m of another rail's entry (step down at most 1 m, up at most 0.3 m, within 40 degrees) continues the grind onto it with no hop (`grind` how 'chain').
+- `transferNext` (RA7): a pop at a rail end with no gapTo aims at a rail entry within 14 m ahead (miss 1.5 m, angle within the tap angle). Measured: MR15 to MR20, MR11 to MR13, MR12 to MR14 on a pop; without a pop the end hop does not aim.
+- Hop-on from far above: `minUp = max(vy, 0.3)` when the rail is more than 0.5 m below (UR3 and UR4 used to be overflown); both lock directly now.
+- Rail audit: 80 of 80 lock. 75 lock directly; MR13, MR14, LR42 lock through the neighbour in front (air), LR9 and MR20 by chain (`RA2_VIA`). Before: 73 of 80 (MR14, MR13, MR20, LR9, LR42, UR3, UR4 never).
+- Video chain: after LJ14 the rider lands on XR6 (0.39 to 0.41 s), which ends 0.3 m before LR55, and the chain continues on LR55 for 0.71 s (RA8b is a real test). LJ14 arrives at about 14.7 m/s; a direct LR55 landing needs about 24 m/s, which the line does not give. RA8 stays as it was; the scripted helper now waits for an earlier kicker before it taps the rail in front of it (a faster rider fired the rail tap first and skipped LK43).
+- End to end (V4 to V6, with the tow from the shelf): finish 66.1 s scripted, 68.0 s no input, 0 respawns; the scripted run takes LR17, LR18, LR32, LR46, LR54, XR6, LR55. Backcountry air 1.52 s before the rails.
+- Not met: the plan asked for never under 10 m/s on the seam to LR17 and 8 m/s after the tow. Measured 7.87 m/s (the flat before LR17 and a hard landing at about 19.5 s drop the rider from 23.5 to 8.5 m/s). V4 and V6 pin 7.5. The cornice air is 1.52 s, not 1.6, because the natural marks are not tapped on the run with the tow. The scripted line takes LR18 before LR17 (not in this task).
