@@ -17,11 +17,12 @@ function texture() {
 
 /** The merged strip geometry of every natural lip (exported for the triangle budget test). A strip is 4 m deep (uphill of the lip line, along the fall direction) over each lip segment. */
 export function naturalCueGeometry() {
-  const pos = [], uv = [], idx = [], DEEP = 4, ROWS = 2;
+  const pos = [], uv = [], idx = [], DEEP = 4;
   for (const rec of NAT.list) {
+    const ROWS = rec.stamp ? 1 : 2, STEP = rec.stamp ? 3 : 2; // (S7: the invented hits' strips are one row of 3 m cells: the cue budget holds for about 200 lips)
     const f = [Math.sin(rec.rot * Math.PI / 180), Math.cos(rec.rot * Math.PI / 180)];
     for (let s = 0; s + 1 < rec.lip.length; s++) {
-      const a = rec.lip[s], b = rec.lip[s + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / 2));
+      const a = rec.lip[s], b = rec.lip[s + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / STEP));
       const base = pos.length / 3;
       for (let j = 0; j <= ROWS; j++) for (let i = 0; i <= n; i++) {
         const t = i / n, d = DEEP * (1 - j / ROWS), x = a[0] + (b[0] - a[0]) * t - f[0] * d, z = a[1] + (b[1] - a[1]) * t - f[1] * d;

@@ -20,7 +20,7 @@ const { shapeOf, frameOf } = await import('../../src/park/layout/glacier/stampSh
 const { signedDistToLine } = await import('../../src/park/layout/glacier/glade.js');
 const OUT = new URL('../../src/park/layout/glacier/data/stamps.real.js', import.meta.url);
 const DEG = Math.PI / 180, PI = Math.PI;
-export const RULE = { gap: 62, grid: { row: 30, col: 17 }, lanes: [0], window: { x0: -560, x1: -236, z0: 800, z1: 1250 }, edge: 14, tow: 10, towZ: 1040, landMean: 15, landMin: 11, landNet: 13, approachMean: 8, maxSlope: 44, vPoint: 6, gladeMax: 7, wall: 3, sideMax: 14, seed: 20261207 };
+export const RULE = { gap: 48, grid: { row: 30, col: 17 }, lanes: [0, -24, 24, -48, 48, -72, 72], seamZ: 1140, seamX: -350, seam: 16, window: { x0: -560, x1: -236, z0: 800, z1: 1250 }, edge: 14, tow: 10, towZ: 1008, landMean: 15, landMin: 11, landMean2: 12.5, landMin2: 10, landNet: 13, approachMean: 8, approach2: 6.5, maxSlope: 44, vPoint: 6, gladeMax: 16, wall: 3, sideMax: 14, seed: +(process.env.JJ_STAMP_SEED || 4) };
 const V = VIDEO_LINE.pts;
 
 function mulberry32(a) { return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -63,6 +63,7 @@ function hitsOf(rec, nextId) {
   return out;
 }
 
+let LEVEL = 0; // 1: the second gap-fill rounds take a landing that falls 12.5 degrees on average (not the 15 of the first ones)
 /** Is a proposed stamp acceptable? Returns null or a reason string. */
 export function check(rec, owner = rec.id) {
   const S = shapeOf(rec), f = frameOf(rec), r = rec.rot * DEG, pad = S.pad || 0;
@@ -73,6 +74,7 @@ export function check(rec, owner = rec.id) {
     if (!isBackcountry(x, z)) return 'features';
     if (slopeDeg(x, z) > RULE.maxSlope) return 'steep';
     if (z < RULE.towZ && Math.abs(signedDistToLine(V, x, z)) < RULE.tow) return 'tow lane';
+    if (z > RULE.seamZ && x > RULE.seamX && Math.abs(signedDistToLine(V, x, z)) < RULE.seam) return 'seam'; // the seam to the park (LR17): line V's last stretch keeps the real hits only
     for (const q of V) if (Math.abs(q[0] - x) < RULE.vPoint && Math.abs(q[1] - z) < RULE.vPoint && Math.hypot(q[0] - x, q[1] - z) < RULE.vPoint) return 'line V point'; // the tests stand a rider on the video's own points (sled SL1: the cornice face at point 8 is STEEP, not CLOSE)
   }
   if (occupied(foot, owner)) return 'overlap';
@@ -83,6 +85,7 @@ export function check(rec, owner = rec.id) {
     if (!inRegion(x, z, 8) || isCliff(x, z) || slopeDeg(x, z) > 50) return 'strip';
     if (s > S.s1 - 2 && s < S.s1 + 14 && Math.abs(t) < W - 1 && !isBackcountry(x, z)) return 'strip features';
     if (z < RULE.towZ && Math.abs(signedDistToLine(V, x, z)) < RULE.tow) return 'tow lane';
+    if (z > RULE.seamZ && x > RULE.seamX && Math.abs(signedDistToLine(V, x, z)) < RULE.seam) return 'seam'; // the seam to the park (LR17): line V's last stretch keeps the real hits only
   }
   // the ground: the approach must fall, the landing must fall (mean and minimum, along the heading, at the centre and a third of the width to each side)
   const tt = [0, -W / 2, W / 2];
@@ -91,10 +94,10 @@ export function check(rec, owner = rec.id) {
     const sa = rec.kind === 'whoops' ? 0 : S.s1 - 1.5; // the landing run starts where the shape ends (a whoop field: all along it)
     const sb = rec.kind === 'whoops' ? S.s1 + 8 : S.s1 + 10;
     for (let s = sa; s <= sb; s += 2) { const sl = alongSlope(rec.c[0] + s * f.fx + t * f.lx, rec.c[1] + s * f.fz + t * f.lz, r); sum += sl; n++; mn = Math.min(mn, sl); }
-    if (sum / n < RULE.landMean || mn < RULE.landMin) return 'landing slope';
+    if (sum / n < (LEVEL ? RULE.landMean2 : RULE.landMean) || mn < (LEVEL ? RULE.landMin2 : RULE.landMin)) return 'landing slope';
     let a = 0, an = 0;
     for (let s = Math.max(S.s0 - 12, -16); s <= -1; s += 2) { a += alongSlope(rec.c[0] + s * f.fx + t * f.lx, rec.c[1] + s * f.fz + t * f.lz, r); an++; }
-    if (an && a / an < RULE.approachMean) return 'approach';
+    if (an && a / an < (LEVEL ? RULE.approach2 : RULE.approachMean)) return 'approach';
   }
   // the surface (terrain plus the stamp) along the centre line past the lip: no flat landing: every 3 m window from the lip to the end of the shape falls >= 13 degrees... except inside a pillow stack or a whoop field
   if (rec.kind === 'windlip' || rec.kind === 'sidehit' || rec.kind === 'ledge') {
@@ -113,7 +116,7 @@ const R = mulberry32(RULE.seed);
 const rn = (a, b) => a + (b - a) * R();
 export function propose(kind, x, z) {
   const fi = fallInfo(x, z);
-  if (fi.slope < 9) return null;
+  if (fi.slope < (LEVEL ? 8 : 9)) return null;
   const base = { c: [+x.toFixed(1), +z.toFixed(1)], rot: +(fi.rot + rn(-6, 6)).toFixed(1) };
   switch (kind) {
     case 'windlip': return { ...base, kind, p: { W: +rn(8, 14).toFixed(1), H: +rn(1.0, 1.8).toFixed(2), ang: +rn(20, 28).toFixed(1), fall: +rn(7, 10).toFixed(1), fade: 2.5, curve: +rn(-0.025, 0.025).toFixed(4) } };
@@ -159,7 +162,7 @@ function lanePoint(pts, dist) { // point at arc length
   for (let i = 0; i + 1 < pts.length; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); if (a + l >= dist) { const t = (dist - a) / l; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t]; } a += l; }
   return null;
 }
-const ORDER = ['windlip', 'pillow', 'windlip', 'sidehit', 'pillow', 'ledge', 'windlip', 'whoops', 'pillow', 'windlip'];
+const ORDER = ['windlip', 'pillow', 'whoops', 'sidehit', 'pillow', 'ledge', 'windlip', 'whoops', 'pillow', 'windlip'];
 const FALLBACK = ['windlip', 'pillow', 'sidehit', 'whoops', 'ledge'];
 const GLADE_BOX = [-480, -320, 1000, 1200];
 
@@ -171,8 +174,8 @@ function pass0() {
     d += rn(0, 20);
     for (let slot = 0; d < 700; slot++, d += rn(54, 66)) {
       const p0 = lanePoint(pts, d); if (!p0) break; if (p0[1] > W0.z1) break; if (p0[1] < W0.z0) continue;
-      const first = ['windlip', 'windlip', 'sidehit', 'ledge', 'windlip', 'pillow'][slot % 6];
-      for (const kind of [first, 'windlip', 'pillow', 'sidehit', 'ledge', 'whoops']) {
+      const first = ['windlip', 'whoops', 'sidehit', 'pillow', 'ledge', 'windlip', 'whoops', 'pillow'][(slot + (RULE.lanes.indexOf(off) * 3)) % 8];
+      for (const kind of [first, 'windlip', 'pillow', 'whoops', 'sidehit', 'ledge']) {
         let placed = false;
         for (const [dx, dz] of [[0, 0], [rn(-3, 3), rn(-6, 6)], [rn(-4, 4), rn(-12, 12)], [rn(-4, 4), rn(10, 22)], [rn(-4, 4), rn(-22, -10)]]) { if (tryPlace(kind, p0[0] + dx, p0[1] + dz)) { placed = true; break; } }
         if (placed) break;
@@ -267,12 +270,15 @@ function pass2(maxPass = 5) {
         streak = (i - startIdx) * 1.5;
         if (streak > RULE.gap) {
           // the middle of the stretch
-          const mid = samples[Math.floor((startIdx + i) / 2)];
           const order = FALLBACK.filter((k) => k !== 'ledge');
           let placed = false;
+          for (const off of [0, -8, 8, -16, 16]) {
+          const mid = samples[Math.max(0, Math.min(samples.length - 1, Math.floor((startIdx + i) / 2) + off))];
           for (const kind of [order[Math.floor(R() * order.length)], ...order]) {
             for (const [dx, dz] of [[0, 0], [rn(-5, 5), rn(-8, 8)], [rn(-7, 7), rn(-12, 12)], [rn(-5, 5), rn(4, 14)], [rn(-5, 5), rn(-14, -4)], [rn(-8, 8), rn(10, 26)], [rn(-8, 8), rn(-26, -10)], [rn(-10, 10), rn(-30, 30)]]) { if (tryPlace(kind, mid[0] + dx, mid[1] + dz)) { placed = true; break; } }
             if (placed) break;
+          }
+          if (placed) break;
           }
           if (placed) { added++; segs.length = 0; for (const s of hitSegs()) segs.push(s); }
           startIdx = i; streak = 0; id0 = null; // move on either way
@@ -288,7 +294,7 @@ function pass2(maxPass = 5) {
 export function staticGaps(z0 = 976, z1 = 1170, offs = [-100, -75, -50, -25, 0, 25, 50, 75, 100]) {
   const segs = hitSegs(), out = [];
   for (const off of offs) {
-    const pts = lanePts(off); let worst = 0, start = null, id0 = null, from = null;
+    const pts = lanePts(off); let worst = 0, start = null, id0 = null, from = null, wAt = null;
     for (let i = 0; i + 1 < pts.length; i++) {
       const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), hd = Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
       for (let d = 0; d < len; d += 1.5) {
@@ -298,18 +304,18 @@ export function staticGaps(z0 = 976, z1 = 1170, offs = [-100, -75, -50, -25, 0, 
         if (start === null) { start = [x, z]; from = 0; }
         const id = hittable(segs, x, z, hd);
         const ds = Math.hypot(x - start[0], z - start[1]);
-        if (id && id !== id0) { id0 = id; worst = Math.max(worst, ds); start = [x, z]; } else if (!id) id0 = null;
+        if (id && id !== id0) { id0 = id; if (ds > worst) { worst = ds; wAt = [Math.round(start[0]), Math.round(start[1]), Math.round(x), Math.round(z)]; } start = [x, z]; } else if (!id) id0 = null;
         else {}
-        worst = Math.max(worst, ds);
+        if (ds > worst) { worst = ds; wAt = [Math.round(start[0]), Math.round(start[1]), Math.round(x), Math.round(z)]; }
       }
     }
-    out.push([off, Math.round(worst)]);
+    out.push([off, Math.round(worst), wAt]);
   }
   return out;
 }
 export function build() {
   pass0(); passSide(); pass1(); const n1 = STAMPS.length;
-  pass2();
+  pass2(); LEVEL = 1; pass2(); LEVEL = 0;
   return { STAMPS, n1 };
 }
 function summary() {

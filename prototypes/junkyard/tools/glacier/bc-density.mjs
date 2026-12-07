@@ -1,6 +1,6 @@
 // S7 dense (backcountry flow): the density measure. Rides line V's backcountry leg (and lines parallel to it, shifted in px) with the steering follower of tests/glacierVideoLine.mjs,
 // a tap at every natural hit it meets (as N4 does), and reports: airs of 0.5 s or more per minute, the longest stretch (s) between "events" (an air of 0.5 s or more, or a hittable feature:
-// the first moment a natural hit's lip is within `REACH` m ahead along the heading), respawns. The leg starts at line point 1 (z 889, after the shelf's start) at 20 m/s and ends at z 1170.
+// the first moment a natural hit's lip is within `REACH` m ahead along the heading), respawns. The leg starts at line point 1 (z 889, after the shelf's start) at 20 m/s and ends at z 1215 (the tent).
 // usage: node tools/glacier/bc-density.mjs   (JJ_GLACIER_BC_STAMPS=0 is the sparse "before")
 process.env.JJ_MAP = process.env.JJ_MAP || 'glacier';
 const { createRider } = await import('../../src/sim/rider.js');
@@ -9,7 +9,7 @@ const { naturalAt } = await import('../../src/park/natural.js');
 const { VIDEO_LINE } = await import('../../tests/glacierVideoLine.mjs');
 const { FOREST } = await import('../../src/park/layout.js');
 const DT = 1 / 120, REACH = 6;
-export const LEG = { from: 3, speed: 22, zEnd: 1170, offsets: [0, -25, 25, 50] };
+export const LEG = { from: 3, speed: 22, zEnd: 1215, offsets: [0, -25, 25, 50] };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _o = { id: '', kind: '', size: '', dist: 0, rec: null };
@@ -39,7 +39,7 @@ export function rideLeg({ off = 0, from = LEG.from, speed = LEG.speed, zEnd = LE
     let pop = false;
     const near = r.mode === 'RIDE' && naturalAt(r.x, r.z, r.heading, _o, 0);
     if (near) {
-      if (curFeat !== _o.id && _o.dist <= REACH) { curFeat = _o.id; feats.push(_o.id); ev.push({ t, kind: 'feature', id: _o.id }); }
+      if (curFeat !== _o.id && _o.dist <= REACH) { curFeat = _o.id; feats.push(_o.id); ev.push({ t, kind: 'feature', id: _o.id, x: r.x, z: r.z }); }
       if (tap && _o.dist < 5.9 && t - lastTap > 0.8) { pop = true; lastTap = t; }
     } else if (r.mode === 'RIDE') curFeat = null;
     r.step(DT, { steer, pop });
@@ -49,21 +49,21 @@ export function rideLeg({ off = 0, from = LEG.from, speed = LEG.speed, zEnd = LE
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
       if (e.type === 'takeoff') tk = { t, id: e.natural || e.from || null };
-      else if (e.type === 'land' && tk) { const dur = t - tk.t; airs.push({ t: tk.t, dur, id: tk.id }); if (dur >= 0.5) ev.push({ t: tk.t, kind: 'air', id: tk.id }); tk = null; }
+      else if (e.type === 'land' && tk) { const dur = t - tk.t; airs.push({ t: tk.t, dur, id: tk.id }); if (dur >= 0.5) ev.push({ t: tk.t, te: t, kind: 'air', id: tk.id, x: r.x, z: r.z }); tk = null; }
       else if (e.type === 'respawn') respawns++;
     }
   }
   ev.sort((a, b) => a.t - b.t);
-  let gap = 0, last = 0;
-  for (const e of ev) { gap = Math.max(gap, e.t - last); last = e.t; }
-  gap = Math.max(gap, t - last);
+  let gap = 0, last = 0, gapZ = [LEG.from, 0], lastZ = p0[1];
+  for (const e of ev) { if (e.t - last > gap) { gap = e.t - last; gapZ = [lastZ, e.z]; } last = Math.max(last, e.te ?? e.t); lastZ = e.z; }
+  if (t - last > gap) { gap = t - last; gapZ = [lastZ, r.z]; }
   const long = airs.filter((a) => a.dur >= 0.5);
-  return { off, airs, long: long.length, perMin: long.length / (t / 60), airTime: airs.reduce((s, a) => s + a.dur, 0), gap, events: ev, t, respawns, minSpeed, features: feats, end: { x: r.x, z: r.z } };
+  return { off, gapZ, airs, long: long.length, perMin: long.length / (t / 60), airTime: airs.reduce((s, a) => s + a.dur, 0), gap, events: ev, t, respawns, minSpeed, features: feats, end: { x: r.x, z: r.z } };
 }
 export function measureAll(opts = {}) { return LEG.offsets.map((off) => rideLeg({ off, ...opts })); }
 
 if (process.argv[1] && process.argv[1].endsWith('bc-density.mjs')) {
   for (const m of measureAll()) {
-    console.log(`off ${String(m.off).padStart(3)}: ${m.t.toFixed(1)} s, airs>=0.5s ${m.long} (${m.perMin.toFixed(1)}/min, ${m.airTime.toFixed(1)} s of air), features met ${m.features.length}, longest gap ${m.gap.toFixed(1)} s, min speed ${m.minSpeed.toFixed(1)}, respawns ${m.respawns}, ends z ${m.end.z.toFixed(0)}`);
+    console.log(`off ${String(m.off).padStart(3)}: ${m.t.toFixed(1)} s, airs>=0.5s ${m.long} (${m.perMin.toFixed(1)}/min, ${m.airTime.toFixed(1)} s of air), features met ${m.features.length}, longest gap ${m.gap.toFixed(1)} s (z ${m.gapZ.map((v) => v.toFixed(0)).join(' to ')}), min speed ${m.minSpeed.toFixed(1)}, respawns ${m.respawns}, ends z ${m.end.z.toFixed(0)}`);
   }
 }
