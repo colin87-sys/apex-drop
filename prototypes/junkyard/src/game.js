@@ -183,6 +183,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     spawnId = id; SPAWN = spawnOf(id);
     try { storage?.setItem(SPAWN_KEY, id); } catch (e) { /* private mode */ }
     hud.setSpawnLabel(spawnById(id).name);
+    shell.setSpawnName(spawnById(id).name);
     record({ type: 'spawn-pick', id });
     if (!game.playing) start();
     restart();
@@ -234,7 +235,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   function openSpawns() { if (!spawnMap) return; hud.showPause(false); spawnMap.open(spawnId); }
-  const shell = createShell(hud, { title: titleMode, save });
+  const shell = createShell(hud, { title: titleMode, save, onSpawns: spawnMap ? () => spawnMap.open(spawnId) : null, spawnName: spawnMap ? spawnById(spawnId).name : '' });
+  // arriving on the glacier from the start screen's map switch: the spawn map opens at once
+  if (spawnMap && titleMode) { let sw = null; try { sw = sessionStorage.getItem('jj-map-switched'); sessionStorage.removeItem('jj-map-switched'); } catch (e) { sw = null; } if (sw === 'glacier') setTimeout(() => spawnMap.open(spawnId), 300); }
   const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
   const tagsDone = new Set(progressOf(save, MAP_ID).tags);
   const runTags = new Set(), tagQueue = []; // fun pass 1f: the line tags sprayed this run, and those to show

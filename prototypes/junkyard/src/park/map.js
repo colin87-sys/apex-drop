@@ -49,6 +49,7 @@ export function setMapAndReload(id) {
   if (!inPage || !valid(id)) return;
   let stored = false;
   try { localStorage.setItem(MAP_KEY, id); stored = localStorage.getItem(MAP_KEY) === id; } catch (e) { /* private mode */ }
+  try { sessionStorage.setItem('jj-map-switched', id); } catch (e) { /* private mode */ } // the glacier opens its spawn map on arrival (game.js)
   try {
     const u = new URL(location.href);
     u.searchParams.delete('map');
