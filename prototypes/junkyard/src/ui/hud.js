@@ -11,7 +11,6 @@
 //   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
-import { MAP_ID, NEXT_MAP, labelOf, setMapAndReload } from '../park/map.js';
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
@@ -131,6 +130,18 @@ const CSS = `
   background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
 #hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
 #hud .pause::before { left: 12px; } #hud .pause::after { right: 12px; }
+#hud .sled { position: absolute; right: var(--r); bottom: var(--b); width: 64px; height: 64px; pointer-events: auto; touch-action: none; border: 0; padding: 0; cursor: pointer;
+  background: #8E94B8; color: var(--ink); opacity: 0.4; transform: skewX(-8deg); display: none; -webkit-tap-highlight-color: transparent; }
+#hud .sled.on { display: block; }
+#hud .sled svg { position: absolute; left: 12px; top: 8px; width: 40px; height: 30px; fill: var(--ink); transform: skewX(8deg); pointer-events: none; }
+#hud .sled .lbl { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 900 10px/1 system-ui, sans-serif; letter-spacing: 1px; transform: skewX(8deg); pointer-events: none; }
+#hud .sled.ready { background: #B6F01E; opacity: 1; animation: sledpulse 1.4s ease-in-out infinite; }
+#hud .sled.towing { background: #FFC21A; opacity: 1; }
+#hud .sled.cool { background: #8E94B8; opacity: 0.6; }
+#hud .sledwhy { position: absolute; right: var(--r); bottom: calc(var(--b) + 72px); font: 900 12px/1 system-ui, sans-serif; letter-spacing: 1px; color: #fff; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); opacity: 0; transition: opacity 0.15s; pointer-events: none; white-space: nowrap; }
+#hud .sledwhy.show { opacity: 1; }
+#hud.hassled .tricks { right: calc(var(--r) + 76px); }
+@keyframes sledpulse { 50% { box-shadow: 0 0 0 5px rgba(182,240,30,0.35); } }
 #hud .grade { position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s ease-out, opacity 0.12s; font-size: 22px; }
 #hud .grade.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #hud .grade.PERFECT { --accent: #FFC21A; } #hud .grade.CLEAN { --accent: #B6F01E; } #hud .grade.SKETCHY { --accent: #FF7A1A; }
@@ -181,6 +192,7 @@ const CSS = `
 #hud .paused button.restart { background: #fff; }
 #hud .paused button.howto { background: #B6F01E; }
 #hud .paused button.feel { background: #7FD8FF; }
+#hud .paused button.exit { background: #FF2E88; color: #fff; }
 /* v2-circles2 A2: SOUND / CUES / BUZZ, a second row of small buttons */
 #hud .paused .settings { display: flex; gap: 8px; margin-top: 10px; justify-content: center; }
 #hud .paused .settings button { font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; padding: 6px 10px 5px; background: #fff; }
@@ -303,7 +315,7 @@ export function createBandQueue(o = BAND) {
   return q;
 }
 
-export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, sticky = false, peakStyle } = {}) {
+export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSled = null, sticky = false, peakStyle } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -311,6 +323,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
   root.id = 'hud';
   root.innerHTML = `
     <button class="pause" aria-label="Pause"></button>
+    ${onSled ? '<button class="sled" aria-label="Snowmobile tow (T)"><svg viewBox="0 0 40 30"><path d="M3 20h5l3-8h10l3 5h9l4 3v4H3z"/><circle cx="12" cy="25" r="3.2"/><circle cx="28" cy="25" r="3.2"/></svg><span class="lbl">SLED</span></button><div class="sledwhy"></div>' : ''}
     <div class="score"><div class="run"><span>0</span><em></em><b class="pace"><i></i></b></div>
       <div class="row"><span class="multx">x1</span><div class="chip total"><span>0</span></div><span class="walls"></span></div>
       <div class="why"></div><div class="clock"><i></i></div><div><span class="chip mult"><span>x1</span></span></div>
@@ -336,7 +349,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small><small class="buildid">build ${BUILD_ID}</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2><small class="buildid">build ${BUILD_ID}</small>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="map">MAP: JUNKYARD</button>${MAP_ID === 'glacier' ? '<button class="spawnsel">SPAWN: START</button>' : ''}</div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="exit">&#9666; EXIT TO MAPS</button></div>
       <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button><button data-k="anim">ANIM: NEW</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
@@ -372,6 +385,15 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
     el.classList.add('show');
     if (!sticky) hides.set(el, clock + ms / 1000); // sticky: frozen screenshots
   };
+  // S3: the snowmobile button (Glacier only): a touch on it never reaches the gesture recogniser (as the pause button), and is one `sled` press for the step
+  const sledBtn = onSled ? $('.sled') : null, sledWhy = onSled ? $('.sledwhy') : null;
+  let sledWhyT = 0, sledFace = '';
+  const sledLbl = sledBtn ? sledBtn.querySelector('.lbl') : null, SLED_FACES = ['ready', 'towing', 'cool'];
+  if (sledBtn) {
+    root.classList.add('hassled');
+    sledBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSled(); });
+    sledBtn.addEventListener('pointerup', (e) => { e.stopPropagation(); });
+  }
   // a press pauses; held for LONG_PRESS_MS it toggles the ?perf=1 overlay instead (a window event, 'jj:perf')
   // and rides on, so the overlay can be opened on a phone without editing the address
   const LONG_PRESS_MS = 700;
@@ -394,13 +416,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
   feelLabel(FEEL.PROFILE);
   feelBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); window.dispatchEvent(new Event('jj:feel-toggle')); });
   window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
-  // maps: the other map, from the pause menu. A change of map reloads the page (every park module caches its map at load)
-  const mapBtn = $('.map');
-  mapBtn.textContent = `MAP: ${labelOf(MAP_ID)}`;
-  mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(NEXT_MAP(MAP_ID)); });
-  // the Glacier's spawn selector (src/ui/spawnMap.js), from the pause menu (glacier only)
-  const spawnBtn = $('.spawnsel');
-  if (spawnBtn) spawnBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSpawns && onSpawns(); });
+  // EXIT TO MAPS: the map menu (src/ui/mapMenu.js, game.js), to change the map or the spawn point
+  $('.exit').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onMaps && onMaps(); });
   // v2-circles2 A2: the three settings cycle on a press (game.js keeps and saves them)
   const setBtns = [...root.querySelectorAll('.paused .settings button')];
   for (const b of setBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSetting && onSetting(b.dataset.k); });
@@ -616,6 +633,18 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
       pops.push({ el, age: 0, dx: 90 + (pops.length % 2) * 26 });
       while (pops.length > POPUP.MAX) pops.shift().el.remove();
     },
+    /** S3: the button's face from the rider's `sled` state: 'off' (greyed), 'ready', 'towing' (LET GO), 'cool' (cooldown); `why` a refusal's text, shown for 1.2 s. */
+    setSled(face, why = '') {
+      if (!sledBtn) return;
+      if (face !== sledFace) { // (the DOM only on a change: this runs every frame)
+        sledFace = face;
+        sledBtn.classList.toggle('on', face !== 'hidden');
+        for (const c of SLED_FACES) sledBtn.classList.toggle(c, face === c);
+        sledLbl.textContent = face === 'towing' ? 'LET GO' : 'SLED';
+      }
+      if (why) { sledWhy.textContent = why; sledWhy.classList.add('show'); sledWhyT = clock + 1.2; }
+      else if (sledWhyT && clock >= sledWhyT) { sledWhy.classList.remove('show'); sledWhyT = 0; }
+    },
     /** Every frame: move the pop-ups with the rider's screen point (x, y in CSS px; null when off screen). */
     updatePopups(dt, at) {
       for (let i = pops.length - 1; i >= 0; i--) {
@@ -790,7 +819,6 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
     },
     lastTouchAt: -1,
     touchLatency: -1,
-    setSpawnLabel(name) { if (spawnBtn) spawnBtn.textContent = `SPAWN: ${String(name).toUpperCase()}`; },
     get promptVisible() { return !prompt.classList.contains('gone'); },
     showPause(on, spots) {
       paused.classList.toggle('show', on);

@@ -122,12 +122,12 @@ async function main() {
       c.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 77, bubbles: true, pointerType: 'touch' }));
       return { shown: shownByTap, latencyMs };
     });
-    // no joystick or buttons during play, apart from pause: every element that takes a touch is listed
+    // no joystick or buttons during play, apart from pause (and, on the glacier only, the snowmobile button): every element that takes a touch is listed
     report.checks.playControls = await game(() => [...document.querySelectorAll('#hud *')].filter((el) => {
       const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
       return cs.pointerEvents !== 'none' && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && rect.width > 0
         && !el.closest('.paused') && !(el.parentElement && el.parentElement.closest('.pause'));
-    }).map((el) => el.className));
+    }).map((el) => String(el.className).replace(/^sled\b.*/, 'sled')));
 
     // 2. tap in a gold zone (straight after the start, while the rider is on the centre line): wait for the rider to be in one, tap, expect a PERFECT POP
     // the world runs at a twelfth of real time for this one check, so the tap is not a frame late (software GL
@@ -233,15 +233,21 @@ async function main() {
     report.checks.performance = { ...a, ...adaptReport };
     await ctx3.close();
 
-    // D3: the pause menu's MAP button stores the other map and the reload lands on it
+    // D3: the pause menu's EXIT TO MAPS opens the map menu; RIDE on another map stores it and the reload lands on it
     const ctx4 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const p4 = await ctx4.newPage();
     const mapReport = { consoleErrors: [], pageErrors: [], failedRequests: [], otherOrigin: [] };
     watch(p4, origin, mapReport);
     await p4.goto(origin + SUB + MAPQ, { waitUntil: 'load' });
     await p4.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
-    const before = await p4.evaluate(() => ({ id: window.__game.mapId, label: document.querySelector('#hud .paused .map').textContent, chip: document.querySelector('#hud .mapchip').textContent }));
-    await p4.evaluate(() => document.querySelector('#hud .paused .map').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
+    const before = await p4.evaluate(() => {
+      const down = (el) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      down(document.querySelector('#hud .paused .exit'));
+      const cards = [...document.querySelectorAll('#mapmenu .card')], other = cards.find((c) => !c.classList.contains('sel'));
+      const r = { id: window.__game.mapId, chip: document.querySelector('#hud .mapchip').textContent, cards: cards.map((c) => c.dataset.map), spawns: document.querySelectorAll('#mapmenu .sp[data-sp]').length };
+      down(other); down(document.querySelector('#mapmenu .go'));
+      return r;
+    });
     await p4.waitForFunction((id) => window.__game && window.__game.mapId && window.__game.mapId !== id, before.id, { timeout: 180000, polling: 250 });
     const after = await p4.evaluate(() => ({ id: window.__game.mapId, storage: localStorage.getItem('junkyard-jam-map') }));
     report.checks.mapSwitch = { before, after, ...mapReport };
@@ -258,7 +264,7 @@ async function main() {
   const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 + 40 * report.checks.map.riderTime && report.checks.tiles.worker && report.checks.tiles.names.every((n) => n === 'jj-map:glacier') && report.checks.tiles.vertex
     && Math.abs(report.checks.tiles.vertex.y - report.checks.tiles.riderY) <= 1.0 && Math.abs(report.checks.tiles.riderZ - 700) < 5);
   const ok = !bad && report.checks.map.id === MAP && glacierOk && report.checks.mapSwitch.after.id !== MAP && report.checks.mapSwitch.after.storage === report.checks.mapSwitch.after.id && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
-    && report.checks.playControls.join() === 'pause' && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
+    && report.checks.playControls.join() === (MAP === 'glacier' ? 'pause,sled' : 'pause') && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
     && report.checks.performance.tier === 'medium' && report.checks.performance.adaptive && /FPS/.test(report.checks.performance.pauseCounter)
     && !report.checks.performance.pageErrors.length && !report.checks.performance.consoleErrors.length
     && report.checks.page.edgeTouchCancelled && report.checks.page.scrollY === 0 && report.checks.page.scale === 1;

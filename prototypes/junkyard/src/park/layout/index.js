@@ -73,6 +73,8 @@ export const LANE_WINDOW = M.LANE_WINDOW;
 export const HEIGHTFIELD = M.HEIGHTFIELD;
 export const PROFILES = M.PROFILES;
 export const PATCH_SURFACES = M.PATCH_SURFACES; // E2 height patches (undefined on map 1)
+export const STAMP_SURFACES = M.STAMP_SURFACES || []; // S7 dense: the invented backcountry shapes, as height patches too (empty on map 1 and with JJ_GLACIER_BC_STAMPS=0)
+export const STAMP_RECORDS = M.STAMP_RECORDS || [], STAMP_MANIFEST = M.STAMP_MANIFEST || [];
 export const MESH_SURFACES = M.MESH_SURFACES; // E1 mesh surfaces (undefined on map 1)
 export const OBSTACLES = M.OBSTACLES || [];
 export const ROOFS = M.ROOFS || []; // E6: rideable tops that can be passed beneath (540 INDY)
