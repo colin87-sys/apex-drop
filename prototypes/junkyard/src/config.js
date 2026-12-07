@@ -44,6 +44,12 @@ export const CROUCH = {
   DOWN_HALF_DEG: 35, // a stroke within this of straight down is the crouch (the plain "down" sector is 17.5)
   LATCH: true, // a crouch lasts until the thumb lifts, flicks up, or slides CANCEL_PX above where the stroke began
   CANCEL_PX: 24,
+  // coin (7 Dec, 'swipe up and hold doesn't really work'): a real swipe up is fast, so it fired the flick (a pop) at once and
+  // the held brake only came from a slow drag. UP_HOLD: on the snow a stroke up waits UP_LIFT_MS: a thumb that lifts in that
+  // time is the flick up (pop); one still down is the held SLASH, latched until it lifts or slides CANCEL_PX below where
+  // the stroke began. Not on a kicker's own ramp or at a wall (there a swipe up pops at once, as before)
+  UP_HOLD: true,
+  UP_LIFT_MS: 130,
   NO_SLASH: true, // a stroke down (and a flick down that lifts) is never the speed check
   TUCK_FADE: [26, 32], // m/s: the push fades to zero between these (94 to 115 km/h), so the crouch cannot run away
   HOLD: true, // while crouched, drag, friction and carving never lower the speed (except by climbing)
