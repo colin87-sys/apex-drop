@@ -13,6 +13,7 @@ import { createSnowMaterial } from './snow.js';
 import { createTerrain } from './tiles.js';
 import { createJunkMaterial } from './junk.js';
 import { createOutlineMaterial } from './outline.js';
+import { LOOK } from './look.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
 import { createNearShadow, CAST_LAYER } from './shadows.js';
@@ -47,7 +48,13 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   renderer.setPixelRatio(basePixelRatio);
   scene.background = new THREE.Color(PALETTE.skyHorizon);
   // ?fog=<density> overrides the fog for comparison stills (park v2 step 3: the plan's 0.0014 against 0.00088)
-  scene.fog = new THREE.FogExp2(PALETTE.haze, Number(params.get('fog')) || LIGHT.FOG_DENSITY);
+  if (LOOK?.haze && !LOOK.v1) {
+    // the glacier's depth haze (shaderLib.js GLSL_HAZE): ?fog=<density> sets its length (1 / density, m); ?haze=0 turns it off for comparison stills
+    const len = Number(params.get('fog')) > 0 ? 1 / Number(params.get('fog')) : LOOK.haze.len;
+    SHARED.uHazeLen.value = len;
+    if (params.get('haze') === '0') SHARED.uHazeMax.value = 0;
+    scene.fog = new THREE.FogExp2(LOOK.haze.col, params.get('haze') === '0' ? 0 : 1 / len);
+  } else scene.fog = new THREE.FogExp2(PALETTE.haze, Number(params.get('fog')) || LIGHT.FOG_DENSITY);
   SHARED.uSparkle.value = tier.sparkle ? 1 : 0;
 
   // sky

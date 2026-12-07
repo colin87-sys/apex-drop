@@ -30,7 +30,7 @@ export function buildSkyDome({ cirrus = true } = {}) {
       uTop: { value: new THREE.Color(PALETTE.skyTop) },
       uMid: { value: new THREE.Color(PALETTE.skyMid) },
       uHorizon: { value: new THREE.Color(PALETTE.skyHorizon) },
-      uHaze: { value: new THREE.Color(PALETTE.haze) },
+      uHaze: { value: new THREE.Color(SKY && LOOK.haze ? LOOK.haze.col : PALETTE.haze) }, // the glacier: the same colour as the depth haze, so far ground meets the sky without a line
       uSun: { value: new THREE.Color(PALETTE.sun) },
       ...(SKY ? { uGlow: { value: SKY.glow }, uGlowCol: { value: new THREE.Color(SKY.glowCol) }, uHazeBand: { value: SKY.haze }, uCirrusMap: { value: cirrus ? cirrusTexture() : null }, uCirrusAmt: { value: cirrus ? SKY.cirrus : 0 }, uMassAmt: { value: cirrus ? SKY.mass : 0 }, uTime: SHARED.uTime } : {}),
     },

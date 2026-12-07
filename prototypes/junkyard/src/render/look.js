@@ -33,6 +33,9 @@ const GLACIER_LOOK = {
   rock: { colour: '#4A4A50', shade: '#23252E', slope: [0.30, 0.38] }, // a crisper edge: dark rock where the slope is over about 46 degrees
   // the zone grade takes the profile's shade colours, so zoneLook.js stops paling the shadows (it copies the grade into the uniforms every frame)
   zoneGrade: { snowShadow: '#7482A9', snowAway: '#9AA6C8', fog: 0.0006 },
+  // depth haze (PLAN.md PR 3, shaderLib.js GLSL_HAZE): replaces three's FogExp2 for the glacier. len: m for 63% haze on a thick (valley) path; scale: m of
+  // height over which the air thins; base: the valley floor's height (world y); max: the most haze any pixel gets. The colour is the sky's horizon colour.
+  haze: { len: 4000, scale: 1500, base: -800, max: 0.92, col: '#A5B0D5', sunCol: '#D6D8EC' },
 };
 // per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has none.
 // `?look=v1` puts the glacier back to the old look whole (for comparison stills).

@@ -248,7 +248,8 @@ export { baseAt };
 // hard edge, sparkle from a 3 cm hash grid (strongest looking toward the sun, gone by 30 m), grooming stripes
 // down the fall line on kickers and mounds. No outline. The `surface` attribute (1 powder) drops the corduroy
 // and gives the powder a little more tooth; a mesh without it reads as groomed.
-import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
+import { SHARED, GLSL_COMMON, GLSL_SHADOW, GLSL_HAZE, withShared } from './shaderLib.js';
+import { LOOK } from './look.js';
 import { LIGHT, PAINT } from '../config.js';
 
 export function createSnowMaterial({ sparkle = true, cheapShadow = false, doubleFace = false } = {}) {
@@ -258,7 +259,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
-      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -297,6 +298,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
       #include <fog_pars_fragment>
       ${GLSL_COMMON}
       ${GLSL_SHADOW}
+      ${GLSL_HAZE}
       void main() {
         vec3 n = normalize(vNormal);
         #ifdef DOUBLE_FACE
@@ -409,7 +411,11 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         }
         #endif
         gl_FragColor = vec4(col, 1.0);
+        #ifdef JJ_HAZE
+        gl_FragColor.rgb = jjHaze(gl_FragColor.rgb, vWorld);
+        #else
         #include <fog_fragment>
+        #endif
         #include <colorspace_fragment>
       }`,
   });
