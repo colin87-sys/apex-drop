@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThumb, mulberry32, ERR, IDEAL, PROFILE } from './thumb.mjs';
 import { createJib, spinName, createLineGuard } from '../src/sim/jib.js';
-import { JIB, RIDE, SET } from '../src/config.js';
+import { JIB, RIDE, SET, CROUCH } from '../src/config.js';
 
 const DT = 1 / 60;
 
@@ -271,7 +271,8 @@ row('snow-slide-down-turning-is-the-crouch', 20, (seed) => {
   const from = h.frames.length;
   h.stroke(f, Math.cos(jit.deg('down') * Math.PI / 180) * 70, Math.sin(jit.deg('down') * Math.PI / 180) * 70, 140, { profile: PROFILE.flick, bow: jit.bow() });
   h.run(200);
-  return h.seen('slash', from).length === 0 && h.seen('pressKick', from).length === 1 ? true : `slash ${h.seen('slash', from).length}, pressKick ${h.seen('pressKick', from).length}`;
+  const crouch = CROUCH.V2 && CROUCH.ANY_FINGER; // (off: the old row, a slash)
+  return crouch ? (h.seen('slash', from).length === 0 && h.seen('pressKick', from).length === 1 ? true : `slash ${h.seen('slash', from).length}, pressKick ${h.seen('pressKick', from).length}`) : (h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : 'old slash');
 });
 
 row('snow-fast-down-lift-is-a-dip', 20, (seed) => {

@@ -121,9 +121,9 @@ test('flick up pops on the snow; flick down is never a slash (crouch-pop plan); 
   const c = createControl({ drain: () => q.splice(0), steer: () => 0, holding: () => false });
   q.push({ type: 'flick', dir: 'down' });
   r.step(1 / 120, c.input(r));
-  assert.ok(!r.events.some((e) => e.type === 'slash'), 'no slash');
-  r.step(1 / 120, { steer: 0, slash: true }); // (a slash sent straight to the rider still checks)
-  assert.ok(r.events.some((e) => e.type === 'slash'), 'slash');
+  const stroke = r.events.some((e) => e.type === 'slash'); // (CROUCH.V2 off: the old flick-down slash)
+  assert.equal(stroke, !(CROUCH.V2 && CROUCH.NO_SLASH), 'a flick down slashes only with the crouch plan off');
+  if (!stroke) { r.step(1 / 120, { steer: 0, slash: true }); assert.ok(r.events.some((e) => e.type === 'slash'), 'a slash sent straight to the rider still checks'); }
   q.push({ type: 'flick', dir: 'up' });
   r.step(1 / 120, c.input(r));
   assert.equal(r.mode, 'AIR');
@@ -135,7 +135,7 @@ test('flick up pops on the snow; flick down is never a slash (crouch-pop plan); 
 // ---- trick depth stage 0 (FABLE-TRICK-DEPTH-PLAN section 6.1): pressDir, the rail flick, the 8-way grab, control's
 // new fields. All opt-in: without `mode` the recogniser's flicks are today's, and the rider reads none of the fields.
 import { grabCellOf } from '../src/input/gestures.js';
-import { GESTURE as GS, JIB } from '../src/config.js';
+import { GESTURE as GS, JIB, CROUCH } from '../src/config.js';
 import { oldDirector } from './fill.mjs';
 
 function playMode(trace, mode) {

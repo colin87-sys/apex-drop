@@ -14,6 +14,7 @@ export const SIM = {
 // controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
 // thumb down keeps the skid going. `ds/dt -= K (s - floor)` while it lasts, so it needs no cooldown and never stops
 // the rider. Near a jump any thumb-down is the pop crouch, never a manual, a butter or a slash.
+// (Crouch-pop plan, CROUCH.V2: the slash is no longer a flick down. A swipe up kept up is the brake (CROUCH.UP_BRAKE); a stroke down is the crouch.)
 export const CHECK = {
   ON: true, // false: the slash is only the look (today)
   T: 0.4, // s a flick's check lasts (it removes about 45% of the speed above the floor)

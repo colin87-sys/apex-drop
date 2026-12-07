@@ -131,3 +131,53 @@ The owner called the backcountry "flat and boring, nothing to do" (S4's 55 real 
 - **Pins moved** none. The failing G4 (groundAt equals hfAt away from every footprint) is kept strict: the stamps joined `FOOTPRINTS`. N7's cue strip got cheaper for the invented hits instead of raising its cap.
 - **Look** `tools/glacier/bc-shots.mjs`; stills in `/mnt/project-files/backcountry-flow/dense/` (1280x720): smooth blended domes, lips and a ledge bench; no holes or z-fighting; steep ledge faces take a faint rock tint from the slope shader.
 - **Not done / open** whoops are few (5 fields); spines are not placed (no site fits the plan's size); the shapes are not in the park or on the shelf flat of 8 degrees or less (no landing there); the tow lane below z 1008 and the seam above z 1140 keep V's own hits only; line V's airs per minute rose less (16.0 to 19.7) than the lanes beside it because the lane, the glade and the seam are protected.
+
+## Crouch and pop (crouch-pop plan)
+
+Plan: `crouch-pop/PLAN.md` (background `SHREDDERS_CROUCH_POP.md`). Built on `claude/project-thread-x75ku9` after 5028efe (swipe up and keep it = the speed SLASH), which is kept as built.
+
+**What changed**
+- **Crouch from any thumb** (`gestures.js`): a stroke down within `DOWN_HALF_DEG` 35 of vertical is the crouch from any finger: a resting one, one that just flicked sideways, one that was holding (its hold ends). The wide part (17.5 to 35 degrees off vertical) must be a fast stroke (FLICK_PX inside FLICK_FAST_MS_SNOW), so a steering thumb drifting down and sideways stays a carve. `pressDir` and `press` are reported from any finger while the rider is on the snow; steering stays with the oldest finger. Not on or before a pipe wall (`wall` option, game.js passes it).
+- **Latch**: while `rider.popPrep` the crouch lasts until the thumb lifts, flicks up, or slides `CANCEL_PX` 24 above where the stroke began; relaxing toward the anchor does not end it, and the anchor's y stops following (x follows, so steering is unchanged). A box top's tail press is not latched (`popPrep` is false there).
+- **A stroke down is never the slash** (`NO_SLASH`): control.js drops the flick-down slash on the snow, rider.js drops the old "quick release becomes slash" rule (already off under UP_BRAKE).
+- **Speed rule** (`rider.js accel`): TUCK_DRAG 0.6 (was 0.7), TUCK_ACCEL 2.0 (was 1.0) fading to zero between 26 and 32 m/s; the tuck now also works on a kicker's ramp (push zero there, and in a two-sided governor once at design speed x max(GOV_CAP, the map's gov cap)); the hold: while crouched and at or under HOLD_TOP 30 m/s, `a = max(a, min(0, SLOPE_ACCEL sin slope))`, so only a climb can slow the rider; a checked rider's governor pulls a tucked rider down only above design x GOV_CAP; in the Scrap Garden a crouch adds GARDEN_ADD 3 m/s to the cruise speed; a crouch ends a slash at once (`checkT = 0`, the brake off).
+- **Contextual pop** (`CONTEXT_POP`): on plain snow a crouch pop is `OLLIE_UP 3.6 x (CHARGE_MIN 0.4 + 0.6 x charge)`; a tap stays 3.0; a NOLLIE, a natural hit and every pop on or at a kicker are as before. In front of a kicker's ramp (crouch zone, not on the ramp, no wall ahead) letting go is no pop: a `crouch-early` event (the hint now reads KEEP THE CROUCH DOWN UNTIL THE LIP, THEN LET GO). On the ramp before the gold zone the pop is kept for the lip; in the gold zone it is the PERFECT POP; held through the lip: no pop.
+- **Swipe up (plan section 3)** is NOT the plan's. 5028efe stays: swipe up and keep = the brake while the thumb stays (`CROUCH.UP_BRAKE`), a quick flick up still pops, the snow nose manual is gone. The plan's `CHECK.UP` is not built.
+- **Guide** ON THE SNOW: SWIPE DOWN, KEEP = crouch, you gain speed; LET GO = pop, a small hop on the flat and bigger at a kicker's lip; SWIPE UP, KEEP = slash, slows you down. Hints: `check` and `checkHold` now say swipe up, `crouch` says keep it down until the lip.
+
+**Switches** (`CROUCH` in `config.js`): `V2` master (false: the old law, gestures and pops; env `JJ_CROUCH_V2=0` runs the old suite against it), `ANY_FINGER`, `DOWN_HALF_DEG`, `LATCH`, `CANCEL_PX`, `NO_SLASH`, `TUCK_DRAG`, `TUCK_ACCEL`, `TUCK_FADE`, `HOLD`, `HOLD_TOP`, `GARDEN_ADD`, `CONTEXT_POP`, `OLLIE_UP`, `CHARGE_MIN` (`TUCK_DRAG_V1` 0.7 and `TUCK_ACCEL_V1` 1.0 are the old numbers V2 off uses). `GOV_CAP` 1.12 unchanged.
+
+**Measured** (km/h, `rider.step` with `pressDir 'down'` against coasting; scripts in `/home/user/scratch`, not in the repo)
+
+| | coasting 2 s / 4 s | crouched 2 s / 4 s |
+|---|---|---|
+| flat (slope term off) from 45 | 40.9 / 40.7 | 52.5 / 59.0 |
+| flat from 60 | 49.4 / 41.7 | 65.3 / 69.7 |
+| flat from 80 | 64.2 / 52.7 | 81.7 / 83.0 |
+| flat from 100 | 77.9 / 62.9 | 100.0 / 100.0 (held) |
+| open snow from 72, Junkyard | 68.9 / 65.7 | 85.2 / 95.0 |
+| open snow from 72, Glacier | 54.5 / 34.4 | 69.2 / 51.7 |
+| open snow from 72, 540 INDY | 57.6 / 46.3 | 74.4 / 68.6 |
+| open snow from 72, Frozen Wood | 54.2 / 40.6 | 70.7 / 67.5 |
+
+Governed run-ins (24 m before the ramp foot at the design speed, crouch kept to the lip; the "clean" runs):
+
+| map | runs | median gain at the lip | lip speed / design: crouched median, max (coasting median, max) | speed at 2 s, coasting / crouched |
+|---|---|---|---|---|
+| Junkyard | 19 | +7.8 | 1.074, 1.140 (0.919) | 49.7 / 54.4 |
+| Glacier | 25 | +8.9 | 1.172, 1.613 (0.921, 1.516) | 51.3 / 55.2 |
+| 540 INDY | 6 | +5.8 | 1.174, 1.237 (0.982, 1.010) | 48.5 / 57.0 |
+| Frozen Wood | 98 | +8.4 | 1.070, 1.180 (0.904) | 50.2 / 57.8 |
+
+The Glacier's and 540 INDY's governors do not brake (cap 1.35 and lipTarget), so their ratio is high with or without a crouch (the Glacier's tall ramps coast to 1.5).
+
+**Pops** (upward speed the pop adds; apex = v^2 / 30): flat snow, crouch 0.15 s 2.1 m/s (0.15 m), 0.2 s 2.4 (0.19 m), 0.3 s 2.9, 0.45 s and more 3.5 to 3.6 (0.42 m, about 0.5 s of air); tap 3.0 (0.30 m); before: 4.2 for 0.2 s and 5.7 for a full crouch (1.1 m). At a kicker's lip nothing moved: the pop is the kicker's PERFECT_POP_UP by size, 3.0 (wedge), 3.6 (S), 4.4 (M), 5.4 (L/XL) m/s, 0.30 to 0.97 m on top of the ramp's own launch; before the gold zone it goes at the lip as the plain pop.
+
+**Slash** (flat, `slash` one-shot / swipe up kept): from 60 km/h: 0.5 s 50.3 / 49.2, 1.6 s 45.3 / 42.1; from 80: 60.5 / 57.8 at 0.5 s, 54.2 / 43.6 at 1.6 s (coasting 75.5 / 67.0); from 100: 70.5 / 66.3, 62.7 / 45.0 (coasting 93.5 / 81.6). A kept brake settles near 42 to 45 km/h, a little under CHECK.FLOOR 43.2 because drag and friction go on (5028efe's law, not changed).
+
+**Tests**
+- New: `crouchLaw.{junkyard,glacier,indy540,frozenwood}.test.mjs` (lib `crouchLaw.lib.mjs`: T1 to T8 per map, 34 tests); `crouchGestures.test.mjs` (lib `crouchGestures.lib.mjs`: G1 to G14, 20 jittered runs each, 19 to pass, Frozen Wood); `crouchBoxTop.test.mjs` (G15, Junkyard dock D5); `crouchPop.test.mjs` (P1 to P7, S1, S2, Frozen Wood).
+- Changed (each moves for a reason of this change): `touchjib.test.mjs` row `snow-slide-down-turning-slashes` is now `snow-slide-down-turning-is-the-crouch` (a thumb that had swept sideways and then slides down was the slash, now it is the crouch); `snow-fast-down-off-zone-is-slash` is now `snow-fast-down-lift-is-a-dip` (no slash, a press-kick and a quick release); `gestures.test.mjs` "flick down slashes" now says a flick down is not a slash with V2 on; `takeoff.test.mjs` the flat charged pop must beat the tap's by 0.4 m/s (was 1.0: the full crouch pop is 3.6, no longer 1.9 x the tap's 3.0); both are V2-aware, so they also pass with V2 off. `tools/throw-check.mjs`: `crouch-kicker` lets go by position (0.25 s before the lip) not by the clock, because the crouch now reaches the lip sooner; new rows `g-crouch-2nd-thumb`, `g-crouch-2nd-thumb-swapped`, `g-crouch-after-flick`, `g-crouch-ollie`.
+- Adapted from the plan because of 5028efe: G10 a quick flick up from a neutral thumb is a pop (not a slash); G11 and G13 swipe up and keep is the brake, no nose manual, minimum speed 40 km/h not 43; S1 uses the kept brake for the long case.
+- Results: `npm test` 1397 tests, 1333 pass, 0 fail, 58 todo, 6 skipped (the todo and skipped are the repo's own). `node tools/throw-check.mjs`: 54 of 54 rows pass on the final tree (the full run showed 53 of 54 with the old `crouch-kicker` timing; fixed and rerun alone, passes). The 24 test files that import `three` could not run until `npm install` (node_modules was absent); they pass with it.
+- Not done: the plan's G rows are on Frozen Wood only (the other maps' laws are tested at rider level); nothing was played on a phone.
