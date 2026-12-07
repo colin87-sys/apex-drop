@@ -249,7 +249,9 @@ export function airContacts(r, rot, emit, cb) {
     r.x += k.n[0] * push; r.y += k.n[1] * push; r.z += k.n[2] * push;
     const fromAbove = c.cls === 'solid' && k.n[1] > COLLIDE.ROOF_COS && r.vy <= 0;
     const tapLike = (c.cls === 'overhead' || c.cls === 'bonk') && (boardEnd && closing < COLLIDE.TAP_CLOSE || cb.tapRecent());
-    if (c.cls === 'bonk' || tapLike) {
+    // a GLANCE object (540 INDY's ball): any side contact in the air is a tap, board or body, at any closing speed: a rider clearing it mid-trick brushes it and rides on
+    const glance = !!c.glance && !fromAbove;
+    if (c.cls === 'bonk' || tapLike || glance) {
       // (phone test 1: a tap off an overhead object's side takes the speed into it, never the speed along the travel:
       // the across-the-ground velocity keeps its direction)
       const h0x = r.vx, h0z = r.vz;
@@ -264,7 +266,7 @@ export function airContacts(r, rot, emit, cb) {
           r.vx *= COLLIDE.SLIDE_SPEED; r.vz *= COLLIDE.SLIDE_SPEED;
           r.contact = { id: c.id, how: 'slide', nx: k.n[0], ny: k.n[1], nz: k.n[2] };
         }
-        emit({ type: 'graze', how: 'tap', id: key, kind: c.cls, inverted, underside, slide: !!st.slide, setPiece: c.setPiece || null, part: 'board', x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2], speed: closing });
+        emit({ type: 'graze', how: 'tap', id: key, kind: c.cls, ...(glance ? { glance: true } : {}), inverted, underside, slide: !!st.slide, setPiece: c.setPiece || null, part: glance && !boardEnd ? 'body' : 'board', x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2], speed: closing });
         done.push('tap');
       }
       continue;

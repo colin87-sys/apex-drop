@@ -311,7 +311,8 @@ export function build() {
         if ((p.rideable_top || TOPPED.has(r.cls)) && !p.is_trigger && p.shape !== 'capsule') ROOFS.push(mkRoof(id, topTriangles(p), !SNOWY.has(r.cls))); // (REVIEW_C fix 9: the props, arches and lift station have a top you can land on too)
         if (p.shape === 'mesh') { used.push('roof mesh'); return; } // a sheet (panels, billboard faces): a top, no body
         const b = bodyOf(p);
-        if (b.sphere) SOLIDS3D.push({ id, name: `${r.id} ${r.scene_name}`, cls, shape: 'sphere', c: b.sphere.c, r: b.sphere.r, extra: { group: r.id } });
+        // the ball (BALL1, a metal SphereCollider over the gap): a wall on the snow, a GLANCE in the air (sim/collide.js: the speed into it taken, the speed along kept, the trick keeps turning)
+        if (b.sphere) SOLIDS3D.push({ id, name: `${r.id} ${r.scene_name}`, cls, shape: 'sphere', c: b.sphere.c, r: b.sphere.r, extra: { group: r.id, ...(r.cls === 'BALL' ? { glance: true } : {}) } });
         else SOLIDS3D.push({ id, name: `${r.id} ${r.scene_name}`, cls, body: b.body, extra: { group: r.id } });
         used.push(`${cls} ${p.shape}`);
       });

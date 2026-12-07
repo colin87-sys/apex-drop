@@ -1,0 +1,55 @@
+// 540 INDY flow: the course's take-offs and landings line up. On the main line (start, Zone 1's deck, RL05 to RL06, JUMP1, AJ1, AJ2) every take-off is met at its design speed (the run-in
+// governor reads it at the lip: play.gov.lipTarget), flies clear of what stands on its table (the ball beside JUMP1's lane, the big X's right window off AJ2) and lands on its own landing slope,
+// past the knuckle, and the rider carries on into the next feature. Before: lips met at 13 to 15 m/s against 17 to 20, tables cased, the ball and the big X met square, ST1's rail box smacked.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+process.env.JJ_MAP = 'indy540';
+const L = await import('../src/park/layout.js');
+const { createRider } = await import('../src/sim/rider.js');
+const { createAutopilot } = await import('../src/sim/autopilot.js');
+
+const DT = 1 / 120;
+const K = Object.fromEntries(L.KICKERS.map((k) => [k.id, k]));
+
+function rideMain() {
+  const r = createRider(), ap = createAutopilot({ line: L.LINES.main });
+  const airs = [], hits = [], grinds = [];
+  let t = 0, cur = null, finish = null, resp = 0;
+  while (t < 200 && finish === null) {
+    r.step(DT, ap.input(r)); t += DT;
+    if (r.mode === 'AIR' && !cur) cur = { x: r.x, z: r.z, v3: Math.hypot(r.vx, r.vy, r.vz) };
+    for (const e of r.events) {
+      if (e.type === 'finish') finish = e.time;
+      if (e.type === 'respawn') resp++;
+      if (e.type === 'smack' || e.type === 'air-hit') hits.push(e.id);
+      if (e.type === 'grind') grinds.push(e.rail);
+      if (e.type === 'land' && cur) { airs.push({ ...cur, x1: r.x, z1: r.z, grade: e.grade, speed: r.speedNow, rail: !!e.rail || r.mode === 'GRIND' }); cur = null; }
+    }
+    r.events.length = 0;
+    if (r.mode !== 'AIR' && cur && r.mode === 'GRIND') cur = null;
+  }
+  return { airs, hits, grinds, finish, resp };
+}
+const M = rideMain();
+
+test('flow: the main line finishes with no respawn and no smack or air hit on anything', () => {
+  assert.ok(M.finish !== null, 'finishes');
+  assert.equal(M.resp, 0);
+  assert.deepEqual(M.hits, []);
+});
+
+test('flow: Zone 1 deck to RL05 to RL06: the rail box is ridden, not smacked', () => {
+  assert.ok(M.grinds.includes('RL05') && M.grinds.includes('RL06'), JSON.stringify(M.grinds));
+});
+
+for (const id of ['JUMP1', 'AJ1', 'AJ2']) {
+  test(`flow: ${id} is met at its design speed and lands on its landing, past the knuckle, then the line carries on`, () => {
+    const k = K[id];
+    const a = M.airs.find((q) => Math.abs(q.z - k.c[1]) < 4 && Math.abs(q.x - k.c[0]) < k.W / 2 + 1);
+    assert.ok(a, `${id}: an air off its lip`);
+    assert.ok(a.v3 >= 0.93 * k.v, `${id}: met at ${a.v3.toFixed(1)} m/s against design ${k.v.toFixed(1)}`);
+    assert.ok(a.z1 - k.c[1] >= 20, `${id}: lands ${(a.z1 - k.c[1]).toFixed(1)} m past the lip (the table and knuckle end about 20 m on)`);
+    assert.ok(['CLEAN', 'PERFECT'].includes(a.grade), `${id}: ${a.grade}`);
+    assert.ok(a.speed >= 12, `${id}: leaves the landing at ${a.speed.toFixed(1)} m/s`);
+  });
+}

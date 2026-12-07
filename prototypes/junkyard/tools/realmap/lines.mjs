@@ -21,12 +21,16 @@ const fin = [(F.px0 + F.px1) / 2, F.pz + 12];
 const J = lip('JUMP1'), A1 = lip('AJ1'), A2 = lip('AJ2');
 const pre = (c, d = 30) => [c[0], c[1] - d];
 const post = (c, d = 14) => [c[0], c[1] + d];
-const through = [[S.px, S.pz], pre(J, 60), J, post(J, 40), pre(A1, 30), A1, post(A1, 25), pre(A2, 30), A2, post(A2, 25), fin];
+// the lanes: JUMP1's middle meets the ball 8 m past its lip (the ball's top is above any flight off a 40 degree lip: it is glanced, BALL TAP), so the line takes the kicker 6 m right of the ball;
+// AJ2's middle meets the big X's crossing 18 m on (its 8 m deep bars), so the line takes the X's right window, 6.5 m right of the lip's middle. AJ1 is clear in the middle.
+const lane = (c, dx) => [c[0] + dx, c[1]];
+const JL = lane(J, 6), A2L = lane(A2, 6.5);
+const through = [[S.px, S.pz], pre(J, 60), pre(JL, 25), JL, post(JL, 40), pre(A1, 30), A1, post(A1, 25), pre(A2L, 30), A2L, post(A2L, 25), fin];
 const cand = {
   main: densify(through),
   fall: densify([[S.px, S.pz], [0, 200], [0, 400], fin]),
 };
-for (const [name, off] of [['left', -22], ['right', 22]]) cand[name] = densify([[S.px, S.pz], [off, 60], [off, 380], pre(J, 60), J, post(J, 40), [off, 540], [off, 700], [off, 790], fin]);
+for (const [name, off] of [['left', -22], ['right', 22]]) cand[name] = densify([[S.px, S.pz], [off, 60], [off, 380], pre(JL, 60), JL, post(JL, 40), [off, 540], [off, 700], [off, 790], fin]);
 
 function ride(pts) {
   const r = createRider(), ap = createAutopilot({ line: pts });
