@@ -435,7 +435,7 @@ export const JIB = {
   STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
   FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
   HALF_TIME: 1.5, // s at half, then nothing
-  SWITCH_UP_TIME: 0.36, // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
+  SWITCH_UP_TIME: simTime(0.36), // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
   SWITCH_UP_MIN_LEFT: 0.25, // s of rail: under this a switch-up is a pop off with a 180
   SWITCH_UP_COUNTED: 2,
   RAIL_MUL_STEP: 0.25,
@@ -525,12 +525,13 @@ export const STYLE = {
 const SET_DEG = Math.PI / 180;
 export const SET = {
   COMMIT: true, // false: no commitment, any flick any way (today)
+  // (feel pass G2: the tiers' rates are trick pace, written in real deg/s like TRICK's: simSpeed)
   // name, flick rate cap, hold (tucked) rate, most a hold may push it to (and corks' cap), most half turns, flips
   TIERS: [
-    { name: 'LATE', flick: 400 * SET_DEG, hold: 520 * SET_DEG, holdMax: 520 * SET_DEG, halves: 2, flips: 1, cork: false },
-    { name: 'POPPED', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 4, flips: 1, cork: true },
-    { name: 'SET', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 6, flips: 2, cork: true },
-    { name: 'WOUND', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 8, flips: 3, cork: true },
+    { name: 'LATE', flick: simSpeed(400 * SET_DEG), hold: simSpeed(520 * SET_DEG), holdMax: simSpeed(520 * SET_DEG), halves: 2, flips: 1, cork: false },
+    { name: 'POPPED', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 4, flips: 1, cork: true },
+    { name: 'SET', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 6, flips: 2, cork: true },
+    { name: 'WOUND', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 8, flips: 3, cork: true },
   ],
   DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
   TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
@@ -540,7 +541,7 @@ export const SET = {
   GRACE_K: 0.3,
   GRACE_MIN: 0.35,
   GRACE_MAX: 0.8,
-  CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
+  CHECK_RATE_MIN: simSpeed(360 * SET_DEG), // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
   ALLEY_MUL: 1.25, // pipe plan P2: a wall air's first spin that turns up the pipe first: named ALLEY-OOP, x this
   CAB_NAMES: true, // SW FS spins are named CAB
@@ -757,49 +758,53 @@ export const GESTURE = {
 };
 
 // ---- Tricks ----
+// Feel pass G2 (FEEL_PASS_PLAN.md): the world clock (SIM.WORLD_RATE) slows the sim to 0.8165 of real time, so every
+// trick rate, acceleration and duration here is written in REAL units and converted: a flicked spin still turns
+// 420 degrees a real second and an air 22% longer fits 22% more rotation. (The landing windows, LINK, BOOST and the
+// steering rates stay in sim units on purpose: they get 22% more forgiving for the thumb.)
 export const TRICK = {
-  SAFETY: 0.12,
-  HALF_TURN_TIME: 0.34,
-  SPIN_END_EARLY: 0.05,
-  SPIN_RATE_MIN: 360 * DEG,
-  SPIN_RATE_MAX: 640 * DEG,
-  SPIN_RATE_HOLD_MAX: 880 * DEG,
-  SPIN_RATE_RESCUE: 1000 * DEG,
+  SAFETY: simTime(0.12),
+  HALF_TURN_TIME: simTime(0.34),
+  SPIN_END_EARLY: simTime(0.05),
+  SPIN_RATE_MIN: simSpeed(360 * DEG),
+  SPIN_RATE_MAX: simSpeed(640 * DEG),
+  SPIN_RATE_HOLD_MAX: simSpeed(880 * DEG),
+  SPIN_RATE_RESCUE: simSpeed(1000 * DEG),
   SPIN_ADD_WITHIN: 60 * DEG,
   SPIN_MAX_HALVES: 8, // 1440
   SPIN_FLICK_MAX_HALVES: 4,
-  SHIFTY_BELOW: 0.2,
-  FLIP_MIN: 0.5,
-  FLIP_MAX: 1.1,
-  CORK_MIN_AIR: 0.45, // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
-  CORK_RATE_MAX: 880 * DEG, // a short cork may turn this fast
+  SHIFTY_BELOW: simTime(0.2),
+  FLIP_MIN: simTime(0.5),
+  FLIP_MAX: simTime(1.1),
+  CORK_MIN_AIR: simTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
+  CORK_RATE_MAX: simSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
-  GRAB_BLEND: 0.12,
-  GRAB_MIN: 0.1, // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
-  TWEAK_AFTER: 0.5,
-  SECOND_TRICK_MIN: 0.3,
-  SHIFTY_TIME: 0.42, // controls fix (was 0.3): out fast, held, back: a twist you can see
+  GRAB_BLEND: simTime(0.12),
+  GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
+  TWEAK_AFTER: simTime(0.5),
+  SECOND_TRICK_MIN: simTime(0.3),
+  SHIFTY_TIME: simTime(0.42), // controls fix (was 0.3): out fast, held, back: a twist you can see
   SHIFTY_AMP: 1.15, // rad of board twist at the shifty's peak (was 0.75)
   // controls fix, the chain: each flick trick takes at most a share of the air measured at the take-off, so the next
   // flick has room: CHAIN_SHARE of it, never under CHAIN_MIN or over CHAIN_MAX seconds (the hold still goes bigger).
   // A flick while a trick turns is buffered and starts the moment it ends; past HURRY_AT of its turn the current
   // trick hurries to finish within HURRY_TIME.
   CHAIN_SHARE: 0.3,
-  CHAIN_MIN: 0.55,
-  CHAIN_MAX: 1.2,
+  CHAIN_MIN: simTime(0.55),
+  CHAIN_MAX: simTime(1.2),
   HURRY_AT: 0.7,
-  HURRY_TIME: 0.1,
+  HURRY_TIME: simTime(0.1),
   // spin-speed fix: a turn's pace never jumps. It eases toward the rate it is asked for at SPIN_ACCEL (rad/s/s); a
   // trick that starts within CARRY_WITHIN s of one on the same axis begins at that one's pace; within CARRY_RESCUE s
   // of the landing the pace is the rate (the landing must finish the turn)
-  SPIN_ACCEL: 900 * DEG,
-  CARRY_WITHIN: 0.3,
-  CARRY_RESCUE: 0.3,
+  SPIN_ACCEL: simAccel(900 * DEG),
+  CARRY_WITHIN: simTime(0.3),
+  CARRY_RESCUE: simTime(0.3),
   RESIZE_PACE: 1.1, // a flick queued while a trick turns: the first ends sooner by dropping the half turns it could only fit faster than this x its pace
-  HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
-  HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
-  FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
-  AUTO_LEVEL: 0.22, // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
+  HOLD_SPIN_RATE: simSpeed(760 * DEG), // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
+  HOLD_FLIP_TIME: simTime(0.55), // and a held flip takes this long, so a second fits off K6 and the quarters
+  FLICK_HOLD_WINDOW: simTime(0.3), // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
+  AUTO_LEVEL: simTime(0.22), // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
   // active-reload plan A2 (3.3, owner decisions 6, 7, 9): the calm trick lifecycle. FILL: a flick trick is sized to
   // end where the descent starts (DESCENT before the landing; DESCENT_SHORT on airs under DESCENT_SHORT_BELOW) at
   // about FILL_RATE (the half turns that fit, rounded down; never under FILL_RATE_MIN or over the tier's cap); a
@@ -808,15 +813,15 @@ export const TRICK = {
   // director (CHAIN_SHARE, the late shifty, the flourish twist, the latch going bigger)
   FILL: true,
   // spin and flip pace (coin's pick: match Shredders, about 350 deg/s; the calm lifecycle only: FILL off keeps the old tiers)
-  PACE_FLICK: 420 * DEG, // a flicked spin or cork never turns faster than this (was the tier's 640)
-  PACE_HOLD: 500 * DEG, // a held one goes bigger no faster than this (was 760 to 880)
-  HOLD_FLIP_TIME_FILL: 0.9, // a held flip takes this long (was 0.55)
-  FILL_RATE: 360 * DEG,
-  FILL_RATE_MIN: 240 * DEG,
-  FILL_FLIP_MIN: 0.95, FILL_FLIP_MAX: 1.6, // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
-  DESCENT: 0.55, DESCENT_SHORT: 0.45, DESCENT_SHORT_BELOW: 1.2,
-  HOLD_RAMP: 3000 * DEG, // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
-  SHIFTY_MIN: 0.3, // s: a shifty is never squeezed under this; with less air than that, nothing
+  PACE_FLICK: simSpeed(420 * DEG), // a flicked spin or cork never turns faster than this (was the tier's 640)
+  PACE_HOLD: simSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
+  HOLD_FLIP_TIME_FILL: simTime(0.9), // a held flip takes this long (was 0.55)
+  FILL_RATE: simSpeed(360 * DEG),
+  FILL_RATE_MIN: simSpeed(240 * DEG),
+  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
+  HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
+  SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
   // one rotation at a time (owner feedback): while a spin, cork, rodeo or flip turns, a flick on the other axis (up or
   // down against a spin; sideways or diagonal against a flip) never changes it: no re-size, no hurry. It waits
   // (AXIS_BUFFER) only when the rotation's own end leaves room for it before the descent, and then starts AXIS_GAP s
@@ -824,7 +829,7 @@ export const TRICK = {
   // false: the A2 director (the first re-sizes to half of what is left and hurries, the other starts the same step)
   ONE_AXIS: true,
   AXIS_BUFFER: true,
-  AXIS_GAP: 0.1, // s between the end of one rotation and the start of one on the other axis
+  AXIS_GAP: simTime(0.1), // s between the end of one rotation and the start of one on the other axis
 };
 
 // ---- Scoring ----
