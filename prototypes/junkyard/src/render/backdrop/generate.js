@@ -32,6 +32,11 @@ export const COMP = {
     { name: 'Dome', x: -800, z: -3600, h: 760, r: 2100, sharp: 1.2 }, // behind the summit
     { name: 'Matterhorn', x: 600, z: 7400, h: 1150, r: 2300, sharp: 2.0 }, // closes the valley, ahead of the rider
   ],
+  // PR 5: forest (below a tree line that follows the valley floor, on slopes under 35 degrees, broken into stands by noise and cut by the lift piste),
+  // the town on a levelled patch of the valley floor beyond the finish, with a frozen lake beside it, and two lift lines on the right shoulder
+  forest: { above: 480, slopeMax: 0.19, slopeMaxFar: 0.34, minOut: 900 },
+  town: { z: 4300, r: 430, dx: 0, lake: { dx: 330, dz: 120, r: 190 } },
+  lifts: [{ a: [820, 1750], b: [1320, 900], n: 9 }, { a: [900, 2450], b: [1500, 1700], n: 8 }],
   // the far range: 8 to 14 km out, reaching 2 to 5 degrees above the horizon from the start
   far: { from: 7000, to: 14000, y: 520, yNoise: 200 },
 };
@@ -129,12 +134,29 @@ export function createBackdrop({ groundAt, rect, comp = COMP }) {
   /** Distance outside the rect (0 inside). */
   const outside = (px, pz) => Math.hypot(Math.max(rect.x0 - px, 0, px - rect.x1), Math.max(rect.z0 - pz, 0, pz - rect.z1));
   const SEAM = 420;
+  const TW = comp.town, townX = () => axisX(TW.z) + (TW.dx || 0), townY = floorY(TW.z) + 2;
   function heightAt(px, pz) {
     const d = outside(px, pz);
-    const m = macro(px, pz);
+    let m = macro(px, pz);
+    { const dt = Math.hypot(px - townX(), pz - TW.z); if (dt < TW.r * 2.2) m = lerp(townY, m, smooth(TW.r * 0.9, TW.r * 2.2, dt)); } // the town's levelled patch
     if (d >= SEAM) return m;
     const e = edgeAt(px, pz) + (noise(px * 0.01, pz * 0.01) - 0.5) * 6 * smooth(0, 60, d);
     return lerp(e, m, smooth(0, SEAM, d));
   }
-  return { heightAt, edgeAt, macro, outside, comp, rect };
+  // forest: 1 where a face at (px, y, pz) with `slope` (1 - normal.y) and a per-face random `jit` in 0..1 stands in trees
+  const dSeg = (px, pz, a, b) => { const abx = b[0] - a[0], abz = b[1] - a[1], t = clamp(((px - a[0]) * abx + (pz - a[1]) * abz) / (abx * abx + abz * abz), -0.1, 1.1); return Math.hypot(px - a[0] - abx * t, pz - a[1] - abz * t); };
+  const F = comp.forest;
+  const nearLift = (px, pz, w) => (comp.lifts || []).some((l) => dSeg(px, pz, l.a, l.b) < w);
+  function forestAt(px, y, pz, slope, jit, far = false) {
+    if (slope > (far ? F.slopeMaxFar : F.slopeMax)) return 0; // the coarse far faces carry more noise slope than the real ground
+    const line = floorY(pz) + F.above + (noise(px * 0.0016, pz * 0.0016) - 0.5) * 140 + (jit - 0.5) * 55; // the saw-tooth top edge
+    if (y > line) return 0;
+    if (noise(px * 0.0045 + 11, pz * 0.0045) < 0.3) return 0; // clearings
+    if (noise(px * 0.022 + 5, pz * 0.0016 - 8) < 0.26) return 0; // avalanche lanes: long across, short down the hill
+    if (nearLift(px, pz, 48)) return 0; // the piste cut
+    const dl = Math.hypot(px - townX(), pz - TW.z); if (dl < TW.r * 1.15) return 0;
+    return 1;
+  }
+  const region = (px, pz) => { const L = TW.lake, dl = Math.hypot(px - townX() - L.dx, pz - TW.z - L.dz); return dl < L.r ? 'lake' : null; };
+  return { heightAt, edgeAt, macro, outside, comp, rect, forestAt, region, floorY, axisX, townCentre: () => [townX(), TW.z, townY], nearLift, noise };
 }

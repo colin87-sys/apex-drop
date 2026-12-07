@@ -41,3 +41,15 @@ test('three layers, inside the triangle budget (22,000), colours finite', () => 
   assert.ok(tris <= 22000, `${tris}`);
   for (const l of r.layers) { assert.equal(l.pos.length, l.tris * 9); for (let i = 0; i < l.pos.length; i += 97) assert.ok(Number.isFinite(l.pos[i]) && Number.isFinite(l.col[i])); }
 });
+
+const { buildTown, forestCards } = await import('../src/render/backdrop/town.js');
+test('PR 5: forest cards stand outside the play rect and under 2,500; the town and lifts are inside 2,500 triangles; the town sits on a levelled patch', () => {
+  const cards = forestCards(B, 2500);
+  assert.ok(cards.length > 500 && cards.length <= 2500, `${cards.length}`);
+  for (const c of cards) { assert.ok(B.outside(c.px, c.pz) >= 300, 'a card inside 300 m of the play rect'); assert.ok(Number.isFinite(c.y)); }
+  const t = buildTown(B);
+  assert.ok(t.merged.tris <= 2500, `${t.merged.tris}`);
+  assert.ok(t.chalets >= 15);
+  const [cx, cz] = B.townCentre(); let lo = 1e9, hi = -1e9; for (let a = 0; a < 12; a++) { const h = B.heightAt(cx + Math.cos(a) * 250, cz + Math.sin(a) * 250); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  assert.ok(hi - lo < 25, `town patch relief ${hi - lo}`);
+});
