@@ -110,7 +110,7 @@ const FACE = collect(
   { KICKERS: [
     kick('BFC2', 'BFS3', 'Road kicker', -24, 396, 'M', { L: 7, W: 8, H: 1.2, lip: 8 }),
     kick('BFC5', 'BFS3', 'Road kicker', 26, 396, 'L', { L: 12, W: 8, H: 3.0, lip: 18 }),
-    kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 10 }),
+    kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 10, v: 19.6 }), // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight)
   ] },
   { RAILS: [
     rail('BFC3', 'BFS3', 'Road rail', 'round', 'lime', [[-17, 381, 0.8], [-17, 394, 0.8]]),
@@ -170,7 +170,10 @@ const FACE = collect(
   // 3 m snow ramp runs onto its level roof (0.6 m over the snow at the uphill wall), and the downhill eave stands about
   // 4 m over the 24 degree face: a roof drop. N4: moved to the Gut's mouth (136, 398), so the eave throws the rider onto
   // the Cabin log BCC4 (transfer X5, ridden: air 1.06 s, lands on the log at pz 417)
-  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [136, 398], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK3' }] },
+  // (gapTo: that designed drop onto the log, stated as data. Before feel pass S2 the ride-all harness's ride hopped off
+  // the snow ramp onto the roof and took that as its landing; from S2's start it rolls onto the roof, so the first
+  // landing it sees is the eave's drop onto BCC4, the transfer this comment describes)
+  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [136, 398], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK3', gapTo: 'BCC4' }] },
   { RAMPS: [{ id: 'BCH1r', name: 'Snow ramp', px: 136, pz0: 391, pz1: 394, W: 6, h0: 0, h1: 'box:BCH1', group: 'BCH1' }] },
   // The Spine (line spurRight, index.js): a ridge tree run on the spur between the Sisters and the Backcountry
   { KICKERS: [
@@ -194,7 +197,7 @@ const FACE = collect(
     kick('CRA7', 'CROSS', 'Crossroads kicker', -100, 494, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }),
     kick('CRA8', 'CROSS', 'Crossroads kicker', 128, 516, 'M', { L: 6, W: 7, H: 1.2, lip: 16 }),
     kick('CRA10', 'CROSS', 'Crossroads kicker', 138, 496, 'S', { L: 6, W: 6, H: 1.4, lip: 16 }),
-    kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M', { L: 6, W: 6, H: 1.8, lip: 28 }),
+    kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M', { L: 6, W: 6, H: 1.8, lip: 28, v: 14.5 }), // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight)
     kick('CRA13', 'CROSS', 'Crossroads table', -27, 524, 'TABLE'),
     kick('CRA15', 'CROSS', 'Crossroads table', -132, 514, 'TABLE', { L: 7, W: 8, H: 1.4, lip: 16, deck: 5 }), // C-031
   ] },

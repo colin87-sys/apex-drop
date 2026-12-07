@@ -65,7 +65,9 @@ const spineSamples = () => (SPINE ||= trace('spurRight'));
 // round 2 N4: the Glade's and the Gut's samples serve only the features on those lines (lineSetup), so the other
 // features' starts do not move onto them
 let ROUTES = null;
-const routeSamples = () => (ROUTES ||= ['glade', 'gut'].flatMap(trace));
+// (feel pass Y: and the Yard kicker lines' own lines, layout/yardlines.js: their kickers are ridden from those lines)
+const ROUTE_LINES = ['glade', 'gut', 'blockWest', 'forkWest', 'courtsWest', 'troughLeft', 'lugeEast'];
+const routeSamples = () => (ROUTES ||= ROUTE_LINES.flatMap(trace));
 export const samples = () => (SAMPLES ||= [...LINES_SAMPLED.flatMap(trace), ...['gardenCentre', 'gardenLeft', 'gardenRight'].flatMap(traceGarden)]);
 
 // eslint-disable-next-line no-unused-vars
@@ -92,7 +94,7 @@ function lineSetup(feat, a) {
     const p0 = P[Math.max(0, i - 1)], p1 = P[Math.min(P.length - 1, i + 1)];
     const h = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
     // (on its own line the rider takes the line's other features on the way, as the line does)
-    const pool = ['glade', 'gut'].includes(name) ? routeSamples() : samples();
+    const pool = ROUTE_LINES.includes(name) ? routeSamples() : samples();
     let ss = pool.filter((s) => s.line === name && a.entry[1] - s.z >= 25 && a.entry[1] - s.z <= 70);
     // a feature close to its line's start (the Garden deck): from the line's start
     if (!ss.length) ss = pool.filter((s) => s.line === name && a.entry[1] - s.z >= 4 && a.entry[1] - s.z < 25).slice(0, 1);

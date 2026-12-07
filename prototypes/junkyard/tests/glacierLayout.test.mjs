@@ -81,7 +81,11 @@ test('G2: ids are unique across kickers, rails and shapes; no map-1 id or list l
   assert.equal(new Set(ids).size, ids.length);
   const j = new Set([...J.KICKERS, ...J.RAILS, ...J.BOXES].map((f) => f.id));
   for (const id of ids) assert.ok(!j.has(id), `map-1 id ${id}`);
-  for (const k of ['BOXES', 'RAMPS', 'QUARTERS', 'STAIRS', 'BONKS', 'GAPS', 'TOWS', 'SCENERY_BOXES', 'TAG_SPOTS', 'GRAFFITI']) assert.equal(L[k].length, 0, k);
+  for (const k of ['BOXES', 'RAMPS', 'QUARTERS', 'STAIRS', 'BONKS', 'TOWS', 'SCENERY_BOXES', 'TAG_SPOTS', 'GRAFFITI']) assert.equal(L[k].length, 0, k);
+  // (target layer, plan v2 3.1: GAPS is Glacier's own named gaps, src/park/targets/glacier.js, each off a Glacier kicker;
+  // none of map 1's)
+  const kick = new Set(L.KICKERS.map((k) => k.id)), jGaps = new Set(J.GAPS.map((g) => g.id));
+  for (const g of L.GAPS) { assert.ok(/^GL-G\d+$/.test(g.id) && !jGaps.has(g.id), `map-1 gap ${g.id}`); assert.ok(kick.has(g.from), `gap ${g.id} off ${g.from}`); }
   for (const c of COLLIDERS) assert.ok(!/Catch fence|Tyre hoop|Floodlight|Court|Lip flag/.test(c.name), `map-1 collider ${c.name}`);
 });
 

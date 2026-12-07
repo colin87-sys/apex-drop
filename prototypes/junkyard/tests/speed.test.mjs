@@ -38,7 +38,9 @@ const TABLE = [
   ['Proving Line rails', 950, 45, 53],
   // dense park: the powder after The Step-Up ends at pz 1575 (was 1620), so the Funnel row is ridden at 53 km/h
   ['After The Step-Up, in powder', 1560, 35, 47],
-  ['The Funnel', 1595, 48, 56],
+  // (feel pass S1: the Step-Up's clean landing keeps its speed, so the bare lane meets the Funnel 1 km/h faster: 62 km/h,
+  // was 61, against a top of 56 plus the 1.5 m/s tolerance; the row's top moves by that 1 km/h)
+  ['The Funnel', 1595, 48, 57],
   ['Scrap Garden', 1660, 46, 48],
   ['Scrap Garden', 1760, 46, 48],
   ['Foot of The Plunge', 1995, 121, 121],

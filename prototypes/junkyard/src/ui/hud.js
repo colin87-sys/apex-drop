@@ -11,7 +11,7 @@
 //   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
-import { FEEL } from '../config.js';
+import { FEEL, LANDFX, realSpeed } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
 
@@ -39,6 +39,10 @@ const CSS = `
 #hud .speed { position: absolute; left: var(--l); bottom: var(--b); font: 800 20px/1 system-ui, -apple-system, sans-serif;
   text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(27,31,59,0.35); }
 #hud .speed small { font-size: 11px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
+/* feel pass L2: the landing's speed change beside the readout, 0.6 s */
+#hud .speed em { font: 900 13px/1 system-ui, sans-serif; font-style: normal; margin-left: 6px; opacity: 0; color: var(--flash, #fff); }
+#hud .speed.flash span { color: var(--flash, #fff); }
+#hud .speed.flash em { opacity: 1; }
 /* v2-circles2 V3: a jam's one small word (EARLY / LATE / GRAB LATE), bottom left above the boost, 0.9 s */
 #hud .jamchip { position: absolute; left: var(--l); bottom: calc(var(--b) + 64px); font: 900 10px/1 system-ui, sans-serif; letter-spacing: 1px;
   background: var(--ink); color: #fff; padding: 4px 8px 3px 7px; border-left: 3px solid #8A8FA3; transform: skewX(-12deg); opacity: 0; pointer-events: none; }
@@ -290,6 +294,20 @@ export const ZONE_ICONS = {
  * once, and put a waiting item that was showing back at the head of the queue with the time it had left.
  * step(dt, air) every frame.
  */
+/**
+ * Feel pass L2: the speed readout's flash for a landing event: { text, color, ms } on a PERFECT (or STOMPED) or SKETCHY
+ * landing, null on CLEAN. The change is the landing speed against the take-off's (`takeIn`, sim m/s), in real km/h.
+ */
+export function speedFlashOf(e, takeIn, accent = '#fff') {
+  if (!e || e.type !== 'land' || e.rail || !(takeIn > 0)) return null;
+  const good = e.grade === 'PERFECT' || e.stomp === 'STOMPED', bad = e.grade === 'SKETCHY';
+  if (!good && !bad) return null;
+  const d = Math.round(realSpeed((e.speed - takeIn) * 3.6));
+  if (good && d < LANDFX.FLASH_MIN_KMH) return null;
+  return bad
+    ? { text: d < 0 ? `${d} km/h` : 'SKETCHY', color: LANDFX.FLASH_SKETCHY, ms: LANDFX.FLASH * 1000 }
+    : { text: `+${d} km/h`, color: accent, ms: LANDFX.FLASH * 1000 };
+}
 export const BAND = { QUIET_AFTER: 0.6, MAX: 4, MIN_REST: 0.4 };
 export function createBandQueue(o = BAND) {
   const q = { items: [], cur: null, left: 0, hold: 0, air: false };
@@ -335,7 +353,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
       <div><span class="chip chain"><span><i>CHAIN x1</i><em class="pips"></em></span></span></div>
       <div class="link"><div class="lbl"><em></em>LINE<b>x1</b></div><div class="bar"><i></i></div></div></div>
     <div class="tricks"><div class="timer"><i></i></div></div>
-    <div class="speed"><span>0</span><small>km/h</small></div>
+    <div class="speed"><span>0</span><small>km/h</small><em></em></div>
     <div class="jamchip"></div>
     <div class="boost"><div class="lbl">BOOST</div><div class="bar"><i></i></div></div>
     <div class="chip grade"><span></span></div>
@@ -438,6 +456,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
   const runEl = $('.score .run span'), runMedal = $('.score .run em'), paceEl = $('.score .run .pace'), paceBar = $('.score .run .pace i');
   const multX = $('.score .multx'), whyEl = $('.score .why'), clockEl = $('.score .clock'), clockBar = $('.score .clock i'), mulBreak = $('.paused .mulbreak');
   let shownMult = 1, whyTimer = 0, runCount = null, shownRun = -1, runTextAt = 0, medalAt = 0;
+  let speedFlashT = 0;
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
   const liveEl = $('.presslive'), liveName = $('.presslive b'), liveSub = $('.presslive small'), liveArc = $('.presslive .arc i');
   let liveKey = '';
@@ -463,6 +482,13 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
   const hud = {
     root,
     setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
+    /** Feel pass L2: flash the speed readout with a landing's change ({ text, color, ms } from speedFlashOf). */
+    speedFlash(f) {
+      if (!f) return;
+      const box = speed.parentNode, em = box.querySelector('em');
+      em.textContent = f.text; box.style.setProperty('--flash', f.color); box.classList.add('flash');
+      clearTimeout(speedFlashT); speedFlashT = setTimeout(() => box.classList.remove('flash'), f.ms);
+    },
     /** Line score, multiplier, Flow and the line timer, every frame. */
     setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0, run = null, shown = null, pace = null }) {
       const fading = open && fade > 0;
@@ -795,7 +821,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
       flash(laneBan, ms);
     },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
-    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null, bestEntry = null, tricks: nTricks = 0, different = 0, peak = 1, tip = null, hits = null }, ms = 5000) {
+    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null, bestEntry = null, tricks: nTricks = 0, different = 0, peak = 1, tip = null, hits = null, arcs = null }, ms = 5000) {
       const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');
       finishText.textContent = `${m}:${sec}  ·  top ${Math.round(top)} km/h  ·  ${fmt(t)}`;
       // fun pass 1e/1f: the medal, the best line, the lane that scored most and the tags per lane
@@ -816,6 +842,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
       if (nTricks) add('', `TRICKS ${nTricks} (${different} different)  ·  MULTIPLIER PEAK x${peak % 1 ? peak.toFixed(1) : peak}`);
       // collisions stage C6 (plan 2.4): the run's hits (smacks and knockbacks), a count only: no bonus, no penalty
       if (hits !== null) add('', `HITS ${hits}`);
+      if (arcs) add('', arcs); // the target layer: ARCS n/N (ever done on this map) and FOUND n/N
       if (tip) add('tip', tip);
       flash(finish, ms);
     },

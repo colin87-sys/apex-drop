@@ -52,7 +52,7 @@ const MAST_FIELD = collect(
     kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { L: 10, W: 9, H: 2.0, lip: 20, rot: -15 }),
     kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20, rot: 15, skin: 'natural' }),
     kick('WRB3', 'WRC', 'Ridge table', -40, 132, 'TABLE'),
-    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 22, rot: 25, alt: false, skin: 'natural' }), // on the courts spill; taller than the Tee hip before it
+    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 22, rot: 25, v: 12.9, alt: false, skin: 'natural' }), // on the courts spill; taller than the Tee hip before it. v: feel pass S2 (the park rail WRA4b before it now gives its speed back) holds the pre-S2 speed so the air stays under 1.2 s
     kick('WRB7', 'WRC', 'Outer kicker', -70, 142, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
     kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L', { L: 9, W: 8, H: 2.8, lip: 32, skin: 'natural' }),
   ] },

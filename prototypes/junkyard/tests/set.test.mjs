@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTricks } from '../src/sim/tricks.js';
 import { createTricks as createTricksBefore } from './fixtures/tricks-before-c0.js';
-import { SET } from '../src/config.js';
+import { SET, simTime as S } from '../src/config.js';
 import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
@@ -69,10 +69,13 @@ test('COMMIT off with every take-off WOUND reproduces the old director, event fo
 }));
 
 test('normal play turns no slower: with no set (SET) the spin follows the old director until the SET ceiling (TRICK.FILL off)', oldDirector(() => {
+  // (feel pass G2: the airs, the flick and the hold are in real seconds, as the trick pace is: S = simTime. Near the
+  // SET ceiling the new director eases to land on it; in sim seconds a 1.5 s air now reaches that ease while the old
+  // director, which has no ceiling, turns on past it)
   for (const air of [0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5, 3.0]) {
     for (const dir of ['left', 'right', 'up', 'up-left']) {
-      const a = fly(createTricksBefore, air, [[0.06, dir]], { hold: [0.26, air] });
-      const b = fly(createTricks, air, [[0.06, dir]], { hold: [0.26, air] });
+      const a = fly(createTricksBefore, S(air), [[S(0.06), dir]], { hold: [S(0.26), S(air)] });
+      const b = fly(createTricks, S(air), [[S(0.06), dir]], { hold: [S(0.26), S(air)] });
       const ang = (f) => f.yaw.map((y, i) => Math.abs(y) + Math.abs(f.pitch[i]));
       const A = ang(a), B = ang(b);
       const cap = dir === 'up' ? SET.TIERS[2].flips * 2 * PI : SET.TIERS[2].halves * PI;

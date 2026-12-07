@@ -15,6 +15,7 @@ import * as TP from './toppark.js';
 import * as LU from './luge.js';
 import * as CL from './clusters.js';
 import * as LD from './lanedress.js';
+import * as YL from './yardlines.js'; // feel pass Y: the Yard kicker lines
 import { THEMES, LANE_WINDOW as TH_LANE_WINDOW, SPLIT_SIGNS as TH_SPLIT_SIGNS } from './themes.js';
 import { ISLANDS, ZONE_IDENTITY as ID_ZONE_IDENTITY } from './identity.js';
 import { scatter } from '../scatter.js';
@@ -37,6 +38,7 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
 const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS, CL,
   LD, // lane themes L4: the lane signs (lanedress.js)
+  YL, // feel pass Y: the Yard kicker lines (yardlines.js)
 ];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
@@ -121,7 +123,9 @@ export const LINES = {
     [-115, 492], [-115, 506], [-115, 520], [-115, 548], [-115, 560], [-115, 570], [-115, 578], [-115, 596], [-118.5, 618], [-118.5, 624], [-118.5, 634], [-115, 642], [-115, 652], [-110.5, 670], [-110.5, 678], [-110.5, 694],
     [-112, 722], [-122, 742], [-128, 754], [-128, 763.5], [-118, 790], [-118, 796], [-118, 810], [-112, 836], [-106, 874],
     [-97, 893], [-96, 901], [-94.5, 909], [-92, 922], [-94, 940], [-97, 952], [-85, 968], [-85, 1152],
-    [-86, 1190], [-85, 1205], [-85, 1250], [-85, 1310], [-101, 1330], [-72, 1364], [-100, 1399], [-78, 1430],
+    // (feel pass S1: [-71, 1364], was -72: the rider now leaves TRK1 at the speed it took off with and carves wider, so
+    // the line aims 1 m further across to keep it through the slalom gate G-LU2)
+    [-86, 1190], [-85, 1205], [-85, 1250], [-85, 1310], [-101, 1330], [-71, 1364], [-100, 1399], [-78, 1430],
     [-82, 1470], [-70, 1496], [-64, 1511], [-58, 1530], [-50, 1562], [-42, 1582], [-38, 1596], [-32, 1622], [-30, 1636], ...G.LINES.gardenLeft.slice(1, -4),
     // dense park: through the Garden on its left line to R3b, then straight over K5 (not across it onto the funbox),
     // up W5 onto D5's roof rails, and into The Edge row's left kicker LSA3
@@ -168,6 +172,23 @@ LINES.gut = courtsCut([92, 146], [[125, 175], [136, 190], [136, 206], [136, 240]
 // lane themes L2 (FABLE-LANE-THEMES-PLAN 4.1, X1): the main line (AIR) takes the Sawblade PLK5 in the flow section;
 // the pad to the cannon rail (today's main route) is the STREET way, provingRight. provingMiddle is gone.
 LINES.provingRight = branch([8, 989], [[14, 998], [14, 1035], [4, 1056]], [0, 1082]);
+// Feel pass Y (fun-research/FEEL_PASS_PLAN.md 4.3): the Yard kicker lines' own lines (layout/yardlines.js), each off a
+// lane and back onto it, with a next hit within 4 s of the line's last landing (rideall's dead-after rule), taken from
+// the features already there (no new rail or box). blockWest: off the main line above the Crossroads, down the Blocktown
+// seam (YLB1 to 3), then Blocktown's own bars BTA14, BTA16b and BTA22 and back onto the main line at rail FKR0.
+// forkWest: off the yard line below the bar YDR3, over the Terrace rail YDA15c, down the Fork seam (YLF1 to 3) into rail
+// FKR1 and on as forkLeft. courtsWest: off the courts line at the Crossroads, down its west seam (YLC1 to 4), over the
+// Kinked rail CTA9 and back onto it at FKC5. troughLeft: off the yard line at the Fork, down the left of the pipe (YLT1 to
+// 3) and the left deck line (TRK5, TRR3, TRK6) back onto it. lugeEast: off the yard line above the Luge, down its east
+// rim (YLL1 to 4) and back onto it at TRK3. Each line has a point on each of its kickers' lips, as the other lines do;
+// the points by the bars stay 4 m or more off them, so those features keep their own rides (tests/rideall.mjs).
+const fromYard = (z) => LINES.yard.slice(0, LINES.yard.findIndex(([, pz]) => pz === z) + 1);
+const forkFrom = (z) => LINES.forkLeft.slice(LINES.forkLeft.findIndex(([, pz]) => pz === z));
+LINES.blockWest = branch([0, 396], [[-15, 420], [-50, 470], [-54, 500], [-54, 548], [-54, 560], [-54, 599], [-54, 638], [-54, 652], [-44, 670], [-36, 680], [-36, 700], [-36, 720], [-34, 745], [-30, 756], [-30, 775]], [-35, 797]);
+LINES.forkWest = [...fromYard(694), [-96, 716], [-86, 730], [-86, 754], [-76, 772], [-67, 786], [-67, 800], [-67, 843], [-67, 882], [-67, 896], ...forkFrom(904)];
+LINES.courtsWest = courtsCut([115, 492], [[90, 506], [72, 528], [72, 556], [72, 564], [72, 606], [72, 644], [72, 682], [72, 700], [90, 722], [102, 738], [102.5, 760]], [100, 790]);
+LINES.troughLeft = [...fromYard(874), [-118, 890], [-125, 904], [-125, 920], [-125, 972], [-125, 1020], [-125, 1030], [-120, 1042], [-121, 1060], [-121, 1090], [-121, 1104], [-121, 1140], [-104, 1170], ...yardFrom(1190)];
+LINES.lugeEast = [...fromYard(1205), [-62, 1260], [-46, 1290], [-43, 1318], [-43, 1328], [-43, 1384], [-43, 1436], [-43, 1484], [-43, 1500], ...yardFrom(1530)];
 
 // Lane themes L4: the painted lane lines (layout/lanedress.js LANE_PAINT), sampled every 2 m along their line and
 // moved `off` m to the rider's right: { id, theme, colour, width, pts: [[px, pz], ...] }.
