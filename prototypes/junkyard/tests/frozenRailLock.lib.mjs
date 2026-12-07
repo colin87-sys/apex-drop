@@ -72,7 +72,7 @@ const G = AIR.GRAVITY;
  *  The approach is the first of the candidates (heights 1.2 m up, landings 0.6 to 2.6 m past the point, headings 0 and +-20 degrees off the rail, then the other direction) whose
  *  flight meets no solid and no snow before the lock window (the sim's own contacts say so); `tried` counts them. A lock needs the rider to arrive; an approach that the game's own
  *  solids block is `blocked` (reported, not scored as a lock failure). `want` is the chain id the lock is judged against. */
-export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, at = null, both = true } = {}) {
+export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, at = null, both = true, stopAtLock = false } = {}) {
   const { pts } = contactLine(ch);
   const entry = (ds) => at || along(pts, ds > 0 ? span[0] + 0.4 : span[1] - 0.4);
   let e = entry(dirSign), th0 = hdg ?? Math.atan2(e.t[0] * dirSign, e.t[2] * dirSign);
@@ -90,7 +90,7 @@ export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, a
     tried++;
     const x = e.p[0] - sx * back + sz * off, z = e.p[2] - sz * back - sx * off;
     const rd = airRider(x, e.p[1] + H, z, th, v);
-    const r = runUntilEnd(rd, ch.id, { maxT, stopOnObstruct: true });
+    const r = runUntilEnd(rd, ch.id, { maxT, stopOnObstruct: true, stopAtLock });
     r.tried = tried; r.herr = herr; r.dirSign = ds; r.H = H;
     if (!r.obstructed) return r;
     last = r;
@@ -99,17 +99,69 @@ export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, a
 }
 /** Is the rider more than `d` m (3-D) from the contact line of rail `id`? (a touch of a solid right at the rail is the rail's own mount, not an obstruction of the approach) */
 function farFrom(rd, id, d) { const q = RQ(id), n = nearestOnRail(q, rd.x, rd.z, {}); return hyp(n.d, rd.y - n.y) > d; }
-export function runUntilEnd(rd, wantId, { maxT = 12, stopOnObstruct = false } = {}) {
+export function runUntilEnd(rd, wantId, { maxT = 12, stopOnObstruct = false, stopAtLock = false } = {}) {
   let t = 0, seen = 0, obstructed = false, obstKinds = [], first = null, sFirst = null, sLast = null, dirG = 0, endHow = null, locks = [], tLock = null;
   while (t < maxT) {
     rd.step(DT, { steer: 0 }); t += DT;
     if (!Number.isFinite(rd.x + rd.y + rd.z)) return { bad: true };
     if (rd.mode === 'GRIND' && rd.grind) { if (!first) { first = rd.grind.q.id; sFirst = rd.grind.s; dirG = rd.grind.dir; tLock = t; } if (rd.grind.q.id === first) sLast = rd.grind.s; }
-    for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (!first && !locks.length && ['smack', 'air-hit', 'wall', 'bonk'].includes(e.type) && farFrom(rd, wantId, 1.2)) { obstructed = true; obstKinds.push(e.type + ':' + (e.id || e.solid || '')); } if (e.type === 'grind') locks.push(e.rail); if (e.type === 'grind-end' && !endHow) endHow = e.how; }
-    if (endHow) break;
+    for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (!first && !locks.length && (['smack', 'air-hit', 'wall', 'bonk'].includes(e.type) ? farFrom(rd, wantId, 1.2) : e.type === 'graze' && farFrom(rd, wantId, 3.0))) { obstructed = true; obstKinds.push(e.type + ':' + (e.id || e.solid || '')); } if (e.type === 'grind') locks.push(e.rail); if (e.type === 'grind-end' && !endHow) endHow = e.how; }
+    if (endHow || (stopAtLock && first)) break;
     if (stopOnObstruct && obstructed && !first) break;
     if (!first && (rd.mode === 'RIDE') && t > 0.2) break; // landed on the snow with no lock
   }
   return { first, sFirst, sLast, dir: dirG, endHow, locks, t, tLock, bad: false, obstructed, obstKinds, rd, x: rd.x, y: rd.y, z: rd.z };
 }
-export { RQ, FALL, DT, toMap, SPEC };
+export { RQ, FALL, DT, toMap, SPEC, RAILS_Q, hfAt, groundAt, createRider };
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+/** The 3-D distance from a point (x, y, z) to the contact polyline of a chain (sampled every 0.05 m). */
+export function distToChain(ch, x, y, z) {
+  const { pts } = contactLine(ch); let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], l = hyp(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.ceil(l / 0.05));
+    for (let k = 0; k <= n; k++) { const t = k / n; best = Math.min(best, hyp(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y, a[2] + (b[2] - a[2]) * t - z)); }
+  }
+  return best;
+}
+/** The closest pair of points between two chains' contact lines: { d, pa: {p, t, s}, pb: {p, t, s} } (0.1 m sampling). */
+export function closestPair(A, B) {
+  const a = contactLine(A).pts, b = contactLine(B).pts, la = lengthOf(a), lb = lengthOf(b);
+  let best = { d: Infinity };
+  const sa = [], sb = [];
+  for (let s = 0; s <= la; s += 0.1) sa.push([s, along(a, s)]);
+  for (let s = 0; s <= lb; s += 0.1) sb.push([s, along(b, s)]);
+  for (const [s1, p1] of sa) for (const [s2, p2] of sb) { const d = hyp(p1.p[0] - p2.p[0], p1.p[1] - p2.p[1], p1.p[2] - p2.p[2]); if (d < best.d) best = { d, pa: { ...p1, s: s1 }, pb: { ...p2, s: s2 } }; }
+  return best;
+}
+export const longestSpan = (pts) => { const sp = freeSpans(pts); return sp.length ? sp.reduce((b, s) => (s[1] - s[0] > b[1] - b[0] ? s : b)) : null; };
+
+/** Transfer: ride chain A toward the closest point to B (a drop-in about 8 m upstream), ollie there with the steer held toward B, and see which rail the next lock is. */
+export function transfer(Ach, Bch, pr) {
+  const { pts } = contactLine(Ach), L = lengthOf(pts);
+  const c = closestPair(Ach, Bch), sA = c.pa.s;
+  const tryDir = (ds, lead = 0.35) => {
+    const sFrom = Math.max(0, Math.min(L, sA - ds * 8)), span = [Math.min(sFrom, sA), Math.max(sFrom, sA)];
+    const e = along(pts, sFrom), th = Math.atan2(e.t[0] * ds, e.t[2] * ds);
+    const aim = Math.atan2(c.pb.p[0] - c.pa.p[0], c.pb.p[2] - c.pa.p[2]);
+    const side = Math.sign(Math.sin(aim - th)) || 1; // steer + turns right (heading grows toward +x)
+    const r0 = dropOn(Ach, [0, L], 0, 10, { at: { p: e.p, t: e.t }, hdg: th, both: false, stopAtLock: true });
+    if (r0.first !== Ach.id) return { ok: false, note: `no lock on A (${r0.first})` };
+    const rd = r0.rd; let t = 0, popped = false, seen = rd.events.length, next = null;
+    while (t < 10) {
+      const s = rd.grind ? rd.grind.s : null;
+      const near = rd.mode === 'GRIND' && rd.grind && rd.grind.q.id === Ach.id && Math.abs(s - sA) <= lead * rd.speed;
+      const pop = !popped && near; if (pop) popped = true;
+      rd.step(DT, { steer: popped ? side : 0, pop }); t += DT;
+      for (; seen < rd.events.length; seen++) { const ev = rd.events[seen]; if (ev.type === 'grind' && popped && ev.rail !== Ach.id) next = ev.rail; if (ev.type === 'grind' && popped && ev.rail === Ach.id && rd.mode === 'GRIND' && t > 0.5) next = next || 'A again'; }
+      if (next) break;
+      if (popped && rd.mode === 'RIDE' && t > 0.3) break;
+      if (!popped && rd.mode !== 'GRIND' && t > 0.5) break;
+    }
+    return { ok: next === Bch.id, next, note: popped ? undefined : 'never reached the point' };
+  };
+  // the ollie is timed by the rider: 0.35 to 1.5 s of travel before the crossing, the steer held toward B in the air, either way along A
+  let best = null;
+  for (const lead of [0.35, 0.6, 0.9, 1.3]) for (const ds of [1, -1]) { const r = tryDir(ds, lead); if (r.ok) return { ...r, note: `pop ${lead} s before, ${ds > 0 ? 'with' : 'against'} A's order` }; best = best && best.next ? best : r; }
+  return best;
+}

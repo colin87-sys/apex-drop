@@ -2543,6 +2543,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (!r.air.off && r.vy < 0 && r.landing && !r.landing.rail) {
       // the nearest rail around the landing that the rider is still above
       const cands = railsNear(r.landing.x, r.landing.z, _nearLand);
+      let bq = null, bd = Infinity; // PARAMS.railNearest: of the rails the landing nearly meets, the magnet pulls toward the nearest, not the first in the list
       for (let qi = 0; qi < cands.length; qi++) {
         const q = cands[qi];
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
@@ -2550,8 +2551,10 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
         const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
-        if (pull(q, true)) break;
+        if (!PARAMS?.railNearest) { if (pull(q, true)) break; continue; }
+        if (n.d < bd) { bd = n.d; bq = q; }
       }
+      if (bq) pull(bq, true);
     }
     r.vx += ax * dt; r.vz += az * dt;
     // a pull never slows the rider under the speed floor
