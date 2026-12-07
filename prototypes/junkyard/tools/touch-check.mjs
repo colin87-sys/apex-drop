@@ -731,7 +731,7 @@ async function main() {
       page.on('pageerror', (e) => errors.push(e.message));
       try { await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* none */ } }); } catch { /* none */ }
       const spot = SPOTS[sc.spot];
-      await page.goto(`${origin}/?line=${spot.line || 'main'}${spot.t ? `&t=${spot.t}` : ''}&tricks=0&drive=1${sc.url || ''}`, { waitUntil: 'load' });
+      await page.goto(`${origin}/?line=${spot.line || 'main'}${spot.t ? `&t=${spot.t}` : ''}&tricks=0&drive=1&controls=classic${sc.url || ''}`, { waitUntil: 'load' });
       await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
       const cdp = await ctx.newCDPSession(page);
       const h = createHarness(page, cdp);

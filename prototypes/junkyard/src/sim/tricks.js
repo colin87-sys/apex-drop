@@ -14,7 +14,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, paceMul } from '../config.js';
 import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
@@ -23,9 +23,12 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const axisOf = (dir) => (dir === 'up' || dir === 'down' ? 'pitch' : 'yaw');
 const GRAB_NAMES = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH',
   // trick depth A1 and control review C2: grabs by board geometry
-  melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
-/** The grab's display name: a tweaked MELON is a METHOD; other grabs held past TWEAK_AFTER are TWEAKED. */
-export const grabLabel = (grab, tweaked = false) => (grab === 'melon' && tweaked ? 'METHOD' : `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[grab] || 'INDY'}`);
+  melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF', japan: 'JAPAN' };
+/** The grab's display name: a tweaked MELON is a METHOD and a tweaked MUTE a JAPAN (CONTROLS.TWEAK_INTO); other grabs held past TWEAK_AFTER are TWEAKED. */
+export const grabLabel = (grab, tweaked = false) => {
+  const into = tweaked && CONTROLS.TWEAK_INTO[grab];
+  return into ? GRAB_NAMES[into] : `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[grab] || 'INDY'}`;
+};
 
 // Control review C2: the screen is the board seen from behind. Top row the front hand, bottom the back hand; the
 // toe edge is on the right riding forward (regular) and on the left riding switch (frozen at the take-off).
@@ -49,6 +52,18 @@ export function grabOf(dir, place, toeRight = true) {
   // sideways from a place keeps its row (top: MUTE or MELON)
   if (at && at.startsWith('top') && (d === 'toe' || d === 'heel')) return d === 'toe' ? 'mute' : 'melon';
   return DRAG_GRAB[d];
+}
+
+/**
+ * Throw and Hold (PLAN-popular-tricks B6): the grab the left thumb's stick picks. 'tap' is INDY, 'press' STALEFISH, up the
+ * nose and down the tail; right is the toe side (MUTE; MELON riding switch) and left the heel side (the other).
+ */
+export function stickGrab(stick, toeRight = true) {
+  if (stick === 'tap') return 'indy';
+  if (stick === 'press') return 'stalefish';
+  if (stick === 'up') return 'nose';
+  if (stick === 'down') return 'tail';
+  return (stick === 'right') === toeRight ? 'mute' : 'melon';
 }
 
 /**
@@ -82,7 +97,10 @@ export function createTricks(r, emit) {
     set: null, yawSign: 0, pitchSign: 0, axisN: { yaw: 0, pitch: 0 }, minTier: 0,
     // air plan G1: the tap-latched grab { grab, peaked } (held by itself until release()), and the latches this air
     latched: null, latches: 0, peaked: false,
+    throw: false, // Throw and Hold: the rider throws (set by the rider each step); false: every rule below is today's
   };
+  /** The pace multipliers in force (1 unless the rider throws; CONTROLS.PACE picks which): spins and flips. */
+  const pm = () => paceMul(st.throw);
   const chainMul = () => 1 + CHAIN.STEP * st.chain;
 
   const sw = () => (st.switchAtTakeoff ? 'SW ' : '');
@@ -183,10 +201,11 @@ export function createTricks(r, emit) {
    * A spin of n half turns in about `D` seconds (`full`: D is all the air there is, so it ends SPIN_END_EARLY
    * before the landing), at 360..640 degrees a second (corks and rodeos up to CORK_RATE_MAX).
    */
-  function spin(sign, D, kind = 'spin', minHalves = 1, flick = null, full = true, thrown = false) {
+  function spin(sign, D, kind = 'spin', minHalves = 1, flick = null, full = true, thrown = false, base = Infinity) {
     const t = commit({ kind, sign, flick, progress: 0, done: false, leftAtStart: D }, 'yaw', sign, thrown);
     // the tier caps the rate (a LATE take-off turns slower, so fewer half turns fit) and the half turns
-    const cap = Math.min(kind === 'spin' ? t.tier.flick : t.tier.holdMax, TRICK.FILL ? TRICK.PACE_FLICK : Infinity);
+    const S = pm().spin; // (throw mode: the pace setting's multiplier on every pace, rate and fill constant; 1 otherwise)
+    const cap = Math.min((kind === 'spin' ? t.tier.flick : t.tier.holdMax) * S, TRICK.FILL ? TRICK.PACE_FLICK * S : Infinity);
     const half = Math.max(TRICK.HALF_TURN_TIME, PI / cap);
     // with all the air: the half turns that fit; with a share of a bigger air: the nearest count (a little over the
     // share is fine, there is air after it)
@@ -195,11 +214,12 @@ export function createTricks(r, emit) {
       // A2: the half turns that fit D at FILL_RATE, rounded down, at least minHalves; it ends where D ends
       // (spin-speed fix) a spin right after one on the same axis is sized at the pace that one turns, so it keeps it
       const prev = st.lastRot, carry = prev && prev.axis === 'yaw' && prev.w && st.completedAt !== null && r.time - st.completedAt < TRICK.CARRY_WITHIN;
-      const pace = carry ? clamp(prev.w, TRICK.FILL_RATE_MIN, cap) : TRICK.FILL_RATE;
-      const n = clamp(Math.floor((D * pace) / PI + 1e-6), minHalves, most);
+      const pace = carry ? clamp(prev.w, TRICK.FILL_RATE_MIN * S, cap) : TRICK.FILL_RATE * S;
+      const n = clamp(Math.floor((D * pace) / PI + 1e-6), minHalves, Math.min(most, base));
       const dur = Math.max(0.05, D);
       t.target = n * PI;
-      t.rate = clamp((n * PI) / dur, Math.min(TRICK.FILL_RATE_MIN, cap), cap);
+      // (the sandbox pace turns at its own steady rate, FILL_RATE x S = 720 deg/s, and finishes early; the game pace sizes to the air)
+      t.rate = clamp((n * PI) / dur, Math.min(S > 1 ? TRICK.FILL_RATE * S : TRICK.FILL_RATE_MIN, cap), cap);
       t.endAt = r.time + dur;
       return begin(t);
     }
@@ -211,7 +231,9 @@ export function createTricks(r, emit) {
   }
 
   function flip(sign, D, flick, full = true, thrown = false, most = Infinity) {
-    const dur = TRICK.FILL ? Math.min(clamp(D, TRICK.FILL_FLIP_MIN, TRICK.FILL_FLIP_MAX), Math.max(TRICK.FLIP_MIN, most))
+    const F = pm().flip;
+    // (a faster flip pace is a flip of its own steady length, FILL_FLIP_MIN / F = 0.64 s at the sandbox pace; the game pace fills the air)
+    const dur = TRICK.FILL ? Math.min(clamp(D, TRICK.FILL_FLIP_MIN / F, F > 1 ? TRICK.FILL_FLIP_MIN / F : TRICK.FILL_FLIP_MAX), Math.max(TRICK.FLIP_MIN, most))
       : clamp(full ? D + TRICK.SAFETY - TRICK.SPIN_END_EARLY : D, TRICK.FLIP_MIN, TRICK.FLIP_MAX);
     const t = begin(commit({ kind: 'flip', sign, flick, target: 2 * PI, progress: 0, rate: (2 * PI) / dur, done: false, leftAtStart: D }, 'pitch', sign, thrown));
     if (st.active) st.active.endAt = r.time + dur;
@@ -220,7 +242,7 @@ export function createTricks(r, emit) {
 
   /** Start the trick a flick asks for, sized to min(the air left, the chain's share of the air). */
   function startFlick(dir, left, thrown = false) {
-    if (TRICK.FILL) return startFill(dir, left, thrown);
+    if (TRICK.FILL) return startFill(dir, left, thrown, st.throw ? CONTROLS.BASE_HALVES : Infinity);
     const T = left - TRICK.SAFETY;
     const turned = st.list.some((t) => t.kind !== 'shifty' && t.kind !== 'grab');
     if (turned && T < TRICK.SECOND_TRICK_MIN - TRICK.SAFETY) { shifty(left, dir); return; }
@@ -249,6 +271,73 @@ export function createTricks(r, emit) {
     else spin(sign, D, kind, kind === 'spin' ? 1 : 2, dir, full, thrown);
   }
 
+  /**
+   * One rotation at a time (TRICK.ONE_AXIS): true when the flick was taken (queued behind the rotation, or refused).
+   * Also frees a waiting calm flick when the flick is on the turning axis. Not an exit for flicks on the turning axis.
+   */
+  function oneAxis(dir, left) {
+    const a = st.active;
+    if (TRICK.FILL && TRICK.ONE_AXIS) {
+        // one rotation at a time: the rotation turning now, or the one that ended under AXIS_GAP s ago
+        const turning = a && !a.done && a.kind !== 'shifty' ? a : null;
+        const prev = turning || (st.lastRot && st.completedAt !== null && r.time - st.completedAt < TRICK.AXIS_GAP - 1e-9 ? st.lastRot : null);
+        const axis = axisOf(dir);
+        if (prev && prev.axis !== axis) {
+          const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
+          const c = committed(axis);
+          const endIn = turning ? remaining(turning) / Math.max(turning.rate, 1e-6) : 0;
+          const wait = turning ? endIn + TRICK.AXIS_GAP : TRICK.AXIS_GAP - (r.time - st.completedAt);
+          const need = axis === 'pitch' ? TRICK.FILL_FLIP_MIN / pm().flip : PI / (TRICK.FILL_RATE * pm().spin);
+          const fits = left - descent() - wait >= need - 1e-9;
+          if (TRICK.AXIS_BUFFER && fits && st.airChain < CHAIN.PER_AIR && !(SET.COMMIT && c && sign !== c)) {
+            st.queue = [{ dir, thrown: false, calm: true }]; // the latest wins
+            emit({ type: 'trick-queued', dir, queued: 1, calm: true });
+          } else refuse('axis');
+          return true;
+        }
+        if (st.queue.length && st.queue[0].calm) st.queue = []; // a flick on the turning axis takes the waiting one's place
+      }
+    return false;
+  }
+
+  /**
+   * Throw and Hold (PLAN-popular-tricks B3): a flick from the right thumb. With a spin, cork or rodeo turning: up or down
+   * makes it a cork or rodeo (its sideways part is ignored), the same way again goes bigger, the other way checks.
+   * With a flip turning: up or down again goes bigger (the other way checks), a sideways flick is the one-axis rule.
+   * With nothing turning: a spin sized to a 360 (a 180 when a 360 does not fit), or a flip.
+   */
+  function throwFlick(dir, left, thrown) {
+    const v = dir.includes('up') ? 'up' : dir.includes('down') ? 'down' : null;
+    const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
+    const a = st.active && !st.active.done && st.active.kind !== 'shifty' ? st.active : null;
+    if (a) {
+      if (a.axis === 'yaw') {
+        if (v) corkify(a, v, left);
+        else if (h === a.sign) { if (!bigger(a, left)) refuse('bigger'); } else check(a, left);
+        return;
+      }
+      if (h === 0) {
+        if ((v === 'up' ? -1 : 1) === a.sign) { if (!bigger(a, left)) refuse('bigger'); } else check(a, left);
+        return;
+      }
+      oneAxis(dir, left); // a sideways flick against a flip: it waits for the flip to end if there is room, else the tick
+      return;
+    }
+    if (oneAxis(dir, left)) return;
+    if (st.active && !st.active.done) { st.active.done = true; st.completedAt = r.time; } // a shifty gives way at once
+    startFill(dir, left, thrown, CONTROLS.BASE_HALVES);
+  }
+  /** B4: a flick up or down while a spin turns makes it a cork (up) or rodeo (down); a half turn is added first when too little is left. */
+  function corkify(a, v, left) {
+    if (a.kind !== 'spin' || !a.tier.cork) { refuse('cork'); return; }
+    if (a.target < 2 * PI - 1e-6 || remaining(a) < CONTROLS.CORK_MIN_TURN) {
+      if (!bigger(a, left)) { refuse('cork'); return; }
+    }
+    a.kind = v === 'up' ? 'cork' : 'rodeo';
+    a.corkFrom = a.progress;
+    emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
+  }
+
   /** What a flick asks for: { kind, axis, sign } on `D` s (a flip needs FLIP_MIN, a cork CORK_MIN_AIR and its tier). */
   function asks(dir, D, Dflip, thrown) {
     const side = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
@@ -264,7 +353,7 @@ export function createTricks(r, emit) {
    * Active-reload plan A2: a flick trick sized to fill the air to the descent (TRICK.FILL). On a short air (the fill
    * under SHIFTY_MIN) it is ruled by must-finish: the air left less SAFETY, as before.
    */
-  function startFill(dir, left, thrown) {
+  function startFill(dir, left, thrown, base = Infinity) {
     if (st.airChain >= CHAIN.PER_AIR) { refuse('chain'); return; }
     const must = left - TRICK.SAFETY; // the whole air there is
     let D = left - descent();
@@ -274,7 +363,7 @@ export function createTricks(r, emit) {
     const c = committed(axis);
     if (SET.COMMIT && c && sign !== c) { if (shifty(left, dir)) emit({ type: 'trick-counter', dir }); return; }
     if (kind === 'flip') flip(sign, D, dir, true, thrown, must - TRICK.SPIN_END_EARLY);
-    else spin(sign, D, kind, kind === 'spin' ? 1 : 2, dir, true, thrown);
+    else spin(sign, D, kind, kind === 'spin' ? 1 : 2, dir, true, thrown, base);
   }
   /** A2: the trick turning ends at `until` s from now (a second flick re-sizes it), never slower than it turns. */
   function resize(a, until) {
@@ -285,7 +374,7 @@ export function createTricks(r, emit) {
     const unit = a.kind === 'flip' ? 2 * PI : PI, w = (a.w || a.rate) * TRICK.RESIZE_PACE;
     const fit = Math.floor((a.progress + w * u) / unit + 1e-6) * unit, next = Math.ceil((a.progress + 1e-6) / unit) * unit;
     if (TRICK.FILL) a.target = Math.min(a.target, Math.max(next, fit));
-    a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, Math.max(TRICK.FILL_RATE_MIN, remaining(a) / u));
+    a.rate = Math.min(TRICK.SPIN_RATE_RESCUE * pm().spin, Math.max(TRICK.FILL_RATE_MIN * pm().spin, remaining(a) / u));
     a.endAt = r.time + u;
     if (TRICK.FILL) a.eased = true;
   }
@@ -298,7 +387,8 @@ export function createTricks(r, emit) {
     const unit = a.kind === 'flip' ? 2 * PI : PI;
     if (a.kind === 'flip' ? a.target >= tier.flips * 2 * PI : a.target >= Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * PI) return false;
     const need = (remaining(a) + unit) / until;
-    const cap = Math.min(pace, a.kind === 'flip' ? (2 * PI) / (TRICK.FILL ? TRICK.FILL_FLIP_MIN : TRICK.FLIP_MIN) : Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax, TRICK.FILL ? TRICK.PACE_HOLD : Infinity));
+    const { spin: S, flip: F } = pm();
+    const cap = Math.min(pace, a.kind === 'flip' ? (2 * PI) / (TRICK.FILL ? TRICK.FILL_FLIP_MIN / F : TRICK.FLIP_MIN) : Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax, TRICK.FILL ? TRICK.PACE_HOLD : Infinity) * S);
     if (need > cap) return false;
     a.target += unit;
     a.rate = Math.max(a.rate, need);
@@ -412,26 +502,8 @@ export function createTricks(r, emit) {
       const thrown = !!opts.thrown || (r.airTime || 0) <= grace + 1e-9;
       // active-reload plan A2: in the descent only the landing tap is read (a thrown flick off a short hop still turns)
       if (TRICK.FILL && !thrown && left < descent()) { refuse('descent'); return; }
-      if (TRICK.FILL && TRICK.ONE_AXIS) {
-        // one rotation at a time: the rotation turning now, or the one that ended under AXIS_GAP s ago
-        const turning = a && !a.done && a.kind !== 'shifty' ? a : null;
-        const prev = turning || (st.lastRot && st.completedAt !== null && r.time - st.completedAt < TRICK.AXIS_GAP - 1e-9 ? st.lastRot : null);
-        const axis = axisOf(dir);
-        if (prev && prev.axis !== axis) {
-          const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
-          const c = committed(axis);
-          const endIn = turning ? remaining(turning) / Math.max(turning.rate, 1e-6) : 0;
-          const wait = turning ? endIn + TRICK.AXIS_GAP : TRICK.AXIS_GAP - (r.time - st.completedAt);
-          const need = axis === 'pitch' ? TRICK.FILL_FLIP_MIN : PI / TRICK.FILL_RATE;
-          const fits = left - descent() - wait >= need - 1e-9;
-          if (TRICK.AXIS_BUFFER && fits && st.airChain < CHAIN.PER_AIR && !(SET.COMMIT && c && sign !== c)) {
-            st.queue = [{ dir, thrown: false, calm: true }]; // the latest wins
-            emit({ type: 'trick-queued', dir, queued: 1, calm: true });
-          } else refuse('axis');
-          return;
-        }
-        if (st.queue.length && st.queue[0].calm) st.queue = []; // a flick on the turning axis takes the waiting one's place
-      }
+      if (st.throw) { throwFlick(dir, left, thrown); return; }
+      if (oneAxis(dir, left)) return;
       if (SET.COMMIT && a && !a.done && a.kind !== 'shifty') {
         const axis = dir === 'up' || dir === 'down' ? 'pitch' : 'yaw';
         const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
@@ -464,16 +536,28 @@ export function createTricks(r, emit) {
      * `peaked`: the tap was near the top of the air (the grab's base x PEAK_MUL and the style mark).
      */
     grabLatch(place, { peaked = false } = {}) {
-      const grab = grabOf(null, place, !st.switchAtTakeoff);
+      // Throw and Hold (B6): `place.stick` is the left thumb's tap, swipe or press (stickGrab); a swiped or pressed grab
+      // is `held` (it lets go when the thumb lifts, and tweaks after TWEAK_AFTER), a tap's is latched to the landing
+      const stick = place && place.stick ? place.stick : null;
+      const grab = stick ? stickGrab(stick, !st.switchAtTakeoff) : grabOf(null, place, !st.switchAtTakeoff);
       if (st.latched && st.latched.grab === grab) return false;
       if (st.latches >= AIRFLOW.MAX_GRABS) { if (TRICK.FILL) refuse('grab'); return false; }
       if (st.latched || st.grabHeld) { api.closeGrab(); st.grabBlend = Math.min(st.grabBlend, 0.6); }
       st.latches++;
-      st.latched = { grab, peaked };
+      st.latched = stick ? { grab, peaked, held: stick !== 'tap' } : { grab, peaked };
       st.grab = grab;
       if (!TRICK.FILL) st.flickHold = true; // the latch is the hold for going bigger (A2, decision 7: no longer)
-      emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches, place: place ? { row: place.row, col: place.col } : null });
+      emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches, place: place && !stick ? { row: place.row, col: place.col } : null, ...(stick ? { stick } : {}) });
       return true;
+    },
+    /**
+     * Throw and Hold (B5): the winding thumb turned another half circle (yaw) or full circle (pitch): the turning trick on
+     * that axis goes bigger if it fits; if not, the soft tick once for that trick (never a bail).
+     */
+    wind(axis, left) {
+      const a = st.active;
+      if (!st.throw || !a || a.done || a.kind === 'shifty' || a.checked || a.axis !== axis) return;
+      if (!bigger(a, left) && !a.windRefused) { a.windRefused = true; refuse('bigger'); }
     },
     /** Air plan G1: let a latched grab go (the landing tap); the grab closes as it blends out. */
     release() { if (st.latched) { st.closingPeaked = st.latched.peaked; st.latched = null; emit({ type: 'grab-release' }); } },
@@ -519,7 +603,8 @@ export function createTricks(r, emit) {
           if (TRICK.FILL && held && st.flickHold && !st.queue.length && !a.checked) {
             // A2: a held finger goes bigger: every half turn (flip) that fits by the trick's end at the hold pace is
             // added, and the turn speeds up to it smoothly (HOLD_RAMP), to end where it was sized to end
-            const pace = a.kind === 'flip' ? (2 * PI) / TRICK.HOLD_FLIP_TIME_FILL : Math.min(a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE, TRICK.PACE_HOLD);
+            const { spin: S, flip: F } = pm();
+            const pace = a.kind === 'flip' ? (2 * PI) / (TRICK.HOLD_FLIP_TIME_FILL / F) : Math.min((a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE) * S, TRICK.PACE_HOLD * S);
             const until = a.kind === 'flip' ? left - descent() : Math.min((a.endAt ?? r.time) - r.time, left - descent());
             if (until > 0.05) {
               const tier = a.tier || SET.TIERS[SET.TIERS.length - 1], unit = a.kind === 'flip' ? 2 * PI : PI;
@@ -529,7 +614,7 @@ export function createTricks(r, emit) {
                 emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
               }
               const want = remaining(a) / until;
-              a.rate = want > a.rate ? Math.min(want, a.rate + TRICK.HOLD_RAMP * dt) : Math.max(want, TRICK.FILL_RATE_MIN);
+              a.rate = want > a.rate ? Math.min(want, a.rate + TRICK.HOLD_RAMP * S * dt) : Math.max(want, TRICK.FILL_RATE_MIN * S);
             }
           } else if (held && st.flickHold && !st.queue.length && !a.checked) {
             // holding after the flick: turn at the hold pace so more half turns (or flips) fit, adding them as they do
@@ -539,20 +624,23 @@ export function createTricks(r, emit) {
           // the landing is coming early: turn faster to finish, up to the rescue rate
           const rem = remaining(a);
           const until = left - 0.02;
-          if (until > 0 && rem / until > a.rate) a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, rem / until);
+          const RS = pm().spin; // (the rescue and the carry's ease scale with the spin pace)
+          if (until > 0 && rem / until > a.rate) a.rate = Math.min(TRICK.SPIN_RATE_RESCUE * RS, rem / until);
           // a buffered flick waits: past HURRY_AT of the turn, finish within HURRY_TIME
           if (st.queue.length && !st.queue[0].calm && a.progress / a.target >= TRICK.HURRY_AT) a.hurry = true;
-          if (a.hurry) a.rate = Math.max(a.rate, Math.min(TRICK.SPIN_RATE_RESCUE, rem / TRICK.HURRY_TIME));
+          if (a.hurry) a.rate = Math.max(a.rate, Math.min(TRICK.SPIN_RATE_RESCUE * RS, rem / TRICK.HURRY_TIME));
           // a chained trick's pace (re-sized for the next, or carried from the last) eases toward its rate (SPIN_ACCEL), save
           // when the landing needs it now; the hold's own ramp (HOLD_RAMP) sets it as before
           if (!a.eased || a.w === undefined || until < TRICK.CARRY_RESCUE) a.w = a.rate;
-          else a.w += clamp(a.rate - a.w, -TRICK.SPIN_ACCEL * dt, TRICK.SPIN_ACCEL * dt);
+          else a.w += clamp(a.rate - a.w, -TRICK.SPIN_ACCEL * RS * dt, TRICK.SPIN_ACCEL * RS * dt);
           const d = Math.min(rem, a.w * dt);
           a.progress += d;
           if (a.kind === 'flip') st.pitch += a.sign * d;
           else st.yaw += a.sign * d;
           if (a.kind === 'cork' || a.kind === 'rodeo') {
-            st.tilt = (a.kind === 'cork' ? 1 : -1) * TRICK.CORK_TILT * Math.sin(PI * clamp(a.progress / a.target, 0, 1));
+            // (a spin that became a cork mid-air tilts from where it was: corkFrom)
+            const c0 = a.corkFrom || 0;
+            st.tilt = (a.kind === 'cork' ? 1 : -1) * TRICK.CORK_TILT * Math.sin(PI * clamp((a.progress - c0) / (a.target - c0), 0, 1));
           }
           if (a.progress >= a.target - 1e-6) {
             a.done = true; st.tilt = 0; st.completedAt = r.time; st.lastRot = a;

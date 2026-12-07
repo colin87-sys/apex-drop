@@ -4,7 +4,7 @@
 // Adding &cam=<name> shows a fixed camera instead (src/render/shotCams.js). ?view=grey is the step 2 grey-box
 // park, ?view=map the top-down map and ?view=rider the rider contact sheet. M toggles the map overlay in any view.
 import * as THREE from 'three';
-import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile } from './config.js';
+import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile, CONTROLS } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
 import { portraitFov } from './render/camera.js';
@@ -16,6 +16,24 @@ const canvas = document.getElementById('game');
 const fpsEl = document.getElementById('fps');
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || 'look';
+
+// Throw and Hold (PLAN-popular-tricks A2): ?controls=classic|throw, ?lefty=1|0 and ?pace=game|sandbox, kept in localStorage
+// when given and read from it when absent (before the game is created).
+{
+  const pick = (name, valid, key) => {
+    let v = params.get(name);
+    try {
+      if (valid.includes(v)) localStorage.setItem(key, v); else v = localStorage.getItem(key);
+    } catch { /* storage may be unavailable: the URL alone then */ }
+    return valid.includes(v) ? v : null;
+  };
+  const c = pick('controls', ['classic', 'throw'], 'junkyard-jam-controls');
+  if (c) CONTROLS.THROW = c === 'throw';
+  const l = pick('lefty', ['1', '0'], 'junkyard-jam-lefty');
+  if (l) CONTROLS.LEFTY = l === '1';
+  const pc = pick('pace', ['game', 'sandbox'], 'junkyard-jam-pace');
+  if (pc) CONTROLS.PACE = pc;
+}
 
 // Start flags for comparisons on a phone (perf plan stage 0), each read once: ?aa=0 no MSAA, ?pr=<n> a fixed pixel
 // ratio (governor off), ?hud=0 no HUD or streak canvas, ?fx=0 no particles (game.js), ?shadow=0 no shadow map

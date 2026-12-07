@@ -82,7 +82,7 @@ test('a finger down in the air holds after AIR_HOLD_MS; the drag picks each grab
     for (let i = 0; i < 60; i++) { r.time += DT; left -= DT; tr.step(DT, { hold: true, grab: 'indy', left }); }
     for (let i = 0; i < 60; i++) { r.time += DT; left -= DT; tr.step(DT, { hold: true, grab, left }); }
     const res = tr.land();
-    assert.deepEqual(res.tricks.map((t) => t.name), [`TWEAKED ${{ method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' }[grab]}`]);
+    assert.deepEqual(res.tricks.map((t) => t.name), [{ method: 'TWEAKED METHOD', tail: 'TWEAKED TAIL GRAB', mute: 'JAPAN', stalefish: 'TWEAKED STALEFISH' }[grab]]); // (a tweaked MUTE is a JAPAN)
   }
 });
 
