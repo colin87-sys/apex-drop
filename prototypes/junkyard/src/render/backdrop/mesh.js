@@ -37,7 +37,7 @@ export const LAYERS = [
  * @returns { layers: [{ name, pos: Float32Array (world x, y, -pz), col: Float32Array, tris }] }
  */
 export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
-  const rect = B.rect, C = Object.fromEntries(Object.entries(colours).map(([k, v]) => [k, srgb(v)]));
+  const rect = B.rect, C = Object.fromEntries(Object.entries({ forest: '#1F2B2A', forestShade: '#161F22', lake: '#56688A', ...colours }).map(([k, v]) => [k, srgb(v)]));
   // a coarse copy of the height function over everything, for the cast-shadow march (256 m cells, bilinear)
   const CELL = 256, gx0 = rect.x0 - 15000, gz0 = rect.z0 - 15000, gN = Math.ceil((15000 * 2 + (rect.x1 - rect.x0 + 3 * 256)) / CELL), gM = Math.ceil((15000 * 2 + (rect.z1 - rect.z0)) / CELL);
   const grid = new Float32Array(gN * gM);
@@ -70,7 +70,13 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
       const jitter = 0.97 + 0.06 * hash(mx * 0.1, mz * 0.1);
       const strata = Math.sin(my * 0.05 + hash(Math.floor(mx / 400), Math.floor(mz / 400)) * 6.0);
       const rockAmt = clamp((slope + 0.035 * strata - 0.25) / 0.07, 0, 1); // steeper than about 42 degrees, in broken bands
-      if (rockAmt > 0.5) { rgb = C.rock.slice(); const k = ndl > 0.2 && !inShadow ? 1.25 : 0.8; rgb = rgb.map((v) => v * k * jitter); }
+      const outD = B.outside(mx, mz), jf = hash(mx * 0.37 + 1, mz * 0.37);
+      const lake = B.region(mx, mz) === 'lake';
+      if (lake) rgb = C.lake.map((v) => v * jitter);
+      else if (outD > B.comp.forest.minOut && rockAmt < 0.5 && B.forestAt(mx, my, mz, slope, jf, true)) {
+        rgb = (inShadow || ndl <= 0 ? C.forestShade : C.forest).map((v) => v * (0.9 + 0.2 * jf)); // dark conifers; a dusting of snow on the lit side
+        if (ndl > 0.3 && !inShadow) rgb = rgb.map((v, i) => v + (C.snowSun[i] - v) * 0.14);
+      } else if (rockAmt > 0.5) { rgb = C.rock.slice(); const k = ndl > 0.2 && !inShadow ? 1.25 : 0.8; rgb = rgb.map((v) => v * k * jitter); }
       else if (inShadow) rgb = C.snowShadow.map((v) => v * jitter);
       else if (ndl <= 0) rgb = C.snowAway.map((v) => v * jitter * 0.96);
       else if (ndl > 0.3) rgb = C.snowSun.map((v) => v * jitter);

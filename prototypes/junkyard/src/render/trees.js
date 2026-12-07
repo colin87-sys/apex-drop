@@ -164,7 +164,7 @@ function firLowGeometry() {
 }
 
 /** A card: two crossed upright triangles (2 triangles), the silhouette of a tree `h` m tall and `w` m wide. */
-function cardGeometry(w, h, y0, colour) {
+export function cardGeometry(w, h, y0, colour) {
   const pb = new PropBuilder();
   for (const a of [0, Math.PI / 2]) {
     const g = new THREE.BufferGeometry();

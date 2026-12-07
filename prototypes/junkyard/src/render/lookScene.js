@@ -60,7 +60,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // sky
   scene.add(buildSkyDome({ cirrus: tierName !== 'low' }));
-  if (backdropEnabled()) scene.add(buildBackdrop()); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
+  if (backdropEnabled()) scene.add(buildBackdrop({ tier: tierName })); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
   else for (const m of buildMountains()) scene.add(m);
   if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
