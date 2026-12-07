@@ -128,3 +128,100 @@ export function fit(seed, frame, V, others, terrain, { maxIter = 80, log = null,
   }
   return first;
 }
+
+/**
+ * F11: fit a take-off to its lip line instead of the launch-height band (a lip that is tilted or oblique to the heading has no launch height: its band is a few metres of the lip).
+ * `lipOf(c, hb)` = takeoff-lipline.mjs lipLine, `crestOf(c, hb, u)` = crestAt: the launch point is the centre of the lip line (laterally) and the transition top along the heading (as the
+ * measure reads it), the width is the length of the lip line, the heading is the mesh's (the measure's skew of the transition line).
+ * Returns { built: { c, lcy, rot, W, lip, H, deck }, m, state, lipLine } or { fail }.
+ */
+export function fitLip(seed, frame, V, others, terrain, lipOf, crestOf, opts = {}) {
+  const { maxIter = 80, log = null } = opts;
+  let st = { c: seed.c.slice(), rot: seed.rot, W: seed.W }, damp = 1;
+  for (let it = 0; it < maxIter; it++) {
+    const m = measure(st, frame, V, others, terrain); if (!m) return { fail: 'no profile' };
+    const L = lipOf(st.c, m.hb); if (!L) return { fail: 'no lip line' };
+    // the heading stays the mesh's (the skew of the transition line at +-0.3 W, as in the D1 fit; a crest line of a hip is not straight enough to give a heading)
+    const dRot = opts.turn && Number.isFinite(m.headErr) && Math.abs(m.headErr) > 0.004 ? Math.max(-1, Math.min(1, m.headErr)) : 0;
+    const along = Math.abs(m.sT) > 0.002 ? m.sT : 0;
+    // a step that loses the lip line (the lip of a hip is a short run) is taken back and halved
+    let next = null;
+    for (let h = 0; h < 8; h++) {
+      const f = damp * 0.5 ** h;
+      const cand = { c: [st.c[0] + m.lat[0] * L.centre * f + m.hb[0] * along * f, st.c[1] + m.lat[1] * L.centre * f + m.hb[1] * along * f], rot: st.rot + dRot * f, W: L.len };
+      const mc = measure(cand, frame, V, others, terrain); if (mc && lipOf(cand.c, mc.hb)) { next = cand; break; }
+    }
+    if (!next) return { fail: 'no step keeps the lip line' };
+    if (log) log(it, m, st, L);
+    const moved = Math.hypot(next.c[0] - st.c[0], next.c[1] - st.c[1]), dr = Math.abs(next.rot - st.rot);
+    st = next;
+    if (moved < 1e-4 && dr < 1e-4) break;
+  }
+  // the last stage: nudge along the heading by up to 4 mm until the launch point, angle, H and heading all read as built (the 0.01 m grid quantises the transition top)
+  let first = null;
+  for (const dl of [0, 0.002, -0.002, 0.004, -0.004, 0.001, -0.001, 0.003, -0.003]) {
+    const m0 = measure(st, frame, V, others, terrain); if (!m0) return { fail: 'no profile at the fixed point' };
+    const s2 = { c: [st.c[0] + m0.hb[0] * dl, st.c[1] + m0.hb[1] * dl], rot: st.rot, W: st.W };
+    const m = measure(s2, frame, V, others, terrain); if (!m) continue;
+    const built = { c: s2.c, lcy: m.lcy, rot: s2.rot, W: s2.W, lip: m.ang, H: m.H, deck: m.sE - m.sT };
+    const g = g3Of(built, m), rest = g.fails.filter((f) => f !== 'lip_ends' && !(opts.bent && f === 'heading'));
+    const cand = { built, state: s2, m, g3: g, rest, lipLine: lipOf(s2.c, m.hb) };
+    first = first || cand;
+    if (!rest.length) return cand;
+  }
+  return first;
+}
+
+/**
+ * F13: a take-off that falls away (a slab whose top descends, launch angle < 0: PK-SOFTPEAK_TOP-01 and -02) has no transition top and no crest; its launch line is the DROP EDGE, where the top ends
+ * (the reviewer's V1 rule). Along the heading through c: the run of the top that holds the point nearest c, its last point is the edge (sT); the angle is the mean slope over the 0.4 m before it;
+ * the width is the lateral extent of the top 1 cm behind the edge; the heading is perpendicular to the edge (the edge's s at +-0.3 W); H as in measure. Same return shape as measure.
+ */
+export function measureDrop(state, frame, V, others, terrain) {
+  const r = state.rot * DEG, hx = Math.sin(r) * frame.ex[0] + Math.cos(r) * frame.ez[0], hz = Math.sin(r) * frame.ex[1] + Math.cos(r) * frame.ez[1];
+  const hl = Math.hypot(hx, hz), hb = [hx / hl, hz / hl], lat = [hb[1], -hb[0]], c = state.c, st = 0.01;
+  const prof = (o, s) => triTop(V, c[0] + hb[0] * s + lat[0] * o, c[1] + hb[1] * s + lat[1] * o);
+  const edgeAt = (o) => {
+    const N = Math.round(14 / st); let i0 = -1, bd = Infinity;
+    const y = new Float64Array(N); for (let i = 0; i < N; i++) { y[i] = prof(o, -8 + i * st); if (!Number.isNaN(y[i]) && Math.abs(-8 + i * st) < bd) { bd = Math.abs(-8 + i * st); i0 = i; } }
+    if (i0 < 0) return null;
+    let i = i0; while (i + 1 < N && !Number.isNaN(y[i + 1])) i++;
+    return -8 + i * st;
+  };
+  const sT = edgeAt(0); if (sT === null) return null;
+  const q = 0.3 * state.W, ep_ = edgeAt(q), em_ = edgeAt(-q);
+  const headErr = ep_ !== null && em_ !== null ? Math.atan2(ep_ - em_, 2 * q) / DEG : NaN;
+  const lcx = c[0] + hb[0] * sT, lcz = c[1] + hb[1] * sT, lcy = prof(0, sT), ang = Math.atan((lcy - prof(0, sT - 0.4)) / 0.4) / DEG;
+  const edge = (sign) => {
+    let lo = 0, hi = Math.max(1, state.W);
+    for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2, t = triTop(V, lcx + sign * lat[0] * m - hb[0] * 0.01, lcz + sign * lat[1] * m - hb[1] * 0.01); if (!Number.isNaN(t)) lo = m; else hi = m; }
+    return lo;
+  };
+  const ep = edge(1), em = edge(-1);
+  let gnd = terrain(lcx, lcz); const o = others(lcx, lcz, lcy - 0.05); if (!Number.isNaN(o) && o > gnd) gnd = o;
+  return { sT, sE: sT, headErr, lc: [lcx, lcz], lcy, ang, ep, em, H: lcy - gnd, hb, lat };
+}
+/** Fit a take-off to its drop edge (measureDrop): the point to the centre of the edge, along the heading to it, the heading perpendicular to it, W = the edge's length. */
+export function fitDrop(seed, frame, V, others, terrain, { maxIter = 80 } = {}) {
+  let st = { c: seed.c.slice(), rot: seed.rot, W: seed.W };
+  for (let it = 0; it < maxIter; it++) {
+    const m = measureDrop(st, frame, V, others, terrain); if (!m) return { fail: 'no top' };
+    const shift = (m.ep - m.em) / 2, W2 = m.ep + m.em, along = Math.abs(m.sT) > 0.002 ? m.sT : 0;
+    const dRot = Number.isFinite(m.headErr) && Math.abs(m.headErr) > 0.004 ? -Math.max(-3, Math.min(3, m.headErr)) : 0;
+    const next = { c: [st.c[0] + m.hb[0] * along + m.lat[0] * Math.max(-0.5, Math.min(0.5, shift)), st.c[1] + m.hb[1] * along + m.lat[1] * Math.max(-0.5, Math.min(0.5, shift))], rot: st.rot + dRot, W: W2 };
+    const moved = Math.hypot(next.c[0] - st.c[0], next.c[1] - st.c[1]); const dW = Math.abs(W2 - st.W);
+    st = next;
+    if (moved < 1e-5 && Math.abs(dRot) < 1e-5 && dW < 1e-5) break;
+  }
+  let first = null;
+  for (const dl of [0, 0.002, -0.002, 0.004, -0.004, 0.001, -0.001, 0.003, -0.003]) {
+    const m0 = measureDrop(st, frame, V, others, terrain); if (!m0) return { fail: 'no top at the fixed point' };
+    const s2 = { c: [st.c[0] + m0.hb[0] * dl, st.c[1] + m0.hb[1] * dl], rot: st.rot, W: st.W };
+    const m = measureDrop(s2, frame, V, others, terrain); if (!m) continue;
+    const built = { c: s2.c, lcy: m.lcy, rot: s2.rot, W: s2.W, lip: m.ang, H: m.H, deck: 0 };
+    const cand = { built, state: s2, m, g3: g3Of(built, m) };
+    first = first || cand;
+    if (cand.g3.ok) return cand;
+  }
+  return first;
+}

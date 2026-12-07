@@ -138,8 +138,9 @@ function afterOf(surface, c, rotDeg) {
 /**
  * The rider's kicker record of a take-off. Its launch point (c, lipY), heading (rot), width at the launch line (W), launch angle (lip) and H are the table data/takeoffs.real.js
  * (tools/realmap/takeoffs-frozenwood.mjs): fitted to the record's own collider mesh from the spec's F11 fields (launch_point, heading, lip width), so that the take-off measure of
- * PLAN D1 (the transition top, the angle over the 0.4 m before it, the skew of the line, the width at the launch line, H) returns the record's own numbers. A record the measure
- * cannot settle on (PK-SOFTPEAK_TOP-01 and -02: a slab that falls away from its first metre, the measure's window edge follows the point) keeps the spec's fields.
+ * PLAN D1 (the transition top, the angle over the 0.4 m before it, the skew of the line, the width at the launch line, H) returns the record's own numbers. F11: where the lip is tilted or
+ * oblique to the heading (nine records, row.lipLine) the launch-height band is a few metres of the lip, so the record is anchored to the LIP LINE instead (launch point at its centre,
+ * W = its length, the gold zone and the take-off box of the whole lip). F13: PK-SOFTPEAK_TOP-01 and -02 (a slab that falls away) are fitted to their drop edge (tools/realmap/takeoff-measure.mjs measureDrop).
  */
 function gkick(rec, surface) {
   const t = rec.takeoff, ds = designSpeedOf(rec), fit = TAKEOFFS[rec.id];
