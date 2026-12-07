@@ -137,6 +137,15 @@ export const SPAWNS = ACTIVE ? [
   ...EVENT.lift_top_spawns.map(spawnOf),
 ] : [];
 // the zone-centre points (QSection world position on the terrain): no longer starts, kept for the tests that stand on them
+// the pause screen's trail map (src/ui/trailMap.js): zone outlines and names, every rideable record by class, the rails, the lifts (map coordinates)
+const TRAIL_NAMES = { BIGPARK: 'Big Park', CHALETS: 'Chalets', COSY: 'Cosy Park', HOTELS: 'Hotels', KINGS_LOW: 'Kings Lower', KINGS_UP: 'Kings Upper', MIDLINE: 'Midline piste', MIDPEAK: 'Midpeak', MIDPEAK_ROCKS: 'Midpeak Rocks', PARKING: 'Parking', SOFTPEAK_PARK: 'Softpeak Park', SOFTPEAK_TOP: 'Softpeak Top', TOPPARK: 'Top Park', VILLAGE_PARK: 'Village Park' };
+export const TRAIL = ACTIVE ? {
+  range: FIELD_RANGE,
+  zones: SPEC_ZONES.map((z) => ({ id: z.id, name: TRAIL_NAMES[z.id] || z.id, poly: z.polygon_map.map((q) => [q[0], q[1]]) })),
+  features: SPEC_FEATURES.filter((f) => f.rideable && f.cls !== 'RL').map((f) => [f.cls, +f.map[0].toFixed(1), +f.map[1].toFixed(1)]),
+  rails: B.RAILS.map((r) => r.pts.map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)])),
+  kickers: B.KICKERS.map((k) => [+k.c[0].toFixed(1), +k.c[1].toFixed(1), k.rot]),
+} : null;
 export const ZONE_CENTRES = ACTIVE ? EVENT.zone_spawns.map(spawnOf) : [];
 export const LIFT_GATES = ACTIVE ? EVENT.tows.map((t, i) => {
   const p = m2(t.from_station_B[0], t.from_station_B[2]), top = EVENT.lift_top_spawns.find((s) => s.label === t.arrive_spawn);

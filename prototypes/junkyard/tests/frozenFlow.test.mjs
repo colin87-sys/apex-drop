@@ -67,3 +67,19 @@ test('FL5: the default start rides: the autopilot takes the Cosy Park line from 
   }
   assert.equal(resp, 0); assert.ok(tk >= 20, `${tk} take-offs`);
 });
+
+test('FL6: the trail map lists every line (numbered, its own colour, its start a spawn) and every lift top with the line its route leads into', async () => {
+  const { trailEntries, LINE_COLOURS } = await import('../src/ui/trailMap.js');
+  const { spawnsOf } = await import('../src/park/spawnList.js');
+  const spawns = spawnsOf('frozenwood', { layoutSpawns: L.SPAWNS, park: L.PARK });
+  const e = trailEntries(L.FLOW, spawns, L.FLOW_ROUTES);
+  assert.equal(e.length, 15);
+  assert.deepEqual(e.map((q) => q.n), Array.from({ length: 15 }, (_, i) => i + 1));
+  const lines = e.filter((q) => q.kind === 'line'), lifts = e.filter((q) => q.kind === 'lift');
+  assert.equal(lines.length, 11); assert.equal(lifts.length, 4);
+  for (const q of lines) assert.ok(q.spawn && spawns.some((s) => s.id === q.spawn), `${q.name} start is a spawn`);
+  assert.equal(lines[0].spawn, 'start');
+  assert.equal(new Set(lines.map((q) => q.colour)).size, 11); assert.ok(LINE_COLOURS.length >= 11);
+  for (const q of lifts) { assert.ok(q.route && q.route.length > 2, q.name); assert.match(q.sub, /^route into /); }
+  assert.ok(L.TRAIL.zones.length === 14 && L.TRAIL.rails.length === 162 && L.TRAIL.kickers.length === 166 && L.TRAIL.features.length > 300);
+});

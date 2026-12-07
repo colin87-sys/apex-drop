@@ -107,5 +107,6 @@ export const LIFT_LINES = M.LIFT_LINES || [];
 export const TREE_ROWS = M.TREE_ROWS || new Float64Array(0);
 export const FLOW = M.FLOW || []; // Frozen Wood: the chained lines of the real map (data/flow.real.js), the guide reads them
 export const FLOW_ROUTES = M.FLOW_ROUTES || {};
+export const TRAIL = M.TRAIL || null; // Frozen Wood's pause-screen trail map data
 export const FLOW_AVOID = M.FLOW_AVOID || { pts: [], segs: [] };
 export const zoneNameOf = M.zoneNameOf || null;

@@ -60,6 +60,8 @@ import { MAPS, infoOf, setMapAndReload } from './park/map.js';
 import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
 import { createMapMenu } from './ui/mapMenu.js';
 import { createSpawnMap } from './ui/spawnMap.js';
+import { createTrailMap } from './ui/trailMap.js';
+import { TRAIL, FLOW, FLOW_ROUTES, LIFT_LINES } from './park/layout.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
@@ -214,6 +216,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     restart();
     setPaused(false);
   }
+  // the pause screen's trail map (Frozen Wood): every line, feature, lift and the rider; RESUME rides on, MENU shows the pause panel, a number drops you in
+  const trailMap = createTrailMap({ trail: TRAIL, flow: FLOW, routes: FLOW_ROUTES, lifts: LIFT_LINES, spawns: SPAWN_LIST,
+    where: () => ({ x: rider.x, z: rider.z, heading: rider.heading }),
+    onPick: (id) => pickSpawn(id), onResume: () => setPaused(false), onMenu: () => { /* the pause panel is under it */ } });
+  if (trailMap) { // a TRAIL MAP button on the pause panel opens it again
+    const btns = hud.root.querySelector('.paused .buttons'), b = document.createElement('button');
+    b.className = 'trailmapbtn'; b.textContent = 'TRAIL MAP'; b.style.background = '#19D3F3';
+    b.addEventListener('click', (e) => { e.stopPropagation(); trailMap.open(spawnId); });
+    btns.insertBefore(b, btns.children[1] || null);
+  }
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
@@ -362,6 +374,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function setPaused(on) {
     game.paused = on;
     if (!on) guide.hide();
+    if (trailMap) { if (on) trailMap.open(spawnId); else trailMap.close(); }
     hud.showPause(on, SPOTS.filter((p) => SPOT_IDS.includes(p.id)).map((p) => ({ label: p.label, done: score.spots[p.id] })));
     // air plan S1: what the one multiplier is made of
     if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
