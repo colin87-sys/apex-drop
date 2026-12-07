@@ -1,4 +1,4 @@
-// The Glacier terrain: the real heightmap, sample for sample (docs: glacier-faithful PLAN 3.3 and 7.1). Pure, no three.js.
+// The real terrain of the chosen real map (Glacier or 540 INDY, realmap.js): the real heightmap, sample for sample (docs: glacier-faithful PLAN 3.3 and 7.1). Pure, no three.js.
 //   decode()        base64 -> inflate -> un-planes -> un-zigzag -> 2-D prefix sum: the stored uint16 samples, lossless
 //   hfAt(px, pz)    height above the lift top (py) at a map point: rotate to world, find the cell, interpolate.
 //                   Bicubic Catmull-Rom (exact at every sample, continuous slope); 'tri' (two triangles per cell, diagonal from
@@ -6,13 +6,14 @@
 // The grid stays axis-aligned in world x, z; nothing is resampled. Nothing else touches the height: no smoothing,
 // no noise, no terraform. Decoding is lazy (first call), so map 1's load does not pay for it.
 import { inflateZlib } from './inflate.js';
-import { HF, HF_B64 } from './layout/glacier/data/heightfield.js';
+import { REAL_OR_DEFAULT } from './realmap.js';
 
+const { HF, HF_B64 } = REAL_OR_DEFAULT;
 export { HF };
 // The glacier's terrain read is BILINEAR: the spec's terrain_under_lip_y (all 132 jumps) and its clearance/landing numbers were measured on it
 // (v3_jumps.py h_bil; checked to 0.0007 m). 'tri' (Unity's triangle collider) leaves 6 lip rows over 0.01 m (max 0.024), 'bicubic' 16 (max 0.043).
 // All three are exact at the samples (P1). The fence posts (P1e) fit tri best but all three pass.
-export const HF_CFG = { INTERP: 'bilinear' }; // 'bicubic' or 'tri' to compare
+export const HF_CFG = { ...REAL_OR_DEFAULT.cfg }; // 'bicubic' or 'tri' to compare (540 INDY: 'tri' with its diagonal, DIAG 'a' or 'b')
 
 let S = null; // Uint16Array(nx * nz), row 0 south
 export function samples() {
@@ -68,7 +69,8 @@ export function elevationAtWorld(x, z) {
   const u = fx - i, v = fz - j;
   if (HF_CFG.INTERP === 'tri') {
     const k = j * NX + i, a = s[k], b = s[k + 1], c = s[k + NX], d = s[k + NX + 1];
-    return (u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v) * SC;
+    if (HF_CFG.DIAG === 'b') return (u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)) * SC; // diagonal (i + 1, j) - (i, j + 1)
+    return (u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v) * SC; // diagonal (i, j) - (i + 1, j + 1)
   }
   if (HF_CFG.INTERP === 'bilinear') {
     const k = j * NX + i, a = s[k], b = s[k + 1], c = s[k + NX], d = s[k + NX + 1];

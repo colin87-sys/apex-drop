@@ -10,7 +10,9 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES } from './layout.js';
+// E4 (540 INDY): 'obb' { c, ax, half } (an oriented box) and 'hull' { planes, tv, n } (a convex hull), see sim/convex.js; a sphere is a capsule with a = b.
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES, SOLIDS3D, SOFTS, PARAMS } from './layout.js';
+import { makePoly, polyQuery, planPolygon, obbCorners } from '../sim/convex.js';
 import { groundAt, poleSpan } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
@@ -141,6 +143,14 @@ if (LIFT) for (const s of LIFT.supports) {
   const yaw = (s.yaw || 0) * Math.PI / 180, ax = Math.cos(yaw) * (s.w / 2 - 0.3 * s.scale), az = -Math.sin(yaw) * (s.w / 2 - 0.3 * s.scale), ty = s.py + s.h - 0.5 * s.scale;
   cap(`LIFT-${s.id}-arm`, `Lift support ${s.id}: cross arm`, 'solid', [s.px - ax, ty, s.pz - az], [s.px + ax, ty, s.pz + az], 0.3 * s.scale);
 }
+// E4 (540 INDY PLAN C6): the oriented boxes, convex hulls and spheres of a real map's solids, soft objects and arches, in one loop: class by behaviour
+// (solid, overhead, thin, soft). A sphere is a capsule with a = b.
+const CEILINGS = []; // E6: a roof's underside is a ground wall for a rider beneath it only (below); the air never meets it (the roof is a top there)
+for (const o of [...(SOLIDS3D || []), ...(SOFTS || [])]) {
+  if (o.extra?.ceil) { CEILINGS.push(o); continue; }
+  if (o.shape === 'sphere') cap(o.id, o.name, o.cls, o.c, o.c, o.r, o.extra || {});
+  else out.push({ id: o.id, name: o.name, cls: o.cls, ...o.body, ...(o.extra || {}) });
+}
 export const COURT_GATE = 598; // z where the tennis court's right fence stops (a gate to its downhill end)
 // the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides
 for (const t of TERRAFORM) if (t.id === 'COURT-1') {
@@ -189,6 +199,7 @@ const ROCK = /^Rock|: rock$|Shelf|cairn|Lift top station|Wall panel/i, SOFT = /f
 export function thickOf(c) {
   if (NET.test(c.name)) return 'net';
   if (c.shape === 'box') return 'wall';
+  if (c.shape === 'obb' || c.shape === 'hull') return c.cls === 'solid' || c.cls === 'overhead' ? 'wall' : 'pole';
   const upright = hyp(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
   if (!upright) return c.cls === 'solid' ? 'wall' : 'pole'; // a lying capsule: a fence, or a cable or jib
   return thickOfWidth(2 * c.r);
@@ -198,6 +209,7 @@ for (const c of out) { c.thick = thickOf(c); c.mat = matOf(c); }
 
 // extents, for the strips
 for (const c of out) {
+  if (c.aabb3) { c.aabb = { x0: c.aabb3.x0, x1: c.aabb3.x1, z0: c.aabb3.z0, z1: c.aabb3.z1 }; continue; }
   const xs = c.shape === 'box' ? [c.box.x0, c.box.x1] : [c.a[0], c.b[0]], zs = c.shape === 'box' ? [c.box.z0, c.box.z1] : [c.a[2], c.b[2]];
   const r = c.r || 0;
   c.aabb = { x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, z0: Math.min(...zs) - r, z1: Math.max(...zs) + r };
@@ -205,17 +217,27 @@ for (const c of out) {
 export const COLLIDERS = out;
 
 const STRIP = 16, PAD = 3; // m: a strip holds every collider within PAD of it
-const strips = new Map();
-for (const c of out) {
-  for (let i = Math.floor((c.aabb.z0 - PAD) / STRIP); i <= Math.floor((c.aabb.z1 + PAD) / STRIP); i++) {
-    if (!strips.has(i)) strips.set(i, []);
-    strips.get(i).push(c);
+// PARAMS.bin2d (a real map with thousands of colliders spread across the width: Frozen Wood): square cells of that many metres in (px, pz) instead of strips of pz. The other maps have none.
+const CELL = PARAMS?.bin2d || 0;
+const cellKey = (ix, iz) => ix * 4096 + iz; // |ix|, |iz| < 2048 cells
+function binInto(map, aabb, item) {
+  if (CELL) {
+    for (let i = Math.floor((aabb.x0 - PAD) / CELL); i <= Math.floor((aabb.x1 + PAD) / CELL); i++) for (let j = Math.floor((aabb.z0 - PAD) / CELL); j <= Math.floor((aabb.z1 + PAD) / CELL); j++) {
+      const k = cellKey(i, j); if (!map.has(k)) map.set(k, []); map.get(k).push(item);
+    }
+    return;
+  }
+  for (let i = Math.floor((aabb.z0 - PAD) / STRIP); i <= Math.floor((aabb.z1 + PAD) / STRIP); i++) {
+    if (!map.has(i)) map.set(i, []);
+    map.get(i).push(item);
   }
 }
+const strips = new Map();
+for (const c of out) binInto(strips, c.aabb, c);
 const NONE = [];
-/** The colliders that may be within PAD m of (x, z) (their strip of pz; x is filtered by the caller's test). */
+/** The colliders that may be within PAD m of (x, z) (their strip of pz, or on a map with bin2d their cell; x is filtered by the caller's test on the strips). */
 export function collidersNear(x, z) {
-  return strips.get(Math.floor(z / STRIP)) || NONE;
+  return CELL ? (strips.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE) : (strips.get(Math.floor(z / STRIP)) || NONE);
 }
 
 // ---- physics audit C3: on the snow, the solid objects that stand on it are walls with no top ----
@@ -228,6 +250,14 @@ for (const c of out) {
   // (collisions stage C4: a thin post standing on the snow, a sign's or a tent's, is a POLE on the snow too: `post`)
   const post = c.cls === 'thin' && c.shape === 'capsule' && c.thick === 'pole' && hyp(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
   if (c.cls !== 'solid' && !post) continue;
+  if (c.shape === 'obb' || c.shape === 'hull') { // E4: an oriented solid standing on the snow is a wall with a plan polygon and no top (its top is a roof, E6)
+    const a3 = c.aabb3, gy = g((a3.x0 + a3.x1) / 2, (a3.z0 + a3.z1) / 2);
+    if (a3.y0 > gy + WALL_FOOT || a3.y1 - Math.max(a3.y0, gy) < (c.name === 'Rock' ? ROCK_WALL_MIN : WALL_MIN)) continue;
+    const verts = c.shape === 'obb' ? obbCorners(c) : c.verts, poly = planPolygon(verts.map((v) => [v[0], v[2]]));
+    if (poly.length < 3) continue;
+    GROUND_WALLS.push({ id: c.id, kind: 'poly', px0: a3.x0, px1: a3.x1, pz0: a3.z0, pz1: a3.z1, y0: a3.y0, y1: a3.y1, thick: c.thick, mat: c.mat, poly: makePoly(poly) });
+    continue;
+  }
   if (c.shape === 'box') {
     const b = c.box, gy = g((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
     // (collisions C5: a rock is a wall from ROCK_WALL_MIN, knee high: hopped, or met; lower ones bump, sim/touches.js)
@@ -247,15 +277,18 @@ for (const c of out) {
       px0: Math.min(c.a[0], c.b[0]) - FENCE_HALF, px1: Math.max(c.a[0], c.b[0]) + FENCE_HALF, pz0: Math.min(c.a[2], c.b[2]) - FENCE_HALF, pz1: Math.max(c.a[2], c.b[2]) + FENCE_HALF });
   }
 }
-const wallStrips = new Map();
-for (const w of GROUND_WALLS) for (let i = Math.floor((w.pz0 - PAD) / STRIP); i <= Math.floor((w.pz1 + PAD) / STRIP); i++) {
-  if (!wallStrips.has(i)) wallStrips.set(i, []);
-  wallStrips.get(i).push(w);
+for (const o of CEILINGS) { // E6 (540 INDY): a plane over a plan triangle: a wall only to a rider under it (rider.js wallInReach)
+  const h = o.body, a3 = h.aabb3, poly = planPolygon(h.verts.map((v) => [v[0], v[2]]));
+  if (poly.length >= 3) GROUND_WALLS.push({ id: o.id, kind: 'poly', px0: a3.x0, px1: a3.x1, pz0: a3.z0, pz1: a3.z1, y0: a3.y0, y1: a3.y1, thick: 'wall', mat: 'rock', poly: makePoly(poly), ceil: o.extra.ceil });
 }
-/** The ground walls that may be within PAD m of z (a pz strip). */
-export const wallsNear = (z) => wallStrips.get(Math.floor(z / STRIP)) || NONE;
+const wallStrips = new Map();
+for (const w of GROUND_WALLS) binInto(wallStrips, { x0: w.px0, x1: w.px1, z0: w.pz0, z1: w.pz1 }, w);
+/** The ground walls that may be within PAD m of z (a pz strip; on a map with bin2d, of the cell of (x, z)). */
+export const wallsNear = (z, x) => (CELL ? (wallStrips.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE) : (wallStrips.get(Math.floor(z / STRIP)) || NONE));
 /** Distance in plan from (x, z) to a wall (0 inside a square), and the outward normal. */
+const _pq = { d: 0, nx: 0, nz: 0 };
 export function wallDist(w, x, z) {
+  if (w.kind === 'poly') { polyQuery(w.poly, x, z, _pq); return _pq.d > 0 ? { d: _pq.d, nx: _pq.nx, nz: _pq.nz } : { d: 0, nx: 0, nz: 0 }; }
   if (w.kind === 'box') {
     const qx = Math.min(w.px1, Math.max(w.px0, x)), qz = Math.min(w.pz1, Math.max(w.pz0, z));
     const d = hyp(x - qx, z - qz);
@@ -269,14 +302,15 @@ export function wallDist(w, x, z) {
 }
 /** The bottom and top of a wall at (x, z) (a fence follows the hill: its span where the point is along it). */
 export function wallSpan(w, x, z) {
-  if (w.kind === 'box') return [w.y0, w.y1];
+  if (w.kind === 'box' || w.kind === 'poly') return [w.y0, w.y1];
   const [ax, az] = w.a, [bx, bz] = w.b, ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
   const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), y = w.ya + (w.yb - w.ya) * t;
   return [y - w.r, y + w.r];
 }
 /** The ground wall a body standing at (x, footY, z) is inside, or null. */
 export function wallAt(x, z, footY) {
-  for (const w of wallsNear(z)) {
+  for (const w of wallsNear(z, x)) {
+    if (w.ceil) continue; // (a roof's underside is met by rider.js wallInReach only)
     if (x < w.px0 || x > w.px1 || z < w.pz0 || z > w.pz1) continue;
     const [y0, y1] = wallSpan(w, x, z);
     if (footY + 1.5 < y0 || footY > y1 - 0.3) continue;

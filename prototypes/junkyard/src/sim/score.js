@@ -7,6 +7,7 @@
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
 import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER, DEFLECT } from '../config.js';
 import { laneAt, zoneAt } from '../park/zones.js';
+import { NAT_BY_ID, NAT_NAME } from '../park/natural.js';
 import { QUARTERS, SPINES, KICKERS, RAILS } from '../park/layout.js';
 
 // Transfers (stage N3): every rail by id, for its transfer banner and tier; wall rides are not transfer targets
@@ -198,7 +199,7 @@ export function createScore() {
 
   /** Air plan S2: a plain air's points and name by its air time T (s). */
   function airPoints(T) { return Math.min(SCORE.AIR_MAX, SCORE.AIR_K * T * T); }
-  function airName(T) { return T >= SCORE.HUGE_AIR ? 'HUGE AIR' : T >= SCORE.BIG_AIR ? 'BIG AIR' : 'AIR'; }
+  function airName(T, from) { const n = from && NAT_BY_ID[from]; return n ? NAT_NAME[n.kind] : T >= SCORE.HUGE_AIR ? 'HUGE AIR' : T >= SCORE.BIG_AIR ? 'BIG AIR' : 'AIR'; } // (S4: an air off a natural hit is named for it)
 
   function bank({ zone = null } = {}) {
     // trick depth 3.4: FRESH (6 or more trick entries, no key repeated), then the style bonus on the line total
@@ -284,7 +285,7 @@ export function createScore() {
         // air plan S2: a plain air pays AIR (graded and stomped like a trick), and its STOMP its own entry
         if (!(e.tricks && e.tricks.length) && !e.rail && e.airTime >= SCORE.AIR_MIN) {
           const base = airPoints(e.airTime);
-          add(airName(e.airTime), 'air', base * mul, { air: e.airTime, from: e.from, stake: 'spin', pipe });
+          add(airName(e.airTime, e.from), 'air', base * mul, { air: e.airTime, from: e.from, stake: 'spin', pipe });
           if (e.stomp === 'STOMPED') add('STOMPED', 'other', SCORE.STOMP_PLAIN);
           s.lastLand = { sum: base, mul, plain: true };
         }
@@ -389,7 +390,7 @@ export function createScore() {
       case 'graze':
         if (e.how === 'tap') {
           feature();
-          add(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP', 'other', SCORE.BEAM_TAP * (e.inverted ? 2 : 1));
+          add(e.inverted ? 'UPSIDE-DOWN TAP' : e.glance ? 'BALL TAP' : 'BEAM TAP', 'other', SCORE.BEAM_TAP * (e.inverted ? 2 : 1));
           s.line.bonks++; // counts for the spot "bonk three targets"
           if (s.line.bonks >= 3) spot('bonks');
         } else if (e.how === 'wire') add('WIRE TAP', 'other', SCORE.WIRE_TAP);

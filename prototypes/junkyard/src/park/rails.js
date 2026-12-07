@@ -1,8 +1,11 @@
 // Rail paths: a smooth curve through each rail's points, sampled every 0.5 m. Pipes behave as rails.
 // Pure: no three.js. A path is { id, pts: Float64Array [x, y, z] in park axes (x = px, y up, z = pz),
 // cum: cumulative length, length }.
-import { RAILS } from './layout.js';
-import { baseAt, groundAt, boxTop } from './terrain.js';
+import { RAILS, PARAMS } from './layout.js';
+import { baseAt, groundAt, boxTop, spanGroundAt } from './terrain.js';
+
+// a map with roofs (PARAMS.meshRoofs: 540 INDY) measures a rail's buried spans against the snow and the snow roofs, not the tops of the solids it rides on
+const SPAN_GROUND = PARAMS?.meshRoofs ? spanGroundAt : groundAt;
 import { GRIND } from '../config.js';
 
 /** World height of a rail control point. */
@@ -52,7 +55,7 @@ function buildLinearPath(rail, step) {
   }
   const path = { id: rail.id, rail, pts, cum, length: cum[n - 1], ctrl, linear: true, spans: null };
   const r = rail.r || 0;
-  const clear = (s) => { const q = railPointAt(path, s, _sp); return q[1] + r >= groundAt(q[0], q[2]) - SPAN_CLEAR; };
+  const clear = (s) => { const q = railPointAt(path, s, _sp); return q[1] + r >= SPAN_GROUND(q[0], q[2]) - SPAN_CLEAR; };
   const L = path.length, spans = [];
   let open = -1, allClear = true;
   for (let s = 0; ; s += SPAN_STEP) {

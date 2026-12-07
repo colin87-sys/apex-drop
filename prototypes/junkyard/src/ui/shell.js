@@ -8,7 +8,7 @@
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
 import { BAR } from '../config.js';
-import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
+import { MAP_ID, labelOf } from '../park/map.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -21,9 +21,9 @@ const CSS = `
 #hud .title.gone { opacity: 0; transform: translateX(-50%) rotate(-5deg) scale(1.2); pointer-events: none; }
 #hud .hint { position: absolute; opacity: 0; transition: opacity 0.2s; font-size: 22px; color: #fff; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 3px 0 var(--ink); text-align: center; }
 #hud .hint.show { opacity: 1; }
-#hud .hint.tap { transform: translate(-50%, -50%); color: #FFC21A; font-size: 20px; letter-spacing: 1px; animation: jjtapword 0.8s ease-in-out infinite; }
+#hud .hint.tap { z-index: 2; /* two-thumb playtest: above the lane banner it can fall under */ transform: translate(-50%, -50%); color: #FFC21A; font-size: 20px; letter-spacing: 1px; animation: jjtapword 0.8s ease-in-out infinite; }
 @keyframes jjtapword { 0%, 100% { transform: translate(-50%, -50%) scale(0.9); } 50% { transform: translate(-50%, -50%) scale(1.08); } }
-#hud .hint.flick { left: 50%; top: 31%; /* active-reload plan 1.5: below the timing bar */ transform: translateX(-50%); }
+#hud .hint.flick { left: 50%; top: 9%; /* two-thumb playtest: above the rider in the air (31% sat on it) */ transform: translateX(-50%); }
 #hud .hint.flick b { display: block; font-size: 46px; line-height: 0.8; animation: jjflick 0.7s ease-in-out infinite; }
 #hud .hint.lean { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18%); transform: translateX(-50%); white-space: nowrap; }
 #hud .hint.lean b { display: inline-block; font-size: 34px; animation: jjlean 0.9s ease-in-out infinite; }
@@ -31,9 +31,9 @@ const CSS = `
 @keyframes jjring { 0%, 100% { transform: scale(0.85); } 50% { transform: scale(1.1); } }
 @keyframes jjflick { 0%, 100% { transform: translateY(6px); opacity: 0.6; } 50% { transform: translateY(-8px); opacity: 1; } }
 @keyframes jjlean { 0%, 100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
-#hud .mapchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); pointer-events: auto; font: 800 12px system-ui, sans-serif; letter-spacing: 1px;
-  color: #fff; background: rgba(20,24,40,0.62); border: 2px solid rgba(255,255,255,0.7); border-radius: 14px; padding: 7px 12px; touch-action: manipulation; }
-#hud .mapchip b { color: #FFC21A; }
+#hud .mapchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); pointer-events: auto; text-align: left; font: 800 14px/1.1 system-ui, sans-serif; letter-spacing: 1px;
+  color: #1B1F3B; background: #FFC21A; border: 2px solid #fff; border-radius: 14px; padding: 9px 14px; touch-action: manipulation; box-shadow: 0 3px 0 rgba(27,31,59,0.5); cursor: pointer; }
+#hud .mapchip small { display: block; margin-top: 2px; font-size: 10px; letter-spacing: 0.5px; font-weight: 700; opacity: 0.8; }
 #hud:not(.title-on) .mapchip { display: none; }
 @media (orientation: portrait) { #hud .title { top: 13%; } #hud .title .l1 { font-size: 38px; } #hud .title .l2 { font-size: 62px; } }
 `;
@@ -62,11 +62,11 @@ export function writeSave(data, storage = globalThis.localStorage) {
 }
 
 /** The part of the save one map owns: map 1 keeps today's fields on the save itself (its shape never changes); the glacier
- *  keeps { best, spots, tags } in save.maps.glacier, created on first use. Hints and settings stay shared. */
+ *  keeps { best, spots, tags } in save.maps.glacier (and every other map in save.maps.<id>), created on first use. Hints and settings stay shared. */
 export function progressOf(save, mapId) {
-  if (mapId !== 'glacier') return save;
+  if (mapId === 'junkyard' || !mapId) return save;
   const maps = (save.maps = save.maps && typeof save.maps === 'object' ? save.maps : {});
-  const g = (maps.glacier = maps.glacier && typeof maps.glacier === 'object' ? maps.glacier : {});
+  const g = (maps[mapId] = maps[mapId] && typeof maps[mapId] === 'object' ? maps[mapId] : {});
   if (!(g.best > 0)) g.best = 0;
   g.spots = g.spots && typeof g.spots === 'object' ? g.spots : {};
   g.tags = Array.isArray(g.tags) ? g.tags : [];
@@ -115,7 +115,7 @@ export function createHintLogic(counts) {
   return h;
 }
 
-export function createShell(hud, { title = true, save = loadSave() } = {}) {
+export function createShell(hud, { title = true, save = loadSave(), onMaps = null, spawnName = '', spawnCount = 1 } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -125,8 +125,11 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
   const tapEl = add('<div class="hint tap">TAP</div>');
   const flickEl = add('<div class="hint flick"><b>&#8679;</b>FLICK</div>');
   const leanEl = add('<div class="hint lean"><b>&#8678;</b> LEAN <b class="r">&#8680;</b></div>');
-  const mapChip = add(`<button class="mapchip">MAP: <b>${MAP_ID.toUpperCase()}</b> &#9656; ${OTHER_MAP(MAP_ID).toUpperCase()}</button>`);
-  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
+  // the map chip: the map (and spawn) you are on; a tap opens the map menu (src/ui/mapMenu.js, opened by game.js)
+  const mapChip = add(`<button class="mapchip">${labelOf(MAP_ID)} &#9656; MAPS<small></small></button>`);
+  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onMaps && onMaps(); });
+  const setSpawnName = (n) => { mapChip.querySelector('small').textContent = spawnCount > 1 ? `SPAWN: ${String(n).toUpperCase()}` : 'CHANGE MAP'; };
+  setSpawnName(spawnName);
   const progress = () => progressOf(save, MAP_ID);
   const bestEl = titleEl.querySelector('.best');
   const setBest = () => { const b = progress().best; bestEl.style.display = b > 0 ? '' : 'none'; bestEl.firstChild.textContent = `BEST LINE ${Math.round(b).toLocaleString('en-US')}`; };
@@ -136,6 +139,7 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
 
   const shell = {
     save, hints,
+    setSpawnName,
     get titleVisible() { return !titleEl.classList.contains('gone'); },
     hideTitle() { titleEl.classList.add('gone'); root.classList.remove('title-on'); },
     /** Rider event while playing. */
@@ -147,11 +151,19 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
     spot(id) { const p = progress(); if (!p.spots[id]) { p.spots[id] = true; writeSave(save); } },
     tag(id) { const p = progress(); if (!p.tags.includes(id)) { p.tags.push(id); writeSave(save); } },
     /** Every frame while playing: which hints show, and where the TAP ring sits (screen px, or null). */
-    update({ mode, zoneAhead, ring }) {
+    update({ mode, zoneAhead, ring, busy = false }) {
       const st = hints.state({ mode, zoneAhead });
+      // (two-thumb playtest: no FLICK prompt over a grab or a trick already turning)
+      if (busy) st.flick = false;
       for (const k of ['tap', 'flick', 'lean']) if (st[k] && !hints.shown[k]) hints.shown[k] = 1;
       tapEl.classList.toggle('show', st.tap && !!ring);
-      if (st.tap && ring) { tapEl.style.left = `${ring[0]}px`; tapEl.style.top = `${ring[1]}px`; }
+      if (st.tap && ring) {
+        // (two-thumb playtest: a zone card over the lip would cover the word; it then sits just under the card)
+        let y = ring[1];
+        const card = root.querySelector('.zone.show');
+        if (card) { const c = card.getBoundingClientRect(), o = root.getBoundingClientRect(); if (y > c.top - o.top - 14 && y < c.bottom - o.top + 14 && Math.abs(ring[0] - (c.left + c.right) / 2 + o.left) < c.width / 2 + 30) y = c.bottom - o.top + 16; }
+        tapEl.style.left = `${ring[0]}px`; tapEl.style.top = `${y}px`;
+      }
       flickEl.classList.toggle('show', st.flick);
       leanEl.classList.toggle('show', st.lean);
       return st;

@@ -7,6 +7,7 @@ import { createRecognizer, placeOf } from '../src/input/gestures.js';
 import { createControl } from '../src/input/control.js';
 import { createTricks, grabOf, grabLabel } from '../src/sim/tricks.js';
 import { GESTURE, JIB } from '../src/config.js';
+import { classicControls } from './fill.mjs';
 
 const SIZE = { w: 1000, h: 500 };
 const DT = 1 / 120;
@@ -52,7 +53,7 @@ function second(at, { flick = false } = {}) {
   return { rec, t };
 }
 
-test('a second finger reports its place; one that flicked, or was down through the take-off, does not', () => {
+test('a second finger reports its place; one that flicked, or was down through the take-off, does not', classicControls(() => {
   for (const [k, at] of Object.entries(Q)) {
     const { rec } = second(at);
     const [row, col] = k.split('-');
@@ -71,9 +72,9 @@ test('a second finger reports its place; one that flicked, or was down through t
   for (let t = 8; t <= 400; t += 8) rec.tick(t);
   assert.ok(rec.holding);
   assert.equal(rec.grabPlace, null, 'held through the take-off: no place');
-});
+}));
 
-test('from a place, a settling thumb keeps the grab; a drag of GRAB_DIAG_PX up from bottom right is a CRAIL', () => {
+test('from a place, a settling thumb keeps the grab; a drag of GRAB_DIAG_PX up from bottom right is a CRAIL', classicControls(() => {
   const { rec, t } = second(Q['bottom-right']);
   const [x, y] = Q['bottom-right'];
   let tt = t;
@@ -84,15 +85,15 @@ test('from a place, a settling thumb keeps the grab; a drag of GRAB_DIAG_PX up f
   assert.equal(rec.grabDir, 'up');
   assert.equal(grabOf(rec.grabDir, rec.grabPlace), 'crail');
   assert.ok(!rec.drain().some((e) => e.type === 'flick'), 'a grab drag, not a flick');
-});
+}));
 
-test('control passes the place and drag; the director names the grab by geometry on the landing', () => {
+test('control passes the place and drag; the director names the grab by geometry on the landing', classicControls(() => {
   const rec = second(Q['top-left']).rec;
   const source = { drain: () => rec.drain(), steer: () => rec.steer, holding: () => rec.holding, grab: () => rec.grab, grabDir: () => rec.grabDir, grabPlace: () => rec.grabPlace };
   const c = createControl(source);
   const inp = c.input({ mode: 'AIR' });
   assert.deepEqual(inp.grabPlace, { row: 'top', col: 'left' });
-  for (const [toeRight, name] of [[true, 'METHOD'], [false, 'TWEAKED MUTE']]) {
+  for (const [toeRight, name] of [[true, 'METHOD'], [false, 'JAPAN']]) {
     const r = { time: 0, switch: !toeRight };
     const tr = createTricks(r, () => {});
     tr.takeoff(); tr.setAir(2.5);
@@ -102,4 +103,4 @@ test('control passes the place and drag; the director names the grab by geometry
     assert.deepEqual(tr.land().tricks.map((t) => t.name), [name]);
   }
   assert.ok(GESTURE.AIR_HOLD_MS < 400);
-});
+}));

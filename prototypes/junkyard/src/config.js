@@ -543,7 +543,7 @@ export const SET = {
   CHARGE_FULL: 0.45, // s of duck for a full charge
   CHARGE_POINT: 0.5, // a charge this big is the set's +1 pop point
   RELEASE_DUCK: 0.15, // s of duck before lifting off it pops on a wall (the old charge's start)
-  CHARGE_KEEP: 0.25, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it)
+  CHARGE_KEEP: 0.45, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it; two-thumb playtest: 0.25 lost the charge of a lift-then-tap at the lip)
   CHARGE_GAIN: 0.9, // outside a kicker's run a full charge pops POP_UP * (1 + this) (animation plan A1: was 0.5)
   // animation plan A1 (owner decision 4): on a kicker's run, and in the gold zone, a full charge pops x (1 + this)
   CHARGE_GAIN_KICKER: 0.08,
@@ -810,6 +810,38 @@ export const TRICK = {
   AXIS_BUFFER: true,
   AXIS_GAP: 0.1, // s between the end of one rotation and the start of one on the other axis
 };
+
+// ---- Throw and Hold (PLAN-popular-tricks): right thumb throws, left thumb holds, in the air ----
+// ?controls=classic switches it off (today's scheme); ?lefty=1 puts the hold thumb on the right; ?pace=game|sandbox
+// picks the spin and flip pace in throw mode (src/main.js reads the three and keeps them in localStorage).
+const CTL_DEG = Math.PI / 180;
+export const CONTROLS = {
+  THROW: true, // Throw and Hold in the air; false: today's scheme (?controls=classic)
+  LEFTY: false, // ?lefty=1: the hold thumb on the right
+  SPLIT: 0.4, // hold side: x < SPLIT * width (lefty: x > (1 - SPLIT) * width)
+  DIAG_SECTOR_AIR: 30, // degrees, each diagonal of an air throw (straight: 60)
+  WIND_STEP_PX: 7, // stroke length that updates the winding heading
+  WIND_EARLY_DEG: 70, // a half circle counts this early (first +180 at 110 degrees of turning)
+  BASE_HALVES: 2, // a thrown spin is a 360 (a 180 when a 360 does not fit)
+  CORK_MIN_TURN: 150 * CTL_DEG, // turn left for a cross flick to cork it; under it, a half turn is added first
+  STICK_PX: 22, // left thumb: swipe this far from where it landed
+  STICK_PRESS_MS: 220, // kept still this long: STALEFISH
+  STICK_REST_MS: 150, // a thumb down through the take-off: its origin follows it this long
+  STICK_REST_SWIPE_MS: 250, // and its swipe must cover STICK_PX inside this (a slow drift never grabs)
+  TWEAK_INTO: { melon: 'method', mute: 'japan' }, // what a tweaked grab is named
+  // ... and whose tweak pose the animator blends to. MUTE stays on its own tweak pose: the JAPAN pose pulls the feet off the
+  // bindings (tests/poseAnim.test.mjs J14 and J16 fail at 2.9 cm), so only the name changes for that pair
+  TWEAK_POSE_INTO: { melon: 'method' },
+  // spin and flip pace in throw mode (owner's pick 7 Dec: 'game'; switchable): 'game' is TRICK's own pace; 'sandbox' turns
+  // spins about 720 deg/s and flips about 560 deg/s like the sandbox (src/sandbox/main.js SPIN_RATE, FLIP_RATE).
+  // PACE_MUL are multipliers on TRICK's pace, rate and fill constants, applied only while the rider throws
+  PACE: 'game',
+  // (spin: FILL_RATE 360 x 2 = 720 deg/s; flip: a flip's fastest time FILL_FLIP_MIN 0.95 s is 379 deg/s, x 1.478 = 560)
+  PACE_MUL: { game: { spin: 1, flip: 1 }, sandbox: { spin: 720 / 360, flip: (560 * 0.95) / 360 } },
+};
+const PACE_ONE = { spin: 1, flip: 1 };
+/** The pace multipliers in force: `throwOn` (the rider throws and holds) with CONTROLS.PACE; 1 and 1 otherwise. */
+export const paceMul = (throwOn) => (throwOn ? CONTROLS.PACE_MUL[CONTROLS.PACE] || PACE_ONE : PACE_ONE);
 
 // ---- Scoring ----
 export const SCORE = {
@@ -1547,3 +1579,35 @@ export const POSEANIM = {
   // 2026-12-06): 45 is their deepest carve, not their usual one (RideSettings.RadialLean 22; about 30 in their footage)
   CARVE_ROLL: 30,
 };
+
+// Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.
+export const SLED = {
+  START_MAX_SPEED: 16.667, // m/s; real MAX_RIDER_SPEED_TO_START (confirmed)
+  FLAT_MAX_DOWN: 8,        // degrees: mean slope along the heading over the next 20 m no steeper downhill than this (ours)
+  CLEAR_AHEAD: 15, CLEAR_CONE: 30, // m, degrees either side: no rail entry, kicker foot, solid, tree, pole or fence in it (ours)
+  CLEAR_ROUND: 6,          // m all round (ours)
+  SOLID_R: 1.6,            // m: S5, a solid (trunk, pole, post, box corner) this close to the sled lets the tow go (sled half-width 0.5 + trunk 0.5 + a margin; ours)
+  INTRO_DIST: 10,          // m behind, on the grab side; real MAX_INTRO_DISTANCE (confirmed)
+  INTRO_TIME: 0.75,        // s for the sled to pass the rider (video: 1.75 to about 2.5 s)
+  GRAB_TIME: 0.5,          // s; real GrabAnimationTime (confirmed)
+  ROPE: 7, ROPE_MIN: 5, ROPE_MAX: 9, // m (video estimate; real values not extracted)
+  SPEED: 22, SPEED_MIN: 16, SPEED_MAX: 25, // m/s: normal, thumb held down; 25 = real RiderMaxSpeed (confirmed), 22 and 16 are guesses
+  ACCEL: 6,                // m/s^2 (guess: at speed about 2 s after the grab, as in the video)
+  RIDER_INERTIA: 0.33,     // s, rider speed follows the sled's (real RiderInertia, confirmed value, meaning assumed)
+  LATERAL: 2.0, LATERAL_RATE: 2.0, // m swing either side (real LateralFreedom, confirmed), m/s
+  TURN: 0.8,               // rad/s at full steer: the player steers the sled (the real sled is player-driven; rate is ours)
+  MIN_TIME: 1.0,           // s before a release is accepted; real ACTION_MIN_DURATION (confirmed)
+  MAX_TIME: 8,             // s (ours)
+  RELEASE_KICK: 1.0,       // m/s forward on release; real ReleaseImpulse 1.0 (confirmed value, unit assumed)
+  COOLDOWN: 2.0,           // s; real CooldownDuration (confirmed)
+  AUTO_FEATURE_TIME: 1.0,  // s of travel: a rail entry or kicker foot this close ahead on the sled's line releases (ours)
+  AUTO_STEEP: 14, AUTO_STEEP_TIME: 0.6, // degrees downhill for this long: you no longer need it (ours)
+  AUTO_AIR: 0.25,          // s off the ground releases (real ReleaseOnJump)
+  GROUND_GAP: 6,           // m; real MAX_GROUND_DISTANCE (confirmed): sled or rider this far above the snow ends it
+  OUTRO_TIME: 3,           // s the sled is drawn peeling away (real 15 s; shorter for the triangle budget)
+  EDGE: 20,                // m from the region edge: not offered, and releases
+  EVERY: 6,                // steps between availability checks (20 Hz)
+};
+// reason codes of `r.sled.reason` (0 = ready)
+export const SLED_WHY = { READY: 0, MODE: 1, FAST: 2, STEEP: 3, CLOSE: 4, COOLDOWN: 5, EDGE: 6, BUSY: 7 };
+export const SLED_WHY_TEXT = ['', '', 'TOO FAST', 'TOO STEEP', 'TOO CLOSE', 'WAIT', 'TOO NEAR THE EDGE', ''];

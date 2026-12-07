@@ -55,16 +55,17 @@ export const thetaMax = (k) => (k ? Math.max(k.lip || 0, LIP_SLOPE[k.id] || 0) +
  * tangent law (upward v tan(slope), the speed kept) and its angles, and takes only the knee.
  * Returns { vy, speed } (speed: across the ground). Pops add their upward speed on top of vy.
  */
-export function shapeLaunch(v, vyGround, k, garden = false) {
+export function shapeLaunch(v, vyGround, k, garden = false, nat = null) {
   if (!(vyGround > 0) || !(v > 0)) return { vy: vyGround, speed: v };
-  const K = LAUNCH.KNEE * designSpeed(k);
+  // S4: off a natural hit of the real terrain the lip angle and the design speed are the map's own (PARAMS.play.natural.launch)
+  const K = LAUNCH.KNEE * (nat ? nat.v : designSpeed(k));
   const over = v > K ? Math.pow(v / K, LAUNCH.P) : 1;
   if (garden) {
     // today's tangent law up to the knee; above it the upward speed is the knee's, grown by (v / K)^P
     const vy = v > K ? vyGround * (K / v) * over : vyGround;
     return { vy, speed: v };
   }
-  const theta = Math.min(Math.atan2(vyGround, v), thetaMax(k));
+  const theta = Math.min(Math.atan2(vyGround, v), nat ? nat.lip * DEG : thetaMax(k));
   const u = v > K ? K * Math.sin(theta) * over : v * Math.sin(theta);
   // never under half the speed in, nor under the slowest a rider rolls (a slow rider off a steep face keeps that much)
   return { vy: u, speed: Math.max(0.5 * v, Math.min(v, RIDE.SPEED_MIN), Math.sqrt(Math.max(0, v * v - u * u))) };
