@@ -21,7 +21,11 @@
 // 18 degrees right. Fitted to the yard line's three flights off the kicker: no pop, a plain pop and a PERFECT POP;
 // all three thread every frame (tests/diamonds.test.mjs keeps that true).
 
-export const DIAMOND_RUNS = [
+import { MAP_ID } from './map.js';
+
+// Map 1 (the Yard) only: its frames are in the Yard's coordinates. On another map the posts would run from these heights to that map's
+// snow, hundreds of metres away (the two tall lines the owner saw on the Glacier).
+const YARD_RUNS = [
   {
     id: 'DR-LU1', name: 'Luge diamonds', via: 'LUK1', label: 'DIAMOND RUN',
     yaw: 0.31,
@@ -30,6 +34,7 @@ export const DIAMOND_RUNS = [
     tube: 0.7, // m: the frame's band (a pink stripe outside a blue one), drawn outside R
   },
 ];
+export const DIAMOND_RUNS = MAP_ID === 'junkyard' ? YARD_RUNS : [];
 
 /** The rider's centre is feet + this (as a ring's, src/park/objects.js OBJ.CENTRE). */
 export const DIAMOND_CENTRE = 0.8;
