@@ -194,6 +194,10 @@ export const LANE_STAKES = {
 // 1.57 x GOLD on main, 1.34 on the Yard, 1.61 on the Courts. The plan's checks hold: "pops and stomps" BRONZE on all
 // three lanes (599k, 574k, 505k), "one trick an air" SILVER or better (main 2.10M GOLD, yard 1.04M, courts 1.20M);
 // no input no medal (331k, 245k, 214k). A larger scale (x1.12 and up) drops the Yard's "one trick an air" below SILVER
+// Target layer (TARGET_LAYER_PLAN.md v2: the Yard's 8 gold arcs removed, the hidden target and gap guides added),
+// re-measured on the feel pass (`node tools/medals.mjs`): showcase main 2.93M (1.44 x GOLD), yard 2.53M (1.24), courts
+// 2.98M (1.46), inside the 1.2 to 1.6 rule; "pops and stomps" BRONZE on all three; "one trick an air" GOLD, SILVER,
+// SILVER; no input no medal (334k, 259k, 214k). The thresholds stand
 export const MEDALS = [['GOLD', 2040000], ['SILVER', 1020000], ['BRONZE', 408000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
