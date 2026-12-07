@@ -2373,7 +2373,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
     // S4: open backcountry snow (no placed feature within PARAMS.play.natural.clear m) is faster: its drag is scaled
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
-    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
+    // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's run or in a run-in governor,
+    // where the landing is tuned to the speed: there the crouch only loads the pop)
+    const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun && !govZoneAt(r.x, r.z);
+    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
     if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE; a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > gov.v && !gov.oneSided ? gov.v - s : 0); }
@@ -2515,16 +2518,22 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.preFlick) r.prewind = { dir: input.preFlick.includes('left') ? 'left' : 'right', t: r.time };
     // trick-depth stage 2: presses, manuals and butter spins (src/sim/jib.js). On a kicker's run a drag down is the
     // duck (control review C1): a crouch that scores nothing and keeps the full turn rate
-    const crouch = (CROUCH.ON ? r.crouchZone : r.kickerRun) && input.pressDir === 'down';
-    r.popPrep = crouch;
-    // (an input with only the old `press` boolean, as tools and tests send, is a tail press)
-    const gin = crouch ? { ...input, pressDir: null, butter: null, pressKick: false } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
     const sb0 = solidAt(r.x, r.z), onTop = !!(sb0 && r.y > snowAt(r.x, r.z) + 1e-3);
+    // (coin, 7 Dec: with CROUCH.ANYWHERE the duck is the crouch on any snow, not only near a kicker; a box top keeps
+    // the tail press)
+    const crouchHere = CROUCH.ON ? r.crouchZone || (CROUCH.ANYWHERE && !onTop && !r.wallRide) : r.kickerRun;
+    // (an input with only the old `press` boolean, as tools and tests send, is a tail press)
+    const downNow = input.pressDir === 'down' || (!input.pressDir && input.press);
+    const crouch = crouchHere && downNow;
+    r.popPrep = crouch;
+    const gin = crouch ? { ...input, pressDir: null, press: false, butter: null, pressKick: false } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
     const gr = r.wallRide ? { turnMul: 1, drag: 0, pop: null } : jib.groundStep(dt, gin, { speed: r.speed, surface: onTop ? (sb0.pad ? 'pad' : 'solid') : 'snow', flat: onTop && Math.abs(slopeAlong(r.x, r.z, r.heading)) < JIB.FLAT_SLOPE });
     r.pressTurn = gr.turnMul; r.pressDrag = gr.drag;
     r.pressT = jib.ground ? jib.ground.t : 0; // (the view's butter clip reads it)
     // decision 3: lifting the finger off a charged press pops (a flick up or a tap pops through the path below)
     if (gr.pop && gr.pop.release) input = { ...input, pop: true };
+    // coin (7 Dec): lifting the thumb off a crouch pops, with the crouch's charge (a short dip is no pop)
+    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) input = { ...input, pop: true };
     r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
@@ -2566,7 +2575,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
       if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], popUp);
-      emit({ type: 'pop', perfect, zone: zone ? zone.id : null, ...(natId ? { natural: natId } : {}) });
+      emit({ type: 'pop', perfect, zone: zone ? zone.id : null, charge, ...(natId ? { natural: natId } : {}) });
       // trick depth G4: a charged pop from a press is an OLLIE (tail) or NOLLIE (nose)
       if (r.pressPop && r.pressPop.name) emit({ type: 'ollie', name: r.pressPop.name, charge });
       // W4: a tap just after meeting a box side on the snow is a WALL TAP: the speed back, and off along the wall
