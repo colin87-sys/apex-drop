@@ -13,7 +13,7 @@ import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt, meshTopAt } from '../../meshSurface.js';
 import { worldToMap, hfAt, HF } from '../../heightfield.js';
 import { makeObb, makeHull, obbCorners } from '../../../sim/convex.js';
-import { ADAPT, INDY, designSpeedOf } from './adapt.js';
+import { ADAPT, INDY, GRAVITY, designSpeedOf } from './adapt.js';
 import { exitOf, makeRotOf } from '../real/lib.js';
 
 const { instanceTriangles, instanceMesh } = makeMeshes({ MESHES, PATCHES: {} });
@@ -149,6 +149,53 @@ function gkick(rec, surface) {
     exact: rec.grade === 'EXACT', approx: approxOf(rec), grade: rec.grade, src: rec.id, lipY: t.lip_map[2],
   };
 }
+/** A solid standing on a kicker's table (540 INDY: the big X on AJ2's, 17.7 m past the lip, a wall across the whole lip but for 1 m at its right end) is jumped OVER: the design speed
+ *  (designSpeedOf: the flight that meets the landing best, which never sees the solid) is raised to the slowest speed whose arc, ours (GRAVITY.OURS, the lip's angle), passes CLEAR.MARGIN
+ *  above the solid's top along the best CLEAR.LANE-wide lane inside the lip. Without it AJ2's 19.6 m/s flew 3.7 m over its lip where the X's crossing stands 4.5 m: every line smacked it.
+ *  A solid with an open lane beside it on the lip (the ball beside JUMP1's lane: a glance) asks nothing. k.clear records what it cleared, the lane and the speed before. */
+export const CLEAR = { MARGIN: 2.0, LANE: 3, STEP: 0.25 };
+const obbTopAt = (b, x, z) => { // the top of an oriented box on the vertical through (x, z), or -Infinity
+  let lo = -Infinity, hi = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const a = b.ax[i], k0 = a[0] * (x - b.c[0]) + a[2] * (z - b.c[2]), ky = a[1], h = b.half[i];
+    if (Math.abs(ky) < 1e-9) { if (Math.abs(k0) > h) return -Infinity; continue; }
+    const y1 = (-h - k0) / ky + b.c[1], y2 = (h - k0) / ky + b.c[1];
+    lo = Math.max(lo, Math.min(y1, y2)); hi = Math.min(hi, Math.max(y1, y2));
+  }
+  return hi >= lo ? hi : -Infinity;
+};
+export function clearTables(kickers, solids) {
+  const g = GRAVITY.OURS, boxes = solids.filter((s) => s.cls === 'solid' && s.body?.shape === 'obb' && !s.extra?.glance);
+  for (const k of kickers) {
+    if (!k.v || !(k.lip > 0)) continue;
+    const th = k.lip * DEG, r = k.rot * DEG, hx = Math.sin(r), hz = Math.cos(r), lx = hz, lz = -hx, ct = Math.cos(th), tt = Math.tan(th);
+    const dMax = (k.v * k.v * Math.sin(2 * th)) / g; // the design flight is back at lip height here: what stands before it is on the table
+    const near = boxes.filter((s) => { const a = s.body.aabb3, dx = (a.x0 + a.x1) / 2 - k.c[0], dz = (a.z0 + a.z1) / 2 - k.c[1], d = dx * hx + dz * hz; return d > 0 && d < dMax + 10 && Math.abs(dx * lx + dz * lz) < k.W / 2 + 12 && a.y1 > k.lipY; });
+    if (!near.length) continue;
+    let best = Infinity, lane = 0, over = null;
+    for (let o = -k.W / 2 + CLEAR.LANE / 2; o <= k.W / 2 - CLEAR.LANE / 2 + 1e-9; o += CLEAR.STEP) {
+      let need = 0, hit = null;
+      for (let d = 0.5; d <= dMax && need < Infinity; d += CLEAR.STEP) {
+        for (let b = o - CLEAR.LANE / 2; b <= o + CLEAR.LANE / 2 + 1e-9; b += CLEAR.STEP) {
+          const x = k.c[0] + hx * d + lx * b, z = k.c[1] + hz * d + lz * b;
+          for (const s of near) {
+            const t = obbTopAt(s.body, x, z);
+            if (t === -Infinity) continue;
+            const h = t - k.lipY + CLEAR.MARGIN, room = d * tt - h;
+            const v2 = room > 0 ? (g * d * d) / (2 * ct * ct * room) : Infinity;
+            if (v2 > need) { need = v2; hit = s.extra?.group || s.id; }
+          }
+        }
+      }
+      if (need < best) { best = need; lane = o; over = hit; }
+    }
+    const v = Math.sqrt(best);
+    if (!over || !(v > k.v) || !Number.isFinite(v)) continue;
+    k.clear = { over, lane: +lane.toFixed(2), margin: CLEAR.MARGIN, vWas: k.v };
+    k.v = +(Math.ceil(v * 10) / 10).toFixed(1); k.vReal = +(k.v / ADAPT.SPEED_FACTOR).toFixed(2);
+  }
+}
+
 /** After every surface is built: cut each kicker's lip, W and H from its own exact mesh (measureLip); H is the lip's height over the ground under it (the terrain, or a lower surface of anything else there). */
 function cutKickers(pending, others) {
   for (const { k, surface, row } of pending) {
@@ -357,6 +404,7 @@ export function build() {
   }
   cutKickers(PENDING_K, [...MESH_SURFACES.map((surface) => ({ surface })), ...ROOFS]);
   SOLIDS3D.push(...ceilingBodies(ROOFS, MESH_SURFACES));
+  clearTables(KICKERS, SOLIDS3D);
   // ground-truth colliders that are not built, by design (REVIEW_C 3): the verifier lists them as unmatched
   const NB = (id, cls, notes) => M.push({ id, cls, kind: null, grade: 'n/a', specGrade: 'n/a', approx: false, reason: '', status: 'not built', as: 'by design', ref: null, notes });
   NB('LOD-Rock07', 'ROCK', '10 Rock07(Clone) (1) colliders: the LOD copy of each Rock07 collider sits on the same rock (the same surface twice); the rock is built once');
