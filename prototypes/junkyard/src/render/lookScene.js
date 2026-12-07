@@ -53,6 +53,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // sky
   scene.add(buildSkyDome());
   for (const m of buildMountains()) scene.add(m);
+  if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -106,7 +107,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     props.layers.enable(CAST_LAYER);
     // every region is hidden past LIGHT.PROPS_FAR (the mountain's zones since step 6; the Scrap Garden's terraces and
     // tows since the budget pass: from the Three Sisters they were 57,000 triangles drawn 1.3 km away in the fog)
-    props.userData.far = true;
+    props.userData.far = !key.startsWith('fwfar:'); // (Frozen Wood's buildings and towers are few and large: drawn at any range)
     scene.add(props);
     if (ink) {
       const hull = new THREE.Mesh(ink, inkMat);
