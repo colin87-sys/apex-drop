@@ -43,6 +43,20 @@ export const GLACIER = {
   PLAY_ASSIST: flag('JJ_GLACIER_PLAY', true),
   /** D19: the predictive, smooth capture inside the play layer (sim/approachPredict.js; PLAY.predict). Off (JJ_GLACIER_PREDICT=0, or the play layer off) is the D18 layer exactly. */
   PLAY_PREDICT: flag('JJ_GLACIER_PREDICT', true),
+  /** Backcountry flow (PLAN backcountry-flow S1): the playable region opens to the south shelf and bowl of the video, and line V exists. Off (JJ_GLACIER_BC=0) is the old region and no line V. */
+  BACKCOUNTRY: flag('JJ_GLACIER_BC', true),
+  /** S4: the natural hits, the natural pop and the faster backcountry snow (play.js PLAY.natural). Off (JJ_GLACIER_NAT=0, or JJ_GLACIER_BC=0): the S1 backcountry exactly (the region and line V stay). */
+  NATURAL: flag('JJ_GLACIER_NAT', true),
+  /** S5: the invented tree glade of the backcountry (layout/glacier/glade.js, at most 260 trees). Off (JJ_GLACIER_BC_TREES=0, or JJ_GLACIER_BC=0): no trees there. */
+  BC_TREES: flag('JJ_GLACIER_BC_TREES', true),
+  /** S7 dense: the invented backcountry snow shapes (data/stamps.real.js, layout/glacier/stamps.js: wind lips, pillow stacks, ledges, whoops, side hits as height patches, each a natural hit). Needs the natural layer. Off (JJ_GLACIER_BC_STAMPS=0, or JJ_GLACIER_NAT=0 / JJ_GLACIER_BC=0): the real terrain only. */
+  BC_STAMPS: flag('JJ_GLACIER_BC_STAMPS', true),
+  /** S6: the run-in governor no longer brakes a fast rider at a jump (play.js PLAY.gov). Off (JJ_GLACIER_GOV=0): the engine's governor. */
+  GOV: flag('JJ_GLACIER_GOV', true),
+  /** S2c: the capture rule (play.js PLAY.capture: automatic reach 1.5 m, tap 2.5 m, never beyond 3.0 / 4.5 m). Off (JJ_GLACIER_CAPTURE=0): the D17 to D19 windows as before (A/B for the audit). */
+  CAPTURE: flag('JJ_GLACIER_CAPTURE', true),
+  /** The snowmobile (S3): the tow button, the sim and the sled. Off (JJ_GLACIER_SLED=0): no `PARAMS.sled`, no button. */
+  SLED: flag('JJ_GLACIER_SLED', true),
 };
 
 /** The design speed of a jump: the real speed whose flight meets the real landing at the smallest angle, mapped (AD1). */
