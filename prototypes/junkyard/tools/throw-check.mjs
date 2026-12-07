@@ -25,6 +25,7 @@ const SP = {
   lastAir: { url: 't=136', until: 'r.mode==="AIR" && r.takeoffFrom==="LSK1" && r.airTime>=0.12' },
   rail: { url: 't=52', until: 'r.mode==="GRIND" && r.grind && r.grind.q && r.grind.q.id==="BTWR2" && r.grind.t>0.12' },
   prail: { url: 't=69', until: 'r.mode==="GRIND" && r.grind && r.grind.q && r.grind.q.id==="PLR2" && r.grind.t>0.12' },
+  kickerAuto: { url: 't=19.6', until: 'r.time >= 20.47 - 1.4', auto: true },
   prailAuto: { url: 't=69', until: 'r.time >= 69.3', auto: true },
   prailRunIn: { url: 't=69', until: 'false', pre: 0.9, rail: 'PLR2' },
   fastSnow: { url: 't=132', until: 'r.mode==="RIDE" && !r.crouchZone && !r.kickerRun && r.speed>18 && r.time>134' },
@@ -142,6 +143,11 @@ add('f-late-grab', 'lastAir: R flick right; L swipe left in the LAND block (too 
   await flickAt(h, R, -8); await untilLeft(p, 0.1); const l = await h.down(...L); await h.run(14); await swipe(l, h, 180, 34, 100); await h.run(100); await l.up(); await settle(h, p);
 }, (r) => ok(land(r) && !evOf(r, 'bail').length, `${names(r).join()} ${land(r) ? land(r).grade : ''}; grab-latch ${evOf(r, 'grab-latch').length}; refused ${refusedNot(r).join() || 'none'}`));
 
+add('kicker-switch-look', 'a switch rider into BFS2 (autopilot, no trick): stays switch, the head looks along the travel on the run-in and off the lip', 'kickerAuto', async (h, p) => {
+  await p.evaluate(() => { window.__game.rider.switch = true; });
+  h.tr = [];
+  for (let i = 0; i < 30; i++) { await h.run(60); h.tr.push(await p.evaluate(() => { const r = window.__game.rider; window.__tick(1, { dt: 1 / 60, render: true }); const v = window.__game.view; const hd = v.skeleton.bones.find((x) => /head/i.test(x.name)); hd.updateWorldMatrix(true, false); const m = hd.matrixWorld.elements; return { t: +r.time.toFixed(2), mode: r.mode, sw: r.switch, zone: !!(r.kickerRun || r.setZone), hz: +(m[8] * Math.sin(r.heading) - m[10] * Math.cos(r.heading)).toFixed(2) }; })); }
+}, (r, h) => { const g = h.tr.slice(2).filter((x) => x.mode === 'RIDE' || (x.mode === 'AIR' && x.t < 22.2)), bad = g.filter((x) => x.hz > -0.3); return ok(g.length > 5 && h.tr.every((x) => x.sw) && !bad.length, `${g.length} run-in and air samples (${g.filter((x) => x.zone).length} in the kicker's zone), switch kept ${h.tr.every((x) => x.sw)}, head along the travel ${g.length - bad.length}/${g.length} (worst ${Math.max(...g.map((x) => x.hz)).toFixed(2)}) ${process.env.VERBOSE ? JSON.stringify(h.tr) : ''}`); });
 add('rail-switch-look', 'a switch rider on PLR2 (autopilot): stays switch, the head looks along the travel on the rail', 'prailAuto', async (h, p) => {
   await p.evaluate(() => { window.__game.rider.switch = true; });
   h.tr = [];

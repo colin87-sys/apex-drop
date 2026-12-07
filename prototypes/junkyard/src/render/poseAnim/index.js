@@ -486,7 +486,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (air) {
         if (flip) w = last ? 1 : 0;
         else if (last) w = 1;
-        else w = Math.abs(D) < LOOK.CONE && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0;
+        else w = (Math.abs(D) < LOOK.CONE || (s.switch && !tr.active)) && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0; // (a switch air with no trick keeps the switch look: it used to snap back to the nose off the lip)
       } else w = s.switch || groundT < LOOK.AFTER ? 1 : 0;
       if (horiz < 0.3) w = 0;
     }
