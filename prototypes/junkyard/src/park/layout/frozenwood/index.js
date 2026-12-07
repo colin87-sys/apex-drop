@@ -28,6 +28,7 @@ export const PARAMS = {
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the capture radius of every rail is 0.9 m: a rider inside it locks, outside it (the air magnet's reach is the same) rides snow (PLAN C7b)
   railNearest: true, // the engine's own rail windows, but of the rails inside them the nearest locks (sim/predict.js), never the first in a list
+  railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1 }, // a pop or the end of a rail hands the rider to the nearest other rail within 1.2 m, turning the travel to it (C7b rules 4 and 5)
   bin2d: 16, // colliders and ground walls are binned in 16 m cells of (px, pz) (the other maps keep their pz strips)
 };
 

@@ -72,27 +72,41 @@ const G = AIR.GRAVITY;
  *  The approach is the first of the candidates (heights 1.2 m up, landings 0.6 to 2.6 m past the point, headings 0 and +-20 degrees off the rail, then the other direction) whose
  *  flight meets no solid and no snow before the lock window (the sim's own contacts say so); `tried` counts them. A lock needs the rider to arrive; an approach that the game's own
  *  solids block is `blocked` (reported, not scored as a lock failure). `want` is the chain id the lock is judged against. */
-export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, at = null, both = true, stopAtLock = false } = {}) {
+export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, at = null, both = true, stopAtLock = false, wantOnly = false, atArc = null } = {}) {
   const { pts } = contactLine(ch);
-  const entry = (ds) => at || along(pts, ds > 0 ? span[0] + 0.4 : span[1] - 0.4);
+  const entry = (ds) => at || along(pts, atArc !== null ? atArc : ds > 0 ? span[0] + 0.4 : span[1] - 0.4);
   let e = entry(dirSign), th0 = hdg ?? Math.atan2(e.t[0] * dirSign, e.t[2] * dirSign);
   let tried = 0, last = null;
   const dirs = both && hdg === null ? [dirSign, -dirSign] : [dirSign];
-  for (const ds of dirs) for (const herr of [0, 0.35, -0.35]) for (let H = FALL; H <= 6.1; H += 0.8) for (const land of [1.0, 0.6, 1.8, 2.6]) {
+  // the approach candidates: the straight ones first, then the angled ones (up to 45 degrees off the rail) and steeper falls, so an approach under an eave or beside a wall is found
+  const stages = [{ hs: [0, 0.35, -0.35], Hs: [1.2, 2.0, 2.8, 3.6, 4.4, 5.2, 6.0], vys: [-0.5] }, { hs: [0, 0.35, -0.35, 0.7, -0.7], Hs: [0.5, 0.8, 1.2, 2.0, 3.0], vys: [-0.5, -3, -6] }];
+  const rej = []; // why earlier candidates were not a test of this chain (documented per chain in reports/RAIL_LOCK.md)
+  for (const st of stages) for (const ds of dirs) for (const herr of st.hs) for (const H of st.Hs) for (const land of [1.0, 0.6, 1.8, 2.6]) for (const vy0 of st.vys) {
     e = entry(ds);
+    // the landing point: `land` m along the rail from the entry (its own height: a sloped rail is met where it is), the flight aimed at it
+    const eT = at ? { p: [e.p[0], e.p[1] + (e.t[1] * ds / (hyp(e.t[0], e.t[2]) || 1)) * land * Math.cos(herr), e.p[2]] } : along(pts, atArc !== null ? Math.max(0, Math.min(lengthOf(pts), atArc + ds * land)) : ds > 0 ? span[0] + 0.4 + land : span[1] - 0.4 - land);
     const th = (hdg === null ? Math.atan2(e.t[0] * ds, e.t[2] * ds) : th0) + herr, sx = Math.sin(th), sz = Math.cos(th);
-    const tf = Math.sqrt((2 * H) / G), back = v * tf - land;
-    if (back < 0.2 || 0.4 + land > span[1] - span[0] - 0.6) continue; // the landing is inside the span with 0.6 m to ride
+    const tf = (vy0 + Math.sqrt(vy0 * vy0 + 2 * G * H)) / G, back = v * tf - (at ? land : 0);
+    if (back < 0.2 || 0.4 + land > span[1] - span[0] - 0.6) continue;
+    if (at) { const sl = arcNear(pts, eT.p), Lc = lengthOf(pts); if ((ds > 0 ? Lc - sl : sl) < 0.9) continue; } // the engine locks a rail with at least 0.5 m of it ahead: the landing leaves that and some margin // the landing is inside the span with 0.6 m to ride
     // cheap pre-check against the snow only
     let snow = false;
-    for (let t = 0; t <= tf; t += 0.03) { const x = e.p[0] - sx * back + sz * off + sx * v * t, z = e.p[2] - sz * back - sx * off + sz * v * t; if (e.p[1] + H - 0.5 * G * t * t < groundAt(x, z) + 0.1) { snow = true; break; } }
+    for (let t = 0; t <= tf; t += 0.03) { const x = eT.p[0] - sx * back + sz * off + sx * v * t, z = eT.p[2] - sz * back - sx * off + sz * v * t; if (eT.p[1] + H + vy0 * t - 0.5 * G * t * t < groundAt(x, z) + 0.1) { snow = true; break; } }
     if (snow) continue;
     tried++;
-    const x = e.p[0] - sx * back + sz * off, z = e.p[2] - sz * back - sx * off;
-    const rd = airRider(x, e.p[1] + H, z, th, v);
+    const x = eT.p[0] - sx * back + sz * off, z = eT.p[2] - sz * back - sx * off;
+    const rd = airRider(x, eT.p[1] + H, z, th, v, vy0);
     const r = runUntilEnd(rd, ch.id, { maxT, stopOnObstruct: true, stopAtLock });
-    r.tried = tried; r.herr = herr; r.dirSign = ds; r.H = H;
-    if (!r.obstructed) return r;
+    r.rej = rej.slice(); r.tried = tried; r.herr = herr; r.dirSign = ds; r.H = H; r.land = land; r.start = { x, z, y: eT.p[1] + H, th, vy0 };
+    if (!r.obstructed) {
+      // the path meets another chain first: if that chain really is the nearer one where the lock happens, nearest-wins did right and the approach is not a test of this chain: the next candidate
+      if (wantOnly && r.first && r.first !== ch.id && r.lockAt) {
+        const other = CHAIN_BY_ID[r.first];
+        if (other && distToChain(other, r.lockAt.x, r.lockAt.y, r.lockAt.z) <= distToChain(ch, r.lockAt.x, r.lockAt.y, r.lockAt.z) + 0.02) { r.passedOver = r.first; rej.push('passes over ' + r.first + ' first (nearer there)'); last = r; continue; }
+      }
+      return r;
+    }
+    rej.push('solid contact: ' + r.obstKinds[0]);
     last = r;
   }
   return last ? { ...last, blocked: true, tried } : { first: null, blocked: true, tried, bad: false, locks: [] };
@@ -100,17 +114,17 @@ export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, a
 /** Is the rider more than `d` m (3-D) from the contact line of rail `id`? (a touch of a solid right at the rail is the rail's own mount, not an obstruction of the approach) */
 function farFrom(rd, id, d) { const q = RQ(id), n = nearestOnRail(q, rd.x, rd.z, {}); return hyp(n.d, rd.y - n.y) > d; }
 export function runUntilEnd(rd, wantId, { maxT = 12, stopOnObstruct = false, stopAtLock = false } = {}) {
-  let t = 0, seen = 0, obstructed = false, obstKinds = [], first = null, sFirst = null, sLast = null, dirG = 0, endHow = null, locks = [], tLock = null;
+  let lockAt = null, t = 0, seen = 0, obstructed = false, obstKinds = [], first = null, sFirst = null, sLast = null, dirG = 0, endHow = null, locks = [], tLock = null;
   while (t < maxT) {
     rd.step(DT, { steer: 0 }); t += DT;
     if (!Number.isFinite(rd.x + rd.y + rd.z)) return { bad: true };
-    if (rd.mode === 'GRIND' && rd.grind) { if (!first) { first = rd.grind.q.id; sFirst = rd.grind.s; dirG = rd.grind.dir; tLock = t; } if (rd.grind.q.id === first) sLast = rd.grind.s; }
-    for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (!first && !locks.length && (['smack', 'air-hit', 'wall', 'bonk'].includes(e.type) ? farFrom(rd, wantId, 1.2) : e.type === 'graze' && farFrom(rd, wantId, 3.0))) { obstructed = true; obstKinds.push(e.type + ':' + (e.id || e.solid || '')); } if (e.type === 'grind') locks.push(e.rail); if (e.type === 'grind-end' && !endHow) endHow = e.how; }
+    if (rd.mode === 'GRIND' && rd.grind) { if (!first) { first = rd.grind.q.id; lockAt = { x: rd.x, y: rd.y, z: rd.z }; sFirst = rd.grind.s; dirG = rd.grind.dir; tLock = t; } if (rd.grind.q.id === first) sLast = rd.grind.s; }
+    for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (!first && !locks.length && (['smack', 'air-hit', 'wall', 'bonk'].includes(e.type) ? farFrom(rd, wantId, 1.2) : e.type === 'graze' && farFrom(rd, wantId, e.how === 'close' ? 3.0 : e.how === 'roof' ? -1 : e.how === 'tap' ? 0.4 : 1.2))) { obstructed = true; obstKinds.push(e.type + ':' + (e.id || e.solid || '')); } if (e.type === 'grind') locks.push(e.rail); if (e.type === 'grind-end' && !endHow) endHow = e.how; }
     if (endHow || (stopAtLock && first)) break;
     if (stopOnObstruct && obstructed && !first) break;
     if (!first && (rd.mode === 'RIDE') && t > 0.2) break; // landed on the snow with no lock
   }
-  return { first, sFirst, sLast, dir: dirG, endHow, locks, t, tLock, bad: false, obstructed, obstKinds, rd, x: rd.x, y: rd.y, z: rd.z };
+  return { lockAt, first, sFirst, sLast, dir: dirG, endHow, locks, t, tLock, bad: false, obstructed, obstKinds, rd, x: rd.x, y: rd.y, z: rd.z };
 }
 export { RQ, FALL, DT, toMap, SPEC, RAILS_Q, hfAt, groundAt, createRider };
 
@@ -145,7 +159,7 @@ export function transfer(Ach, Bch, pr) {
     const e = along(pts, sFrom), th = Math.atan2(e.t[0] * ds, e.t[2] * ds);
     const aim = Math.atan2(c.pb.p[0] - c.pa.p[0], c.pb.p[2] - c.pa.p[2]);
     const side = Math.sign(Math.sin(aim - th)) || 1; // steer + turns right (heading grows toward +x)
-    const r0 = dropOn(Ach, [0, L], 0, 10, { at: { p: e.p, t: e.t }, hdg: th, both: false, stopAtLock: true });
+    const r0 = dropOn(Ach, [0, L], 0, 10, { atArc: sFrom, both: false, stopAtLock: true, dirSign: ds });
     if (r0.first !== Ach.id) return { ok: false, note: `no lock on A (${r0.first})` };
     const rd = r0.rd; let t = 0, popped = false, seen = rd.events.length, next = null;
     while (t < 10) {
@@ -162,6 +176,29 @@ export function transfer(Ach, Bch, pr) {
   };
   // the ollie is timed by the rider: 0.35 to 1.5 s of travel before the crossing, the steer held toward B in the air, either way along A
   let best = null;
-  for (const lead of [0.35, 0.6, 0.9, 1.3]) for (const ds of [1, -1]) { const r = tryDir(ds, lead); if (r.ok) return { ...r, note: `pop ${lead} s before, ${ds > 0 ? 'with' : 'against'} A's order` }; best = best && best.next ? best : r; }
+  for (const lead of [0.05, 0.12, 0.25, 0.35, 0.6, 0.9, 1.3]) for (const ds of [1, -1]) { const r = tryDir(ds, lead); if (r.ok) return { ...r, note: `pop ${lead} s before, ${ds > 0 ? 'with' : 'against'} A's order` }; best = best && best.next ? best : r; }
   return best;
+}
+
+/** For two chains whose lines touch (the closest points are under `min` apart: a joint, an L or T) the pair of points, one on each line, whose separation is nearest `target` (>= `min`), so that "nearer" means something: { d, pa, pb } like closestPair. */
+export function separatedPair(A, B, target = 0.8, min = 0.4) {
+  const a = contactLine(A).pts, b = contactLine(B).pts, la = lengthOf(a), lb = lengthOf(b);
+  let best = { d: Infinity, e: Infinity };
+  const sa = [], sb = [];
+  for (let s = 0; s <= la; s += 0.1) sa.push([s, along(a, s)]);
+  for (let s = 0; s <= lb; s += 0.1) sb.push([s, along(b, s)]);
+  for (const [s1, p1] of sa) for (const [s2, p2] of sb) {
+    const d = hyp(p1.p[0] - p2.p[0], p1.p[1] - p2.p[1], p1.p[2] - p2.p[2]);
+    if (d < min) continue;
+    const e = Math.abs(d - target); if (e < best.e) best = { d, e, pa: { ...p1, s: s1 }, pb: { ...p2, s: s2 } };
+  }
+  return best;
+}
+
+/** The arc length of the point of the polyline nearest to p (sampled every 0.05 m). */
+export function arcNear(pts, p) {
+  let best = Infinity, bs = 0;
+  const L = lengthOf(pts);
+  for (let s = 0; s <= L + 1e-9; s += 0.05) { const q = along(pts, Math.min(s, L)).p, d = hyp(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < best) { best = d; bs = s; } }
+  return bs;
 }

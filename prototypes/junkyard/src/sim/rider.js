@@ -50,10 +50,13 @@ export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(
 // the rail query outputs: their own literal shapes holding doubles (a bare {} shares V8's map transitions with every other {} that
 // gains an x, and one that stores a non-number there makes every double stored here a new heap number: most of a step's garbage)
 const RAIL_OUT = () => ({ x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 });
-const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _mg = [0, 0];
+const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _nearX = [], _mg = [0, 0];
 // Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
 const PLAY = PARAMS?.play || null;
 const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; // a map names its own air magnet reach (PARAMS.rail, Frozen Wood); the others keep the engine's
+// PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
+// those: the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
+const XFER = PARAMS?.railTransfer || null;
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
 const _pm = { miss: 0, s: 0, w: 0 };
 const smooth = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -1453,6 +1456,26 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // REDIRECT: turned up to REDIRECT_TURN toward the fall line (heading 0 is straight downhill)
     if (redirect) heading = wrap(heading - clamp(wrap(heading), -JIB.REDIRECT_TURN, JIB.REDIRECT_TURN));
+    if (XFER && !redirect && !target) { // PARAMS.railTransfer: aimed at the nearest other rail within reach
+      let bq = null, bs = Infinity, bh = 0;
+      const cands = railsNear(r.x, r.z, _nearX);
+      for (let qi = 0; qi < cands.length; qi++) {
+        const c = cands[qi];
+        if (c.id === q.id) continue;
+        const n = nearestOnRail(c, r.x, r.z, _rn);
+        const dy = n.y - r.y;
+        if (n.d > XFER.reach || dy > XFER.above || dy < -XFER.below) continue;
+        const b = railAt(c, n.s, _rb), px = b.x - r.x, pz = b.z - r.z;
+        if (n.d > 0.05 && px * Math.sin(heading) + pz * Math.cos(heading) < -XFER.behind) continue; // not one already passed
+        // the way along it: the one with at least 0.5 m of rail ahead (the lock's own rule) and the smaller turn
+        const bh0 = Math.atan2(b.tx, b.tz), d0 = c.length - n.s >= 0.5 ? wrap(bh0 - heading) : Infinity, d1 = n.s >= 0.5 ? wrap(bh0 + Math.PI - heading) : Infinity;
+        const turn = Math.abs(d0) <= Math.abs(d1) ? d0 : d1;
+        if (!(Math.abs(turn) <= XFER.turnMax)) continue;
+        const sc = hyp(n.d, dy) + XFER.turnW * Math.abs(turn);
+        if (sc < bs) { bs = sc; bq = c; bh = wrap(heading + turn); }
+      }
+      if (bq) { heading = bh; target = bq.id; }
+    }
     r.heading = heading;
     r.excludeUntil = r.time + (kind === 'end' && PLAY?.choose?.transfer ? PLAY.choose.endExclude : GRIND.EXCLUDE_TIME); // (a hop off the end that may lock a neighbour must not lock the rail it left, either way)
     emit({ type: 'grind-end', rail: q.id, how: kind, time: g.t, style: sum ? sum.last : g.style, sum });
@@ -1466,7 +1489,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const lean = sum ? (columnOf(sum.last) || sum.lean) : 0;
     if (kind !== 'end') r.pendingSet = { carve: fside && lean === fside ? lean : 0, flat: false, loaded: false, perfect: kind === 'perfect', thrown: !!flick, dir: null };
     takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
-      { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer, target },
+      { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer && !target, target },
         trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
     // play assist (PARAMS.play.sideHop, 540 INDY): the steer held at the hop adds a sideways speed, so a rail 2 to 3 m to the side is a hop away (rail to rail across a gap)
     if (PLAY?.sideHop && r.input && r.mode === MODE.AIR) {

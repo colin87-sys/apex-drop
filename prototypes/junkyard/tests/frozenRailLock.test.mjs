@@ -33,7 +33,7 @@ test('R1: every chain locks from three lines (centre, +-0.6 R) at 6, 10 and 16 m
     const sp = spanOf(ch), row = { id: ch.id, ok: 0, n: 0, fails: [] };
     if (!sp || sp[1] - sp[0] < 1.5) { row.skipped = 'free span under 1.5 m'; rows.push(row); continue; }
     for (const off of [0, 0.6 * R, -0.6 * R]) for (const v of SPEEDS) {
-      const r = A.dropOn(ch, sp, off, v); row.n++; runs++;
+      const r = A.dropOn(ch, sp, off, v, { wantOnly: true }); row.n++; runs++; for (const w of r.rej || []) (row.notes ||= new Set()).add(w);
       const slid = r.first === ch.id && r.sFirst !== null ? Math.abs(r.sLast - r.sFirst) : 0, span = sp[1] - sp[0];
       const full = r.first === ch.id && (r.endHow === 'end' || slid >= 0.9 * (r.dir > 0 ? A.lengthOf(A.contactLine(ch).pts) - r.sFirst : r.sFirst));
       if (r.first === ch.id && full) { row.ok++; okRuns++; } else row.fails.push({ off: +off.toFixed(2), v, first: r.first, endHow: r.endHow, slid: +slid.toFixed(2), blocked: !!r.blocked });
@@ -42,7 +42,7 @@ test('R1: every chain locks from three lines (centre, +-0.6 R) at 6, 10 and 16 m
     rows.push(row);
   }
   const scored = rows.filter((r) => r.n).length;
-  OUT.R1 = { chains: CHAINS.length, scored, pass, runs, okRuns, failing: rows.filter((r) => r.n && r.ok < r.n).map((r) => ({ id: r.id, ok: r.ok, n: r.n, fails: r.fails.slice(0, 3) })) };
+  OUT.R1 = { chains: CHAINS.length, scored, pass, runs, okRuns, approachNotes: rows.filter((r) => r.notes).map((r) => ({ id: r.id, notes: [...r.notes].sort() })), failing: rows.filter((r) => r.n && r.ok < r.n).map((r) => ({ id: r.id, ok: r.ok, n: r.n, fails: r.fails.slice(0, 3) })) };
   save();
   assert.ok(pass / scored >= 0.99, `R1: ${pass} of ${scored} chains pass all 9 runs (${okRuns}/${runs} runs); failing: ${OUT.R1.failing.map((f) => f.id).join(' ')}`);
 });
@@ -65,7 +65,7 @@ test('R2: 1.5 R to the side: no lock (a lock is only on a rail within R of the r
 });
 
 test('R3: of two chains inside 2 R of each other, a line at 25% and 75% of the way between them locks the nearer one', () => {
-  const pairs = []; let n = 0; const bad = [], skipped = [];
+  const pairs = []; let n = 0; const bad = [], skipped = [], viaSep = [];
   for (let i = 0; i < CHAINS.length; i++) for (let j = i + 1; j < CHAINS.length; j++) {
     const a = CHAINS[i], b = CHAINS[j];
     const A0 = A.contactLine(a).pts, B0 = A.contactLine(b).pts;
@@ -76,19 +76,20 @@ test('R3: of two chains inside 2 R of each other, a line at 25% and 75% of the w
     if (c.d <= 2 * R) pairs.push({ a, b, c });
   }
   for (const { a, b, c } of pairs) {
-    if (c.d < 0.2) { skipped.push(`${a.id}/${b.id}: ${c.d.toFixed(2)} m (touching)`); continue; }
+    let c2 = c; // lines that touch (a joint, an L or a T) cannot be told apart at the joint: use the points on them that are about 0.8 m apart
+    if (c.d < 0.4) { c2 = A.separatedPair(a, b); if (!c2.pa) { skipped.push(`${a.id}/${b.id}: ${c.d.toFixed(2)} m (no pair of points 0.4 m or more apart)`); continue; } viaSep.push(`${a.id}/${b.id}`); }
     for (const f of [0.25, 0.75]) {
-      const P = [0, 1, 2].map((k) => c.pa.p[k] + (c.pb.p[k] - c.pa.p[k]) * f), nearer = f < 0.5 ? a : b, nt = f < 0.5 ? c.pa : c.pb;
+      const P = [0, 1, 2].map((k) => c2.pa.p[k] + (c2.pb.p[k] - c2.pa.p[k]) * f), nearer = f < 0.5 ? a : b, nt = f < 0.5 ? c2.pa : c2.pb;
       for (const v of [10]) {
-        const r = A.dropOn(nearer, [0, 99], 0, v, { at: { p: P, t: nt.t }, both: false, stopAtLock: true }); n++;
-        if (r.blocked || !r.first) { skipped.push(`${a.id}/${b.id} f${f}: ${r.blocked ? 'approach blocked' : 'no lock'}`); continue; }
+        const r = A.dropOn(nearer, [0, 99], 0, v, { at: { p: P, t: nt.t }, both: true, stopAtLock: true, wantOnly: true }); n++;
+        if (r.blocked || !r.first) { skipped.push(`${a.id}/${b.id} f${f}: ${r.blocked ? 'approach blocked' : 'no lock'} (${r.tried} approaches tried, d ${c2.d.toFixed(2)})`); continue; }
         // judged where the rider is when it locks (the two lines are not parallel: the nearer one can change over the metre it travels): the chain nearer to that point, 3-D
         const dA = A.distToChain(a, r.x, r.y, r.z), dB = A.distToChain(b, r.x, r.y, r.z), want = dA <= dB ? a : b;
         if (r.first !== want.id && Math.abs(dA - dB) > 0.05) bad.push({ a: a.id, b: b.id, f, locked: r.first, dA: +dA.toFixed(2), dB: +dB.toFixed(2), d: +c.d.toFixed(2) });
       }
     }
   }
-  OUT.R3 = { pairs: pairs.length, runs: n, wrong: bad, skipped: skipped.slice(0, 40), skippedN: skipped.length };
+  OUT.R3 = { pairs: pairs.length, runs: n, separated: viaSep.length, wrong: bad, skipped: skipped.slice(0, 40), skippedN: skipped.length };
   save();
   assert.ok(pairs.length > 5);
   assert.equal(bad.length, 0, JSON.stringify(bad.slice(0, 8)));
@@ -112,7 +113,7 @@ test('R5: every chain with a joint gap over 0.05 m keeps the lock across every g
     const { pts, gaps } = A.contactLine(ch), big = gaps.filter((g) => g.gap > 0.05);
     if (!big.length) continue;
     const L = A.lengthOf(pts), sp = [0, L];
-    const r = A.dropOn(ch, A.longestSpan(pts) || sp, 0, 8); n++;
+    const r = A.dropOn(ch, A.longestSpan(pts) || sp, 0, 8, { wantOnly: true }); n++;
     const gapArcs = big.map((g) => A.lengthOf(pts.slice(0, g.at + 1)));
     const reached = r.first === ch.id && (r.dir > 0 ? r.sLast : L - r.sLast);
     const last = r.dir > 0 ? Math.max(...gapArcs) : L - Math.min(...gapArcs);
