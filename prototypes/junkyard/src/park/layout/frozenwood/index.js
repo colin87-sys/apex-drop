@@ -26,6 +26,8 @@ export const PARAMS = {
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: PLAY,
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
+  rail: { lockSide: 0.9, magnetRange: 0.9 }, // the capture radius of every rail is 0.9 m: a rider inside it locks, outside it (the air magnet's reach is the same) rides snow (PLAN C7b)
+  railNearest: true, // the engine's own rail windows, but of the rails inside them the nearest locks (sim/predict.js), never the first in a list
   bin2d: 16, // colliders and ground walls are binned in 16 m cells of (px, pz) (the other maps keep their pz strips)
 };
 

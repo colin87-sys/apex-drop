@@ -53,6 +53,7 @@ const RAIL_OUT = () => ({ x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 });
 const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _mg = [0, 0];
 // Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
 const PLAY = PARAMS?.play || null;
+const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; // a map names its own air magnet reach (PARAMS.rail, Frozen Wood); the others keep the engine's
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
 const _pm = { miss: 0, s: 0, w: 0 };
 const smooth = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -2529,7 +2530,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (sideOnly) { const l = ex * uz - ez * ux; ex = l * uz; ez = -l * ux; }
       const d = hyp(ex, ez);
       const am = PLAY?.airMagnet;
-      if (!sideOnly || d <= (am ? am.range : AIR.RAIL_MAGNET_RANGE)) {
+      if (!sideOnly || d <= (am ? am.range : RAIL_MAGNET_RANGE)) {
         r.railEta = r.time + T; // the trick director sizes to the rail the magnet is pulling onto
         const T2 = Math.max(0.08, T);
         const a = Math.min(am ? am.accel : AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
@@ -2546,7 +2547,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const q = cands[qi];
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
         const n = nearestOnRail(q, r.landing.x, r.landing.z, _rn);
-        if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : AIR.RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
+        if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
         const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
         if (pull(q, true)) break;

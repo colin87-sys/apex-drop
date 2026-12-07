@@ -15,6 +15,8 @@ const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
 // play assist (glacier only: layout/glacier/play.js): wider lock windows, and per-rail overrides; null on map 1
 const PL = PARAMS?.play?.railLock || null, PLF = PARAMS?.play?.features || null;
 const PCH = PARAMS?.play?.choose || null;
+// PARAMS.railNearest (a real map that keeps the engine's own windows, no play layer): of the rails inside the window the one nearest the rider (3-D distance to its contact line; ties: the smaller heading difference) locks, not the first in the list. Off elsewhere.
+const NEAREST = !!PARAMS?.railNearest;
 const COS_PL = PL ? Math.cos(PL.angle) : COS_LOCK;
 // (rail query outputs in their own literal shapes holding doubles: see _ra in rider.js)
 const _n = { s: 0.5, d: 0.5, y: 0.5 }, _a = { x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 }, _near = [];
@@ -59,8 +61,8 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
     // play assist (choose): of the rails inside the window the best fit locks (lateral offset, heading error, height, the aimed one first), not the first in the list
-    if (!PCH) return { q, s: n.s, dir };
-    const sc = lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT);
+    if (!PCH && !NEAREST) return { q, s: n.s, dir };
+    const sc = PCH ? lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT) : hyp(n.d, dy) + 1e-4 * Math.acos(Math.min(1, Math.abs(c)));
     if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; }
   }
   return best;

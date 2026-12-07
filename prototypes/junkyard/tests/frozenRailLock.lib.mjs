@@ -1,0 +1,115 @@
+// Rail lock-on and transfer audit for FROZEN WOOD (PLAN C7b, the owner's rule): every rail lockable, the nearest rail wins, a rider that is off rides snow, rails transfer, a lock is
+// held across joint gaps. The chains, their gaps and the 31 transfer pairs come from feature_spec.json (not from the build); the sim is the game's own rider (src/sim/rider.js).
+// Needs process.env.JJ_MAP = 'frozenwood' before this is imported.
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import { createRider } from '../src/sim/rider.js';
+import { groundAt } from '../src/park/terrain.js';
+import { hfAt } from '../src/park/heightfield.js';
+import { RAILS_Q, railAt, nearestOnRail } from '../src/sim/railQuery.js';
+import { AIR, GRIND } from '../src/config.js';
+
+const SPEC = JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL('../src/park/layout/frozenwood/data/feature_spec.json.gz', import.meta.url))));
+const FR = SPEC.frame, hyp = Math.hypot, DT = 1 / 120;
+/** World (x, y, z) to the map frame [px, py, pz] (the spec's own formula). */
+const toMap = (w) => [-(w[0] - FR.origin_xz[0]), w[1] - FR.y0, -(w[2] - FR.origin_xz[1])];
+/** The capture radii of the engine: the air lock window plus the air magnet's reach (measured below by the calibration test), and the ground hop-on's side. */
+export const CAPTURE = { air: 0.9, ground: GRIND.HOP_ON_SIDE, window: AIR.RAIL_LOCK_SIDE };
+export const GAP_MAX = 0.4645;
+
+/** The 162 chains of the spec: { id, rail_ids, segs: [{ a, b, r }] } in the map frame ([px, py, pz] of the capsule axis ends and the radius), segment order kept. */
+export const CHAINS = SPEC.features.filter((f) => f.cls === 'RL').map((f) => {
+  const segs = f.parts.filter((p) => p.role === 'rail').sort((x, y) => x.segment_index - y.segment_index).map((p) => ({ a: toMap(p.capsule.a), b: toMap(p.capsule.b), r: p.capsule.world_radius, rail_id: p.rail_id }));
+  return { id: f.id, zone: f.zone, segs, rail_ids: segs.map((s) => s.rail_id) };
+});
+export const CHAIN_BY_ID = Object.fromEntries(CHAINS.map((c) => [c.id, c]));
+export const PAIRS = SPEC.rails.transfer_pairs.map((t) => ({ ...t, A: CHAINS.find((c) => c.rail_ids.includes(t.rail_a)), B: CHAINS.find((c) => c.rail_ids.includes(t.rail_b)) }));
+
+/** The contact polyline of a chain (axis + radius) as points [x, y, z] in the engine's axes (x = px, y up, z = pz) with the gap flag of each joint. */
+export function contactLine(ch) {
+  const pts = [], gaps = [];
+  ch.segs.forEach((s, i) => {
+    const A = [s.a[0], s.a[1] + s.r, s.a[2]], B = [s.b[0], s.b[1] + s.r, s.b[2]];
+    if (i === 0) pts.push(A);
+    else { const l = pts[pts.length - 1], g = hyp(A[0] - l[0], A[1] - l[1], A[2] - l[2]); if (g > 1e-4) { gaps.push({ at: pts.length - 1, gap: g }); pts.push(A); } }
+    pts.push(B);
+  });
+  return { pts, gaps };
+}
+/** A point at arc length s of a polyline: { p: [x, y, z], t: unit tangent }. */
+export function along(pts, s) {
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], l = hyp(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    if (acc + l >= s - 1e-9 || i === pts.length - 1) { const t = l > 0 ? Math.max(0, Math.min(1, (s - acc) / l)) : 0; return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], t: l > 0 ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l] : [0, 0, 1] }; }
+    acc += l;
+  }
+  return null;
+}
+export const lengthOf = (pts) => pts.slice(1).reduce((s, p, i) => s + hyp(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]), 0);
+/** The free spans of a chain (arc ranges whose contact line is at least `clear` above the terrain), sampled every 0.1 m. */
+export function freeSpans(pts, clear = 0.05) {
+  const L = lengthOf(pts), out = []; let open = null;
+  for (let s = 0; s <= L + 1e-9; s += 0.1) {
+    const q = along(pts, Math.min(s, L)).p, ok = q[1] >= hfAt(q[0], q[2]) + clear;
+    if (ok && open === null) open = s; if (!ok && open !== null) { out.push([open, s - 0.1]); open = null; }
+  }
+  if (open !== null) out.push([open, L]);
+  return out;
+}
+
+const RQ = (id) => RAILS_Q.find((q) => q.id === id);
+/** A rider in the AIR at plan point (x, z) and height y heading `h` at speed v, falling at `vy`. */
+export function airRider(x, y, z, h, v, vy = -0.5) {
+  const rd = createRider({ spawn: { x, z, y: groundAt(x, z), heading: h } });
+  rd.heading = h; rd.speed = v; rd.mode = 'AIR'; rd.air = { exclude: null, off: false, target: null };
+  rd.y = y; rd.vx = Math.sin(h) * v; rd.vz = Math.cos(h) * v; rd.vy = vy; rd.airTime = 0.1; rd.excludeUntil = 0;
+  return rd;
+}
+const FALL = 1.2;
+const G = AIR.GRAVITY;
+/** Drop a rider onto the contact line of chain `ch` at the point `at` (or arc s0): `off` m to the side of the line, moving along the line's direction at v (`dirSign` -1: the other way).
+ *  The approach is the first of the candidates (heights 1.2 m up, landings 0.6 to 2.6 m past the point, headings 0 and +-20 degrees off the rail, then the other direction) whose
+ *  flight meets no solid and no snow before the lock window (the sim's own contacts say so); `tried` counts them. A lock needs the rider to arrive; an approach that the game's own
+ *  solids block is `blocked` (reported, not scored as a lock failure). `want` is the chain id the lock is judged against. */
+export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, at = null, both = true } = {}) {
+  const { pts } = contactLine(ch);
+  const entry = (ds) => at || along(pts, ds > 0 ? span[0] + 0.4 : span[1] - 0.4);
+  let e = entry(dirSign), th0 = hdg ?? Math.atan2(e.t[0] * dirSign, e.t[2] * dirSign);
+  let tried = 0, last = null;
+  const dirs = both && hdg === null ? [dirSign, -dirSign] : [dirSign];
+  for (const ds of dirs) for (const herr of [0, 0.35, -0.35]) for (let H = FALL; H <= 6.1; H += 0.8) for (const land of [1.0, 0.6, 1.8, 2.6]) {
+    e = entry(ds);
+    const th = (hdg === null ? Math.atan2(e.t[0] * ds, e.t[2] * ds) : th0) + herr, sx = Math.sin(th), sz = Math.cos(th);
+    const tf = Math.sqrt((2 * H) / G), back = v * tf - land;
+    if (back < 0.2 || 0.4 + land > span[1] - span[0] - 0.6) continue; // the landing is inside the span with 0.6 m to ride
+    // cheap pre-check against the snow only
+    let snow = false;
+    for (let t = 0; t <= tf; t += 0.03) { const x = e.p[0] - sx * back + sz * off + sx * v * t, z = e.p[2] - sz * back - sx * off + sz * v * t; if (e.p[1] + H - 0.5 * G * t * t < groundAt(x, z) + 0.1) { snow = true; break; } }
+    if (snow) continue;
+    tried++;
+    const x = e.p[0] - sx * back + sz * off, z = e.p[2] - sz * back - sx * off;
+    const rd = airRider(x, e.p[1] + H, z, th, v);
+    const r = runUntilEnd(rd, ch.id, { maxT, stopOnObstruct: true });
+    r.tried = tried; r.herr = herr; r.dirSign = ds; r.H = H;
+    if (!r.obstructed) return r;
+    last = r;
+  }
+  return last ? { ...last, blocked: true, tried } : { first: null, blocked: true, tried, bad: false, locks: [] };
+}
+/** Is the rider more than `d` m (3-D) from the contact line of rail `id`? (a touch of a solid right at the rail is the rail's own mount, not an obstruction of the approach) */
+function farFrom(rd, id, d) { const q = RQ(id), n = nearestOnRail(q, rd.x, rd.z, {}); return hyp(n.d, rd.y - n.y) > d; }
+export function runUntilEnd(rd, wantId, { maxT = 12, stopOnObstruct = false } = {}) {
+  let t = 0, seen = 0, obstructed = false, obstKinds = [], first = null, sFirst = null, sLast = null, dirG = 0, endHow = null, locks = [], tLock = null;
+  while (t < maxT) {
+    rd.step(DT, { steer: 0 }); t += DT;
+    if (!Number.isFinite(rd.x + rd.y + rd.z)) return { bad: true };
+    if (rd.mode === 'GRIND' && rd.grind) { if (!first) { first = rd.grind.q.id; sFirst = rd.grind.s; dirG = rd.grind.dir; tLock = t; } if (rd.grind.q.id === first) sLast = rd.grind.s; }
+    for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (!first && !locks.length && ['smack', 'air-hit', 'wall', 'bonk'].includes(e.type) && farFrom(rd, wantId, 1.2)) { obstructed = true; obstKinds.push(e.type + ':' + (e.id || e.solid || '')); } if (e.type === 'grind') locks.push(e.rail); if (e.type === 'grind-end' && !endHow) endHow = e.how; }
+    if (endHow) break;
+    if (stopOnObstruct && obstructed && !first) break;
+    if (!first && (rd.mode === 'RIDE') && t > 0.2) break; // landed on the snow with no lock
+  }
+  return { first, sFirst, sLast, dir: dirG, endHow, locks, t, tLock, bad: false, obstructed, obstKinds, rd, x: rd.x, y: rd.y, z: rd.z };
+}
+export { RQ, FALL, DT, toMap, SPEC };
