@@ -6,6 +6,7 @@ import { RIDE, CAMERA, GROUNDFEEL, setRideProfile } from '../src/config.js';
 import { createRider } from '../src/sim/rider.js';
 import { groundAt } from '../src/park/terrain.js';
 import { createGroundFeel } from '../src/render/groundFeel.js';
+import * as GF from '../src/render/groundFeel.js';
 
 const DT = 1 / 120;
 const tap = (opts) => {
@@ -52,5 +53,24 @@ test('ground feel: nose follows the slope, the board banks to the side-slope', (
     assert.ok(run(45, 710).roll < -0.1, 'right side higher: roll toward the left');
     const g = createGroundFeel(); const o = g.update(1 / 60, { x: -45, z: 710, yaw: 0 }, { mode: 'AIR', time: 0, vy: 0, x: -45, z: 710 }, {});
     assert.ok(Math.abs(o.pitch) < 0.01, 'blended out in the air');
+  } finally { undo(); }
+});
+
+test('ground feel: a feature\'s side wall or a lip\'s drop does not flip the board; the air holds the last snow', () => {
+  const undo = setRideProfile('feel1');
+  try {
+    const { PITCH_MAX } = GF;
+    // beside a near-vertical side (x -7.3, z 1175: 2.4 m up over 0.3 m): the bank stays within the cap
+    const g = createGroundFeel(); let o;
+    for (let i = 0; i < 60; i++) o = g.update(1 / 60, { x: -7.5, z: 1175, yaw: 0 }, { mode: 'RIDE', time: i / 60, vy: 0, x: -7.5, z: 1175 }, {});
+    assert.ok(Math.abs(o.roll) <= PITCH_MAX + 1e-9 && Math.abs(o.pitch) <= PITCH_MAX + 1e-9, `capped (roll ${o.roll.toFixed(2)})`);
+    // on the snow, then in the air over very different ground: the pitch fades from where it was, it does not swing
+    const h = createGroundFeel();
+    for (let i = 0; i < 60; i++) o = h.update(1 / 60, { x: -45, z: 710, yaw: 0 }, { mode: 'RIDE', time: i / 60, vy: -3, x: -45, z: 710 }, {});
+    const p0 = o.pitch;
+    for (let i = 0; i < 6; i++) { o = h.update(1 / 60, { x: -7.5, z: 1175, yaw: Math.PI / 2 }, { mode: 'AIR', time: 1 + i / 60, vy: 0, x: -7.5, z: 1175 }, {}); assert.ok(Math.sign(o.pitch) === Math.sign(p0) && Math.abs(o.pitch) <= Math.abs(p0) + 1e-9, 'fades, same sign'); }
+    // a NaN position (never expected) leaves the follower finite
+    o = h.update(1 / 60, { x: NaN, z: 710, yaw: 0 }, { mode: 'RIDE', time: 2, vy: 0, x: -45, z: 710 }, {});
+    assert.ok(Number.isFinite(o.pitch) && Number.isFinite(o.roll));
   } finally { undo(); }
 });
