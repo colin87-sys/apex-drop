@@ -107,7 +107,33 @@ test('SL4: steering: a full steer for 2 s turns the sled by 1.6 rad (within 10 p
   console.log(`SL4: turned ${turn.toFixed(2)} rad in 2 s`);
   assert.ok(turn >= 1.45 && turn <= 1.76, `${turn}`);
 });
-test('SL4b: no solid is entered while towed through the glade of S5', { todo: 'the glade is step S5 (not built in this pass)' }, () => { assert.fail('todo'); });
+test('SL4b: no solid is entered while towed through the glade of S5 (the video\'s own lane and 24 random steering tows over the shelf)', () => {
+  assert.ok(L.FOREST.length > 50, `${L.FOREST.length} glade trees`);
+  const trees = L.FOREST.filter((t) => t.solid);
+  const nearest = (x, z) => { let d = Infinity; for (const t of trees) if (Math.abs(t.px - x) < 12 && Math.abs(t.pz - z) < 12) d = Math.min(d, Math.hypot(t.px - x, t.pz - z)); return d; };
+  let a = 77; const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let tows = 0, closest = Infinity;
+  for (let n = 0; n < 25; n++) {
+    const i = n % 3, r = atMark(i, 10);
+    if (n > 0) { r.x += (rnd() - 0.5) * 30; r.z += rnd() * 20; r.y = groundAt(r.x, r.z); r.heading += (rnd() - 0.5) * 0.8; }
+    const reg0 = [0, 0]; regionAt(r.z, reg0);
+    if (!r.sled.ready && r.sled.reason !== SLED_WHY.READY) { call(r); }
+    call(r);
+    if (r.sled.state !== 'intro') continue;
+    tows++;
+    const hold = n === 0 ? null : { k: Math.floor(rnd() * 3) - 1, until: 1 + rnd() * 3 };
+    run(r, (rr, t) => {
+      if (n === 0) { const q = VIDEO_LINE.pts, j = q.findIndex((p) => p[1] > rr.z + 8) || 1; const tg = q[Math.max(1, j)]; return { steer: Math.max(-1, Math.min(1, 2.5 * Math.atan2(Math.sin(Math.atan2(tg[0] - rr.x, tg[1] - rr.z) - rr.heading), Math.cos(Math.atan2(tg[0] - rr.x, tg[1] - rr.z) - rr.heading)))) }; }
+      return { steer: t < hold.until ? hold.k : 0 };
+    }, (rr, t) => {
+      if (rr.sled.state === 'tow') closest = Math.min(closest, nearest(rr.x, rr.z), nearest(rr.sled.x, rr.sled.z));
+      return rr.sled.state === 'outro' || rr.sled.state === 'idle' && t > 1 || t > 10;
+    }, 10);
+  }
+  console.log(`SL4b: ${tows} tows, nearest tree centre to a rider or sled ${closest.toFixed(2)} m (trunk 0.5 m)`);
+  assert.ok(tows >= 5, `${tows} tows`);
+  assert.ok(closest > 0.5, `entered a trunk: ${closest}`);
+});
 
 test('SL5: the video\'s use: call at the 1.8 s mark, release 6 m before the cornice lip (the 6.5 s mark is 29 m back and the speed bleeds 6 m/s on the way): the lip at 19 m/s or more (was 9.4) and the air off it', () => {
   const r = atMark(1, 10); call(r);

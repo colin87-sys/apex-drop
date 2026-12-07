@@ -179,6 +179,8 @@ export function createSled(r, host) {
     const downhill = Math.atan2(groundAt(s.x - hx, s.z - hz) - groundAt(s.x + hx, s.z + hz), 2) / DEG * 1; // degrees over 2 m
     if (downhill > SLED.AUTO_STEEP) s.steepT += dt; else s.steepT = 0;
     if (s.tTow >= SLED.MAX_TIME) { release('time', false); return; }
+    // S5: a solid (trunk, pole, post, box) within SOLID_R of the sled: let go (the sled never carries the rider into one). Checked from the first second
+    { const ob = obstacles(); for (let i = 0; i < ob.n; i++) { if (ob.k[i] !== 1) continue; const ex = ob.x[i] - s.x, ez = ob.z[i] - s.z; if (ex * ex + ez * ez < SLED.SOLID_R * SLED.SOLID_R) { release('solid', false); return; } } }
     if (s.tTow < SLED.MIN_TIME) return;
     if (s.airT >= SLED.AUTO_AIR) { release('air', false); return; }
     if (s.steepT >= SLED.AUTO_STEEP_TIME) { release('steep', false); return; }

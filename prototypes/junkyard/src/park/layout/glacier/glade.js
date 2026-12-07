@@ -1,0 +1,84 @@
+// S5 (backcountry flow): the seeded tree glade of the Glacier backcountry. INVENTED: the real tree instances of the terrain tiles are not extracted (PLAN risks), so positions, count and sizes are ours.
+// Two islands, planted by the park's seeded scatter rules (park/scatter.js keep-outs and rng) in clumps:
+//   BC-SHELF  the shelf, map px -520..-400, pz 800..1010, about one tree per 220 m2
+//   BC-GLADE  the face and upper bowl, px -470..-330, pz 1005..1110, about one per 150 m2
+// kept clear: line V (the video's lane, `half` 9 m) and two side lanes 17 m either side of it (`half` 3 m); every feature (kicker, rail, pole, mesh surface, lift) by the scatter's own clearances; the take-off and
+// landing strips of every natural hit (12 m before the lip to 25 m after it, along its `rot`, plus 8 m each side); the other run lines by 8 m; 10 m inside the playable region's edge. At most 260 trees (`MAX`).
+// Kind fir, scale 1.3 to 1.9 (the fir is 6 m at scale 1: 8 to 11 m); all `solid` (trunk capsules in colliders.js, brush and trunk deflect as for any tree). Every tree `approx: true`.
+import { keepOuts, rng, hash, dist, SCATTER } from '../../scatter.js';
+import { regionAt } from './play.js';
+
+export const GLADE = {
+  MAX: 260,
+  islands: [
+    { id: 'BC-SHELF', box: [-520, -400, 800, 1010], per: 220, clump: 7 },
+    { id: 'BC-GLADE', box: [-470, -330, 1005, 1110], per: 150, clump: 7 },
+  ],
+  lane: { half: 9, side: [{ off: 17, half: 3 }, { off: -17, half: 3 }] }, // (plan: 6 m and side lanes 12 m out, 4 m wide; widened because the sled's own clearance cone, 30 degrees over 15 m, is 8.7 m wide at its far end: a tree in it refuses the tow)
+  strip: { before: 12, after: 25, margin: 8 }, // natural hit take-off and landing strip
+  edge: 10, scale: [1.3, 1.9], spacing: 3.4,
+};
+export const GLADE_MANIFEST = { id: 'BC-TREES', cls: 'NAT', grade: 'NOT AVAILABLE', approx: true, status: 'built', reason: 'backcountry trees: positions invented, real tree instances not extracted (seeded, at most 260)' };
+
+/** The signed distance (m) from (x, z) to a polyline: + to the right of its travel, - to the left (nearest segment). */
+export function signedDistToLine(pts, x, z) {
+  let best = Infinity, sgn = 1;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const ax = pts[i][0], az = pts[i][1], vx = pts[i + 1][0] - ax, vz = pts[i + 1][1] - az, l2 = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)), d = Math.hypot(x - ax - vx * t, z - az - vz * t);
+    if (d < best) { best = d; sgn = (x - ax) * vz - (z - az) * vx >= 0 ? 1 : -1; } // heading (vx, vz): right of travel is +
+  }
+  return best * sgn;
+}
+
+/** The strips to keep trees off: [{ cx, cz, hx, hz, cos, sin }] one per natural lip (along = its rot). */
+function strips(natural) {
+  const S = GLADE.strip;
+  return natural.map((n) => {
+    const rot = (n.rot * Math.PI) / 180, fx = Math.sin(rot), fz = Math.cos(rot), mid = n.lip[Math.floor(n.lip.length / 2)];
+    const a = n.lip[0], b = n.lip[n.lip.length - 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) + 6, mu = (S.after - S.before) / 2;
+    return { cx: mid[0] + fx * mu, cz: mid[1] + fz * mu, hx: len / 2, hz: (S.before + S.after) / 2, cos: fz, sin: fx, rect: true }; // local: u across, v along (rot): x_local = dx*cos - dz*sin
+  });
+}
+const stripDist = (s, x, z) => {
+  const dx = x - s.cx, dz = z - s.cz, u = dx * s.cos - dz * s.sin, v = dx * s.sin + dz * s.cos;
+  return Math.hypot(Math.max(0, Math.abs(u) - s.hx), Math.max(0, Math.abs(v) - s.hz));
+};
+
+/** Plant the glade. L: { KICKERS, RAILS, LINES, kickerSpan, POLES, MESH_SURFACES, LIFT }; natural: the NATURAL list. Deterministic. Returns FOREST records. */
+export function plantGlade(L, natural) {
+  const V = L.LINES.V;
+  if (!V) return [];
+  const others = Object.fromEntries(Object.entries(L.LINES).filter(([k]) => k !== 'V' && k !== 'main'));
+  const shapes = keepOuts({ KICKERS: L.KICKERS, RAILS: L.RAILS, LINES: others, kickerSpan: L.kickerSpan });
+  for (const p of L.POLES || []) shapes.push({ type: 'circle', cx: p.px, cz: p.pz, r: 0, m: 8, b: [p.px - 8, p.px + 8, p.pz - 8, p.pz + 8] });
+  for (const m of L.MESH_SURFACES || []) shapes.push({ type: 'rect', cx: (m.x0 + m.x1) / 2, cz: (m.z0 + m.z1) / 2, hx: (m.x1 - m.x0) / 2, hz: (m.z1 - m.z0) / 2, cos: 1, sin: 0, m: SCATTER.FOOT_CLEAR, b: [m.x0 - 6, m.x1 + 6, m.z0 - 6, m.z1 + 6] });
+  for (const s of (L.LIFT && L.LIFT.stations) || []) shapes.push({ type: 'circle', cx: s.px, cz: s.pz, r: 0, m: 20, b: [s.px - 20, s.px + 20, s.pz - 20, s.pz + 20] });
+  const nstrips = strips(natural), out = [], reg = [0, 0];
+  for (const isl of GLADE.islands) {
+    const r = rng(hash(isl.id)), [x0, x1, z0, z1] = isl.box;
+    const want = Math.round(((x1 - x0) * (z1 - z0)) / isl.per), near = shapes.filter((s) => s.b[1] >= x0 && s.b[0] <= x1 && s.b[3] >= z0 && s.b[2] <= z1);
+    const nc = Math.max(3, Math.round(want / isl.clump)), clumps = [];
+    for (let i = 0; i < nc; i++) clumps.push([x0 + r() * (x1 - x0), z0 + r() * (z1 - z0)]);
+    const free = (px, pz) => {
+      regionAt(pz, reg);
+      if (px < reg[0] + GLADE.edge || px > reg[1] - GLADE.edge) return false;
+      const sd = signedDistToLine(V, px, pz);
+      if (Math.abs(sd) < GLADE.lane.half) return false;
+      for (const l of GLADE.lane.side) if (Math.abs(sd - l.off) < l.half) return false;
+      for (const s of near) if (dist(s, px, pz) < s.m) return false;
+      for (const s of nstrips) if (stripDist(s, px, pz) < GLADE.strip.margin) return false;
+      for (const t of out) if (Math.abs(t.pz - pz) < GLADE.spacing && Math.hypot(t.px - px, t.pz - pz) < GLADE.spacing) return false;
+      return true;
+    };
+    let placed = 0;
+    for (let i = 0; placed < want && i < want * 60 && out.length < GLADE.MAX; i++) {
+      const c = clumps[Math.floor(r() * nc)], a = r() * Math.PI * 2, d = Math.sqrt(r()) * 9;
+      const px = c[0] + Math.cos(a) * d, pz = c[1] + Math.sin(a) * d;
+      if (px < x0 || px > x1 || pz < z0 || pz > z1 || !free(px, pz)) continue;
+      out.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(GLADE.scale[0] + r() * (GLADE.scale[1] - GLADE.scale[0])).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), island: isl.id, zone: 'BACKCOUNTRY', solid: true, approx: true });
+      placed++;
+    }
+  }
+  return out;
+}

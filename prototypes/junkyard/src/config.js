@@ -1553,6 +1553,7 @@ export const SLED = {
   FLAT_MAX_DOWN: 8,        // degrees: mean slope along the heading over the next 20 m no steeper downhill than this (ours)
   CLEAR_AHEAD: 15, CLEAR_CONE: 30, // m, degrees either side: no rail entry, kicker foot, solid, tree, pole or fence in it (ours)
   CLEAR_ROUND: 6,          // m all round (ours)
+  SOLID_R: 1.6,            // m: S5, a solid (trunk, pole, post, box corner) this close to the sled lets the tow go (sled half-width 0.5 + trunk 0.5 + a margin; ours)
   INTRO_DIST: 10,          // m behind, on the grab side; real MAX_INTRO_DISTANCE (confirmed)
   INTRO_TIME: 0.75,        // s for the sled to pass the rider (video: 1.75 to about 2.5 s)
   GRAB_TIME: 0.5,          // s; real GrabAnimationTime (confirmed)

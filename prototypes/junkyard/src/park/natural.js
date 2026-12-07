@@ -90,3 +90,5 @@ export function isBackcountry(x, z) {
   return i >= 0 && j >= 0 && i < BC.nx && j < BC.nz && BC.bits[j * BC.nx + i] === 1;
 }
 export const _bcGrid = () => BC;
+/** S5: the powder LOOK of the open backcountry (render/tilebuild.js, render/effects.js): the snow there is drawn and sprayed as powder. The physics does not use the 'powder' surface (its F 3 and D 2 would slow the rider). */
+export const powderLook = (x, z) => isBackcountry(x, z);

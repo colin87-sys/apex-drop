@@ -47,6 +47,10 @@ export const GLACIER = {
   BACKCOUNTRY: flag('JJ_GLACIER_BC', true),
   /** S4: the natural hits, the natural pop and the faster backcountry snow (play.js PLAY.natural). Off (JJ_GLACIER_NAT=0, or JJ_GLACIER_BC=0): the S1 backcountry exactly (the region and line V stay). */
   NATURAL: flag('JJ_GLACIER_NAT', true),
+  /** S5: the invented tree glade of the backcountry (layout/glacier/glade.js, at most 260 trees). Off (JJ_GLACIER_BC_TREES=0, or JJ_GLACIER_BC=0): no trees there. */
+  BC_TREES: flag('JJ_GLACIER_BC_TREES', true),
+  /** S6: the run-in governor no longer brakes a fast rider at a jump (play.js PLAY.gov). Off (JJ_GLACIER_GOV=0): the engine's governor. */
+  GOV: flag('JJ_GLACIER_GOV', true),
   /** S2c: the capture rule (play.js PLAY.capture: automatic reach 1.5 m, tap 2.5 m, never beyond 3.0 / 4.5 m). Off (JJ_GLACIER_CAPTURE=0): the D17 to D19 windows as before (A/B for the audit). */
   CAPTURE: flag('JJ_GLACIER_CAPTURE', true),
   /** The snowmobile (S3): the tow button, the sim and the sled. Off (JJ_GLACIER_SLED=0): no `PARAMS.sled`, no button. */

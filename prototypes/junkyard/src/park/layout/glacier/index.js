@@ -12,6 +12,8 @@ import { GLACIER, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 import { PLAY, START } from './play.js';
 import { VIDEO_LINE } from './data/videoline.js';
+import { plantGlade, GLADE_MANIFEST } from './glade.js';
+import { NATURAL } from './data/natural.real.js';
 
 const ACTIVE = CHOSEN === 'glacier';
 const DEG = Math.PI / 180;
@@ -93,7 +95,7 @@ export const OBJECTS = [];
 export const SPOT_IDS = [];
 export const LANE_WINDOW = [-1e9, 1e9];
 export const SPLIT_SIGNS = [];
-export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCKS = [], ROCK_BANDS = [], FOREST = [];
+export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCKS = [], ROCK_BANDS = [];
 export const TALL_TREES = [];
 // the 30 listed trees TR01 to TR22 and TR36 to TR43 (species and size are placeholders; the pack lists no others)
 export const TREES = B.TREE_LIST.map((t) => ({ ...t }));
@@ -120,6 +122,9 @@ function sbxLine() {
   return densify(pts, 10);
 }
 export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts, ...(GLACIER.BACKCOUNTRY ? { V: densify(VIDEO_LINE.pts, 25) } : {}) } : {};
+// S5: the seeded backcountry glade (invented positions, at most 260 trees, render/trees.js draws them with the fir instancing, colliders.js gives them trunks)
+export const FOREST = ACTIVE && GLACIER.BACKCOUNTRY && GLACIER.BC_TREES ? plantGlade({ KICKERS: B.KICKERS, RAILS: B.RAILS, LINES, kickerSpan, POLES: B.POLES, MESH_SURFACES: B.MESH_SURFACES, LIFT: B.LIFT }, NATURAL) : [];
+export { GLADE_MANIFEST };
 export const START_PAD = PLAY_ON ? { id: 'S0', name: 'Start row', px0: START.row.px0, px1: START.row.px1, pz0: START.row.pz - 2, pz1: START.row.pz + 2 } : { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (D20: the start row across the crest with the play layer; the faithful start is the lift top station)
 export const CHECKPOINTS = [];
 // finish: the lift bottom station, a zone of 45 m around it, or pz above 1700 (PLAN 3.4)
