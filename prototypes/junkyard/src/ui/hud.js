@@ -11,7 +11,6 @@
 //   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
-import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
@@ -193,6 +192,7 @@ const CSS = `
 #hud .paused button.restart { background: #fff; }
 #hud .paused button.howto { background: #B6F01E; }
 #hud .paused button.feel { background: #7FD8FF; }
+#hud .paused button.exit { background: #FF2E88; color: #fff; }
 /* v2-circles2 A2: SOUND / CUES / BUZZ, a second row of small buttons */
 #hud .paused .settings { display: flex; gap: 8px; margin-top: 10px; justify-content: center; }
 #hud .paused .settings button { font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; padding: 6px 10px 5px; background: #fff; }
@@ -315,7 +315,7 @@ export function createBandQueue(o = BAND) {
   return q;
 }
 
-export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, onSled = null, sticky = false, peakStyle } = {}) {
+export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSled = null, sticky = false, peakStyle } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -349,7 +349,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small><small class="buildid">build ${BUILD_ID}</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2><small class="buildid">build ${BUILD_ID}</small>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="map">MAP: JUNKYARD</button>${MAP_ID === 'glacier' ? '<button class="spawnsel">SPAWN: START</button>' : ''}</div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="exit">&#9666; EXIT TO MAPS</button></div>
       <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button><button data-k="anim">ANIM: NEW</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
@@ -416,13 +416,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
   feelLabel(FEEL.PROFILE);
   feelBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); window.dispatchEvent(new Event('jj:feel-toggle')); });
   window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
-  // maps: the other map, from the pause menu. A change of map reloads the page (every park module caches its map at load)
-  const mapBtn = $('.map');
-  mapBtn.textContent = `MAP: ${MAP_ID.toUpperCase()}`;
-  mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
-  // the Glacier's spawn selector (src/ui/spawnMap.js), from the pause menu (glacier only)
-  const spawnBtn = $('.spawnsel');
-  if (spawnBtn) spawnBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSpawns && onSpawns(); });
+  // EXIT TO MAPS: the map menu (src/ui/mapMenu.js, game.js), to change the map or the spawn point
+  $('.exit').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onMaps && onMaps(); });
   // v2-circles2 A2: the three settings cycle on a press (game.js keeps and saves them)
   const setBtns = [...root.querySelectorAll('.paused .settings button')];
   for (const b of setBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSetting && onSetting(b.dataset.k); });
@@ -824,7 +819,6 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, on
     },
     lastTouchAt: -1,
     touchLatency: -1,
-    setSpawnLabel(name) { if (spawnBtn) spawnBtn.textContent = `SPAWN: ${String(name).toUpperCase()}`; },
     get promptVisible() { return !prompt.classList.contains('gone'); },
     showPause(on, spots) {
       paused.classList.toggle('show', on);

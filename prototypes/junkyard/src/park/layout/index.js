@@ -92,3 +92,5 @@ export const LIFT = M.LIFT || null;
 export const PROPS = M.PROPS || [];
 export const MARKERS = M.MARKERS || [];
 export const STAMP_LINES = M.STAMP_LINES || [];
+// a map's own spawn list (src/park/spawnList.js reads it for the map menu; empty where a map has none)
+export const SPAWNS = M.SPAWNS || [];
