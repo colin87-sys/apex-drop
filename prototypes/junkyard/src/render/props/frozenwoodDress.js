@@ -198,7 +198,7 @@ const KIND = {
     if (/Sign_Round/.test(n)) { // a round trail marker on its post: a plain disc in the colour of the difficulty (the warning one has its triangle on it)
       const rad = Math.min(r.hz, 0.6) * 1.05, col = /Red/.test(r.mats) || /Signs_Damaged/.test(r.mats) ? '#D9302C' : /Blue/.test(r.mats) ? '#1F5FD0' : /Green/.test(r.mats) ? '#1FA352' : '#D9302C';
       D.box(0, 0, 0, 0.07, H, 0.07, C.steel, OFF);
-      D.cyl(0, r.hy - rad, 0, rad * 2, Math.max(r.hx * 2, 0.05), col, ink, 'x', 16);
+      D.cyl(0, r.hy - rad, 0, rad * 2, Math.max(r.hx * 2, 0.05), col, ink, 'x', 32);
     } else if (/Sign_Large|Sign_2x4|Sign_Square/.test(n)) { // a board on its post(s): the back is plain grey, the lettered face is a textured quad (frozenwoodSigns)
       const b = boardOf(r), bot = b.cy - b.h / 2;
       D.box(0, b.cy, 0, b.t, b.h, b.w, grey, ink);
@@ -299,7 +299,7 @@ const KIND = {
     }
     // the sports car: a low hull, a glazed cabin set back, a roof, lights and a spoiler (front from the wheel records)
     const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2, fz = carFront(r, D.F), y0 = -r.hy + 0.16, hh = H * 0.5;
-    D.geo(frustum(W, L, W * 0.92, L * 0.84, hh, -fz * L * 0.02), body, ink, new THREE.Matrix4().makeTranslation(0, y0, 0));
+    D.geo(frustum(W, L, W, L * 0.9, hh, -fz * L * 0.02), body, ink, new THREE.Matrix4().makeTranslation(0, y0, 0)); // (straight sides: the hull reads as a car body from any side)
     D.geo(frustum(W * 0.92, L * 0.5, W * 0.8, L * 0.34, H * 0.36, -fz * L * 0.04), C.glass, ink, new THREE.Matrix4().makeTranslation(0, y0 + hh, -fz * L * 0.08));
     D.geo(frustum(W * 0.82, L * 0.36, W * 0.8, L * 0.34, 0.07, -fz * L * 0.04), body, OFF, new THREE.Matrix4().makeTranslation(0, y0 + hh + H * 0.36, -fz * L * 0.08 - fz * L * 0.0));
     for (const s of [-1, 1]) { D.box(s * W * 0.32, y0 + hh * 0.6, fz * (r.hz - 0.04), 0.3, 0.16, 0.08, '#FFF2C0', OFF); D.box(s * W * 0.32, y0 + hh * 0.6, -fz * (r.hz - 0.04), 0.3, 0.14, 0.08, C.red, OFF); }

@@ -211,7 +211,7 @@ class Faces {
     const { u0 = 0, u1 = 1 } = o; this.quad(key, c.clone().addScaledVector(n, o.off || 0), n, upv, w, h, o);
     this.quad(key, c.clone().addScaledVector(n, -(o.off || 0)), n.clone().negate(), upv, w, h, { ...o, u0: 1 - u1, u1: 1 - u0 });
   }
-  disc(key, c, n, upv, rad, seg = 20, sway = 0) {
+  disc(key, c, n, upv, rad, seg = 36, sway = 0) {
     const R = new THREE.Vector3().crossVectors(upv, n).normalize(), U = upv.clone().normalize(), P = (a) => c.clone().addScaledVector(R, Math.cos(a) * rad).addScaledVector(U, Math.sin(a) * rad), UV = (a) => [0.5 + Math.cos(a) / 2, 0.5 - Math.sin(a) / 2];
     for (let i = 0; i < seg; i++) { const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2; this.tri(key, c, P(a0), P(a1), n, [[0.5, 0.5], UV(a0), UV(a1)], sway); }
   }
