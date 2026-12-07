@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import http from 'node:http';
+import { JIB, TRICK } from '../src/config.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -300,16 +301,19 @@ for (const [name, at, want] of [['air-tap-top-right', [700, 90], 'MUTE'], ['air-
 }
 // control review C2: grabs by place on an 844 x 390 screen (the row split at 55%: 214 px), riding forward (toe edge
 // right). Each row: where the second finger touches, the drag from there (null: still), the grab named.
+// (the fifth field: the grab with JIB.GRAB_DRAG off, coin's "corner taps only": the drag changes nothing, the place
+// picks it, and the hold shows no drag labels)
 const GRAB_ROWS = [
-  ['place-mute', [640, 120], null, 'MUTE'], ['place-melon', [200, 120], null, '(MELON|METHOD)'],
-  ['place-indy', [640, 300], null, 'INDY'], ['place-stalefish', [200, 300], null, 'STALEFISH'],
-  ['drag-nose', [200, 150], -90, 'NOSE GRAB'], ['drag-tail', [640, 260], 90, 'TAIL GRAB'],
-  ['drag-crail', [640, 330], -90, 'CRAIL'], ['drag-seatbelt', [200, 80], 90, 'SEATBELT'], ['drag-roastbeef', [200, 300], 0, 'ROAST BEEF'],
+  ['place-mute', [640, 120], null, 'MUTE', 'MUTE'], ['place-melon', [200, 120], null, '(MELON|METHOD)', '(MELON|METHOD)'],
+  ['place-indy', [640, 300], null, 'INDY', 'INDY'], ['place-stalefish', [200, 300], null, 'STALEFISH', 'STALEFISH'],
+  ['drag-nose', [200, 150], -90, 'NOSE GRAB', '(MELON|METHOD)'], ['drag-tail', [640, 260], 90, 'TAIL GRAB', 'INDY'],
+  ['drag-crail', [640, 330], -90, 'CRAIL', 'INDY'], ['drag-seatbelt', [200, 80], 90, 'SEATBELT', '(MELON|METHOD)'], ['drag-roastbeef', [200, 300], 0, 'ROAST BEEF', 'STALEFISH'],
 ];
-for (const [name, at, deg, grab] of GRAB_ROWS) {
+for (const [name, at, deg, dragGrab, placeGrab] of GRAB_ROWS) {
+  const grab = JIB.GRAB_DRAG ? dragGrab : placeGrab;
   SCENARIOS.push({
     name: `hold-${name}`, spot: 'big', gesture: `touch down in the air at (${at}), still 400 ms${deg === null ? '' : `, drag ${({ '-90': 'up', 90: 'down', 0: 'right' })[deg]} 56 px over 220 ms`}, keep 450 ms, lift`,
-    expected: `a grab within ~150 ms of the touch, ${grab} named with a hint of the four drags; scored on landing`,
+    expected: JIB.GRAB_DRAG ? `a grab within ~150 ms of the touch, ${grab} named with a hint of the four drags; scored on landing` : `a grab within ~150 ms of the touch, ${grab} picked by where the finger went down (drags off); scored on landing`,
     play: (h) => h.holdDrag(deg, { at }).then(() => h.run(2400)),
     check: (r) => {
       const gr = r.events.filter((e) => e.type === 'grab').map((e) => e.name);
@@ -319,7 +323,8 @@ for (const [name, at, deg, grab] of GRAB_ROWS) {
       const firstGrab = r.trace.find((s) => s.blend > 0.5);
       const flick = flicksSeen(r.gestures);
       const want = new RegExp(`^(TWEAKED )?${grab}$`);
-      return { pass: gr.some((n) => want.test(n)) && blend > 0.9 && named && hint && !flick.length && !starts(r.events).length,
+      const shown = JIB.GRAB_DRAG ? named && hint : true; // (no drag labels with the drags off)
+      return { pass: gr.some((n) => want.test(n)) && blend > 0.9 && shown && !flick.length && !starts(r.events).length,
         actual: `${gr.join(',') || 'no grab'} (blend ${blend.toFixed(2)}${firstGrab ? `, held from ${(firstGrab.t - r.trace[0].t).toFixed(2)} s` : ''}); ${flick.length ? `flicks ${flick}` : 'no flick'}; ${named ? 'named' : 'not named'}, ${hint ? 'hint shown' : 'no hint'}; ${gradeOf(r.events)}` };
     },
   });
@@ -347,13 +352,15 @@ const answersOf = (ev) => ev.filter((e) => ANSWERS[e.type]).map((e) => ANSWERS[e
 // refusal tick. The rows ask that every flick gets an answer and the air lands clean, not for three tricks.
 const threeFlicks = (spot, gap) => ({
   name: `three-flicks-${spot}-${gap}ms`, spot, gesture: `three flicks (left, up, right) ${gap} ms apart early in ${SPOTS[spot].label}`,
-  expected: 'left starts a FS spin, up queues a flip, right checks the spin (or, once the flip has started, flourishes or ticks refused); every flick answered, landed clean',
+  expected: TRICK.ONE_AXIS ? 'left starts a FS spin, up is refused (one rotation at a time) or queued, right checks the spin; every flick answered, landed clean' : 'left starts a FS spin, up queues a flip, right checks the spin (or, once the flip has started, flourishes or ticks refused); every flick answered, landed clean',
   play: async (h) => { await h.flick(IDEAL.left + 9); await h.run(gap); await h.flick(IDEAL.up - 12); await h.run(gap); await h.flick(IDEAL.right + 11); await h.run(4400); },
   check: (r) => {
     const l = landOf(r.events); const turned = (l ? l.tricks : []).filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MELON|MUTE|TAIL|STALE|NOSE GRAB|CRAIL|SEATBELT|ROAST/.test(n));
     const ans = answersOf(r.events); const chain = r.events.filter((e) => e.type === 'chain').map((e) => `x${e.mult}`);
     const first = starts(r.events)[0];
-    return { pass: ans.length >= 3 && ans[0] === 'start' && ans[1] === 'queued' && !!first && first.kind === 'spin' && turned.length >= 1 && gradeOf(r.events) !== 'SKETCHY',
+    // (one rotation at a time, TRICK.ONE_AXIS: the up flick on the other axis is refused while the spin turns)
+    const second = TRICK.ONE_AXIS ? /^(queued|refused(\(axis\))?)$/ : /^queued$/;
+    return { pass: ans.length >= 3 && ans[0] === 'start' && second.test(ans[1]) && !!first && first.kind === 'spin' && turned.length >= 1 && gradeOf(r.events) !== 'SKETCHY',
       actual: `read ${flicksSeen(r.gestures).join(',')}; answered ${ans.join(',')}; started ${fmtStarts(r.events)}; chain ${chain.join(' ') || '-'}; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}` };
   },
 });
@@ -396,12 +403,12 @@ SCENARIOS.push({
 SCENARIOS.push({
   // (the plan's row tapped at 1.2 s; the flick's 360 is done by then on this air, so the tap comes while it turns)
   name: 'air-flick-then-tap', spot: 'big', gesture: `flick left at 0.3 s, tap bottom right while it turns (0.6 s) in ${SPOTS.big.label}`,
-  expected: 'the FS spin grows past its flick size (the latch is the hold); INDY scored',
+  expected: TRICK.FILL ? 'the FS spin keeps its flick size (decision 7: only a held finger goes bigger); INDY scored' : 'the FS spin grows past its flick size (the latch is the hold); INDY scored',
   play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.run(200); await h.tap({ at: [700, 320] }); await h.run(2400); },
   check: (r) => {
     const g = grabsLanded(r.events), ext = r.events.filter((e) => e.type === 'trick-extend').length, l = landOf(r.events);
     const line = hudSaw(r.trace, /^FS \d+ · (TWEAKED )?INDY$/); // air plan H1: the grab joins the name line
-    return { pass: ext >= 1 && g.length === 1 && /INDY/.test(g[0].name) && line, actual: `${fmtStarts(r.events)}; ${ext} bigger; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}; name line ${line ? 'FS · INDY' : 'not seen'}` };
+    return { pass: (TRICK.FILL ? ext === 0 : ext >= 1) && g.length === 1 && /INDY/.test(g[0].name) && line, actual: `${fmtStarts(r.events)}; ${ext} bigger; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}; name line ${line ? 'FS · INDY' : 'not seen'}` };
   },
 });
 SCENARIOS.push({

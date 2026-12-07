@@ -13,7 +13,7 @@
 // Everything that loops over features looks only at the 16 m bin along pz that holds the point.
 import {
   kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
-  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, BIN_RANGE,
+  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, STAMP_SURFACES, BIN_RANGE,
 } from './layout.js';
 import { makeProfile, profileAddAt, topAt } from './profileShape.js';
 import { meshAddAt, meshTopAt } from './meshSurface.js';
@@ -443,6 +443,7 @@ const SHAPES = [
   ...(PROFILES || []).map(makeProfileShape),
   ...(MESH_SURFACES || []).map(makeMeshShape),
   ...(PATCH_SURFACES || []).map(makePatchShape),
+  ...(STAMP_SURFACES || []).map(makePatchShape),
   ...RAMPS.map((f) => ({ f, kind: S_RAMP })),
   ...MOUNDS.map((f) => ({ f, kind: S_MOUND })),
   ...SPINES.map((f) => ({ f, kind: S_SPINE })),

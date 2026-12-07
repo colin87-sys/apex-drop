@@ -71,6 +71,7 @@ throw scheme: `sandbox`, the default, turns spins about 720 degrees a second and
 | Rail | sideways or diagonal flick | Pop off with a spin |
 | Tow rope | ride into a gate at the bottom | The rope pulls you back to the start pad in about 9 s |
 | Tow rope | tap, or flick up | Let go with a pop |
+| Snowmobile (Glacier only) | the SLED button, bottom right, or the T key | Call a snowmobile to tow you at up to 22 m/s. Offered only on gentle, clear snow at under 60 km/h; greyed with the reason shown otherwise. Press it again, tap, or flick up to let go; it also lets go before a kicker, a rail, a drop or the edge |
 
 Every touch shows a ring under the finger the moment it lands. The pause button is at the top left. The pause
 menu has RESUME, RESTART (back to the start pad), HOW TO TRICK (the air gestures drawn with arrows; it also shows
@@ -243,7 +244,7 @@ What `npm run dist-check` does:
 
 - Fails on any console error, failed request or request to another origin.
 - Starts on the title, then taps to ride.
-- Checks that the touch ring appears within 100 ms, and that nothing apart from pause takes touches during play.
+- Checks that the touch ring appears within 100 ms, and that nothing apart from pause (and, on the glacier, the SLED button) takes touches during play.
 - Taps in a gold zone for a PERFECT POP, drags to steer and flicks up to pop.
 - Checks there is no scroll or zoom, and that a touch at the edge is cancelled.
 - Checks the tier, adaptive resolution and the pause frame counter.
@@ -265,7 +266,7 @@ Results from step 12. The evidence for each is in the named test or tool.
 | Both tows return to the start pad in about 9 s | Pass: 9.2 s each | `acceptance.test` |
 | A visible response within 100 ms | Pass | `controls.test` (tap 0 ms, flick at most 64 ms, drag at most 100 ms); dist-check (the ring drawn about 1 ms after the touch) |
 | Tap, flick and hold told apart 98 times in 100 | Pass: 100, 100, 100 | `controls.test` |
-| No joystick or buttons in play apart from pause | Pass | dist-check `playControls` = `pause` |
+| No joystick or buttons in play apart from pause | Pass | dist-check `playControls` = `pause` (`pause,sled` on the glacier) |
 | No scroll, zoom, text selection or back swipe | Phone only | Script part passes in dist-check (no scroll or zoom, the edge touch is cancelled) |
 | A first run is playable without reading | Phone only | |
 | At most 120 draw calls and 250,000 triangles from any of the 12 cameras | Pass | `tools/perf.mjs`: at most 33 draw calls and 163k triangles; the busiest chase view 200k |

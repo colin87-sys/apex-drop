@@ -3,7 +3,7 @@
 //
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
-// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, Q/E/Z/C the corner grabs).
+// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
 import { GESTURE, JIB, CHECK, CONTROLS } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -483,6 +483,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     // the corner grabs on the keyboard: Q top left, E top right, Z bottom left, C bottom right (a tap in that corner)
     else if (!CONTROLS.THROW && KEY_CORNER[k.toLowerCase()] && down) { const [u, v] = KEY_CORNER[k.toLowerCase()]; rec.keyEvents.push({ type: 'tap', key: true, x: innerWidth * u, y: innerHeight * v, t: now() }); }
     else if ((k === 'b' || k === 'B') && down) rec.keyEvents.push({ type: 'boost', key: true, t: now() });
+    else if ((k === 't' || k === 'T') && down) rec.keyEvents.push({ type: 'sled', key: true, t: now() }); // S3: call or let go of the snowmobile tow (Glacier)
     else if (KEY_FLICK[k] && down) {
       // arrow keys combine: up + left pressed together within 60 ms read as a diagonal
       const [dx, dy] = KEY_FLICK[k];

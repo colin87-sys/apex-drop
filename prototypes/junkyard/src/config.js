@@ -542,7 +542,7 @@ export const SET = {
   CHARGE_FULL: 0.45, // s of duck for a full charge
   CHARGE_POINT: 0.5, // a charge this big is the set's +1 pop point
   RELEASE_DUCK: 0.15, // s of duck before lifting off it pops on a wall (the old charge's start)
-  CHARGE_KEEP: 0.25, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it)
+  CHARGE_KEEP: 0.45, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it; two-thumb playtest: 0.25 lost the charge of a lift-then-tap at the lip)
   CHARGE_GAIN: 0.9, // outside a kicker's run a full charge pops POP_UP * (1 + this) (animation plan A1: was 0.5)
   // animation plan A1 (owner decision 4): on a kicker's run, and in the gold zone, a full charge pops x (1 + this)
   CHARGE_GAIN_KICKER: 0.08,
@@ -1578,3 +1578,35 @@ export const POSEANIM = {
   // 2026-12-06): 45 is their deepest carve, not their usual one (RideSettings.RadialLean 22; about 30 in their footage)
   CARVE_ROLL: 30,
 };
+
+// Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.
+export const SLED = {
+  START_MAX_SPEED: 16.667, // m/s; real MAX_RIDER_SPEED_TO_START (confirmed)
+  FLAT_MAX_DOWN: 8,        // degrees: mean slope along the heading over the next 20 m no steeper downhill than this (ours)
+  CLEAR_AHEAD: 15, CLEAR_CONE: 30, // m, degrees either side: no rail entry, kicker foot, solid, tree, pole or fence in it (ours)
+  CLEAR_ROUND: 6,          // m all round (ours)
+  SOLID_R: 1.6,            // m: S5, a solid (trunk, pole, post, box corner) this close to the sled lets the tow go (sled half-width 0.5 + trunk 0.5 + a margin; ours)
+  INTRO_DIST: 10,          // m behind, on the grab side; real MAX_INTRO_DISTANCE (confirmed)
+  INTRO_TIME: 0.75,        // s for the sled to pass the rider (video: 1.75 to about 2.5 s)
+  GRAB_TIME: 0.5,          // s; real GrabAnimationTime (confirmed)
+  ROPE: 7, ROPE_MIN: 5, ROPE_MAX: 9, // m (video estimate; real values not extracted)
+  SPEED: 22, SPEED_MIN: 16, SPEED_MAX: 25, // m/s: normal, thumb held down; 25 = real RiderMaxSpeed (confirmed), 22 and 16 are guesses
+  ACCEL: 6,                // m/s^2 (guess: at speed about 2 s after the grab, as in the video)
+  RIDER_INERTIA: 0.33,     // s, rider speed follows the sled's (real RiderInertia, confirmed value, meaning assumed)
+  LATERAL: 2.0, LATERAL_RATE: 2.0, // m swing either side (real LateralFreedom, confirmed), m/s
+  TURN: 0.8,               // rad/s at full steer: the player steers the sled (the real sled is player-driven; rate is ours)
+  MIN_TIME: 1.0,           // s before a release is accepted; real ACTION_MIN_DURATION (confirmed)
+  MAX_TIME: 8,             // s (ours)
+  RELEASE_KICK: 1.0,       // m/s forward on release; real ReleaseImpulse 1.0 (confirmed value, unit assumed)
+  COOLDOWN: 2.0,           // s; real CooldownDuration (confirmed)
+  AUTO_FEATURE_TIME: 1.0,  // s of travel: a rail entry or kicker foot this close ahead on the sled's line releases (ours)
+  AUTO_STEEP: 14, AUTO_STEEP_TIME: 0.6, // degrees downhill for this long: you no longer need it (ours)
+  AUTO_AIR: 0.25,          // s off the ground releases (real ReleaseOnJump)
+  GROUND_GAP: 6,           // m; real MAX_GROUND_DISTANCE (confirmed): sled or rider this far above the snow ends it
+  OUTRO_TIME: 3,           // s the sled is drawn peeling away (real 15 s; shorter for the triangle budget)
+  EDGE: 20,                // m from the region edge: not offered, and releases
+  EVERY: 6,                // steps between availability checks (20 Hz)
+};
+// reason codes of `r.sled.reason` (0 = ready)
+export const SLED_WHY = { READY: 0, MODE: 1, FAST: 2, STEEP: 3, CLOSE: 4, COOLDOWN: 5, EDGE: 6, BUSY: 7 };
+export const SLED_WHY_TEXT = ['', '', 'TOO FAST', 'TOO STEEP', 'TOO CLOSE', 'WAIT', 'TOO NEAR THE EDGE', ''];

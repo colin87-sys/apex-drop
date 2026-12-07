@@ -53,7 +53,6 @@ export const RAIL_KINDS = {
 // through its own 3 vertices (470).
 const LODR = 'the spec\'s stored heightfield is the top of every mesh of the prefab (the full mesh and its Simplification LODs) while mesh_parts holds one collider mesh, so heightfield and mesh cannot agree (BUILD_NOTES D6: max over the LODs reproduces it far better)';
 const STAMPR = 'the spec\'s stored heightfield includes the prefab\'s paint-stamp child (a decal mesh with no collider, 0.08 to 0.11 m proud of the surface) which mesh_parts does not hold: rms 0.0145 to 0.0011 m once the stamp mesh is added (BUILD_NOTES D11)';
-const RAILLEN = 'the spec\'s chain length_m is shorter than the length of its own polyline (by the capsule overlap at each joint: 0.25 to 1.66 m) and, for UR5, shorter than its chord, so the stated length cannot be built from the vertices; the built path is the polyline (every vertex within 0.003 m)';
 const REGRADE = {
   LJ6: { grade: 'DERIVED', reason: 'the spec holds one mesh (shared:669, the full LOD) but its stored heightfield is the top of all three LOD meshes of the prefab (594, 615, 669), so heightfield and mesh disagree (rms 0.027 m, 353 cells with no mesh under them); its circle_R_m (514) is not the circle through its own 3 vertices (470)' },
   UP1: { grade: 'DERIVED', reason: LODR + ': UP1 rms 0.193 m, 0.012 m with Simplification 1' },
@@ -65,7 +64,7 @@ const REGRADE = {
   LH3: { grade: 'DERIVED', reason: STAMPR + ' (QP - Stamp)' },
   LP1: { grade: 'DERIVED', reason: 'the collider is the convex hull of the drawn mesh (shared:628) while the stored heightfield is the drawn mesh (shared:643: rms 0.0004 m against the field), so the hull stands up to 0.023 m above the stored surface' },
 };
-for (const id of ['MR8', 'MR14', 'MR13', 'MR9', 'MR7', 'LR39', 'LR38', 'LR44', 'LR42', 'LR43', 'LR19', 'LR32', 'UR5', 'UR3', 'UR4']) REGRADE[id] = { grade: 'DERIVED', reason: RAILLEN };
+// (S2a: the 15 jointed rails MR8 .. UR4 were regraded here for a lossy polyline; the build now rides their capsules' own ends, so they are EXACT again)
 export const FEATURES = SPEC_FEATURES.map((r) => (REGRADE[r.id] ? { ...r, ...REGRADE[r.id], spec_grade: r.grade } : r));
 const approxOf = (r) => r.grade !== 'EXACT';
 const shown = (r) => GLACIER.SHOW_APPROX || !approxOf(r);
@@ -147,12 +146,20 @@ export const EXIT_FLAT = 0.3;
 export const exitOf = (pts) => { const d = pts[0][2] - pts[pts.length - 1][2]; return d > EXIT_FLAT ? 'end' : d < -EXIT_FLAT ? 'start' : 'both'; };
 function gtail(rec) {
   const K = RAIL_KINDS[rec.kind] || { shape: 'round', colour: 'orange' }, main = mainChain(rec);
-  const pts = main.polyline_map.map(([x, z, y]) => [x, z, y]); // px, pz, y (map frame)
+  // S2a: where the record carries its capsules (`segments`, world [sx, sy, sz, ex, ey, ez] in path order) the path is s0, e0, s1, e1, ... (a joint vertex is dropped only where e(k) and s(k+1)
+  // coincide within 1 mm); the spec's polyline is lossy at the joints of 15 jointed rails (0.026 to 0.119 m). LR16, LR17 and UR1 have no capsule data: the polyline as before.
+  let pts;
+  if (main.segments && main.segments.length) {
+    pts = [];
+    const add = (x, y, z) => { const [px, pz] = m2(x, z), p = [px, pz, y - Y0], q = pts[pts.length - 1]; if (!q || Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) >= 0.001) pts.push(p); };
+    for (const sg of main.segments) { add(sg[0], sg[1], sg[2]); add(sg[3], sg[4], sg[5]); }
+  } else pts = main.polyline_map.map(([x, z, y]) => [x, z, y]); // px, pz, y (map frame)
   const len = polyLen(pts);
   return {
     id: rec.id, name: `${rec.id} ${rec.scene_name}`, shape: K.shape, colour: K.colour, material: K.material, d: 2 * main.radius_m, r: main.radius_m,
     path: 'linear', ref: 'abs', street: true, zone: 'glacier', alt: false, kind: rec.kind, approx: approxOf(rec), grade: rec.grade, src: rec.id, noProps: false,
     pts, exit: exitOf(pts), len: +len.toFixed(3), pathSpec: main.length_m, flatTop: FLAT_TOP[rec.id] || 0,
+    capsuleLen: main.segments ? +main.segments.reduce((a, g) => a + Math.hypot(g[3] - g[0], g[4] - g[1], g[5] - g[2]), 0).toFixed(4) : null,
     how: `rail chain: ${pts.length} vertices straight between them, radius ${main.radius_m} m (contact = axis + radius)${approxOf(rec) ? '; ' + rec.grade : ''}`,
   };
 }
