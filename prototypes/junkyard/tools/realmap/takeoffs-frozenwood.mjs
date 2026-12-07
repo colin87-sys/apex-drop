@@ -46,7 +46,7 @@ for (const r of FEATURES) {
   // launch-height band IS the lip. Where it does not (a tilted or oblique lip: the band is a few metres of it), the record is anchored to the lip line: launch point at its centre,
   // width = its length, heading perpendicular to it. Such a record cannot also return the launch-height band's ends (G3 lip_ends of D1): the band is not the lip.
   let lipFit = null;
-  if (!DROP.has(r.id)) {
+  if (!DROP.has(r.id) && !process.argv.includes('--no-lipline')) { // --no-lipline: the D1-band table of round 1 (what review/d's G3 alone measures; the nine lip-line records then sit off their lips)
     const wp = res.built.c, L0 = lipLine(inp.V, wp, res.m.hb);
     if (!L0 || Math.abs(L0.centre) > 0.5 || Math.abs(res.built.W - L0.len) > Math.max(1, 0.15 * L0.len)) {
       const lf = fitLip({ c: wp.slice(), rot: res.built.rot, W: L0 ? L0.len : res.built.W }, frame, V, others, terrainW, (c, hb) => lipLine(V, c, hb), (c, hb, u) => crestAt(V, c, hb, u), { turn: false, bent: r.cls === 'HIP' }); // a hip's lip is a bent line: its heading is the D1 fit's (the mesh's), the skew at +-0.3 W of the lip centre is not asked of it
