@@ -83,7 +83,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
   const { builders: mainline } = buildMainlineProps(); // (the Glacier's rails come from here too: the rail kinds are the shared ones)
   // a real map's own dressing: render/props/<map>.js
-  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders };
+  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders, frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenProps().builders };
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
   // 540 INDY's elevated snow (bodies, bridges, roofs, pillows): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
   if (MAP_ID === 'indy540') {

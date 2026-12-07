@@ -1,11 +1,10 @@
-// The park layout of the chosen map (src/park/map.js): junkyard.js (map 1, the default), glacier/index.js or indy540/index.js.
-// All three modules evaluate on every load; only the chosen one's lists are exported. A change of map reloads the page.
-import * as J from './junkyard.js';
-import * as G from './glacier/index.js';
-import * as I from './indy540/index.js';
+// The park layout of the chosen map (src/park/map.js): junkyard.js (map 1, the default), glacier/index.js, indy540/index.js or frozenwood/index.js.
+// Only the chosen map's module is loaded and its lists exported. A change of map reloads the page.
+// Only the chosen map's module is loaded (dynamic import: each real map's data is its own chunk, so a player on another map never downloads it).
 import { MAP_ID as CHOSEN } from '../map.js';
 
-const M = { junkyard: J, glacier: G, indy540: I }[CHOSEN] || J;
+const LOAD = { junkyard: () => import('./junkyard.js'), glacier: () => import('./glacier/index.js'), indy540: () => import('./indy540/index.js'), frozenwood: () => import('./frozenwood/index.js') };
+const M = await (LOAD[CHOSEN] || LOAD.junkyard)();
 export const BONKS = M.BONKS;
 export const BOXES = M.BOXES;
 export const CHECKPOINTS = M.CHECKPOINTS;
@@ -102,3 +101,8 @@ export const STAMP_LINES = M.STAMP_LINES || [];
 export const MANIFEST = M.MANIFEST || [];
 export const FLAGS = M.FLAGS || [];
 export const DECALS = M.DECALS || [];
+// Frozen Wood's own lists (empty elsewhere): the spawn list (default, lift tops, zone points), the chairlift lines, the tree capsules in the map frame (7 numbers per tree)
+export const SPAWNS = M.SPAWNS || [];
+export const LIFT_LINES = M.LIFT_LINES || [];
+export const TREE_ROWS = M.TREE_ROWS || new Float64Array(0);
+export const zoneNameOf = M.zoneNameOf || null;

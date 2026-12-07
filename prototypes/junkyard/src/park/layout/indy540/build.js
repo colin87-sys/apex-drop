@@ -223,6 +223,7 @@ export const BOX_FACES = BOX_IDX;
 // rider.js wallInReach). The surface is the roof mesh's own triangle, nothing is moved. (The ids are CEIL-<record>.<n>, not <record>.<n>: they are collision twins of a roof the record already
 // builds, not extra parts of the record; the reviewer's verify_built.py G1 would hold each prism to the whole non-convex collider, and its G6 reads only same-prefix hulls.)
 // ---------------------------------------------------------------------------------------------------------
+// 540 INDY keeps its own ceilings here (stacked ceilings, 0.25 m grid, REVIEW_C re-check fixes); Frozen Wood uses the shared implementation in ../real/ceilings.js (opts.grounds / opts.samples), unchanged.
 const PRISM_IDX = [0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5];
 export const CEIL = { CLEAR_MAX: 2.0, CAVITY_MIN: 0.9, THICK: 0.05, NY_MIN: 0.02 };
 export function ceilingBodies(roofs, grounds = []) {

@@ -19,5 +19,6 @@ export default defineConfig({
   preview: { host: true, port: 5181, allowedHosts: true },
   // pre-bundle every three.js entry the code uses, so the first page load never triggers a reload
   optimizeDeps: { include: ['three', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/geometries/RoundedBoxGeometry.js'] },
+  worker: { format: 'es' }, // module workers: the tile worker loads its map's data chunk by dynamic import (top-level await in park/layout/index.js)
   build: { outDir: path.join(here, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 1200 },
 });
