@@ -29,8 +29,9 @@ export const PARAMS = {
   magnetTurnMax: 60 * DEG, play: PLAY,
   // the medals, by config MEDALS' own rule (the main line's autopilot showcase at about 1.44 x GOLD, as map 1's main and Glacier's): a run ends at a lift's
   // bottom station (FINISH.atLift); main is the Cosy Park line and its exit to LIFT (2). `runLane('main', ...)` of tools/medals.mjs with JJ_MAP=frozenwood
-  // (2026-12-07): showcase 757k -> GOLD 525k (1.44 x), one trick an air 354k SILVER, no input 20k none. Pops and stomps 50k (under BRONZE): few gold zones, as Glacier
-  medals: [['GOLD', 525000], ['SILVER', 262000], ['BRONZE', 105000]],
+  // (2026-12-07, feel pass + target layer merged): showcase 931k -> GOLD 645k (1.44 x), one trick an air 400k SILVER, no input 24k none.
+  // Pops and stomps 49k (under BRONZE): few gold zones, as Glacier
+  medals: [['GOLD', 645000], ['SILVER', 322000], ['BRONZE', 129000]],
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the capture radius of every rail is 0.9 m: a rider inside it locks, outside it (the air magnet's reach is the same) rides snow (PLAN C7b)
   railNearest: true, // the engine's own rail windows, but of the rails inside them the nearest locks (sim/predict.js), never the first in a list

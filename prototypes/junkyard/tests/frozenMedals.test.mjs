@@ -9,9 +9,9 @@ const { createAutopilot } = await import('../src/sim/autopilot.js');
 
 test('FM1: Frozen Wood has its own thresholds, and the score reads them', async () => {
   const { createScore } = await import('../src/sim/score.js');
-  assert.deepEqual(L.PARAMS.medals, [['GOLD', 525000], ['SILVER', 262000], ['BRONZE', 105000]]);
+  assert.deepEqual(L.PARAMS.medals, [['GOLD', 645000], ['SILVER', 322000], ['BRONZE', 129000]]);
   const s = createScore();
-  s.run.banked = 300000; // past SILVER here, short of map 1's BRONZE
+  s.run.banked = 350000; // past SILVER here, short of map 1's BRONZE
   assert.equal(s.pace().medal, 'GOLD');
 });
 
