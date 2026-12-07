@@ -32,6 +32,7 @@ export const CROUCH = {
   ANYWHERE: true,
   TUCK_DRAG: 0.7, // the tuck's air drag share (terminal speed x 1.2: 18 m/s on 12 degrees becomes 21.5)
   TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
+  GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
   RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
 };
 
