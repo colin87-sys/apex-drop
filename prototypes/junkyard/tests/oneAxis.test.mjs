@@ -6,15 +6,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTricks } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
-import { TRICK } from '../src/config.js';
+import { TRICK, simTime, realTime } from '../src/config.js';
 
 const DT = 1 / 120, DEG = Math.PI / 180;
+const RDT = realTime(DT), GAP = realTime(TRICK.AXIS_GAP); // one step and the axis gap in real seconds
 
-/** One air of T s with flicks `script` ([{ dir, at }], at in s of air). Returns events, per-step traces, the landing. */
-function run(T, script) {
+/** One air of T s with flicks `script` ([{ dir, at }], at in s of air). Returns events, per-step traces, the landing.
+ *  Feel pass G2: T, `at` and the events' `t` are REAL seconds (the trick pace is set in real time; the sim steps
+ *  simTime(T)), so each case is the air the player lives through, as it was before the world clock. */
+function run(Treal, script) {
+  const T = simTime(Treal);
   const r = { time: 0, airTime: 0, switch: false };
   const ev = [];
-  const tr = createTricks(r, (e) => ev.push({ t: r.airTime, ...e }));
+  const tr = createTricks(r, (e) => ev.push({ t: realTime(r.airTime), ...e }));
   const tp = createTrickPose();
   tr.takeoff(null); tr.setAir(T);
   const todo = script.map((s) => ({ ...s }));
@@ -22,7 +26,7 @@ function run(T, script) {
   const trace = [];
   while (r.airTime < T - 1e-9) {
     const left = T - r.airTime;
-    for (const s of todo) if (!s.fired && r.airTime >= s.at - 1e-9) { s.fired = true; tr.flick(s.dir, left, {}); }
+    for (const s of todo) if (!s.fired && r.airTime >= simTime(s.at) - 1e-9) { s.fired = true; tr.flick(s.dir, left, {}); }
     tr.step(DT, { hold: false, left });
     r.time += DT; r.airTime += DT;
     const st = tr.state;
@@ -31,7 +35,7 @@ function run(T, script) {
     tp.update(DT, { ...tr.view(), hold: false, airLeft: T - r.airTime, mode: 'AIR', switch: false });
     if (Math.abs(tp.state.Y.om) / DEG > 30 && Math.abs(tp.state.P.om) / DEG > 30) shownBoth++;
     const a = st.active;
-    trace.push(a && !a.done ? { t: r.airTime, kind: a.kind, rate: a.rate, endAt: a.endAt } : null);
+    trace.push(a && !a.done ? { t: realTime(r.airTime), kind: a.kind, rate: a.rate, endAt: a.endAt } : null);
   }
   const land = tr.land();
   return { ev, trace, simBoth, shownBoth, land, names: land.tricks.map((t) => t.name) };
@@ -76,7 +80,7 @@ test('one axis: on 3.2 s, up then left waits: the flip keeps its rate, the spin 
   assert.equal(done.name, 'BACKFLIP');
   assert.equal(starts.length, 2);
   const gap = starts[1].t - done.t;
-  assert.ok(gap >= TRICK.AXIS_GAP - 1e-6 && gap <= TRICK.AXIS_GAP + DT + 1e-6, `gap ${gap.toFixed(3)}`);
+  assert.ok(gap >= GAP - 1e-6 && gap <= GAP + RDT + 1e-6, `gap ${gap.toFixed(3)}`);
   assert.deepEqual(names, ['BACKFLIP', 'FS 180']); // (flip pace, about 350 deg/s: the flip takes longer, so the spin after it is a half turn)
   assert.ok(Math.abs(land.e) < 1e-6, `landing error ${land.e}`);
 });
@@ -116,11 +120,11 @@ test('one axis: a flick within AXIS_GAP of a flip\'s end waits out the gap; one 
   const soon = run(3.2, [{ dir: 'up', at: 0.1 }, { dir: 'left', at: td + 0.04 }]);
   assert.equal(of(soon.ev, 'trick-queued').length, 1);
   const s1 = of(soon.ev, 'trick-start')[1];
-  assert.ok(s1.t - td >= TRICK.AXIS_GAP - 1e-6 && s1.t - td <= TRICK.AXIS_GAP + DT + 1e-6, `started ${(s1.t - td).toFixed(3)} after`);
+  assert.ok(s1.t - td >= GAP - 1e-6 && s1.t - td <= GAP + RDT + 1e-6, `started ${(s1.t - td).toFixed(3)} after`);
   const late = run(3.2, [{ dir: 'up', at: 0.1 }, { dir: 'left', at: td + 0.15 }]);
   assert.equal(of(late.ev, 'trick-queued').length, 0);
   const s2 = of(late.ev, 'trick-start')[1];
-  assert.ok(s2 && s2.t - (td + 0.15) <= DT + 1e-6, `started ${s2 && (s2.t - td).toFixed(3)} after the flip`);
+  assert.ok(s2 && s2.t - (td + 0.15) <= RDT + 1e-6, `started ${s2 && (s2.t - td).toFixed(3)} after the flip`);
   assert.equal(soon.simBoth + soon.shownBoth + late.simBoth + late.shownBoth, 0);
 });
 

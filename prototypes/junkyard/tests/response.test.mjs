@@ -13,7 +13,8 @@ import { POSEANIM as _POSEANIM } from '../src/config.js';
 // the pose animator falls back); the pose animator has its own gates in tests/poseAnim.test.mjs
 _POSEANIM.ON = false;
 
-const LIP = 16.94; // the first Sister (BFS1) on `main`: the lip, no pop; the air is 2.27 s
+const LIP = 16.88; // the first Sister (BFS1) on `main`: the lip, no pop; the air is 2.26 s (feel pass S1: the lip is at 16.892, was 16.942, as
+// clean landings before it keep their speed; 16.88 on the 60 fps frame clock keeps every row's time to the landing as before)
 const SNOW = 14.4; // plain snow before it
 const AIR = LIP + 0.36;
 const TAP_UP = 70; // the modelled tap's lift (ms)

@@ -1,6 +1,7 @@
 // The chase camera: follows the direction of travel, never the board, so spins and flips never turn the view.
 // Three poses, riding, air and rail (rails, pipes and the tow), blended over CAMERA.BLEND seconds. On a rail it
-// swings 25 degrees toward the open side of the park and looks 8 m ahead along the rail.
+// swings 25 degrees toward the open side of the park and looks 8 m ahead along the rail. On the way to a rail (feel
+// pass R2, CAMERA.RAIL_APPROACH) it swings a little, rises and aims toward the rail so the rail is not behind the rider.
 // Position follows with a POS_HALF_LIFE half-life and the facing with DIR_HALF_LIFE. It stays MIN_CLEARANCE
 // above the snow or box top beneath it, rises (up to RISE_MAX) when a box hides the rider, dips on landing,
 // and widens the lens with speed. Over a quarter pipe it holds its position on the centre side and only tilts
@@ -41,6 +42,7 @@ export function createChaseCamera(camera) {
     blend: 0, // 0 = riding pose, 1 = air pose
     rail: 0, // 0..1 weight of the rail pose
     swing: 0, // smoothed swing angle
+    approach: 0, apHold: 0, apX: 0, apY: 0, apZ: 0, // feel pass R2: 0..1 weight of the rail approach, its hold (s) and the rail point it frames (park axes)
     rise: 0,
     dip: 0, dipT: 1,
     fovBase: CAMERA.FOV_LANDSCAPE,
@@ -55,14 +57,14 @@ export function createChaseCamera(camera) {
     sink: 0, sinkV: 0, // flow: landing sink spring (m, m/s)
     coil: 0, popT: 9, // animation plan A1: the duck's charge (smoothed), and the time since a pop's take-off
   };
-  const want = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const want = new THREE.Vector3(), tmp = new THREE.Vector3(), _ap = new THREE.Vector3();
 
   function travelYaw(r) { return r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading; }
 
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.into = 0; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.into = 0; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
     onLand(drop = 0, { portrait = st.portrait } = {}) {
       const F = CAMERA.FLOW;
@@ -130,9 +132,16 @@ export function createChaseCamera(camera) {
         dist *= (1 + (F.DIST_SLOW + (F.DIST_FAST - F.DIST_SLOW) * st.dsp - 1) * (1 - rb)) * st.close;
       }
       const height = (RIDE.height + (AIR.height - RIDE.height) * b) * (1 - rb) + CAMERA.RAIL.height * rb;
-      // swing toward the open side of the park (the centre line), on rails and the tow
+      // feel pass R2: a rail ahead (the view's railAhead) eases the approach weight up; the rail pose takes over at the lock
+      const RA = CAMERA.RAIL_APPROACH, ra = r.railAhead;
+      if (RA && ra && r.mode !== 'GRIND' && ra.eta <= RA.TIME) { st.apHold = RA.HOLD; st.apX = ra.mx; st.apY = ra.my; st.apZ = ra.mz; } else st.apHold -= dt;
+      const apT = RA && r.mode !== 'GRIND' && st.apHold > 0 ? 1 : 0;
+      st.approach += (apT - st.approach) * (RA ? follow(RA.HL, dt) : 1);
+      const ap = RA ? smooth(st.approach) * (1 - rb) : 0;
+      // swing toward the open side of the park (the centre line), on rails and the tow, and on a rail approach
       const open = r.x > 0 ? -1 : 1; // which way the centre lies, as a turn direction (+1 = to the right)
-      const swingT = r.mode === 'GRIND' ? CAMERA.RAIL.swing * open * Math.sign(Math.cos(st.yaw) || 1) : 0;
+      const side = open * Math.sign(Math.cos(st.yaw) || 1);
+      const swingT = r.mode === 'GRIND' ? CAMERA.RAIL.swing * side : ap > 0 ? RA.SWING * side * ap : 0;
       st.swing += (swingT - st.swing) * follow(0.3, dt);
       const dx = Math.sin(yawV), dz = Math.cos(yawV);
       const sx = Math.sin(yawV - st.swing), sz = Math.cos(yawV - st.swing);
@@ -191,6 +200,7 @@ export function createChaseCamera(camera) {
         cx = fx - sx * dist; cz = fz - sz * dist;
         cy = fy + height + st.dip - CAMERA.DROP_DIP * st.drop;
       }
+      if (ap > 0) cy += RA.RISE * ap; // feel pass R2: over the rider's figure to the rail
       // a box between camera and rider: rise until the line clears it (up to RISE_MAX)
       let need = 0;
       for (let i = 1; i < 8; i++) {
@@ -253,6 +263,7 @@ export function createChaseCamera(camera) {
         const bs = b * b * (3 - 2 * b); // eased, so the aim's lift starts and ends without a step in rate
         const up = F.HIP + F.LOOK_RAISE + F.AIM_AIR * bs * (1 - rb) + ah * Math.tan(tilt) * (1 - rb) - st.sink + absorb;
         tmp.set(dx * ah, up * (1 - rb) + CAMERA.LOOK_UP * rb, -dz * ah);
+        if (ap > 0) tmp.lerp(_ap.set(st.apX - fx, st.apY - fy, -(st.apZ - fz)), RA.AIM * ap); // feel pass R2: toward the rail
         if (!st.lookInit || !st.lookFlow) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(F.AIM_HL, dt));
         tmp.set(fx + st.look.x, fy + st.look.y, -fz + st.look.z);
         camera.lookAt(tmp);
@@ -263,6 +274,7 @@ export function createChaseCamera(camera) {
           const L = new THREE.Vector3(r.landing.x, r.landing.y + CAMERA.LOOK_UP, -r.landing.z);
           tmp.lerp(L, CAMERA.AIR.toLanding * b);
         }
+        if (ap > 0) tmp.lerp(_ap.set(st.apX, st.apY, -st.apZ), RA.AIM * ap); // feel pass R2: toward the rail
         if (st.lookFlow || !st.lookInit) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(0.08, dt));
         camera.lookAt(st.look);
       }

@@ -19,7 +19,8 @@ export function createDiamondSense(emit, runs = DIAMOND_RUNS) {
     step(r, ox, oy, oz) {
       const air = r.mode === AIR;
       if (air && !st.wasAir) {
-        st.run = runs.find((d) => d.via === r.takeoffFrom) || null;
+        // (target layer 2.6: a run with no kicker, `via: null`, is armed by a take-off within arm.r of arm.at)
+        st.run = runs.find((d) => (d.via != null ? d.via === r.takeoffFrom : !!d.arm && Math.hypot(r.x - d.arm.at[0], r.z - d.arm.at[1]) <= d.arm.r)) || null;
         st.next = 0; st.n = 0;
       }
       st.wasAir = air;

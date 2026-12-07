@@ -14,7 +14,7 @@ export const ALLOC_KB_PER_STEP = 14;
 
 export function allocPerStep({ line = 'main', steps = 18000 } = {}) {
   const rider = createRider({ spawn: SPAWN }), auto = createAutopilot({ line, railPops: true, tricks: true }), score = createScore();
-  let seen = 0, bytes = 0;
+  let seen = 0, bytes = 0, zMax = -Infinity;
   for (let i = 0; i < steps; i++) {
     const input = auto.input(rider); // the autopilot's own garbage is left out
     let last = process.memoryUsage().heapUsed;
@@ -24,8 +24,11 @@ export function allocPerStep({ line = 'main', steps = 18000 } = {}) {
     const h = process.memoryUsage().heapUsed;
     if (h > last) bytes += h - last;
     last = h;
+    if (rider.z > zMax) zMax = rider.z;
   }
-  return { kbPerStep: bytes / steps / 1024, z: rider.z };
+  // (feel pass S1: a clean landing keeps its speed, so the ride can finish inside the 18,000 steps and be lifted back to
+  // the summit: the furthest point reached is the check, not where the rider stands at the end)
+  return { kbPerStep: bytes / steps / 1024, z: zMax };
 }
 
 test(`rider and score allocate at most ${ALLOC_KB_PER_STEP} KB a fixed step on the main line`, () => {

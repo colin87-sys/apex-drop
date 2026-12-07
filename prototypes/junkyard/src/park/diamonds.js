@@ -1,15 +1,8 @@
 // The diamond run: a short tunnel of diamond-shaped frames standing on a kicker's lip, flown through at take-off.
 // Pure data and geometry: no three.js, no sim.
 //
-// Where it comes from: the owner's Shredders recording (12-06-2026 17:38, at about 0:05 to 0:08). A stack of four
-// pink and blue diamond frames (squares turned 45 degrees) stands on the lip of a big park kicker; the rider flies
-// through all four in the first half second of the air, at about 44 mph. Measured from the frames: the frame's outer
-// width is about the kicker's width (8 m here), the opening about five times a crouched rider's height, four frames
-// about 2 m apart, the bottom corner below the lip, so the rider passes through the lower middle of the opening.
-// The frame mesh is not in the extracted game files, so the look is built in code (src/render/diamonds.js).
-//
-// Where it stands (owner feedback 2026-12-06: bigger, and in open land, not among other features): on the Luge
-// kicker (LUK1), the yard line's kicker with the fewest features around it, the open run-out of the Luge.
+// The runs are data of the chosen map (src/park/targets/: the Yard's DR-LU1 is in targets/junkyard.js); a map with
+// none has an empty list, so no other map draws or senses the Yard's frames.
 //
 // How it scores follows Shredders' line gates (cpp2il: Lirp.LineGateResponse has gate types Start, Checkpoint, End
 // and an index; Lirp.Gate.CheckGate(nextPosition, lastPosition) tests the step's segment against the gate's plane):
@@ -17,19 +10,11 @@
 // crossing its plane, in order, and the run pays its bonus only when every frame was threaded in that one air.
 //
 // px across (+ right), pz down the hill. Each frame is [pz, px, y]: its centre, `y` in the park's own y (not over the
-// snow). `yaw` turns the frames to face the flight (radians, + toward +px): the Luge kicker throws the rider about
-// 18 degrees right. Fitted to the yard line's three flights off the kicker: no pop, a plain pop and a PERFECT POP;
-// all three thread every frame (tests/diamonds.test.mjs keeps that true).
+// snow). `yaw` turns the frames to face the flight (radians, + toward +px). A run with `via: null` and an `arm`
+// ({ at: [px, pz], r }) is armed by a take-off within r m of `at` (plan 2.6: a take-off off natural snow).
+import { DIAMOND_RUNS } from './targets/index.js';
 
-export const DIAMOND_RUNS = [
-  {
-    id: 'DR-LU1', name: 'Luge diamonds', via: 'LUK1', label: 'DIAMOND RUN',
-    yaw: 0.31,
-    frames: [[1471, -80.84, -386.6], [1473, -80.21, -386.1], [1475, -79.57, -385.8], [1477, -78.91, -385.7]],
-    R: 3.5, // m: the opening's half-diagonal (centre to an inside corner); the sensor's diamond
-    tube: 0.7, // m: the frame's band (a pink stripe outside a blue one), drawn outside R
-  },
-];
+export { DIAMOND_RUNS };
 
 /** The rider's centre is feet + this (as a ring's, src/park/objects.js OBJ.CENTRE). */
 export const DIAMOND_CENTRE = 0.8;

@@ -63,7 +63,13 @@ export function createFlowLayer() {
     step(dt, inp) {
       const mode = inp.mode;
       if (mode !== st.mode) {
-        if (mode === 'air') { enter('pop'); st.turning = (inp.turn || 0) > F.TURN_AT; st.airT = 0; st.s0 = Math.min(st.s, F.POP_START); }
+        if (mode === 'air') {
+          enter('pop'); st.turning = (inp.turn || 0) > F.TURN_AT; st.airT = 0; st.s0 = Math.min(st.s, F.POP_START);
+          // the pop starts at the take-off, not at the frame before it: on the first air frame only the air shown so far
+          // (airSince) moves the springs, so a 30 fps frame that straddles the lip does not draw the pop up to a frame
+          // ahead of a 120 fps one (tests/riderFlow J33)
+          if (inp.airSince != null) dt = Math.min(dt, Math.max(0, inp.airSince));
+        }
         else if (mode === 'ride' && st.mode === 'air' && st.phase !== 'absorb') enter('ride');
         else if (mode === 'off') enter('ride');
         st.mode = mode;

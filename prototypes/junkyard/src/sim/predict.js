@@ -4,7 +4,7 @@
 // Pure: no three.js, no DOM.
 import { AIR } from '../config.js';
 import { PARAMS } from '../park/layout.js';
-import { groundAt, snowAt } from '../park/terrain.js';
+import { groundAt, snowAt, setRoofRef } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
 import { railsNear, nearestOnRail, railAt, RAIL_Q_BY_ID } from './railQuery.js';
 import { bodyInside } from './collide.js';
@@ -15,6 +15,8 @@ const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
 // play assist (glacier only: layout/glacier/play.js): wider lock windows, and per-rail overrides; null on map 1
 const PL = PARAMS?.play?.railLock || null, PLF = PARAMS?.play?.features || null;
 const PCH = PARAMS?.play?.choose || null;
+// PARAMS.railNearest (a real map that keeps the engine's own windows, no play layer): of the rails inside the window the one nearest the rider (3-D distance to its contact line; ties: the smaller heading difference) locks, not the first in the list. Off elsewhere.
+const NEAREST = !!PARAMS?.railNearest;
 const COS_PL = PL ? Math.cos(PL.angle) : COS_LOCK;
 // (rail query outputs in their own literal shapes holding doubles: see _ra in rider.js)
 const _n = { s: 0.5, d: 0.5, y: 0.5 }, _a = { x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 }, _near = [];
@@ -59,8 +61,9 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
     // play assist (choose): of the rails inside the window the best fit locks (lateral offset, heading error, height, the aimed one first), not the first in the list
-    if (!PCH) return { q, s: n.s, dir };
-    const sc = lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT);
+    if (!PCH && !NEAREST) return { q, s: n.s, dir };
+    // (nearest: the 3-D distance in 0.05 m steps, so at a crossing, where the distances tie, the rail the heading matches better wins)
+    const sc = PCH ? lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT) : Math.floor(hyp(n.d, dy) / 0.05) * 0.05 + 0.04 * Math.acos(Math.min(1, Math.abs(c))) / 1.5708;
     if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; }
   }
   return best;
@@ -75,10 +78,19 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
  * step; the result's `hit` is the first one met, { id, cls, time, x, y, z }, or null (the landing is still computed
  * as if it were passed through).
  */
-export function predictAir(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false } = {}) {
+// E6 (a map with roofs, PARAMS.meshRoofs): the rider reads a roof's top as ground only up to its feet plus a step, the reference set each step from its height then;
+// the predicted path advances that reference the same way, step by step, and gives the caller's back at the end (null: a map with no roofs, nothing to do)
+const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null;
+export function predictAir(s, opts = {}) {
+  if (ROOF_STEP === null) return predictPath(s, opts);
+  const keep = setRoofRef(Infinity);
+  try { return predictPath(s, opts); } finally { setRoofRef(keep); }
+}
+function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false } = {}) {
   let { x, y, z, vx, vy, vz } = s;
   let t = 0, maxAbove = 0, hit = null;
   while (t < maxTime) {
+    if (ROOF_STEP !== null) setRoofRef(y + ROOF_STEP);
     const nx = x + vx * dt, nz = z + vz * dt;
     const nvy = vy - gravity * dt;
     const ny = y + (vy + nvy) * 0.5 * dt;

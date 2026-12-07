@@ -62,15 +62,26 @@ export function writeSave(data, storage = globalThis.localStorage) {
 }
 
 /** The part of the save one map owns: map 1 keeps today's fields on the save itself (its shape never changes); the glacier
- *  keeps { best, spots, tags } in save.maps.glacier, created on first use. Hints and settings stay shared. */
+ *  keeps { best, spots, tags } in save.maps.glacier (and every other map in save.maps.<id>), created on first use. Hints and settings stay shared. */
 export function progressOf(save, mapId) {
-  if (mapId !== 'glacier') return save;
+  if (mapId === 'junkyard' || !mapId) return save;
   const maps = (save.maps = save.maps && typeof save.maps === 'object' ? save.maps : {});
-  const g = (maps.glacier = maps.glacier && typeof maps.glacier === 'object' ? maps.glacier : {});
+  const g = (maps[mapId] = maps[mapId] && typeof maps[mapId] === 'object' ? maps[mapId] : {});
   if (!(g.best > 0)) g.best = 0;
   g.spots = g.spots && typeof g.spots === 'object' ? g.spots : {};
   g.tags = Array.isArray(g.tags) ? g.tags : [];
   return g;
+}
+/**
+ * The target layer's part of one map's progress (TARGET_LAYER_PLAN.md 2.3 and 2.5), created on first use:
+ * { found: { hiddenId: true }, arcs: { arcId: true } } (an arc done once, for the finish card's count).
+ */
+export function targetsOf(save, mapId) {
+  const p = progressOf(save, mapId);
+  const t = (p.targets = p.targets && typeof p.targets === 'object' ? p.targets : {});
+  t.found = t.found && typeof t.found === 'object' ? t.found : {};
+  t.arcs = t.arcs && typeof t.arcs === 'object' ? t.arcs : {};
+  return t;
 }
 /** Bank `total` as this map's best if it is higher; true when it was. */
 export function recordBest(save, mapId, total) {
@@ -150,6 +161,9 @@ export function createShell(hud, { title = true, save = loadSave(), onMaps = nul
     best(total) { if (recordBest(save, MAP_ID, total)) { setBest(); writeSave(save); } },
     spot(id) { const p = progress(); if (!p.spots[id]) { p.spots[id] = true; writeSave(save); } },
     tag(id) { const p = progress(); if (!p.tags.includes(id)) { p.tags.push(id); writeSave(save); } },
+    /** The target layer: a hidden target found, an arc done (both once ever, saved). */
+    found(id) { const t = targetsOf(save, MAP_ID); if (!t.found[id]) { t.found[id] = true; writeSave(save); } },
+    arc(id) { const t = targetsOf(save, MAP_ID); if (!t.arcs[id]) { t.arcs[id] = true; writeSave(save); } },
     /** Every frame while playing: which hints show, and where the TAP ring sits (screen px, or null). */
     update({ mode, zoneAhead, ring, busy = false }) {
       const st = hints.state({ mode, zoneAhead });

@@ -9,6 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fullReport, groundReport, baselineOf } from '../tests/jank.mjs';
+import * as CONFIG from '../src/config.js';
+
+// the conditions of the tests that read the files (tests/flowOff.test.mjs J34, tests/trickOff.test.mjs J51): the old clip
+// animator (POSEANIM off), and the flow layer off (J34) or the trick layer off (J51)
+CONFIG.POSEANIM.ON = false;
+if (process.argv.includes('--trick')) CONFIG.TRICKLAYER.ON = false; else CONFIG.FLOWLAYER.ON = false;
 
 const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), `../tests/fixtures/${process.argv.includes('--trick') ? 'jank-baseline-flow' : 'jank-baseline'}.json`);
 const base = baselineOf(fullReport(), groundReport());
