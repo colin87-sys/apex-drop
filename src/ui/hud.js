@@ -272,8 +272,8 @@ export class ApexHud {
         <!-- FIRST-SECONDS QUICK CONTROL HINT (auto-fades once riding) -->
         <div id="apx-live-hint" class="apx-live-hint">
           <span>SLIDE / <kbd>A</kbd><kbd>D</kbd> CARVE</span>
-          <span>SWIPE UP / <kbd>SPACE</kbd> JUMP &amp; GRAB</span>
-          <span><kbd>Q</kbd> SMART SWAP</span>
+          <span>TAP / <kbd>SPACE</kbd> JUMP</span>
+          <span>AIR: SWIPE &amp; HOLD TO SPIN OR FLIP · LET GO TO LAND</span>
         </div>
 
         <!-- BOTTOM RIGHT: Riders Republic Italic KM/H Speedometer + Nitro Boost -->
@@ -381,15 +381,16 @@ export class ApexHud {
             <div class="apx-controls-bar apx-controls-desktop">
               <span><kbd>A/D</kbd> Carve &amp; Spin</span>
               <span><kbd>W/S</kbd> Flip / Wing Pitch</span>
-              <span><kbd>Hold S</kbd> Butter/Wheelie</span>
-              <span><kbd>Space</kbd> Jump/Grab</span>
+              <span><kbd>Space</kbd> Jump · <kbd>J</kbd> Grab</span>
+              <span><kbd>Hold S</kbd> Butter/Tuck</span>
               <span><kbd>Shift</kbd> Nitro</span>
               <span><kbd>Q</kbd> Smart Swap</span>
               <span><kbd>F</kbd> APEX</span>
             </div>
             <div class="apx-controls-bar apx-controls-mobile">
-              <span><strong>1 Finger</strong> Steer &amp; Pitch</span>
-              <span><strong>2nd Finger</strong> Auto-Nitro / Tap Jump</span>
+              <span><strong>Slide</strong> Carve · <strong>Tap / Swipe Up</strong> Jump</span>
+              <span><strong>Air</strong> Swipe &amp; hold to spin or flip · let go to land</span>
+              <span><strong>2nd Finger</strong> Nitro (ground) · Grab (air)</span>
               <span><strong>Swap</strong> Pill · Slide Dock · Tap Radar</span>
             </div>
 
