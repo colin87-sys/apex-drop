@@ -46,7 +46,10 @@ import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { toLocal, toWorldFrame } from './park/footprints.js';
-import { createShell, loadSave, writeSave, progressOf } from './ui/shell.js';
+import { createShell, loadSave, writeSave, progressOf, targetsOf } from './ui/shell.js';
+import { FOUND } from './sim/targets.js';
+import { ARC_COUNT } from './park/targets/guides.js';
+import { HIDDEN } from './park/targets/index.js';
 import { MAP_ID } from './park/map.js';
 import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
@@ -164,6 +167,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const peakXY = { x: null, y: null, dir: 0 };
   const landCircle = createLandCircle(scene, { colour: skin.secondary }); // the LAND circle on the snow (its moving ring in the skin's secondary)
   const barCtl = createBarController();
+  // the target layer (TARGET_LAYER_PLAN.md 2.3, 2.5): hidden targets found before pay AGAIN, not FIRST; the finish card
+  // counts the arcs ever done on this map
+  for (const id of Object.keys(targetsOf(save, MAP_ID).found)) FOUND.add(id);
+  const ARC_TOTAL = ARC_COUNT;
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
@@ -428,7 +435,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function finishCard() {
     const c = score.lastFinish || score.finishCard();
     const tb = tags ? tagsByLane() : {};
-    return { ...c, tags: Object.keys(tb).length ? tb : null };
+    const t = targetsOf(save, MAP_ID);
+    const arcs = ARC_TOTAL ? `ARCS ${Object.keys(t.arcs).length}/${ARC_TOTAL}${HIDDEN.length ? `  ·  FOUND ${Object.keys(t.found).length}/${HIDDEN.length}` : ''}` : null;
+    return { ...c, tags: Object.keys(tb).length ? tb : null, arcs };
   }
   function tagsByLane() {
     const out = {};
@@ -615,6 +624,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'grade') { if (!beat) hud.grade(o.grade); }
       else if (o.type === 'style') { if (!beat) mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap' || o.type === 'slalom' || o.type === 'diamond-run') hud.stamp(o.label);
+      else if (o.type === 'hidden') { hud.stamp(o.label); sfx.play('hidden'); if (game.playing) shell.found(o.id); } // the target layer
+      else if (o.type === 'arc') { if (game.playing) shell.arc(o.id); }
       else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');

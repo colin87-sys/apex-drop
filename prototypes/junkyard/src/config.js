@@ -1414,6 +1414,27 @@ export const OBJECTS = {
   GOLD: { MUL: 2.5, SEP_MIN: 2.7, SEP_MIN_ARC: 2.4, MAGNET: 0.6, HOLE: 1.5, METER: 0.1 },
 };
 
+// The target layer (fun-research/TARGET_LAYER_PLAN.md v2, section 2.2): token arcs on the other maps, named gaps
+// with a guide, hidden targets and thread-through lines. The data is in src/park/targets/; the sensors in
+// src/sim/targets.js; the looks in src/render/targets.js.
+// ARC: an arc's 5 tokens SPACING m apart (3.2 on a flight of 26 m or more, 2.8 from 20 m, 2.4 under), each H_MIN to
+//   H_MAX m over the snow, between FRAC of the flight; two arcs on one line LINE_APART m apart (or a kicker between),
+//   at most PER_MIN_MAX arcs a minute on a line ride (the Yard's densest lane has 1.53).
+// GAP_GUIDE: the dashed guide of a named gap shows to a rider within SHOW_FROM m of the lip, LANE m of the kicker's
+//   axis and CONE degrees of its heading: DASHES dashes on a parabola from the lip to the landing mark, its apex
+//   APEX_K x the span over the chord (APEX_MIN to APEX_MAX m); a ring of chevrons MARK_R m round the mark and a flag
+//   FLAG_H m tall by the lip. SIDE: a `reach` gap's landing within SIDE m of the kicker's axis.
+// HIDDEN: found within R m in plan (and 3 m in height); FIRST points the first time ever, AGAIN on a later run (once
+//   a run); at least OFF_ROUTE m from every run line.
+// LINE: a gate step pays GATE + GATE_SET x (n - 1), the whole line CLEAN + PER_STEP x its steps; a gate counts
+//   crossed at most MAX_ABOVE m over the snow.
+export const TARGETS = {
+  ARC: { N: 5, SPACING: [2.4, 3.2], H_MIN: 3.5, H_MAX: 25, FRAC: [0.15, 0.8], LINE_APART: 250, PER_MIN_MAX: 1.6 },
+  GAP_GUIDE: { SHOW_FROM: 70, LANE: 6, CONE: 40, DASHES: 14, APEX_K: 0.25, APEX_MIN: 4, APEX_MAX: 20, MARK_R: 5, FLAG_H: 4, SIDE: 10, FADE: 1 },
+  HIDDEN: { R: 2.5, DY: 3, FIRST: 2000, AGAIN: 200, OFF_ROUTE: 28 },
+  LINE: { GATE: 150, GATE_SET: 50, CLEAN: 500, PER_STEP: 100, MAX_ABOVE: 15 },
+};
+
 // Transfers (junkyard-proto/v2-natural/FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 4.2 rule T7, stage N3): an air off a
 // kicker, a lip, a roof or a quarter that lands straight on a rail (not a hop-on, not rail to rail). Scored in
 // src/sim/score.js as POINTS x (1 + air / AIR_DIV), family `jib`; a PERFECT POP onto a rail whose `transfer.tier` is

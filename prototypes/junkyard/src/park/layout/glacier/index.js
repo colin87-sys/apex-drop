@@ -4,6 +4,7 @@
 // (the module evaluates on every load). Plan: /mnt/project-files/glacier-faithful/PLAN.md.
 import { MAP_ID as CHOSEN } from '../../map.js';
 import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
+import { TARGET_GAPS } from '../../targets/glacier.js';
 import { build, rotOf, GATE_ORDER } from './build.js';
 import { RUN_LINES } from './data/lines.real.js';
 import { ZONE_IDENTITY as ZI } from './identity.js';
@@ -77,7 +78,9 @@ export const ZONE_IDENTITY = ZI;
 
 // ---- the features ----
 export const KICKERS = B.KICKERS;
-export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], STAIRS = [], BONKS = [], GAPS = [];
+export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], STAIRS = [], BONKS = [];
+// the named gaps (`reach` form) of the target layer (src/park/targets/glacier.js, TARGET_LAYER_PLAN.md 3.1)
+export const GAPS = TARGET_GAPS;
 export const RAILS = B.RAILS;
 export const TAG_SPOTS = [], GRAFFITI = [], LINE_TAGS = [], SCENERY_BOXES = [], SCENERY_CABLES = [], PAINT_LINES = [], PAINT_PATHS = [], STAIR_PROPS = [];
 export const GARDEN_DECK = null;

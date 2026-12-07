@@ -76,6 +76,17 @@ export function progressOf(save, mapId) {
   g.tags = Array.isArray(g.tags) ? g.tags : [];
   return g;
 }
+/**
+ * The target layer's part of one map's progress (TARGET_LAYER_PLAN.md 2.3 and 2.5), created on first use:
+ * { found: { hiddenId: true }, arcs: { arcId: true } } (an arc done once, for the finish card's count).
+ */
+export function targetsOf(save, mapId) {
+  const p = progressOf(save, mapId);
+  const t = (p.targets = p.targets && typeof p.targets === 'object' ? p.targets : {});
+  t.found = t.found && typeof t.found === 'object' ? t.found : {};
+  t.arcs = t.arcs && typeof t.arcs === 'object' ? t.arcs : {};
+  return t;
+}
 /** Bank `total` as this map's best if it is higher; true when it was. */
 export function recordBest(save, mapId, total) {
   const p = progressOf(save, mapId);
@@ -156,6 +167,9 @@ export function createShell(hud, { title = true, save = loadSave(), onSpawns = n
     best(total) { if (recordBest(save, MAP_ID, total)) { setBest(); writeSave(save); } },
     spot(id) { const p = progress(); if (!p.spots[id]) { p.spots[id] = true; writeSave(save); } },
     tag(id) { const p = progress(); if (!p.tags.includes(id)) { p.tags.push(id); writeSave(save); } },
+    /** The target layer: a hidden target found, an arc done (both once ever, saved). */
+    found(id) { const t = targetsOf(save, MAP_ID); if (!t.found[id]) { t.found[id] = true; writeSave(save); } },
+    arc(id) { const t = targetsOf(save, MAP_ID); if (!t.arcs[id]) { t.arcs[id] = true; writeSave(save); } },
     /** Every frame while playing: which hints show, and where the TAP ring sits (screen px, or null). */
     update({ mode, zoneAhead, ring, busy = false }) {
       const st = hints.state({ mode, zoneAhead });

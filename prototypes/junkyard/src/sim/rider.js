@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
+import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK, TARGETS } from '../config.js';
 import { deflect, knockOf, freeGraze } from './deflect.js';
 import { pathMiss, predictScore } from './approachPredict.js';
 import { barLayout } from './timingBar.js';
@@ -44,6 +44,16 @@ const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
 const BOX_BY_ID = Object.fromEntries(SOLIDS.map((b) => [b.id, b]));
 const GAP_BY_RAIL = Object.fromEntries(GAPS.filter((g) => g.to).map((g) => [g.from, g]));
 const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
+/**
+ * The target layer's `reach` gap (TARGET_LAYER_PLAN.md 2.4): a landing at (x, z) in the frame of its kicker, `along`
+ * its heading from the lip and `side` across it, is at least `reach` m along and within `side` m of the axis.
+ */
+export function reachHit(gp, x, z) {
+  const k = KICKER_BY_ID[gp.from];
+  if (!k) return false;
+  const rot = ((k.rot || 0) * Math.PI) / 180, sn = Math.sin(rot), cs = Math.cos(rot), dx = x - k.c[0], dz = z - k.c[1];
+  return dx * sn + dz * cs >= gp.reach && Math.abs(dx * cs - dz * sn) <= (gp.side ?? TARGETS.GAP_GUIDE.SIDE);
+}
 /** Did a landing at pz z from kicker `id` come down inside that kicker's landing zone (`land`)? */
 export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(k && k.land && z >= k.land[0] && z <= k.land[1]); };
 // the rail query outputs: their own literal shapes holding doubles (a bare {} shares V8's map transitions with every other {} that
@@ -1203,6 +1213,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       else if (gp.over) hit = surface === 'snow' && r.z > BOX_BY_ID[gp.over].pz1;
       else if (gp.past !== undefined) hit = surface === 'snow' && r.z > gp.past;
       else if (gp.onto) hit = surface === gp.onto;
+      else if (gp.reach !== undefined) hit = surface === 'snow' && reachHit(gp, r.x, r.z);
       if (hit) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     }
     r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;

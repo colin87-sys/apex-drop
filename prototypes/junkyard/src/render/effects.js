@@ -8,6 +8,7 @@ import { WOBBLE_IDS } from './props/builder.js';
 import { createObjectFx, objectPivot } from './props/objects.js';
 import { createJunkMaterial } from './junk.js';
 import { createDiamondFx } from './diamonds.js';
+import { createTargetFx } from './targets.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { SCENERY_BOXES } from '../park/layout.js';
 import { groundAt, surfaceAt } from '../park/terrain.js';
@@ -215,14 +216,16 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   // world objects (stage W2): knock scatter, scrap pickup, the aim halo and the hit bursts (props/objects.js)
   const objFx = createObjectFx(scene, createJunkMaterial({ name: 'Objects' }), { emit, spray, quality, gold });
   const diamondFx = createDiamondFx(scene, { emit, quality }); // the diamond run's frames (render/diamonds.js)
+  const targetFx = createTargetFx(scene, { emit }); // the target layer: gap guides and marks, hidden figures (render/targets.js)
   const fx = {
-    objFx,
+    objFx, targetFx,
     parts, ribbon, canvas, wob,
     count: () => parts.length,
     event(e, r) {
       const x = r.x, y = r.y, z = -r.z;
       objFx.event(e, r);
       diamondFx.event(e);
+      targetFx.event(e);
       if (e.type === 'land' && !e.rail && FEEL.PLUME) {
         // feel plan 4: a landing plume, more with the drop; half thrown on along the travel, then low wide puffs
         const k = Math.min(1, Math.max(0, (e.drop || 0) / FEEL.PLUME_DROP_FULL));
@@ -512,6 +515,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
 
       objFx.update(dt, r, camera);
       diamondFx.update(dt);
+      targetFx.update(dt, r);
       // wobble: a damped swing after a hit
       wob.forEach((w, i) => {
         w.t += dt;
