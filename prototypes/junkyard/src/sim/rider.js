@@ -51,6 +51,19 @@ const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
  * The target layer's `reach` gap (TARGET_LAYER_PLAN.md 2.4): a landing at (x, z) in the frame of its kicker, `along`
  * its heading from the lip and `side` across it, is at least `reach` m along and within `side` m of the axis.
  */
+/** One landing off a kicker of a chain gap (TRIPLE CROWN, the Yard lines). `run` is the rider's shared chain progress,
+ * `chain` the gap's kicker ids, `from` the kicker just flown (in `chain`), `inZone` whether it landed in its zone. The
+ * chain's first kicker landed starts it afresh, whatever another chain left before it (feel pass Y: several chains share
+ * the progress); a later kicker extends it only when what is stored is this chain's own prefix, so landing YLB1 and then
+ * joining the Fork at YLF2 is not two thirds of TINES (Codex review on PR 188). Returns true when the chain completes. */
+export function chainStep(run, chain, from, inZone) {
+  const i = chain.indexOf(from);
+  if (i > 0 && i === run.length && run.every((k, j) => k === chain[j]) && inZone) run.push(from);
+  else if (i === 0 && inZone) { run.length = 0; run.push(from); } else run.length = 0;
+  if (run.length === chain.length) { run.length = 0; return true; }
+  return false;
+}
+
 export function reachHit(gp, x, z) {
   const k = KICKER_BY_ID[gp.from];
   if (!k) return false;
@@ -1272,13 +1285,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (const gp of GAPS) {
       let hit = false;
       if (gp.chain) {
-        const c = r.run.chain, i = gp.chain.indexOf(r.takeoffFrom);
-        if (i < 0) continue;
-        // (feel pass Y: several chains share r.run.chain, so a chain's first kicker landed starts it afresh, whatever a
-        // chain left before it)
-        if (i === c.length && inLandingZone(r.takeoffFrom, r.z)) c.push(r.takeoffFrom);
-        else if (i === 0 && inLandingZone(r.takeoffFrom, r.z)) { c.length = 0; c.push(r.takeoffFrom); } else c.length = 0;
-        if (c.length === gp.chain.length) { hit = true; c.length = 0; }
+        if (!gp.chain.includes(r.takeoffFrom)) continue;
+        hit = chainStep(r.run.chain, gp.chain, r.takeoffFrom, inLandingZone(r.takeoffFrom, r.z));
       } else if (gp.from !== r.takeoffFrom) continue;
       else if (gp.over) hit = surface === 'snow' && r.z > BOX_BY_ID[gp.over].pz1;
       else if (gp.past !== undefined) hit = surface === 'snow' && r.z > gp.past;
