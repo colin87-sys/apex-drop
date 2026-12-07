@@ -78,3 +78,26 @@ export function casedTest() {
   });
 }
 export { flyKicker };
+
+/** Feel pass S2: from the centred approach (tests/railCentred.mjs), a park rail left cleanly gives back the speed at the
+ * lock; street rails (every Glacier rail is one) still brake: most of them end slower than they were locked. */
+export function railKeepTests({ minPark }) {
+  test(`S2 ${L.MAP_ID}: a park rail ends at or above its lock speed; street rails still brake`, async () => {
+    const { centred, RAILS_Q } = await import('./railCentred.mjs');
+    const { GRIND } = await import('../src/config.js');
+    assert.equal(GRIND.KEEP, true);
+    let park = 0, street = 0, streetLoss = 0;
+    const bad = [];
+    for (const q of RAILS_Q) {
+      const o = centred(q, { leave: true });
+      if (o.got !== q.id || o.vOut === undefined) continue;
+      if (q.rail.street) { street++; if (o.vOut < o.vIn - 1e-6) streetLoss++; continue; }
+      park++;
+      if (o.vOut < o.vIn - 1e-6) bad.push(`${q.id}: ${o.vIn.toFixed(2)} -> ${o.vOut.toFixed(2)} (${o.how})`);
+    }
+    console.log(`# ${L.MAP_ID}: ${park} park rails kept their lock speed; ${streetLoss} of ${street} street rails braked`);
+    assert.ok(park >= minPark, `${park} park rails`);
+    assert.deepEqual(bad, []);
+    assert.ok(streetLoss >= street * 0.9, `${streetLoss} of ${street} street rails braked`);
+  });
+}

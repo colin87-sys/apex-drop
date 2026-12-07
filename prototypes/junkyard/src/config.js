@@ -367,6 +367,7 @@ export const GRIND = {
   // street rails (PLAN-v2: 1.5). Corrections C49: a 14 m rail at 12 m/s costs about 8 km/h and a 26 m rail about
   // 16 km/h on the flat (0.6 km/h a metre); 1.9 does that, and a rail down a 18 to 22 degree stair still holds speed
   STREET_FRICTION: 1.9,
+  KEEP: true, // feel pass S2: a clean leave of a park rail (not a street rail) gives back the speed at the lock; false: off
   WALL_LOCK_SIDE: 0.9, // a wall ride catches an airborne rider this far to the side (PLAN-v2 section 6, GRIND)
   HOP_ON_RANGE: 5, // m, or HOP_ON_TIME seconds of travel when that is further
   HOP_ON_TIME: 0.4,

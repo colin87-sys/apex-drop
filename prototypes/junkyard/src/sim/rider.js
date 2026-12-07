@@ -1409,6 +1409,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       emit({ type: 'land', grade: res.grade, airTime: air, from: r.takeoffFrom, surface: q.id, x: r.x, z: r.z, speed: r.speed, e: res.e, rail: true, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...stompFields(res) });
       afterLand(res, 'rail');
     }
+    r.grind.vIn = r.speed; // feel pass S2: the speed at the lock (after the landing's grade), given back on a clean leave of a park rail
     if (bl) {
       bl.dh = wrap(bl.h - r.heading); bl.th = clamp(1.5 * Math.abs(bl.dh) / RIDE.TURN_RATE, PRED.blend, 0.5); bl.dsp = bl.sp - r.speed; // (the heading and speed the rider arrived with, less what the rail gives)
       r.lockBlend = bl; r.x += bl.ox; r.y += bl.oy; r.z += bl.oz; r.heading = wrap(r.heading + bl.dh); r.speed += bl.dsp;
@@ -1434,6 +1435,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (redirect) up = JIB.REDIRECT_UP; // a wall ride's flick down drops off it early
     if (kind === 'perfect') r.speed = clamp(r.speed * GRIND.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.speed = clamp(r.speed * th, RIDE.SPEED_MIN, RIDE.SPEED_MAX); // horizontal part of the rail speed
+    // feel pass S2: leaving a park rail cleanly (its end or a pop) gives back the speed at the lock; street rails keep braking
+    if (GRIND.KEEP && !q.rail.street && g.vIn) r.speed = clamp(Math.max(r.speed, Math.min(g.vIn, GRIND.SPEED_MAX)), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null;
     let target = null;
     if (next) {
