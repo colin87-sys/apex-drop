@@ -92,6 +92,7 @@ export const LOOK = {
   OMEGA_MAX: 520, // deg/s: faster than this a spin only leads
   LAST: 0.6, // s: the last of every air always spots the landing
   AFTER: 0.6, // s on the snow after a landing the head still holds the travel
+  RESID_MAX: 0.6, // rad: the most the look takes off for the spine's tip of the head's axes (rail fix)
   OPEN: 0.9, // rad: a switch look opens the chest this far toward the travel, the head turns the rest
   OPEN_FROM: 1.2, // rad: the travel this far off the head's line before the chest opens
   HEAD_MAX: 1.65, // rad: the head's own yaw on the chest, at most
@@ -473,7 +474,11 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // the head's yaw is not quite the sum (the spine's lean and bend tip the axes): what the last pose's head shows
       // against the sum its channels asked, taken off the ask
       riderWorld(mine, 'head', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
-      const resid = first ? 0 : wrapA(Math.atan2(-_f[2], _f[0]) - hipsYaw - (ch.x.twist + shownHeadY));
+      // (rail fix, rails only: on a rail the figure leans far over the board, the head's facing is near vertical and its yaw read is noise,
+      // which swung a switch rider's look round to the nose; the residual is only read off a head that faces out, and capped)
+      const fh = Math.hypot(_f[0], _f[2]), onRail = s.mode === 'GRIND';
+      const raw = first || (onRail && fh < 0.6) ? 0 : wrapA(Math.atan2(-_f[2], _f[0]) - hipsYaw - (ch.x.twist + shownHeadY));
+      const resid = onRail ? clamp(raw, -LOOK.RESID_MAX, LOOK.RESID_MAX) : raw;
       lookD = D; lookR = resid; lookOk = true;
       // (the head's turn is read about the chest's facing, so a look behind goes round over the shoulder, never across the back)
       extra = wrapA(D - want.twist - resid) - want.headY;
@@ -481,7 +486,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (air) {
         if (flip) w = last ? 1 : 0;
         else if (last) w = 1;
-        else w = Math.abs(D) < LOOK.CONE && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0;
+        else w = (Math.abs(D) < LOOK.CONE || (s.switch && !tr.active)) && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0; // (a switch air with no trick keeps the switch look: it used to snap back to the nose off the lip)
       } else w = s.switch || groundT < LOOK.AFTER ? 1 : 0;
       if (horiz < 0.3) w = 0;
     }

@@ -507,6 +507,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
       if (e.type === 'rail-mul') hud.note(`RAIL x${e.mul}`, 900);
       if (e.type === 'switch-up') hud.note('SWITCH-UP', 700);
+      // Throw and Hold: a spin on the rail (a throw-thumb side flick), named the way the air's are (right is BS)
+      if (e.type === 'rail-spin') { hud.note(`${e.dir === 'right' ? 'BS' : 'FS'} ${e.halves * 180} ON RAIL`, 800); haptics.pulse(8); }
       // trick depth stage 2: the ground tricks' names as they land
       if (e.type === 'press') hud.note(e.name, 900);
       if (e.type === 'ollie') hud.note(e.name, 700);

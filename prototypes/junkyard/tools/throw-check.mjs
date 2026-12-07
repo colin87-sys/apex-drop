@@ -25,6 +25,8 @@ const SP = {
   lastAir: { url: 't=136', until: 'r.mode==="AIR" && r.takeoffFrom==="LSK1" && r.airTime>=0.12' },
   rail: { url: 't=52', until: 'r.mode==="GRIND" && r.grind && r.grind.q && r.grind.q.id==="BTWR2" && r.grind.t>0.12' },
   prail: { url: 't=69', until: 'r.mode==="GRIND" && r.grind && r.grind.q && r.grind.q.id==="PLR2" && r.grind.t>0.12' },
+  kickerAuto: { url: 't=19.6', until: 'r.time >= 20.47 - 1.4', auto: true },
+  prailAuto: { url: 't=69', until: 'r.time >= 69.3', auto: true },
   prailRunIn: { url: 't=69', until: 'false', pre: 0.9, rail: 'PLR2' },
   fastSnow: { url: 't=132', until: 'r.mode==="RIDE" && !r.crouchZone && !r.kickerRun && r.speed>18 && r.time>134' },
   ball: { line: 'yard', url: 't=67', until: 'r.mode==="AIR" && r.takeoffFrom==="TPB1" && r.airTime>=0.12' }, // The ball (Top Park)
@@ -141,13 +143,35 @@ add('f-late-grab', 'lastAir: R flick right; L swipe left in the LAND block (too 
   await flickAt(h, R, -8); await untilLeft(p, 0.1); const l = await h.down(...L); await h.run(14); await swipe(l, h, 180, 34, 100); await h.run(100); await l.up(); await settle(h, p);
 }, (r) => ok(land(r) && !evOf(r, 'bail').length, `${names(r).join()} ${land(r) ? land(r).grade : ''}; grab-latch ${evOf(r, 'grab-latch').length}; refused ${refusedNot(r).join() || 'none'}`));
 
+add('kicker-switch-look', 'a switch rider into BFS2 (autopilot, no trick): stays switch, the head looks along the travel on the run-in and off the lip', 'kickerAuto', async (h, p) => {
+  await p.evaluate(() => { window.__game.rider.switch = true; });
+  h.tr = [];
+  for (let i = 0; i < 30; i++) { await h.run(60); h.tr.push(await p.evaluate(() => { const r = window.__game.rider; window.__tick(1, { dt: 1 / 60, render: true }); const v = window.__game.view; const hd = v.skeleton.bones.find((x) => /head/i.test(x.name)); hd.updateWorldMatrix(true, false); const m = hd.matrixWorld.elements; return { t: +r.time.toFixed(2), mode: r.mode, sw: r.switch, zone: !!(r.kickerRun || r.setZone), hz: +(m[8] * Math.sin(r.heading) - m[10] * Math.cos(r.heading)).toFixed(2) }; })); }
+}, (r, h) => { const g = h.tr.slice(2).filter((x) => x.mode === 'RIDE' || (x.mode === 'AIR' && x.t < 22.2)), bad = g.filter((x) => x.hz > -0.3); return ok(g.length > 5 && h.tr.every((x) => x.sw) && !bad.length, `${g.length} run-in and air samples (${g.filter((x) => x.zone).length} in the kicker's zone), switch kept ${h.tr.every((x) => x.sw)}, head along the travel ${g.length - bad.length}/${g.length} (worst ${Math.max(...g.map((x) => x.hz)).toFixed(2)}) ${process.env.VERBOSE ? JSON.stringify(h.tr) : ''}`); });
+add('rail-switch-look', 'a switch rider on PLR2 (autopilot): stays switch, the head looks along the travel on the rail', 'prailAuto', async (h, p) => {
+  await p.evaluate(() => { window.__game.rider.switch = true; });
+  h.tr = [];
+  for (let i = 0; i < 40; i++) { await h.run(100); h.tr.push(await p.evaluate(() => { const r = window.__game.rider; window.__tick(1, { dt: 1 / 60, render: true }); const v = window.__game.view; const hd = v.skeleton.bones.find((x) => /head/i.test(x.name)); hd.updateWorldMatrix(true, false); const m = hd.matrixWorld.elements; return { t: r.time, mode: r.mode, sw: r.switch, hz: m[8] * Math.sin(r.heading) - m[10] * Math.cos(r.heading) }; })); }
+}, (r, h) => { const g = h.tr.filter((x) => x.mode === 'GRIND'), bad = g.filter((x) => x.hz > -0.3); return ok(g.length > 5 && h.tr.every((x) => x.sw) && !bad.length, `${g.length} rail samples, switch kept ${h.tr.every((x) => x.sw)}, head along the travel ${g.length - bad.length}/${g.length} (worst ${Math.max(...g.map((x) => x.hz)).toFixed(2)}, -1 is straight ahead)`); });
+
+
+
+
+
+
 // ---- RAILS and WALL RIDES: the hold thumb leans, it does not pop off
 const stays = (p) => state(p);
 add(18, 'prail: L 60 px sideways in 95 ms', 'prail', async (h, p) => { const f = await h.down(...L0); await h.run(30); await swipe(f, h, 180, 60, 95, 4); await h.run(300); h.st = await state(p); await f.up(); await h.run(800); },
   (r, h) => ok(h.st.mode === 'GRIND' && /slide/i.test(h.st.style || ''), JSON.stringify(h.st)));
 add(19, 'BTWR2: L 60 px sideways in 100 ms', 'rail', async (h, p) => { const f = await h.down(...L0); await h.run(30); await swipe(f, h, 180, 60, 100, 4); await h.run(300); h.st = await state(p); await f.up(); await h.run(800); },
   (r, h) => ok(h.st.mode === 'GRIND', JSON.stringify(h.st)));
-add(20, 'prail: R flick right', 'prail', async (h, p) => { await h.run(150); await flickAt(h, R0, -8); await h.run(200); await untilTrue(p, 'r.mode==="AIR"', 800); await settle(h, p); },
+add(20, 'prail: R flick right mid-rail spins on the rail (stays on)', 'prail', async (h, p) => { h.sw0 = (await state(p)) && await p.evaluate(() => window.__game.rider.switch); await flickAt(h, R0, -8); await h.run(500); h.st = await state(p); h.sw1 = await p.evaluate(() => window.__game.rider.switch); await h.run(800); },
+  (r, h) => ok(h.st.mode === 'GRIND' && evOf(r, 'rail-spin').length === 1 && h.sw1 !== h.sw0, `mode after ${h.st.mode}, rail-spins ${evOf(r, 'rail-spin').map((e) => e.dir + ' ' + e.halves * 180).join()}, switch ${h.sw0} -> ${h.sw1}`));
+add('20b', 'prail: R flick right twice mid-rail: a 360 on the rail', 'prail', async (h, p) => { h.sw0 = await p.evaluate(() => window.__game.rider.switch); await flickAt(h, R0, -8); await h.run(120); await flickAt(h, R0, -8); await h.run(700); h.st = await state(p); h.sw1 = await p.evaluate(() => window.__game.rider.switch); await h.run(600); },
+  (r, h) => ok(h.st.mode === 'GRIND' && evOf(r, 'rail-spin').map((e) => e.halves).join() === '1,2' && h.sw1 === h.sw0, `mode after ${h.st.mode}, rail-spins ${evOf(r, 'rail-spin').map((e) => e.dir + ' ' + e.halves * 180).join()}, switch ${h.sw0} -> ${h.sw1}`));
+add('20c', 'prail: L quick swipe right (70 px in 70 ms) leans, it does not hop off', 'prail', async (h, p) => { await h.run(60); await flickAt(h, L0, 0, { len: 70, ms: 70 }); await h.run(300); h.st = await state(p); await h.run(800); },
+  (r, h) => ok(h.st.mode === 'GRIND', JSON.stringify(h.st)));
+add('20d', 'prail: R flick right in the pop zone spins off', 'prail', async (h, p) => { await untilTrue(p, 'r.railZone', 900); await flickAt(h, R0, -8); await untilTrue(p, 'r.mode==="AIR"', 300); await settle(h, p); },
   (r) => ok(names(r).some((n) => /OUT/.test(n)) || /spin/.test(evOf(r, 'trick-start').map((e) => e.kind).join()), `${names(r).join()} (${evOf(r, 'grind-end').map((e) => e.how).join()})`));
 
 // ---- SNOW and the take-off
@@ -198,7 +222,7 @@ async function stage(page, spot) {
     const tick = () => window.__tick(1, { dt: 1 / 60, render: false });
     if (spot.rail) { for (let k = 0; k < 3000 && !(r.mode === 'GRIND' && r.grind && r.grind.q && r.grind.q.id === spot.rail); k++) tick(); return { grindAt: r.time }; }
     for (let k = 0; k < 3000; k++) { if (eval(spot.until)) break; tick(); }
-    g.start();
+    if (!spot.auto) g.start();
     window.__ev0 = window.__events.length; window.__gest = []; window.__trace = [];
     const d = g.gestures.drain.bind(g.gestures);
     g.gestures.drain = () => { const ev = d(); for (const e of ev) window.__gest.push({ type: e.type, id: e.id, dir: e.dir, side: e.side, n: e.n, axis: e.axis, t: +g.rider.time.toFixed(3), mode: g.rider.mode }); return ev; };
@@ -219,7 +243,7 @@ async function open(sp, extraUrl) {
     await page.goto(url(spot), { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
     const s0 = await stage(page, spot);
-    spot = { line: spot.line, url: spot.url, until: `r.time >= ${s0.grindAt - spot.pre}` };
+    spot = { line: spot.line, auto: spot.auto, url: spot.url, until: `r.time >= ${s0.grindAt - spot.pre}` };
   }
   await page.goto(url(spot), { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });

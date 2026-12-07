@@ -67,7 +67,7 @@ export function createControl(source) {
       let stickUp = false;
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false, sled = false;
       const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
+      let switchUp = false, railSpin = null, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
       // (or just back off its lip from a lip slash, or just past a carve's top, within LATE_POP: a flick read just after
       // still pushes)
       const wr = r.mode === 'RIDE' ? r.wallRide : null;
@@ -103,6 +103,12 @@ export function createControl(source) {
           if (r.mode === 'AIR') { if (!(throwMode && e.side === 'hold')) flick = e.dir; }
           else if (r.mode === 'GRIND') {
             const rail = r.grind && r.grind.kind === 'rail';
+            // Throw and Hold on a rail (coin, 7 Dec): the hold thumb's side swipe is a lean (the slides), never a hop off; the
+            // throw thumb's side flick spins the rider ON the rail, half a turn a flick, until the rail's pop zone, where it
+            // spins him off as before
+            const side = e.dir === 'left' || e.dir === 'right' || e.dir === 'down-left' || e.dir === 'down-right';
+            if (throwMode && rail && e.side === 'hold' && (side || e.dir === 'up-left' || e.dir === 'up-right')) continue;
+            if (throwMode && rail && e.side !== 'hold' && side && !r.grind.zone) { railSpin = e.dir.includes('left') ? 'left' : 'right'; continue; }
             if (e.dir === 'down') { flipPress = rail; switchUp = rail; }
             else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
             else if (rail) flick = e.dir;
@@ -126,7 +132,7 @@ export function createControl(source) {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost, sled,
         press: source.press ? source.press() : false,
         pressDir: pd,
-        popPress, switchUp, butter, preFlick, release, pressKick, grabTap, push,
+        popPress, switchUp, railSpin, butter, preFlick, release, pressKick, grabTap, push,
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding && !(throwMode && r.mode === 'AIR') ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
