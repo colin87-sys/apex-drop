@@ -35,8 +35,9 @@ export const PARAMS = {
     // aimed: false = the C7b behaviour: the nearest rail within reach takes the rider whatever the input.
     aimed: true, aimReach: 3.0, aimAbove: 1.6, arrive: 40 * DEG, vyMin: 0.8, vyMax: 7, steerMin: 0.3, sideMin: 0.1, autoTurn: 15 * DEG },
   // a pop or the end of a rail hands the rider to the nearest other rail within 1.2 m, turning the travel to it (C7b rules 4 and 5)
-  // the next feature after a kicker is the lock-on: a take-off off a kicker whose line runs onto a rail targets that rail (sim/rider.js kickerRail; owner, 2026-12-07)
-  kickerRail: { afterRail: true, range: 14, behind: 1.0, side: 1.2, angle: 35 * DEG, above: 0.5, steerOff: 0.5, steerHold: 0.1, land: [1.0, 1.2], lift: 4, drop: 3 },
+  // (coin, 7 Dec) a kicker that throws the rider at a rail makes it the air's target: the rail whose entry is on the launch line (1 m across, 25 deg, the natural landing + 3 m at most)
+  // takes the flight, trued onto a point 1 m into it with the upward speed changed by at most 3 m/s up or 4 down; a rider off the line rides snow (sim/rider.js kickRailAim)
+  kickRail: { reach: 30, past: 3, side: 1.0, angle: 25 * DEG, into: 1.0, up: 3.0, down: 4.0 },
   bin2d: 16, // colliders and ground walls are binned in 16 m cells of (px, pz) (the other maps keep their pz strips)
 };
 
