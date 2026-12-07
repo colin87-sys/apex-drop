@@ -197,3 +197,19 @@ test('SL8: the sled model stays inside the budget: at most 800 triangles, one me
   const g = sledGeometry();
   assert.ok(g.attributes.position.count / 3 <= 800, `${g.attributes.position.count / 3} triangles`);
 });
+
+test('SL9 (check): the cooldown is 2.0 s, not the 3 s drawn outro: once it is over a slow rider can call again while the old sled is still peeling away', () => {
+  const r = atMark(1, 10); call(r);
+  run(r, () => ({}), (rr) => rr.sled.tTow >= 1.05, 4);
+  r.step(DT, { pop: true, popTap: true }); assert.equal(r.sled.state, 'outro');
+  run(r, () => ({}), (rr) => rr.sled.cooldown <= 0, 3);
+  assert.equal(r.sled.state, 'outro', 'the outro (3 s) outlasts the cooldown (2 s)');
+  // a rider who is back on the flat shelf and slow (put there: the released rider has run on 30 m or more down the slope)
+  const [x, z] = VIDEO_LINE.pts[1], [x2, z2] = VIDEO_LINE.pts[2];
+  const back = () => { r.x = x; r.z = z; r.y = groundAt(x, z); r.heading = Math.atan2(x2 - x, z2 - z); r.speed = 10; };
+  back(); for (let i = 0; i < SLED.EVERY; i++) r.step(DT, {});
+  assert.equal(r.sled.state, 'outro');
+  assert.notEqual(r.sled.reason, SLED_WHY.BUSY, 'the button shows the real reason, not the busy face');
+  back(); call(r);
+  assert.equal(r.sled.state, 'intro', `called again after the cooldown (reason ${r.sled.reason})`);
+});

@@ -44,7 +44,7 @@ export function createSledView(scene) {
   const rope = new THREE.Mesh(ropeGeo, new THREE.MeshBasicMaterial({ color: '#1B1F3B', fog: true }));
   rope.visible = false; rope.frustumCulled = false;
   scene.add(mesh, rope);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
   return {
     mesh, rope,
     /** Every frame: `r` the rider (r.sled), `view` the drawn rider ({ x, y, z, yaw }). */
@@ -61,7 +61,7 @@ export function createSledView(scene) {
         const hx = Math.sin(s.heading), hz = Math.cos(s.heading);
         a.set(s.x - hx * 1.2, s.y + 0.9, -(s.z - hz * 1.2)); // the sled's tow bar
         b.set(view.x + Math.sin(view.yaw) * 0.35, view.y + 1.15, -(view.z + Math.cos(view.yaw) * 0.35)); // the rider's hands
-        const d = a.clone().sub(b), len = d.length();
+        d.subVectors(a, b); const len = d.length(); // (no allocation per frame)
         rope.position.copy(b); rope.scale.set(1, len, 1); rope.quaternion.copy(q.setFromUnitVectors(up, d.normalize()));
       }
     },

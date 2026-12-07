@@ -63,7 +63,7 @@ export function createSled(r, host) {
     }
     return W.READY;
   }
-  function recheck() { s.reason = P ? (s.state === 'idle' ? check() : W.BUSY) : W.BUSY; s.ready = s.reason === W.READY; }
+  function recheck() { s.reason = P ? (s.state === 'idle' || s.state === 'outro' ? check() : W.BUSY) : W.BUSY; s.ready = s.reason === W.READY; } // (the outro is drawn only: once the cooldown is over the sled can be called again)
 
   function reset() {
     s.state = 'idle'; s.t = 0; s.tTow = 0; s.cooldown = 0; s.ready = false; s.why = ''; s.hn = 0; s.hi = 0; s.off = 0; step = 0;
@@ -132,7 +132,11 @@ export function createSled(r, host) {
       return;
     }
     if (s.state === 'outro') { // the sled peels away (drawn only)
-      if (input.sled) host.emit({ type: 'sled', phase: 'refuse', why: s.cooldown > 0 ? W.COOLDOWN : s.reason });
+      if (input.sled) {
+        // the cooldown (2 s) is shorter than the drawn outro (3 s): after it a press calls the sled again, as from idle
+        if (s.cooldown <= 0) { recheck(); if (s.ready) { s.state = 'intro'; s.t = 0; s.side = -1; host.emit({ type: 'sled', phase: 'call' }); return; } }
+        host.emit({ type: 'sled', phase: 'refuse', why: s.cooldown > 0 ? W.COOLDOWN : s.reason });
+      }
       s.x += Math.sin(s.heading) * s.speed * dt; s.z += Math.cos(s.heading) * s.speed * dt; s.y = groundAt(s.x, s.z);
       if (s.t >= SLED.OUTRO_TIME) { s.state = 'idle'; s.t = 0; }
     }

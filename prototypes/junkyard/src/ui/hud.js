@@ -387,7 +387,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSled = nul
   };
   // S3: the snowmobile button (Glacier only): a touch on it never reaches the gesture recogniser (as the pause button), and is one `sled` press for the step
   const sledBtn = onSled ? $('.sled') : null, sledWhy = onSled ? $('.sledwhy') : null;
-  let sledWhyT = 0;
+  let sledWhyT = 0, sledFace = '';
+  const sledLbl = sledBtn ? sledBtn.querySelector('.lbl') : null, SLED_FACES = ['ready', 'towing', 'cool'];
   if (sledBtn) {
     root.classList.add('hassled');
     sledBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSled(); });
@@ -627,9 +628,12 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSled = nul
     /** S3: the button's face from the rider's `sled` state: 'off' (greyed), 'ready', 'towing' (LET GO), 'cool' (cooldown); `why` a refusal's text, shown for 1.2 s. */
     setSled(face, why = '') {
       if (!sledBtn) return;
-      sledBtn.classList.toggle('on', face !== 'hidden');
-      for (const c of ['ready', 'towing', 'cool']) sledBtn.classList.toggle(c, face === c);
-      sledBtn.querySelector('.lbl').textContent = face === 'towing' ? 'LET GO' : 'SLED';
+      if (face !== sledFace) { // (the DOM only on a change: this runs every frame)
+        sledFace = face;
+        sledBtn.classList.toggle('on', face !== 'hidden');
+        for (const c of SLED_FACES) sledBtn.classList.toggle(c, face === c);
+        sledLbl.textContent = face === 'towing' ? 'LET GO' : 'SLED';
+      }
       if (why) { sledWhy.textContent = why; sledWhy.classList.add('show'); sledWhyT = clock + 1.2; }
       else if (sledWhyT && clock >= sledWhyT) { sledWhy.classList.remove('show'); sledWhyT = 0; }
     },

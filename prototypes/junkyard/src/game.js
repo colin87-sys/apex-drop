@@ -162,7 +162,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onSled: PARAMS?.sled ? () => { game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
@@ -299,7 +299,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // air plan S1: what the one multiplier is made of
     if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
       hud.setMulBreak(score.line ? `MULTIPLIER x${score.shownMul()} = NEW TRICKS x${+m.toFixed(2)} \u00d7 LINK x${+l.toFixed(2)}${st ? ` · STYLE +${Math.round(st * 100)}% at the bank` : ''}` : 'NO LINE OPEN'); }
-    if (!on) { gestures.drain(); loop.reset && loop.reset(); }
+    if (!on) { gestures.drain(); game.sledPress = false; loop.reset && loop.reset(); }
   }
 
   const RAIL_PAD = { up: 'NOSE', down: 'TAIL', left: 'BOARD', right: 'LIP' }; // controls plan v3: the rail pad's four words
@@ -808,7 +808,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (game.playing) hintStep();
     const tHud = performance.now();
     if (PARAMS?.sled) { // S3: the snowmobile button's face and the refusal's reason
-      const sl = rider.sled, face = !game.playing ? 'hidden' : sl.state === 'tow' ? 'towing' : sl.cooldown > 0 ? 'cool' : sl.state === 'idle' ? (sl.ready ? 'ready' : 'off') : 'towing';
+      const sl = rider.sled, face = !game.playing ? 'hidden' : sl.state === 'tow' ? 'towing' : sl.cooldown > 0 ? 'cool' : sl.state === 'idle' || sl.state === 'outro' ? (sl.ready ? 'ready' : 'off') : 'towing';
       hud.setSled(face, game.sledWhy || ''); game.sledWhy = '';
       if (face === 'ready' && !game.sledHinted) { game.sledHinted = true; try { if (!localStorage.getItem('jj-sled-hint')) { localStorage.setItem('jj-sled-hint', '1'); hud.setSled(face, 'SLOW? CALL THE SLED (T)'); } } catch (e) { /* no storage */ } }
     }
