@@ -127,7 +127,8 @@ export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
 });
 const _gz = [0, 0];
 export function govZoneAt(x, z) {
-  for (const g of GOV_ZONES) {
+  for (let i = 0; i < GOV_ZONES.length; i++) { // (indexed loops in the per-step lookups: no iterator garbage)
+    const g = GOV_ZONES[i];
     let u = x, v = z;
     if (g.fr) { toLocal(g.fr, x, z, _gz); u = _gz[0]; v = _gz[1]; }
     if (u >= g.px0 && u <= g.px1 && v >= g.pz0 && v <= g.pz1) return g;
@@ -195,7 +196,8 @@ const _cl = [0, 0];
  *  and back face). Null when no member does. */
 export function clusterMemberAt(x, z, margin = 0.25, toEnd = false) {
   let best = null, bd = margin, inside = 0;
-  for (const q of CLUSTER_Q) {
+  for (let i = 0; i < CLUSTER_Q.length; i++) {
+    const q = CLUSTER_Q[i];
     let u = x, v = z;
     if (q.fr) { toLocal(q.fr, x, z, _cl); u = _cl[0]; v = _cl[1]; }
     if (v < q.s.z0 || v > (toEnd ? q.s.z1 : q.s.lip + 1)) continue;
@@ -218,7 +220,8 @@ export function landWindow(T, vyDown = 0, d = 1) {
 
 export function kickerAt(x, z) {
   if (CLUSTER_Q.length) { const m = clusterMemberAt(x, z); if (m) return m.id; }
-  for (const b of KICKER_BOXES) {
+  for (let i = 0; i < KICKER_BOXES.length; i++) {
+    const b = KICKER_BOXES[i];
     let u = x, v = z;
     if (b.fr) { toLocal(b.fr, x, z, _kl); u = _kl[0]; v = _kl[1]; }
     if (Math.abs(u - b.cx) <= b.half && v >= b.z0 && v <= b.z1) return b.id;
@@ -320,7 +323,8 @@ function wallArc(g, d, v) {
 const POP_FR = Object.fromEntries(KICKERS.filter((k) => (k.cluster || (PARAMS?.turnedFeatures && k.turned)) && k.rot).map((k) => [k.id, rotFrame(k)]));
 const _pz = [0, 0];
 export function popZoneAt(x, z) {
-  for (const p of POP_ZONES) {
+  for (let i = 0; i < POP_ZONES.length; i++) {
+    const p = POP_ZONES[i];
     let u = x, v = z;
     const fr = POP_FR[p.id];
     if (fr) { toLocal(fr, x, z, _pz); u = _pz[0]; v = _pz[1]; }
@@ -503,27 +507,29 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   // the edges move with pz (limitsAt): their slope along pz, for the distance across and the inward normal
+  // (one scratch result, read at once by its two callers; limitsAt's own scratch is read by index: no garbage a step)
+  const _E = { l: 0, r: 0, sl: 0, sr: 0, nl: 1, nr: 1 };
   function edgeLines(z) {
-    const [l0, r0] = limitsAt(z - 0.5), l0v = l0, r0v = r0;
-    const [l1, r1] = limitsAt(z + 0.5);
-    const [l, rr] = limitsAt(z);
-    const sl = l1 - l0v, sr = r1 - r0v;
-    const nl = hyp(1, sl), nr = hyp(1, sr);
-    return { l, r: rr, sl, sr, nl, nr };
+    let lim = limitsAt(z - 0.5); const l0 = lim[0], r0 = lim[1];
+    lim = limitsAt(z + 0.5); const l1 = lim[0], r1 = lim[1];
+    lim = limitsAt(z);
+    _E.l = lim[0]; _E.r = lim[1];
+    _E.sl = l1 - l0; _E.sr = r1 - r0;
+    _E.nl = hyp(1, _E.sl); _E.nr = hyp(1, _E.sr);
+    return _E;
   }
+  const _edges = new Float64Array(12); // edgeAssist's four edges: [d, nx, nz] each
 
   function edgeAssist() {
     // steer away from the hard edges, rising from 0 at EDGE_ASSIST_RANGE to full at the edge
     const R = RIDE.EDGE_ASSIST_RANGE;
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     let assist = 0;
-    const E = edgeLines(r.z);
-    const edges = [
-      [(E.r - r.x) / E.nr, -1 / E.nr, E.sr / E.nr], // right edge, inward normal toward -x
-      [(r.x - E.l) / E.nl, 1 / E.nl, -E.sl / E.nl], // left edge
-      [r.z - PARK.PZ_MIN, 0, 1], // rear edge
-      [PARK.PZ_MAX - r.z, 0, -1], // bottom edge
-    ];
+    const E = edgeLines(r.z), edges = _edges;
+    edges[0] = (E.r - r.x) / E.nr; edges[1] = -1 / E.nr; edges[2] = E.sr / E.nr; // right edge, inward normal toward -x
+    edges[3] = (r.x - E.l) / E.nl; edges[4] = 1 / E.nl; edges[5] = -E.sl / E.nl; // left edge
+    edges[6] = r.z - PARK.PZ_MIN; edges[7] = 0; edges[8] = 1; // rear edge
+    edges[9] = PARK.PZ_MAX - r.z; edges[10] = 0; edges[11] = -1; // bottom edge
     // play assist: the playable region's edges steer the same way, from further out, and harder once outside
     if (PLAY?.region) {
       const rg = PLAY.region, [l0, r0] = regionEdges(r.z - 0.5, _rg0), [l1, r1] = regionEdges(r.z + 0.5, _rg1), [lm, rm] = regionEdges(r.z, _rgm);
@@ -537,7 +543,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         assist += s * Math.min(1.5, 1 - d / rg.range);
       }
     }
-    for (const [d, nx, nz] of edges) {
+    for (let i = 0; i < 12; i += 3) {
+      const d = edges[i], nx = edges[i + 1], nz = edges[i + 2];
       if (d >= R) continue;
       const toward = -(dx * nx + dz * nz); // > 0 when heading toward the edge
       if (toward < -0.2) continue;
@@ -1034,8 +1041,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     const E = edgeLines(nz);
     if (nx > E.r) { nx = E.r; hit = 'x'; along = Math.atan2(E.sr, 1); }
     if (nx < E.l) { nx = E.l; hit = 'x'; along = Math.atan2(E.sl, 1); }
-    return [nx, nz, hit, along];
+    const o = _ce; o[0] = nx; o[1] = nz; o[2] = hit; o[3] = along; // (a reused result, read at once by index: no garbage a step)
+    return o;
   }
+  const _ce = [0, 0, false, 0];
 
   // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
@@ -1748,8 +1757,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   function wallAheadLocks() {
     if (shapeInfo(r.x, r.z).kind === 'quarter') return false;
     const hx = Math.sin(r.heading), hz = Math.cos(r.heading);
-    for (const f of [0.25, 0.5, 0.75, 1]) {
-      const look = r.speed * PIPE.PRE_BUFFER * f, sh = shapeInfo(r.x + hx * look, r.z + hz * look);
+    for (let fi = 1; fi <= 4; fi++) {
+      const f = fi / 4, look = r.speed * PIPE.PRE_BUFFER * f, sh = shapeInfo(r.x + hx * look, r.z + hz * look);
       if (sh.kind !== 'quarter' || !sh.id) continue;
       const g = WALL_GEOM[sh.id];
       return !!(g && wallLocks(g) && hx * g.N[0] + hz * g.N[1] >= Math.sin(PIPE.LOCK_MIN));
@@ -1925,7 +1934,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const w = r.wallRide, g = w.g;
     wallMinSpeed(w);
     const p = wallPoint(g, w.d, w.v);
-    const [nx, nz, hit] = clampEdges(p[0], p[1]);
+    const ce = clampEdges(p[0], p[1]), nx = ce[0], nz = ce[1], hit = ce[2];
     const y = groundAt(nx, nz);
     r.vy = (y - r.y) / dt;
     r.x = nx; r.z = nz; r.y = y;
@@ -2398,7 +2407,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const ox = r.x, oz = r.z;
     let nx = knock ? ox + knock[0] : ox + Math.sin(r.heading) * r.speed * dt, nz = knock ? oz + knock[1] : oz + Math.cos(r.heading) * r.speed * dt;
     let hit, along;
-    [nx, nz, hit, along] = clampEdges(nx, nz);
+    { const ce = clampEdges(nx, nz); nx = ce[0]; nz = ce[1]; hit = ce[2]; along = ce[3]; }
     if (hit === 'x') r.heading = Math.cos(r.heading) >= 0 ? along : wrap(along + Math.PI);
     if (hit === 'z') r.heading = (Math.sin(r.heading) >= 0 ? 1 : -1) * Math.PI / 2;
     let blocked;
@@ -2695,7 +2704,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = nvy;
     const ox = r.x, oz = r.z;
     let nx = ox + r.vx * dt, nz = oz + r.vz * dt, hit, along;
-    [nx, nz, hit, along] = clampEdges(nx, nz);
+    { const ce = clampEdges(nx, nz); nx = ce[0]; nz = ce[1]; hit = ce[2]; along = ce[3]; }
     if (hit === 'x') {
       // slide along the edge (which may run at an angle now), never slower than the floor
       const tx = Math.sin(along), tz = Math.cos(along), v = r.vx * tx + r.vz * tz;
