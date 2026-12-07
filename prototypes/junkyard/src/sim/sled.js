@@ -8,6 +8,7 @@ import { groundAt } from '../park/terrain.js';
 import { COLLIDERS } from '../park/colliders.js';
 import { RAILS_Q, railAt } from './railQuery.js';
 import { hyp } from './hyp.js';
+import { NAT } from '../park/natural.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -22,6 +23,8 @@ function obstacles() {
   const add = (x, z, k) => { xs.push(x); zs.push(z); ks.push(k); };
   for (const q of RAILS_Q) for (const [a, b] of (q.spans || [[0, q.length]])) { if (b - a < 1.5) continue; for (const s of [a, b]) { railAt(q, s, _p); add(_p.x, _p.z, 0); } }
   for (const k of KICKERS) { const hd = k.rot * DEG; add(k.c[0] - Math.sin(hd) * k.L, k.c[1] - Math.cos(hd) * k.L, 0); add(k.c[0], k.c[1], 0); }
+  // S7 dense: an invented backcountry shape (a stamped hit) is a feature like a kicker: its lip (both ends and the middle) and the point 8 m before each on its own heading refuse the offer and release the tow
+  if (NAT) for (const h of NAT.list) { if (!h.stamp) continue; const rot = h.rot * DEG, sx = Math.sin(rot) * 8, sz = Math.cos(rot) * 8; for (const q of [h.lip[0], h.lip[h.lip.length >> 1], h.lip[h.lip.length - 1]]) { add(q[0], q[1], 0); add(q[0] - sx, q[1] - sz, 0); } }
   for (const t of TREES) add(t.px, t.pz, 1);
   for (const p of POLES) add(p.px, p.pz, 1);
   for (const f of FENCES) for (const q of f.posts) add(q[0], q[1], 1);

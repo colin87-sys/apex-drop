@@ -14,6 +14,8 @@ import { PLAY, START } from './play.js';
 import { VIDEO_LINE } from './data/videoline.js';
 import { plantGlade, GLADE_MANIFEST } from './glade.js';
 import { NATURAL } from './data/natural.real.js';
+import { STAMPS } from './data/stamps.real.js';
+import { stampPatch, stampManifestRow } from './stamps.js';
 
 const ACTIVE = CHOSEN === 'glacier';
 const DEG = Math.PI / 180;
@@ -40,6 +42,11 @@ export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
 export const PROFILES = B.PROFILES;
 export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps, pipes, hips, pads, snow bodies)
 export const PATCH_SURFACES = B.PATCH_SURFACES || []; // E2 (src/park/heightPatch.js): the 10 timber pads' height patches
+// S7 dense: the invented backcountry shapes (data/stamps.real.js) as height patches of their own (terrain.js reads both lists; footprints.js does not, see BUILD_NOTES S7). Off with JJ_GLACIER_BC_STAMPS=0, _NAT=0, _BC=0 or _PLAY=0.
+const STAMPS_ON = ACTIVE && GLACIER.BC_STAMPS && GLACIER.BACKCOUNTRY && GLACIER.NATURAL && GLACIER.PLAY_ASSIST;
+export const STAMP_RECORDS = STAMPS_ON ? STAMPS : [];
+export const STAMP_SURFACES = STAMPS_ON ? STAMPS.map(stampPatch) : [];
+export const STAMP_MANIFEST = STAMPS_ON ? STAMPS.map(stampManifestRow) : []; // cls NAT, grade NOT AVAILABLE, kept apart from MANIFEST (the spec-class counts of the D tests do not move)
 export const RAIL_LEGS = B.RAIL_LEGS || [], RAIL_BODIES = B.RAIL_BODIES || []; // rail supports (solid capsules) and the bodies' static solids (colliders.js)
 export const OBSTACLES = B.OBSTACLES || []; // solid boxes (colliders.js)
 export const COPING = B.COPING || []; // the coping lines EDGE1 to EDGE5: lip markers
@@ -123,7 +130,7 @@ function sbxLine() {
 }
 export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts, ...(GLACIER.BACKCOUNTRY ? { V: densify(VIDEO_LINE.pts, 25) } : {}) } : {};
 // S5: the seeded backcountry glade (invented positions, at most 260 trees, render/trees.js draws them with the fir instancing, colliders.js gives them trunks)
-export const FOREST = ACTIVE && GLACIER.BACKCOUNTRY && GLACIER.BC_TREES ? plantGlade({ KICKERS: B.KICKERS, RAILS: B.RAILS, LINES, kickerSpan, POLES: B.POLES, MESH_SURFACES: B.MESH_SURFACES, LIFT: B.LIFT }, NATURAL) : [];
+export const FOREST = ACTIVE && GLACIER.BACKCOUNTRY && GLACIER.BC_TREES ? plantGlade({ KICKERS: B.KICKERS, RAILS: B.RAILS, LINES, kickerSpan, POLES: B.POLES, MESH_SURFACES: B.MESH_SURFACES, LIFT: B.LIFT }, NATURAL, STAMPS_ON ? STAMPS.flatMap((s) => s.hits) : []) : []; // (S7: the trees give way to the stamps' narrow strips, GLADE.stampStrip)
 export { GLADE_MANIFEST };
 export const START_PAD = PLAY_ON ? { id: 'S0', name: 'Start row', px0: START.row.px0, px1: START.row.px1, pz0: START.row.pz - 2, pz1: START.row.pz + 2 } : { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (D20: the start row across the crest with the play layer; the faithful start is the lift top station)
 export const CHECKPOINTS = [];

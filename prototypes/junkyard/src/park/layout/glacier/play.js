@@ -3,6 +3,7 @@
 // (hop-on, line magnets, the air rail lock and magnet, the edge guide) given wider windows on this map. GLACIER.PLAY_ASSIST (env JJ_GLACIER_PLAY=0) turns it off.
 import { GLACIER } from './adapt.js';
 import { NATURAL } from './data/natural.real.js';
+import { STAMPS } from './data/stamps.real.js';
 const DEG = Math.PI / 180;
 
 /** The playable region (tools/glacier/play-region.mjs, MARGIN 60 m): every feature, run line (A to E, fall, sbx, V), gate pole and the lift stations, plus 60 m. Outside it is
@@ -128,7 +129,7 @@ export const PLAY = {
    *   up      the natural pop's upward speed by size (the kickers' perfect pop, config LAUNCH.PERFECT_POP_UP); no speed is added.
    *   launch  the launch law off a natural hit: lip angle cap and design speed instead of LAUNCH.FLAT_LIP 25 and FLAT_V 16 (the knee is at LAUNCH.KNEE x v).
    *   drag    the snow's drag factor where no placed feature is within `clear` m (RIDE.DRAG x this: a rider settles higher; SPEED_MAX is unchanged). */
-  natural: GLACIER.BACKCOUNTRY && GLACIER.NATURAL ? { list: NATURAL, ahead: 6, near: 3, back: 10, ext: 3.5, ang: 65 * DEG, up: { S: 3.6, M: 4.4, L: 5.4 }, launch: { lip: 32, v: 22 }, drag: 0.6, clear: 30 } : null,
+  natural: GLACIER.BACKCOUNTRY && GLACIER.NATURAL ? { list: GLACIER.BC_STAMPS && GLACIER.PLAY_ASSIST ? [...NATURAL, ...STAMPS.flatMap((s) => s.hits)] : NATURAL, ahead: 6, near: 3, back: 10, ext: 3.5, ang: 65 * DEG, up: { S: 3.6, M: 4.4, L: 5.4 }, launch: { lip: 32, v: 22 }, drag: 0.6, clear: 30 } : null,
   /** S6: the run-in governor (rider.accel) on the Glacier: it pushes a slow rider up to a kicker's design speed (RIDE.GOV 1.5 per s from 25 m before the foot) but does not brake a rider who arrives faster, up to `cap` x the design speed;
    *  above that it eases down to the cap. `brake: true` is the engine's own (pull both ways). JJ_GLACIER_GOV=0 turns the change off (A/B). */
   gov: GLACIER.GOV ? { brake: false, cap: 1.35 } : null,

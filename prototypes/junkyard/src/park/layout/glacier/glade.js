@@ -16,6 +16,7 @@ export const GLADE = {
   ],
   lane: { half: 9, side: [{ off: 17, half: 3 }, { off: -17, half: 3 }] }, // (plan: 6 m and side lanes 12 m out, 4 m wide; widened because the sled's own clearance cone, 30 degrees over 15 m, is 8.7 m wide at its far end: a tree in it refuses the tow)
   strip: { before: 12, after: 25, margin: 8 }, // natural hit take-off and landing strip
+  stampStrip: { before: 3, after: 18, margin: 1.2, half: 3 }, // S7 dense: an invented shape's own strip (3 m of run-in, 24 m of landing, a corridor at most 4.5 m either side of its centre, 1.8 m beside): the trees give way to the stamps, not the other way round
   edge: 10, scale: [1.3, 1.9], spacing: 3.4,
 };
 export const GLADE_MANIFEST = { id: 'BC-TREES', cls: 'NAT', grade: 'NOT AVAILABLE', approx: true, status: 'built', reason: 'backcountry trees: positions invented, real tree instances not extracted (seeded, at most 260)' };
@@ -32,12 +33,11 @@ export function signedDistToLine(pts, x, z) {
 }
 
 /** The strips to keep trees off: [{ cx, cz, hx, hz, cos, sin }] one per natural lip (along = its rot). */
-function strips(natural) {
-  const S = GLADE.strip;
+function strips(natural, S = GLADE.strip) {
   return natural.map((n) => {
     const rot = (n.rot * Math.PI) / 180, fx = Math.sin(rot), fz = Math.cos(rot), mid = n.lip[Math.floor(n.lip.length / 2)];
     const a = n.lip[0], b = n.lip[n.lip.length - 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]) + 6, mu = (S.after - S.before) / 2;
-    return { cx: mid[0] + fx * mu, cz: mid[1] + fz * mu, hx: len / 2, hz: (S.before + S.after) / 2, cos: fz, sin: fx, rect: true }; // local: u across, v along (rot): x_local = dx*cos - dz*sin
+    return { cx: mid[0] + fx * mu, cz: mid[1] + fz * mu, hx: Math.min(len / 2, S.half || 1e9), hz: (S.before + S.after) / 2, cos: fz, sin: fx, rect: true, m: S.margin }; // local: u across, v along (rot): x_local = dx*cos - dz*sin
   });
 }
 const stripDist = (s, x, z) => {
@@ -46,7 +46,7 @@ const stripDist = (s, x, z) => {
 };
 
 /** Plant the glade. L: { KICKERS, RAILS, LINES, kickerSpan, POLES, MESH_SURFACES, LIFT }; natural: the NATURAL list. Deterministic. Returns FOREST records. */
-export function plantGlade(L, natural) {
+export function plantGlade(L, natural, stamped = []) {
   const V = L.LINES.V;
   if (!V) return [];
   const others = Object.fromEntries(Object.entries(L.LINES).filter(([k]) => k !== 'V' && k !== 'main'));
@@ -54,7 +54,7 @@ export function plantGlade(L, natural) {
   for (const p of L.POLES || []) shapes.push({ type: 'circle', cx: p.px, cz: p.pz, r: 0, m: 8, b: [p.px - 8, p.px + 8, p.pz - 8, p.pz + 8] });
   for (const m of L.MESH_SURFACES || []) shapes.push({ type: 'rect', cx: (m.x0 + m.x1) / 2, cz: (m.z0 + m.z1) / 2, hx: (m.x1 - m.x0) / 2, hz: (m.z1 - m.z0) / 2, cos: 1, sin: 0, m: SCATTER.FOOT_CLEAR, b: [m.x0 - 6, m.x1 + 6, m.z0 - 6, m.z1 + 6] });
   for (const s of (L.LIFT && L.LIFT.stations) || []) shapes.push({ type: 'circle', cx: s.px, cz: s.pz, r: 0, m: 20, b: [s.px - 20, s.px + 20, s.pz - 20, s.pz + 20] });
-  const nstrips = strips(natural), out = [], reg = [0, 0];
+  const nstrips = [...strips(natural), ...strips(stamped, GLADE.stampStrip)], out = [], reg = [0, 0];
   for (const isl of GLADE.islands) {
     const r = rng(hash(isl.id)), [x0, x1, z0, z1] = isl.box;
     const want = Math.round(((x1 - x0) * (z1 - z0)) / isl.per), near = shapes.filter((s) => s.b[1] >= x0 && s.b[0] <= x1 && s.b[3] >= z0 && s.b[2] <= z1);
@@ -67,7 +67,7 @@ export function plantGlade(L, natural) {
       if (Math.abs(sd) < GLADE.lane.half) return false;
       for (const l of GLADE.lane.side) if (Math.abs(sd - l.off) < l.half) return false;
       for (const s of near) if (dist(s, px, pz) < s.m) return false;
-      for (const s of nstrips) if (stripDist(s, px, pz) < GLADE.strip.margin) return false;
+      for (const s of nstrips) if (stripDist(s, px, pz) < s.m) return false;
       for (const t of out) if (Math.abs(t.pz - pz) < GLADE.spacing && Math.hypot(t.px - px, t.pz - pz) < GLADE.spacing) return false;
       return true;
     };

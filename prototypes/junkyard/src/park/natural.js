@@ -10,7 +10,7 @@ export const NAT = PARAMS?.play?.natural || null;
 export const NAT_BY_ID = NAT ? Object.fromEntries(NAT.list.map((r) => [r.id, r])) : {};
 export const NAT_IDS = new Set(NAT ? NAT.list.map((r) => r.id) : []);
 /** What a natural air is called on the score line (sim/score.js). */
-export const NAT_NAME = { cornice: 'CORNICE DROP', drop: 'CORNICE DROP', windlip: 'WIND LIP', roller: 'NATURAL HIT', sidehit: 'SIDE HIT' };
+export const NAT_NAME = { cornice: 'CORNICE DROP', drop: 'CORNICE DROP', windlip: 'WIND LIP', roller: 'NATURAL HIT', sidehit: 'SIDE HIT', pillow: 'PILLOW POP', whoop: 'ROLLER', ledge: 'LEDGE DROP' };
 
 const CELL = 8;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
