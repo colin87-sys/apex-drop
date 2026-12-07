@@ -23,9 +23,9 @@ export const HINTS = {
   pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
   push: 'FLICK BACK TO PUSH OFF THE WALL', // pipe plan P4: the second carve over 60% with no input, or the fourth lip slash
   plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed
-  check: 'TOO FAST? FLICK DOWN TO SLASH', // controls plan v3: 2 s over 79 km/h on snow with no check yet this run
-  checkHold: 'KEEP YOUR THUMB DOWN TO KEEP BRAKING', // the second check
-  crouch: 'KEEP THE CROUCH DOWN, TAP THE LIP WITH YOUR OTHER THUMB', // a crouch on a kicker's run let go before the pop
+  check: 'TOO FAST? SWIPE UP AND KEEP TO SLASH', // controls plan v3: 2 s over 79 km/h on snow with no check yet this run
+  checkHold: 'KEEP YOUR THUMB UP TO KEEP BRAKING', // the second check
+  crouch: 'KEEP THE CROUCH DOWN UNTIL THE LIP, THEN LET GO', // a crouch on a kicker's run let go before the pop
   axis: 'ONE AT A TIME: FLICK DIAGONALLY FOR A CORK', // one rotation at a time: the second flick refused for the other axis
 };
 

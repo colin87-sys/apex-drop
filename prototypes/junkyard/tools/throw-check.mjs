@@ -200,14 +200,26 @@ g('crouch', 'crouch (drag down, keep 1.2 s): faster than coasting the same stret
 g('crouch-quick', 'a QUICK swipe down kept down 1.2 s (the way a thumb really does it): never slower than coasting', 'fastSnow', async (h, p) => {
   h.k0 = await spd(p); const f = await flickAt(h, L0, 90, { keep: true, len: 60, ms: 70 }); await h.run(1166); h.k1 = await spd(p); h.prep = await p.evaluate(() => window.__game.rider.popPrep); await f.up(); await h.run(900); },
   (r, h) => ok(h.prep && !evOf(r, 'slash').length && COAST && h.k1 >= COAST[1] - 0.3, `crouched ${h.prep}, ${h.k0.toFixed(1)} -> ${h.k1.toFixed(1)} km/h vs coasting ${COAST ? COAST.map((x) => x.toFixed(1)).join(' -> ') : '?'}, slashes ${evOf(r, 'slash').length}`));
+// crouch-pop plan 4.1 G3 to G5: the crouch from any thumb (it was the first thumb down only, and not after a flick: those were the slash)
+const twoThumb = (rest, swipe) => async (h, p) => {
+  h.k0 = await spd(p); const a = await h.down(...rest);
+  const f = await flickAt(h, swipe, 90, { keep: true, len: 60, ms: 70 }); await h.run(1166); h.k1 = await spd(p); h.prep = await p.evaluate(() => window.__game.rider.popPrep); await f.up(); await a.up(); await h.run(900); };
+const anyThumbCheck = (r, h) => ok(h.prep && !evOf(r, 'slash').length && COAST && h.k1 >= COAST[1] - 0.3, `crouched ${h.prep}, ${h.k0.toFixed(1)} -> ${h.k1.toFixed(1)} km/h vs coasting ${COAST ? COAST.map((x) => x.toFixed(1)).join(' -> ') : '?'}, slashes ${evOf(r, 'slash').length}`);
+g('crouch-2nd-thumb', 'the steering thumb rests, the OTHER thumb swipes down and keeps 1.2 s: the crouch, never the slash (G3)', 'fastSnow', twoThumb(L0, R0), anyThumbCheck);
+g('crouch-2nd-thumb-swapped', 'the other thumb rests (right), the steering thumb swipes down and keeps 1.2 s: the crouch (G4)', 'fastSnow', twoThumb(R0, L0), anyThumbCheck);
+g('crouch-after-flick', 'a sideways flick, then a swipe down kept with the same thumb: the crouch, not the slash (G5)', 'fastSnow', async (h, p) => {
+  h.k0 = await spd(p); const f = await h.down(...L0); await h.run(14); await swipe(f, h, 0, 60, 70); await h.run(350); await swipe(f, h, 90, 60, 70); await h.run(1166); h.k1 = await spd(p); h.prep = await p.evaluate(() => window.__game.rider.popPrep); await f.up(); await h.run(900); }, anyThumbCheck);
+g('crouch-ollie', 'crouch 0.8 s on open snow, let go: a small ollie, under 0.6 s of air (the old charged pop hung over 0.8 s)', 'snow', async (h, p) => {
+  const a = await h.down(...L0); await a.glide(L0[0], L0[1] + 45, 250); await h.run(550); await a.up(); await h.run(1200); },
+  (r) => { const to = evOf(r, 'takeoff')[0], ld = land(r), air = to && ld ? ld.t - to.t : NaN; return ok(to && to.kind === 'pop' && air < 0.6, `takeoff ${to ? to.kind : 'none'}, in the air ${Number.isFinite(air) ? air.toFixed(2) : '?'} s`); });
 g('crouch-land', 'crouch 1.2 s, let go (pop), land: still faster than coasting the same 3 s', 'fastSnow', async (h, p) => {
   h.c0 = await spd(p); const a = await h.down(...L0); await a.glide(L0[0], L0[1] + 45, 250); await h.run(1200); await a.up(); await untilTrue(p, 'r.mode==="AIR"', 400); await untilTrue(p, 'r.mode!=="AIR"', 3000); await h.run(300); h.c1 = await spd(p); h.t1 = await p.evaluate(() => window.__game.rider.time); },
   (r, h) => { const l = land(r); return ok(!!l, `${h.c0.toFixed(1)} -> ${h.c1.toFixed(1)} km/h at t ${h.t1.toFixed(2)}, landing ${l ? l.grade + ' at ' + (l.speed * 3.6).toFixed(1) : 'none'} (compare g-coast-long)`); });
 g('coast-long', 'baseline: coast the same stretch', 'fastSnow', async (h, p) => { h.c0 = await spd(p); await h.run(3200); h.c1 = await spd(p); h.t1 = await p.evaluate(() => window.__game.rider.time); }, (r, h) => ok(true, `${h.c0.toFixed(1)} -> ${h.c1.toFixed(1)} km/h at t ${h.t1.toFixed(2)}`));
 g('crouch-short', 'a short dip down (under 0.15 s kept) and up is no pop', 'snow', async (h) => { const a = await h.down(...L0); await a.glide(L0[0], L0[1] + 45, 120); await h.run(60); await a.up(); await h.run(900); },
   (r) => ok(!evOf(r, 'pop').length && !evOf(r, 'takeoff').length, `pops ${evOf(r, 'pop').length}`));
-add('crouch-kicker', 'bigRunIn: L crouch down the run-in, let go just before the lip: a charged pop off the kicker', 'bigRunIn', async (h, p) => {
-  await at(p, LIP - 1.6); const a = await h.down(...L0); await a.glide(L0[0], L0[1] + 45, 200); await at(p, LIP - 0.1); h.prep = await p.evaluate(() => window.__game.rider.popPrep); await a.up(); await h.run(500); await settle(h, p); },
+add('crouch-kicker', 'bigRunIn: L crouch down the run-in, let go in the gold zone (0.25 s before the lip; the crouch runs faster now, so by position, not by the clock): a charged pop off the kicker', 'bigRunIn', async (h, p) => {
+  await at(p, LIP - 1.6); const a = await h.down(...L0); await a.glide(L0[0], L0[1] + 45, 200); await untilTrue(p, 'r.setZone', 600); await h.run(250); h.prep = await p.evaluate(() => window.__game.rider.popPrep); await a.up(); await h.run(500); await settle(h, p); },
   (r, h) => { const pop = evOf(r, 'pop')[0], to = evOf(r, 'takeoff')[0]; return ok(h.prep && pop && to && to.pop, `crouched at the lip ${h.prep}, pop ${pop ? (pop.perfect ? 'PERFECT ' : '') + 'charge ' + pop.charge.toFixed(2) : 'none'}, takeoff ${to ? to.kind + ' pop ' + !!to.pop : 'none'}`); });
 g('brake-up', 'swipe up and keep it 1.2 s: the SLASH brakes the whole time (slower than coasting), no pop, no manual', 'fastSnow', async (h, p) => {
   const a = await h.down(L0[0], 300); await a.glide(L0[0], 250, 250); h.k0 = await spd(p); await h.run(1200); h.k1 = await spd(p); h.br = await p.evaluate(() => window.__game.rider.braking); await a.up(); await h.run(600); },
