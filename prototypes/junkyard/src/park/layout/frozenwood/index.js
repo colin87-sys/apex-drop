@@ -27,6 +27,10 @@ export const TREE_ROWS = TR.rows; // [ax, ay, az, bx, by, bz, r] per tree in the
 export const PARAMS = {
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: PLAY,
+  // the medals, by config MEDALS' own rule (the main line's autopilot showcase at about 1.44 x GOLD, as map 1's main and Glacier's): a run ends at a lift's
+  // bottom station (FINISH.atLift); main is the Cosy Park line and its exit to LIFT (2). `runLane('main', ...)` of tools/medals.mjs with JJ_MAP=frozenwood
+  // (2026-12-07): showcase 757k -> GOLD 525k (1.44 x), one trick an air 354k SILVER, no input 20k none. Pops and stomps 50k (under BRONZE): few gold zones, as Glacier
+  medals: [['GOLD', 525000], ['SILVER', 262000], ['BRONZE', 105000]],
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the capture radius of every rail is 0.9 m: a rider inside it locks, outside it (the air magnet's reach is the same) rides snow (PLAN C7b)
   railNearest: true, // the engine's own rail windows, but of the rails inside them the nearest locks (sim/predict.js), never the first in a list
@@ -122,8 +126,8 @@ export const LIFT = null;
 export const PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES, FLAGS = B.FLAGS, DECALS = B.DECALS;
 export const MANIFEST = B.MANIFEST;
 
-// ---- free ride: no finish line (PARAMS freeRide: the arch is absent and pz 1e9 is never reached); a run ends by a lift tow or a map change ----
-export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true };
+// ---- free ride: no finish line (the arch is absent and pz 1e9 is never reached); a run ends at a lift's bottom station (atLift: the finish card, then the tow) ----
+export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true, atLift: true };
 
 // ---- lifts: the four chairlifts. The bottom station is a tow gate (event.tows: within 8 m of station B); the rider arrives at the lift's top spawn ----
 const m2 = (x, z) => { const t = [0, 0]; worldToMap(x, z, t); return t; };
@@ -162,9 +166,10 @@ export const LIFT_LINES = ACTIVE ? SPEC_LIFTS.map((l) => ({
 // FLOW_r1: main is the default start's line (Cosy Park); every flow line and lift route is a line too (the autopilot's, the respawn rule's, the guide's)
 export const LINES = ACTIVE ? {
   ...Object.fromEntries(Object.entries(RUN_LINES).map(([k, v]) => [k, v.pts])),
-  main: [FLOW[0].start, ...FLOW[0].pts],
-  ...Object.fromEntries(FLOW.map((l) => [`flow_${l.id}`, [l.start, ...l.pts]])),
-  ...Object.fromEntries(Object.entries(FLOW_ROUTES).map(([k, v]) => [`route_${k.replace(/[^0-9]/g, '')}`, [...v.pts, ...(FLOW.find((l) => l.id === v.line)?.pts || [])]])),
+  // each flow line runs on through its exit into a lift's bottom station (the run's end: FINISH.atLift)
+  main: [FLOW[0].start, ...FLOW[0].pts, ...(FLOW[0].exit?.pts || [])],
+  ...Object.fromEntries(FLOW.map((l) => [`flow_${l.id}`, [l.start, ...l.pts, ...(l.exit?.pts || [])]])),
+  ...Object.fromEntries(Object.entries(FLOW_ROUTES).map(([k, v]) => { const l = FLOW.find((q) => q.id === v.line); return [`route_${k.replace(/[^0-9]/g, '')}`, [...v.pts, ...(l?.pts || []), ...(l?.exit?.pts || [])]]; })),
 } : {};
 if (ACTIVE && !LINES.main) LINES.main = [[START.px, START.pz], [START.px + Math.sin(START.heading) * 200, START.pz + Math.cos(START.heading) * 200]];
 export const START_PAD = { id: 'S0', name: 'Start', px0: -6, px1: 6, pz0: -8, pz1: -4 };

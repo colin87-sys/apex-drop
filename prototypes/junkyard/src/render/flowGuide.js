@@ -34,7 +34,7 @@ export function guidePoints(lines = FLOW, routes = FLOW_ROUTES, avoid = FLOW_AVO
     return s0 + len;
   };
   for (const l of lines) {
-    const p = [l.start, ...l.pts];
+    const p = [l.start, ...l.pts, ...(l.exit?.pts || [])]; // the line, then its exit to a lift bottom station
     let s = 0;
     for (let i = 0; i + 1 < p.length; i++) {
       const len = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]);

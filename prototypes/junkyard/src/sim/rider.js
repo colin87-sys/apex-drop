@@ -500,6 +500,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.RIDE) return;
     for (const g of LIFT_GATES) {
       if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
+      // a free-ride map (FINISH.atLift, Frozen Wood) has no finish line: riding into a lift's bottom station ends the run, its card first, then the tow
+      if (FINISH.atLift && !r.run.finished) { r.run.finished = true; emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns, gate: g.id }); }
       const T = g.to || SPAWN; // a map with several lifts names each gate's arrival (`to`); the others return to the one spawn
       r.x = T.x; r.z = T.z; r.y = groundTopAt(T.x, T.z);
       r.heading = T.heading || 0;

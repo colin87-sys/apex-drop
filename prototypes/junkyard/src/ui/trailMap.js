@@ -58,7 +58,7 @@ function hillshade(range) {
 /** The numbered entries of the list and the map: the lines (with their spawn ids) and the lift tops. Pure; exported for the tests. */
 export function trailEntries(flow, spawns, routes = {}) {
   const near = (x, z) => spawns.find((s) => Math.hypot(s.px - x, s.pz - z) < 0.5);
-  const lines = flow.map((l, i) => ({ n: i + 1, kind: 'line', id: l.id, name: l.label, sub: `${l.ids.length} features`, colour: LINE_COLOURS[i % LINE_COLOURS.length], start: l.start, heading: l.heading, pts: l.pts, spawn: near(l.start[0], l.start[1])?.id || null }));
+  const lines = flow.map((l, i) => ({ n: i + 1, kind: 'line', id: l.id, name: l.label, sub: `${l.ids.length} features`, colour: LINE_COLOURS[i % LINE_COLOURS.length], start: l.start, heading: l.heading, pts: l.pts, exit: l.exit ? [l.pts[l.pts.length - 1], ...l.exit.pts] : null, spawn: near(l.start[0], l.start[1])?.id || null }));
   const lifts = spawns.filter((s) => /^lift/i.test(s.id) || /^Lift/.test(s.name)).map((s, i) => {
     const r = Object.entries(routes).find(([k]) => k.replace(/[^0-9]/g, '') === s.name.replace(/[^0-9]/g, ''));
     const into = r ? flow.find((l) => l.id === r[1].line) : null;
@@ -113,6 +113,10 @@ export function createTrailMap({ trail, flow, routes = {}, lifts = [], spawns, w
     // lift-top routes
     g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 2 * u; g.setLineDash([6 * u, 5 * u]);
     for (const e of entries) if (e.route) { path(e.route); g.stroke(); }
+    g.setLineDash([]);
+    // line exits: the line's colour, dashed, to the lift bottom station where the run ends
+    g.lineWidth = 2.4 * u; g.setLineDash([5 * u, 4 * u]);
+    for (const e of entries) if (e.kind === 'line' && e.exit) { g.strokeStyle = e.colour; path(e.exit); g.stroke(); }
     g.setLineDash([]);
     // lines (under the features)
     for (const e of entries) if (e.kind === 'line') {
