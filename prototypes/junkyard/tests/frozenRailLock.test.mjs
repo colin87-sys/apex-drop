@@ -65,7 +65,7 @@ test('R2: 1.5 R to the side: no lock (a lock is only on a rail within R of the r
 });
 
 test('R3: of two chains inside 2 R of each other, a line at 25% and 75% of the way between them locks the nearer one', () => {
-  const pairs = []; let n = 0; const bad = [], skipped = [], viaSep = [];
+  const pairs = []; let n = 0; const bad = [], skipped = [], viaSep = [], endRule = [];
   for (let i = 0; i < CHAINS.length; i++) for (let j = i + 1; j < CHAINS.length; j++) {
     const a = CHAINS[i], b = CHAINS[j];
     const A0 = A.contactLine(a).pts, B0 = A.contactLine(b).pts;
@@ -83,19 +83,25 @@ test('R3: of two chains inside 2 R of each other, a line at 25% and 75% of the w
       for (const v of [10]) {
         const r = A.dropOn(nearer, [0, 99], 0, v, { at: { p: P, t: nt.t }, both: true, stopAtLock: true, wantOnly: true }); n++;
         if (r.blocked || !r.first) { skipped.push(`${a.id}/${b.id} f${f}: ${r.blocked ? 'approach blocked' : 'no lock'} (${r.tried} approaches tried, d ${c2.d.toFixed(2)})`); continue; }
-        // judged where the rider is when it locks (the two lines are not parallel: the nearer one can change over the metre it travels): the chain nearer to that point, 3-D
-        const dA = A.distToChain(a, r.x, r.y, r.z), dB = A.distToChain(b, r.x, r.y, r.z), want = dA <= dB ? a : b;
+        // judged at the position the step BEFORE the lock (F7: the point the choice was made from, not the point on the rail it ended on): the chain nearer to it, 3-D
+        const pre = r.lockPre || r, dA = A.distToChain(a, pre.x, pre.y, pre.z), dB = A.distToChain(b, pre.x, pre.y, pre.z), want = dA <= dB ? a : b;
+        // the exception, documented (F7): the engine locks a rail only with 0.5 m of it ahead (`left < 0.5` end-of-rail rule): when the nearer chain has less than 0.5 m left ahead of the rider
+        // in its travel, the other one is the nearest rail that can be locked, and it is taken. The lock test runs at the position AFTER the step's move (10 m/s is 0.083 m a step), so the 0.5 m is
+        // checked 10 DT further on than the pre-lock point
+        const nrp = want === a ? A.arcNear(A.contactLine(a).pts, [pre.x, pre.y, pre.z]) : A.arcNear(A.contactLine(b).pts, [pre.x, pre.y, pre.z]);
+        const wl = A.lengthOf(A.contactLine(want).pts), wt = A.along(A.contactLine(want).pts, nrp).t, th0 = r.start.th, sgn = Math.sign(wt[0] * Math.sin(th0) + wt[2] * Math.cos(th0)) || 1, leftAhead = sgn > 0 ? wl - nrp : nrp;
+        if (r.first !== want.id && Math.abs(dA - dB) > 0.05 && leftAhead < 0.5 + 10 * A.DT) { endRule.push(`${a.id}/${b.id} f${f}: ${want.id} has ${leftAhead.toFixed(2)} m ahead`); continue; }
         if (r.first !== want.id && Math.abs(dA - dB) > 0.05) bad.push({ a: a.id, b: b.id, f, locked: r.first, dA: +dA.toFixed(2), dB: +dB.toFixed(2), d: +c.d.toFixed(2) });
       }
     }
   }
-  OUT.R3 = { pairs: pairs.length, runs: n, separated: viaSep.length, wrong: bad, skipped: skipped.slice(0, 40), skippedN: skipped.length };
+  OUT.R3 = { pairs: pairs.length, runs: n, endRule, endRuleN: endRule.length, separated: viaSep.length, wrong: bad, skipped: skipped.slice(0, 40), skippedN: skipped.length };
   save();
   assert.ok(pairs.length > 5);
   assert.equal(bad.length, 0, JSON.stringify(bad.slice(0, 8)));
 });
 
-test('R4: transfers: the spec\'s 31 pairs: from chain A, an ollie aimed at chain B locks B', () => {
+test('R4: transfers: the spec\'s 31 pairs: from chain A, an ollie aimed at chain B locks B (the pop timed 0.05 to 1.3 s before the crossing, the steer held toward B)', () => {
   assert.equal(PAIRS.length, 31);
   const rows = [];
   for (const pr of PAIRS) {
@@ -159,4 +165,28 @@ test('R6: no lock on a buried span, none from underneath a rail high overhead', 
   OUT.R6 = { buriedChecked: nb, overheadChecked: no, bad };
   save();
   assert.equal(bad.length, 0, JSON.stringify(bad.slice(0, 8)));
+});
+
+// F7 / F8 (the owner's rule: "if two rails are close, the game picks one based on how close you are and locks you into that one, provided you have the correct trajectory; if you're completely off, you won't lock and just ride snow").
+// Every joint (an end of a chain within 0.6 m of another chain's line), ridden to its end, ONE fixed pop timing (0.15 s of travel before the end) for every pair, three inputs held from the pop on:
+// none, steer toward B, steer away from B. The side B lies on is read from B's own geometry (its nearest point, or its middle for a rail on the line). A joint where B has less than 0.5 m of rail ahead either
+// way cannot be locked by the engine's own rule (a lock needs 0.5 m to ride): such a joint is counted and listed, and scored on nothing (none exist among the 36 joints of this map; the guard is kept for a rebuilt layout).
+test('R4b: joints: pop 0.15 s before the end: toward B reaches B (>= 90%), away from B never does, no input reaches B only where B continues the line (a turn of 15 degrees or less)', () => {
+  const J = A.joints(), rows = [], short = J.filter((j) => !j.reachable).map((j) => `${j.A.id}>${j.B.id} (${j.end}, ${j.left.toFixed(2)} m)`);
+  const scored = J.filter((j) => j.reachable);
+  for (const j of scored) {
+    const o = { a: j.A.id, b: j.B.id, end: j.end, turn: +j.turn.toFixed(0), collinear: j.collinear };
+    for (const m of ['none', 'toward', 'away']) { const r = A.jointRun(j, m); o[m] = r.ok ? r.next : 'no lock on A'; }
+    rows.push(o);
+  }
+  const hit = (m) => rows.filter((x) => x[m] === x.b).length;
+  OUT.R4b = { joints: J.length, scored: scored.length, unreachable: short, toward: hit('toward'), away: hit('away'), none: hit('none'), noneOffLine: rows.filter((x) => !x.collinear && x.none === x.b).length, rows };
+  save();
+  assert.ok(scored.length >= 30, 'the joints are found');
+  assert.ok(rows.every((x) => x.none !== 'no lock on A' && x.toward !== 'no lock on A' && x.away !== 'no lock on A'), 'every approach locked A');
+  assert.ok(hit('toward') / rows.length >= 0.9, `toward B: ${hit('toward')} of ${rows.length}: ${rows.filter((x) => x.toward !== x.b).map((x) => x.a + '>' + x.b).join(' ')}`);
+  assert.equal(hit('away'), 0, 'steered away from B: ' + rows.filter((x) => x.away === x.b).map((x) => x.a + '>' + x.b).join(' '));
+  assert.equal(rows.filter((x) => !x.collinear && x.none === x.b).length, 0, 'no input hands the rider on at a bend: ' + rows.filter((x) => !x.collinear && x.none === x.b).map((x) => x.a + '>' + x.b).join(' '));
+  assert.ok(rows.filter((x) => x.collinear).every((x) => x.none === x.b), 'no input carries the rider on at a joint that continues the line');
+  assert.ok(rows.filter((x) => !x.collinear).length >= 10, 'bends are in the set');
 });

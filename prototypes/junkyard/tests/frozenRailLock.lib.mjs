@@ -114,17 +114,18 @@ export function dropOn(ch, span, off, v, { dirSign = 1, maxT = 14, hdg = null, a
 /** Is the rider more than `d` m (3-D) from the contact line of rail `id`? (a touch of a solid right at the rail is the rail's own mount, not an obstruction of the approach) */
 function farFrom(rd, id, d) { const q = RQ(id), n = nearestOnRail(q, rd.x, rd.z, {}); return hyp(n.d, rd.y - n.y) > d; }
 export function runUntilEnd(rd, wantId, { maxT = 12, stopOnObstruct = false, stopAtLock = false } = {}) {
-  let lockAt = null, t = 0, seen = 0, obstructed = false, obstKinds = [], first = null, sFirst = null, sLast = null, dirG = 0, endHow = null, locks = [], tLock = null;
+  let lockAt = null, lockPre = null, t = 0, seen = 0, obstructed = false, obstKinds = [], first = null, sFirst = null, sLast = null, dirG = 0, endHow = null, locks = [], tLock = null;
   while (t < maxT) {
+    const px = rd.x, py = rd.y, pz = rd.z;
     rd.step(DT, { steer: 0 }); t += DT;
     if (!Number.isFinite(rd.x + rd.y + rd.z)) return { bad: true };
-    if (rd.mode === 'GRIND' && rd.grind) { if (!first) { first = rd.grind.q.id; lockAt = { x: rd.x, y: rd.y, z: rd.z }; sFirst = rd.grind.s; dirG = rd.grind.dir; tLock = t; } if (rd.grind.q.id === first) sLast = rd.grind.s; }
+    if (rd.mode === 'GRIND' && rd.grind) { if (!first) { first = rd.grind.q.id; lockPre = { x: px, y: py, z: pz }; lockAt = { x: rd.x, y: rd.y, z: rd.z }; sFirst = rd.grind.s; dirG = rd.grind.dir; tLock = t; } if (rd.grind.q.id === first) sLast = rd.grind.s; }
     for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (!first && !locks.length && (['smack', 'air-hit', 'wall', 'bonk'].includes(e.type) ? farFrom(rd, wantId, 1.2) : e.type === 'graze' && farFrom(rd, wantId, e.how === 'close' ? 3.0 : e.how === 'roof' ? -1 : e.how === 'tap' ? 0.4 : 1.2))) { obstructed = true; obstKinds.push(e.type + ':' + (e.id || e.solid || '')); } if (e.type === 'grind') locks.push(e.rail); if (e.type === 'grind-end' && !endHow) endHow = e.how; }
     if (endHow || (stopAtLock && first)) break;
     if (stopOnObstruct && obstructed && !first) break;
     if (!first && (rd.mode === 'RIDE') && t > 0.2) break; // landed on the snow with no lock
   }
-  return { lockAt, first, sFirst, sLast, dir: dirG, endHow, locks, t, tLock, bad: false, obstructed, obstKinds, rd, x: rd.x, y: rd.y, z: rd.z };
+  return { lockAt, lockPre, first, sFirst, sLast, dir: dirG, endHow, locks, t, tLock, bad: false, obstructed, obstKinds, rd, x: rd.x, y: rd.y, z: rd.z };
 }
 export { RQ, FALL, DT, toMap, SPEC, RAILS_Q, hfAt, groundAt, createRider };
 
@@ -157,7 +158,8 @@ export function transfer(Ach, Bch, pr) {
   const tryDir = (ds, lead = 0.35) => {
     const sFrom = Math.max(0, Math.min(L, sA - ds * 8)), span = [Math.min(sFrom, sA), Math.max(sFrom, sA)];
     const e = along(pts, sFrom), th = Math.atan2(e.t[0] * ds, e.t[2] * ds);
-    const aim = Math.atan2(c.pb.p[0] - c.pa.p[0], c.pb.p[2] - c.pa.p[2]);
+    const bp = c.d > 0.3 ? c.pb.p : along(contactLine(Bch).pts, lengthOf(contactLine(Bch).pts) / 2).p; // (rails that touch: B lies on the side of its middle)
+    const aim = Math.atan2(bp[0] - c.pa.p[0], bp[2] - c.pa.p[2]);
     const side = Math.sign(Math.sin(aim - th)) || 1; // steer + turns right (heading grows toward +x)
     const r0 = dropOn(Ach, [0, L], 0, 10, { atArc: sFrom, both: false, stopAtLock: true, dirSign: ds });
     if (r0.first !== Ach.id) return { ok: false, note: `no lock on A (${r0.first})` };
@@ -201,4 +203,52 @@ export function arcNear(pts, p) {
   const L = lengthOf(pts);
   for (let s = 0; s <= L + 1e-9; s += 0.05) { const q = along(pts, Math.min(s, L)).p, d = hyp(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < best) { best = d; bs = s; } }
   return bs;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+// F7 (fix round 1): joints. An end of chain A within JOINT m of chain B's contact line, ridden to its end with ONE fixed pop timing and three inputs (none, steer toward B, steer away).
+export const JOINT = 0.6, POP_BEFORE = 0.15, ENTRY_RUN = 6;
+const sideOf = (t, from, to) => Math.sign((to[0] - from[0]) * t[2] - (to[2] - from[2]) * t[0]) || 1; // + = right of the travel t (x, z), as a positive steer turns it
+/** Every (A end, B) joint among the chains: { A, B, end: 'end'|'start', dir, sEnd, e (the end point), turn (deg, the smaller turn onto B at its nearest point), left (m of B ahead of that point, the way the turn goes), side (+1 B is to the right) }. */
+export function joints() {
+  const out = [];
+  for (const A of CHAINS) {
+    const a = contactLine(A).pts, LA = lengthOf(a);
+    for (const B of CHAINS) {
+      if (A === B) continue;
+      const b = contactLine(B).pts, LB = lengthOf(b);
+      for (const [sEnd, dir] of [[LA, 1], [0, -1]]) {
+        const e = along(a, sEnd); if (distToChain(B, e.p[0], e.p[1], e.p[2]) > JOINT) continue;
+        if (LA < 3.5) continue; // too short to ride (a drop-in 2 m before the end is the least that works)
+        // B's nearest point to the end
+        let best = { d: Infinity, s: 0 };
+        for (let s = 0; s <= LB; s += 0.05) { const q = along(b, s).p, d = hyp(q[0] - e.p[0], q[1] - e.p[1], q[2] - e.p[2]); if (d < best.d) best = { d, s }; }
+        const bt = along(b, best.s), th = Math.atan2(e.t[0] * dir, e.t[2] * dir);
+        const turnOf = (sg) => { const h = Math.atan2(bt.t[0] * sg, bt.t[2] * sg); return Math.atan2(Math.sin(h - th), Math.cos(h - th)); };
+        const t0 = turnOf(1), t1 = turnOf(-1), left0 = LB - best.s, left1 = best.s;
+        // the way the engine would take it: the one with at least 0.5 m of B ahead (its own rule), the smaller turn
+        const cand = [[t0, left0], [t1, left1]].filter((c) => c[1] >= 0.5).sort((p, q) => Math.abs(p[0]) - Math.abs(q[0]));
+        const mid = along(b, LB / 2).p, tv = [e.t[0] * dir, 0, e.t[2] * dir];
+        const rt = [Math.cos(th), 0, -Math.sin(th)], latB = (bt.p[0] - e.p[0]) * rt[0] + (bt.p[2] - e.p[2]) * rt[2];
+        out.push({ A, B, latB, collinear: cand.length > 0 && Math.abs(latB) <= 0.1 && Math.abs(cand[0][0]) * 180 / Math.PI <= 15, end: dir > 0 ? 'end' : 'start', dir, sEnd, e, d: best.d, turn: cand.length ? Math.abs(cand[0][0]) * 180 / Math.PI : null, left: cand.length ? cand[0][1] : Math.max(left0, left1), reachable: cand.length > 0, side: Math.abs(latB) > 0.1 ? Math.sign(latB) : (cand.length && Math.abs(cand[0][0]) * 180 / Math.PI > 15 ? Math.sign(cand[0][0]) : sideOf(tv, e.p, mid)) });
+      }
+    }
+  }
+  return out;
+}
+/** Ride A to the joint with the fixed pop timing (POP_BEFORE seconds of travel before the end), the steer `mode` (none | toward | away) from the pop on. Returns the chains locked after the pop in order. */
+export function jointRun(j, mode, { v = 10, popBefore = POP_BEFORE } = {}) {
+  const a = contactLine(j.A).pts, LA = lengthOf(a), run = Math.min(ENTRY_RUN, LA - 1.5), s0 = j.dir > 0 ? LA - run : run;
+  const r0 = dropOn(j.A, [0, LA], 0, v, { atArc: s0, both: false, stopAtLock: true, dirSign: j.dir });
+  if (r0.first !== j.A.id) return { ok: false, note: 'no lock on A: ' + r0.first };
+  const rd = r0.rd; let t = 0, popped = false, seen = rd.events.length; const locks = [];
+  const steer = mode === 'toward' ? j.side : mode === 'away' ? -j.side : 0;
+  while (t < 8) {
+    const near = !popped && rd.mode === 'GRIND' && rd.grind && rd.grind.q.id === j.A.id && Math.abs(rd.grind.s - j.sEnd) <= popBefore * rd.speed;
+    if (near) popped = true;
+    rd.step(DT, { steer: popped ? steer : 0, pop: near }); t += DT;
+    for (; seen < rd.events.length; seen++) { const ev = rd.events[seen]; if (ev.type === 'grind' && popped) locks.push(ev.rail); }
+    if (locks.length || (popped && rd.mode === 'RIDE' && t > 0.3) || (!popped && rd.mode !== 'GRIND' && t > 0.5)) break;
+  }
+  return { ok: true, popped, locks, next: locks[0] || null };
 }

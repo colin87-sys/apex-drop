@@ -29,7 +29,12 @@ export const PARAMS = {
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the capture radius of every rail is 0.9 m: a rider inside it locks, outside it (the air magnet's reach is the same) rides snow (PLAN C7b)
   railNearest: true, // the engine's own rail windows, but of the rails inside them the nearest locks (sim/predict.js), never the first in a list
-  railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1 }, // a pop or the end of a rail hands the rider to the nearest other rail within 1.2 m, turning the travel to it (C7b rules 4 and 5)
+  railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1,
+    // SWITCH (F8, the owner's rule: "if two rails are close the game picks one based on how close you are and locks you into that one, provided you have the correct trajectory; if you're completely off you won't lock and just ride snow"):
+    // aimed: true  = a hand-over needs the steer held toward the next rail (|steer| >= steerMin, that rail more than sideMin to that side, within aimReach: the rider is flown at it), or the rail continues the line within autoTurn (a joint); a steer away never hands over.
+    // aimed: false = the C7b behaviour: the nearest rail within reach takes the rider whatever the input.
+    aimed: true, aimReach: 3.0, aimAbove: 1.6, arrive: 40 * DEG, vyMin: 0.8, vyMax: 7, steerMin: 0.3, sideMin: 0.1, autoTurn: 15 * DEG },
+  // a pop or the end of a rail hands the rider to the nearest other rail within 1.2 m, turning the travel to it (C7b rules 4 and 5)
   bin2d: 16, // colliders and ground walls are binned in 16 m cells of (px, pz) (the other maps keep their pz strips)
 };
 

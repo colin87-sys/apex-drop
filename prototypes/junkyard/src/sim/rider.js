@@ -55,7 +55,7 @@ const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw 
 const PLAY = PARAMS?.play || null;
 const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; // a map names its own air magnet reach (PARAMS.rail, Frozen Wood); the others keep the engine's
 // PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
-// those: the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
+// those (PARAMS.railTransfer.aimed, Frozen Wood: only one the rider steers toward or one that continues its line within `autoTurn`, never against the steer): the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
 const XFER = PARAMS?.railTransfer || null;
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
 const _pm = { miss: 0, s: 0, w: 0 };
@@ -1440,7 +1440,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (kind === 'perfect') r.speed = clamp(r.speed * GRIND.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.speed = clamp(r.speed * th, RIDE.SPEED_MIN, RIDE.SPEED_MAX); // horizontal part of the rail speed
     const next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null;
-    let target = null;
+    let target = null, aimVy = NaN;
     if (next) {
       const b = railAt(next, Math.min(2, next.length / 2), _rb);
       const toNext = Math.atan2(b.x - r.x, b.z - r.z);
@@ -1457,24 +1457,53 @@ export function createRider({ spawn = SPAWN } = {}) {
     // REDIRECT: turned up to REDIRECT_TURN toward the fall line (heading 0 is straight downhill)
     if (redirect) heading = wrap(heading - clamp(wrap(heading), -JIB.REDIRECT_TURN, JIB.REDIRECT_TURN));
     if (XFER && !redirect && !target) { // PARAMS.railTransfer: aimed at the nearest other rail within reach
-      let bq = null, bs = Infinity, bh = 0;
+      let bq = null, bs = Infinity, bh = 0, bvy = NaN;
+      const stv = XFER.aimed && r.input ? r.input.steer || 0 : 0, held = Math.abs(stv) >= (XFER.steerMin || 0);
       const cands = railsNear(r.x, r.z, _nearX);
       for (let qi = 0; qi < cands.length; qi++) {
         const c = cands[qi];
         if (c.id === q.id) continue;
         const n = nearestOnRail(c, r.x, r.z, _rn);
         const dy = n.y - r.y;
-        if (n.d > XFER.reach || dy > XFER.above || dy < -XFER.below) continue;
+        if (n.d > (XFER.aimed ? XFER.aimReach : XFER.reach) || dy > (XFER.aimed ? XFER.aimAbove : XFER.above) || dy < -XFER.below) continue;
         const b = railAt(c, n.s, _rb), px = b.x - r.x, pz = b.z - r.z;
         if (n.d > 0.05 && px * Math.sin(heading) + pz * Math.cos(heading) < -XFER.behind) continue; // not one already passed
         // the way along it: the one with at least 0.5 m of rail ahead (the lock's own rule) and the smaller turn
         const bh0 = Math.atan2(b.tx, b.tz), d0 = c.length - n.s >= 0.5 ? wrap(bh0 - heading) : Infinity, d1 = n.s >= 0.5 ? wrap(bh0 + Math.PI - heading) : Infinity;
         const turn = Math.abs(d0) <= Math.abs(d1) ? d0 : d1;
         if (!(Math.abs(turn) <= XFER.turnMax)) continue;
-        const sc = hyp(n.d, dy) + XFER.turnW * Math.abs(turn);
-        if (sc < bs) { bs = sc; bq = c; bh = wrap(heading + turn); }
+        let aim = heading + turn, d = n.d, avy = NaN;
+        if (XFER.aimed) { // the owner's rule: a rail is taken when the rider is on its line (a joint, a turn of autoTurn or less) or steers to it, flying at it; never against the steer
+          const lat = px * Math.cos(heading) - pz * Math.sin(heading); // + is to the right, as a positive steer turns the travel
+          let side = Math.abs(lat) > XFER.sideMin ? Math.sign(lat) : Math.abs(turn) > XFER.autoTurn ? Math.sign(turn) : 0;
+          if (side === 0) { // a rail on the line: the side its body (its middle) lies on
+            const bf = railAt(c, c.length / 2, _rb), lf = (bf.x - r.x) * Math.cos(heading) - (bf.z - r.z) * Math.sin(heading);
+            if (Math.abs(lf) > 1e-6) side = Math.sign(lf);
+          }
+          // a rail that starts at the rider's end is on the side it turns to
+          if (held && stv * side < 0) continue; // steered away from it: no hand-over
+          const toward = held && stv * side > 0;
+          if (!toward && (Math.abs(turn) > XFER.autoTurn || (n.d > XFER.reach && Math.abs(lat) > XFER.sideMin))) continue; // unaimed: only a rail that continues the line, close by
+          { // flown at: a point of the rail the rider arrives at within `arrive` of the rail's direction (the lock takes a travel within 50 degrees of it), the first such 0.2 m step along it from the nearest point, with 0.6 m of rail still ahead
+            const fw = Math.abs(d0) <= Math.abs(d1), sg = fw ? 1 : -1, smax = fw ? c.length - 0.6 : 0.6;
+            let ba = null, bestA = Infinity;
+            for (let k = 0; k <= 12; k++) {
+              const sa = fw ? Math.min(n.s + k * 0.2, smax) : Math.max(n.s - k * 0.2, smax), pa = railAt(c, Math.max(0, Math.min(c.length, sa)), _ra);
+              const ab = Math.atan2(pa.x - r.x, pa.z - r.z), rd = Math.atan2(pa.tx * sg, pa.tz * sg), an = Math.abs(wrap(ab - rd));
+              if (an < bestA) { bestA = an; ba = { x: pa.x, y: pa.y, z: pa.z, ab }; }
+              if (an <= XFER.arrive || sa === smax) break;
+            }
+            if (ba && toward && Math.abs(wrap(ba.ab - heading)) <= XFER.turnMax) aim = heading + wrap(ba.ab - heading);
+            if (ba) { // the flight is thrown at it (the hop-on's own arithmetic), whatever the pop's height
+              const Dd = Math.max(0.3, hyp(ba.x - r.x, ba.z - r.z)), T = Dd / Math.max(1, r.speed);
+              avy = (ba.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T;
+            }
+          }
+        }
+        const sc = hyp(d, dy) + XFER.turnW * Math.abs(turn);
+        if (sc < bs) { bs = sc; bq = c; bh = wrap(aim); bvy = avy; }
       }
-      if (bq) { heading = bh; target = bq.id; }
+      if (bq) { heading = bh; target = bq.id; if (bvy === bvy) aimVy = clamp(bvy, XFER.vyMin, XFER.vyMax); }
     }
     r.heading = heading;
     r.excludeUntil = r.time + (kind === 'end' && PLAY?.choose?.transfer ? PLAY.choose.endExclude : GRIND.EXCLUDE_TIME); // (a hop off the end that may lock a neighbour must not lock the rail it left, either way)
@@ -1488,7 +1517,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const fside = flick ? (flick.includes('left') ? -1 : flick.includes('right') ? 1 : 0) : 0;
     const lean = sum ? (columnOf(sum.last) || sum.lean) : 0;
     if (kind !== 'end') r.pendingSet = { carve: fside && lean === fside ? lean : 0, flat: false, loaded: false, perfect: kind === 'perfect', thrown: !!flick, dir: null };
-    takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
+    takeoff(aimVy === aimVy ? aimVy : Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
       { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer && !target, target },
         trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
     // play assist (PARAMS.play.sideHop, 540 INDY): the steer held at the hop adds a sideways speed, so a rail 2 to 3 m to the side is a hop away (rail to rail across a gap)
