@@ -59,6 +59,8 @@ const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; //
 // PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
 // those (PARAMS.railTransfer.aimed, Frozen Wood: only one the rider steers toward or one that continues its line within `autoTurn`, never against the steer): the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
 const XFER = PARAMS?.railTransfer || null;
+// PARAMS.kickerRail (Frozen Wood): a kicker's take-off targets the rail its line runs onto (kickerRail below). Null elsewhere.
+const KR = PARAMS?.kickerRail || null;
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
 const _pm = { miss: 0, s: 0, w: 0 };
 const CAP_PP = { maxLen: 15, horizon: 0.9, railLen: 5 }; // S2c: the path read for the capture rule when the predictive layer is off
@@ -1118,6 +1120,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.takeoffKind = kind; // active-reload plan A4: no timing bar off a pipe push-off or wall hop
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
+    // PARAMS.kickerRail: the rail a kicker feeds is this air's target; with `afterRail`, so is the rail next in line off the end of a rail (a pop or the end, hands off the steer, when no hand-over took it: a steer is the aimed hand-over's)
+    if (KR && !r.air.target && (KICKER_BY_ID[r.takeoffFrom] || (KR.afterRail && (kind === 'rail-end' || kind === 'pop' || kind === 'perfect-pop') && RAIL_Q_BY_ID[r.takeoffFrom] && !(r.input && Math.abs(r.input.steer || 0) >= KR.steerOff)))) kickerRail(KICKER_BY_ID[r.takeoffFrom] || null);
     r.bonked.clear();
     r.popAt = null;
     // a lip take-off off a mountain kicker with no pop: a tap just after it still pops (physics audit, RIDE-TEST.md 2, 6)
@@ -2661,6 +2665,44 @@ export function createRider({ spawn = SPAWN } = {}) {
     return -1;
   }
 
+  /** PARAMS.kickerRail (Frozen Wood): a take-off off a kicker whose line runs onto a rail makes that rail the air's target, so the next feature after the kicker is the lock-on (the
+   *  target's wider window, its lock while rising and the air magnet's full pull toward it). The rail is the one whose free span starts (either end) between `behind` m back and `range` m
+   *  ahead of the lip, no more than `side` m (or the kicker's half width) off the travel line, running within `angle` of it, and not out of reach above the flight (`above`). Of those the
+   *  one nearest the line wins, then the nearer. A steer held in the air (|steer| >= `steerOff` for `steerHold` s) that is not toward it lets it go (stepAir). */
+  const _kr = {}, _krn = {};
+  function kickerRail(k) {
+    const hs = hyp(r.vx, r.vz) || 1, ux = r.vx / hs, uz = r.vz / hs, side = Math.max(KR.side, k ? (k.W || 0) / 2 : 0);
+    let best = null, bs = Infinity;
+    for (let qi = 0; qi < RAILS_Q.length; qi++) {
+      const q = RAILS_Q[qi];
+      if (q.id === r.takeoffFrom) continue; // (the rail just left)
+      if (q.x0 > r.x + KR.range + 2 || q.x1 < r.x - KR.range - 2 || q.z0 > r.z + KR.range + 2 || q.z1 < r.z - KR.range - 2) continue;
+      for (const [a0, b0] of q.spans || [[0, q.length]]) {
+        if (b0 - a0 < 1.5) continue;
+        for (const sgn of [1, -1]) {
+          const ss = sgn > 0 ? a0 : b0, a = railAt(q, ss, _kr), th = hyp(a.tx, a.tz) || 1;
+          if ((ux * a.tx + uz * a.tz) * sgn / th < Math.cos(KR.angle)) continue;
+          const ox = a.x - r.x, oz = a.z - r.z, ahead = ox * ux + oz * uz, lat = ox * uz - oz * ux;
+          if (ahead < -KR.behind || ahead > KR.range || Math.abs(lat) > side) continue;
+          // reach: the flight's height where it passes the entry (or its top, if that comes first), with the most lift the throw may add, is no more than `above` under the rail's line
+          const vy2 = r.vy + KR.lift, T = Math.max(0, ahead) / hs, Tm = Math.min(T, Math.max(0, vy2) / AIR.GRAVITY); // (with the most lift the throw below may add)
+          if (r.y + vy2 * Tm - 0.5 * AIR.GRAVITY * Tm * Tm < a.y - KR.above) continue;
+          const sc = Math.abs(lat) + 0.05 * Math.max(0, ahead);
+          if (sc < bs) { bs = sc; best = { q, a: a0, b: b0, sgn }; }
+        }
+      }
+    }
+    if (!best) return;
+    r.air.target = best.q.id; r.air.kicker = true;
+    // the flight is thrown at the rail (the hop-on's arithmetic): it comes down to the rail's line between `land[0]` m past the entry and `land[1]` m before its far end, so a kicker
+    // that would fall short of the rail or sail over all of it puts the rider on it (vy changes by at most `lift` up or `drop` down)
+    const q = best.q, L = best.b - best.a, sg = best.sgn, e0 = sg > 0 ? best.a : best.b;
+    const at = (d) => { const p = railAt(q, clamp(e0 + sg * d, 0, q.length), _kr), D = Math.max(0.5, (p.x - r.x) * ux + (p.z - r.z) * uz), T = D / hs; return (p.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T; };
+    const lo = at(Math.min(KR.land[0], L * 0.4)), hi = at(Math.max(Math.min(KR.land[0], L * 0.4), L - KR.land[1]));
+    const vy = clamp(r.vy, Math.min(lo, hi), Math.max(lo, hi));
+    r.vy = clamp(vy, r.vy - KR.drop, r.vy + KR.lift);
+  }
+
   /** Play assist (PARAMS.play.airAim): an airborne rider with no target whose heading line meets a rail's entry (either end of a free span) within `range` m ahead and
    *  `side` m across, and who will arrive no more than `above` over and `below` under its riding line, is taken as aiming at it: it becomes the target (the wider lock window and the
    *  magnet of a hop-on). The entry nearest the heading line wins. */
@@ -2808,6 +2850,14 @@ export function createRider({ spawn = SPAWN } = {}) {
   function stepAir(dt, input) {
     // air plan G1: the top of the air (while rising it is ahead; once falling it stays where it was)
     if (r.vy > 0 || r.airTop == null) r.airTop = r.airTime + Math.max(0, r.vy) / AIR.GRAVITY;
+    // PARAMS.kickerRail: a steer held away from the kicker's rail (or across a rail dead ahead) lets it go (the engine's own windows then decide)
+    if (KR && r.air.kicker && r.air.target && Math.abs(input.steer || 0) >= KR.steerOff) {
+      const q = RAIL_Q_BY_ID[r.air.target], n = q && nearestOnRail(q, r.x, r.z, _rn), a = n && railAt(q, n.s, _ra);
+      const hs = hyp(r.vx, r.vz) || 1, lat = a ? ((a.x - r.x) * r.vz - (a.z - r.z) * r.vx) / hs : 0; // + is to the right, as a positive steer turns the travel
+      // (a steer toward a rail to the side keeps it; any other held steer, for `steerHold` s, lets it go)
+      r.air.krSteer = Math.abs(lat) > 0.15 && input.steer * lat > 0 ? 0 : (r.air.krSteer || 0) + dt;
+      if (!q || r.air.krSteer >= KR.steerHold) { r.air.target = null; r.air.kicker = false; }
+    } else if (r.air.krSteer) r.air.krSteer = 0;
     // control review L1: a finger going down, or a grab let go, is a landing touch; inside the live ARM the first one
     // is the landing's, and it (and its tap at the lift) starts no shifty and no new grab
     // Throw and Hold: the left thumb lifting off a swiped or pressed grab lets it go, and is a landing touch as a grab let go is
