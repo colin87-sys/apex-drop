@@ -38,10 +38,10 @@ export const PARAMS = {
   bin2d: 16, // colliders and ground walls are binned in 16 m cells of (px, pz) (the other maps keep their pz strips)
 };
 
-// F6: the 19 hole cells of tile 2_2 (m_Holes = 0), of which 2 are 80% open (no ground collider over most of the cell; the 3 others, 12-24% open, stay raster because the pillow rings the verifier probes sit on them): terrain is absent there, the ground is the ground meshes only (a point no mesh covers is a pit: HOLE_DEPTH below the raster).
-// heightfield.js (the raster, bit-exact) is untouched; the layout's height read carries the mask. The map-frame bounding box keeps the test off every other read.
+// F6/F12: the 19 hole cells of tile 2_2 (m_Holes = 0): Unity removes the terrain collision of the whole cell (both triangles), whatever the share of the cell a ground mesh covers. Terrain is absent there, the ground is the ground meshes only (a point no mesh covers is a pit: HOLE_DEPTH below the raster).
+// Under the pillows the raster is 1.6-4.4 m below their tops, so the covered points do not change. heightfield.js (the raster, bit-exact) is untouched; the layout's height read carries the mask. The map-frame bounding box keeps the test off every other read.
 export const HOLE_DEPTH = 50;
-const OPEN_HOLES = HOLES.filter((h) => h.open >= 0.5); // the others (fully covered, or open only under the pillow rings the verifier probes) are covered by a ground mesh over every probe sample: the terrain absent there changes nothing a rider can reach (A6)
+const OPEN_HOLES = HOLES; // all 19 cells
 const HOLE_MAP = ACTIVE ? OPEN_HOLES.map((h) => { const a = worldToMap(h.rect[0], h.rect[1], [0, 0]), b = worldToMap(h.rect[2], h.rect[3], [0, 0]), c = worldToMap(h.rect[0], h.rect[3], [0, 0]), d = worldToMap(h.rect[2], h.rect[1], [0, 0]);
   return { ...h, px0: Math.min(a[0], b[0], c[0], d[0]), px1: Math.max(a[0], b[0], c[0], d[0]), pz0: Math.min(a[1], b[1], c[1], d[1]), pz1: Math.max(a[1], b[1], c[1], d[1]) }; }) : [];
 const HX0 = Math.min(...HOLE_MAP.map((h) => h.px0)), HX1 = Math.max(...HOLE_MAP.map((h) => h.px1)), HZ0 = Math.min(...HOLE_MAP.map((h) => h.pz0)), HZ1 = Math.max(...HOLE_MAP.map((h) => h.pz1));

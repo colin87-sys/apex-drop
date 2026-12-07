@@ -66,16 +66,14 @@ test('F2: the lake plane (Water (2), a 10 x 10 grid) is ground where it stands a
   assert.ok(Math.abs(T.groundTopAt(tmp[0], tmp[1]) + Y0 - 121.402) < 0.01 || T.groundAt(tmp[0], tmp[1]) + Y0 >= 119.199);
 });
 
-test('F6: 19 terrain hole cells, 2 mostly open; the raster is untouched, the layout\'s height read has no terrain in the open ones', () => {
+test('F6/F12: 19 terrain hole cells, all of them without terrain; the raster is untouched, the layout\'s height read has no terrain in any of them', () => {
   assert.equal(HOLES.length, 19);
-  const open = HOLES.filter((h) => h.open >= 0.5);
-  assert.equal(open.length, 2);
   let outside = 0;
   for (const h of HOLES) {
     const x = (h.rect[0] + h.rect[2]) / 2, z = (h.rect[1] + h.rect[3]) / 2;
     H.worldToMap(x, z, tmp);
-    assert.equal(FW.holeAt(tmp[0], tmp[1]), h.open >= 0.5, `cell ${h.cell}`);
-    assert.equal(FW.HEIGHTFIELD.at(tmp[0], tmp[1]), h.open >= 0.5 ? H.hfAt(tmp[0], tmp[1]) - FW.HOLE_DEPTH : H.hfAt(tmp[0], tmp[1]));
+    assert.equal(FW.holeAt(tmp[0], tmp[1]), true, `cell ${h.cell}`);
+    assert.equal(FW.HEIGHTFIELD.at(tmp[0], tmp[1]), H.hfAt(tmp[0], tmp[1]) - FW.HOLE_DEPTH);
     // a point 6 m clear of the cluster reads the raster exactly
     H.worldToMap(x + 6, z + 6, tmp);
     if (!FW.holeAt(tmp[0], tmp[1])) { assert.equal(FW.HEIGHTFIELD.at(tmp[0], tmp[1]), H.hfAt(tmp[0], tmp[1])); outside++; }
