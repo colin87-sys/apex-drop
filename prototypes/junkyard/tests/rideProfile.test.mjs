@@ -74,3 +74,12 @@ test('ground feel: a feature\'s side wall or a lip\'s drop does not flip the boa
     assert.ok(Number.isFinite(o.pitch) && Number.isFinite(o.roll));
   } finally { undo(); }
 });
+
+test('feel1: the hold-off scales with the steer, so a 250 ms tap keeps a lane (3 to 8 m) and does not run to the next line', () => {
+  const undo = setRideProfile('feel1');
+  try {
+    const r = createRider({ spawn: { x: 0, z: 505, y: groundAt(0, 505), heading: 0 } }); r.speed = 20;
+    for (let i = 0; i < 360; i++) { r.step(DT, { steer: i < 30 ? 1 : 0, player: true }); r.speed = 20; }
+    assert.ok(r.x > 3 && r.x < 8, `x ${r.x.toFixed(1)} m after 3 s`);
+  } finally { undo(); }
+});

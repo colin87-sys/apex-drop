@@ -69,6 +69,7 @@ export const RIDE = {
   // ASSIST_EASE s. 0 (default): no hold-off. Only a player's input arms it, not the autopilot's (input.player)
   ASSIST_HOLD_OFF: 0,
   ASSIST_EASE: 0.4,
+  ASSIST_HOLD_PER_S: 0, // > 0: the hold-off is at most this many times the steer's own length (a tap holds less than a swipe)
   TURN_RATE: 2.4, // rad/s at steer 1
   TURN_SPEED_REF: 12, // turn rate * clamp(REF / s, MIN, MAX)
   TURN_SCALE_MIN: 0.35, // was 0.6: at 30 m/s the old floor gave a turn the camera could not follow
@@ -1148,7 +1149,9 @@ export const RIDE_PROFILES = {
   default: {},
   // first slice: the player's steer survives the assists, the camera shows the turn, the board and legs follow the snow
   feel1: {
-    RIDE: { ASSIST_HOLD_OFF: 0.8, ASSIST_EASE: 0.4, GUIDE_RATE: 0.2, MAGNET_RATE: 0.45, MAGNET_NEAR_TIME: 1.5 },
+    // (ASSIST_HOLD_PER_S 2: a fixed 0.8 s sent a 250 ms tap ~28 m to the next line at 20 m/s and 150 ms only 4 m; scaled,
+    // 150 to 250 ms hold the next lane, ~4 m, and a 400 ms swipe still crosses: PLAN step 1's "3 to 6 m after 250 ms")
+    RIDE: { ASSIST_HOLD_OFF: 0.8, ASSIST_HOLD_PER_S: 2, ASSIST_EASE: 0.4, GUIDE_RATE: 0.2, MAGNET_RATE: 0.45, MAGNET_NEAR_TIME: 1.5 },
     CAMERA: {
       FLOW: { YAW_HL: 0.18, YAW_INTO: 12 * DEG, YAW_INTO_HL: 0.15 },
       // portrait lens: +8 over 8 to 30 m/s (landscape keeps +8 over 12 to 22)

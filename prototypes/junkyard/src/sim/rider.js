@@ -409,6 +409,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     wallRide: null, // riding a contour wall (FABLE-REVIEW 2a): see stepWall
     wallZone: false, // inside a wall's perfect band (pipe plan P1: the last PIPE.PERFECT_ARC m or PERFECT_TIME s before its lip)
     assistIdle: Infinity, // s since the player's last real ground steer (ride profile hold-off: RIDE.ASSIST_HOLD_OFF)
+    assistSteer: 0, // s: that steer's length (RIDE.ASSIST_HOLD_PER_S)
     steerAt: -Infinity, // pipe plan P5: the last time the finger steered (a steer of PIPE.ASSIST_STEER or more)
     exitFrom: null, // pipe plan P5: the pipe wall an exit left over (for OVER THE WALL on the landing)
     wallPre: null, // pipe plan P1: the time of a pop made on the floor just before a locking wall, kept for its lip
@@ -637,12 +638,17 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = wrap(r.heading + clamp(diff, -RIDE.GUIDE_RATE * ak * dt, RIDE.GUIDE_RATE * ak * dt));
   }
 
-  /** Ride profile hold-off: 1 normally; 0 for ASSIST_HOLD_OFF s after the player's last real ground steer, then back to 1
-   *  over ASSIST_EASE s. Only a player's input arms it (input.player), never on the pipe's floor. A no-op at 0 s. */
+  /** Ride profile hold-off: 1 normally; 0 for ASSIST_HOLD_OFF s after the player's last real ground steer (or, with
+   *  ASSIST_HOLD_PER_S, that many times the steer's own length when shorter), then back to 1 over ASSIST_EASE s. Only a
+   *  player's input arms it (input.player), never on the pipe's floor. A no-op at 0 s. */
   function assistWeight(dt, input, floor) {
     if (!(RIDE.ASSIST_HOLD_OFF > 0)) return 1;
-    if (input.player && !floor && Math.abs(input.steer || 0) >= RIDE.GUIDE_STEER_MAX) r.assistIdle = 0; else r.assistIdle += dt;
-    const k = clamp((r.assistIdle - RIDE.ASSIST_HOLD_OFF) / RIDE.ASSIST_EASE, 0, 1);
+    if (input.player && !floor && Math.abs(input.steer || 0) >= RIDE.GUIDE_STEER_MAX) {
+      if (r.assistIdle > 0) r.assistSteer = 0; // a new steer: its length counts from here
+      r.assistSteer += dt; r.assistIdle = 0;
+    } else r.assistIdle += dt;
+    const hold = RIDE.ASSIST_HOLD_PER_S > 0 ? Math.min(RIDE.ASSIST_HOLD_OFF, RIDE.ASSIST_HOLD_PER_S * r.assistSteer) : RIDE.ASSIST_HOLD_OFF;
+    const k = clamp((r.assistIdle - hold) / RIDE.ASSIST_EASE, 0, 1);
     return k * k * (3 - 2 * k);
   }
 
