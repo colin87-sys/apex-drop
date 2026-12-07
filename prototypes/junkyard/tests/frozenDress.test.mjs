@@ -117,7 +117,7 @@ test('trees: a frosted shape per item (a white crown cap or frosted blobs), four
 test('other maps are untouched: only Frozen Wood\'s props and the look scene (behind the map id) reference the dressing', () => {
   const users = [];
   for (const f of fs.readdirSync(new URL('../src/', import.meta.url), { recursive: true })) if (/\.js$/.test(String(f)) && /frozenwoodDress|visuals\.real/.test(src(`src/${f}`))) users.push(String(f));
-  assert.deepEqual(users.sort(), ['render/lookScene.js', 'render/props/frozenwood.js', 'render/props/frozenwoodDress.js'].sort());
+  assert.deepEqual(users.sort(), ['render/lookScene.js', 'render/props/frozenwood.js', 'render/props/frozenwoodDress.js', 'render/props/frozenwoodSigns.js'].sort());
   const look = src('src/render/lookScene.js');
   assert.match(look, /MAP_ID === 'frozenwood'\) scene\.add\(\(await import\('\.\/props\/frozenwoodDress\.js'\)\)\.buildFrozenBackdrop\(\)\)/);
 });
@@ -125,4 +125,118 @@ test('other maps are untouched: only Frozen Wood\'s props and the look scene (be
 test('the backdrop is one unfogged mesh that follows the camera', () => {
   const m = DR.buildFrozenBackdrop();
   assert.equal(m.material.fog, false); assert.ok(m.geometry.attributes.position.count > 1000); assert.equal(m.frustumCulled, false);
+});
+
+// ---------------------------------------------------------------------------------------------------------------- r2: the lettering
+const SG = await import('../src/render/props/frozenwoodSigns.js');
+const LT = await import('../src/render/props/frozenwoodLetters.js');
+const FACES = SG.buildSignFaces(T.groundAt);
+
+test('r2 fonts: Anton ships as woff2 with its OFL text, the other display fonts are still there', () => {
+  const dir = new URL('../public/assets/fonts/', import.meta.url);
+  const woff2 = fs.readFileSync(new URL('Anton-Regular.woff2', dir));
+  assert.equal(woff2.subarray(0, 4).toString('latin1'), 'wOF2', 'a real woff2 file');
+  assert.ok(woff2.length > 8000 && woff2.length < 60000);
+  const ofl = fs.readFileSync(new URL('Anton-OFL.txt', dir), 'utf8');
+  assert.match(ofl, /SIL OPEN FONT LICENSE Version 1\.1/); assert.match(ofl, /Anton Project Authors/);
+  for (const f of ['PermanentMarker-Regular.ttf', 'SedgwickAveDisplay-Regular.ttf', 'RubikSprayPaint-Regular.ttf']) assert.ok(fs.existsSync(new URL(f, dir)), f);
+  assert.match(src('src/render/props/frozenwoodSigns.js'), /Anton-Regular\.woff2/);
+});
+
+test('r2 letters: the records spell FROZEN WOOD in order along their line, every letter has its outline, the reader sees them left to right', () => {
+  const words = LT.letterWords(ROWS);
+  assert.equal(words.length, 10);
+  for (const [w, text] of [['FROZEN', 'FROZEN'], ['WOOD', 'WOOD']]) {
+    const items = words.filter((l) => l.word === w).sort((a, b) => a.idx - b.idx);
+    assert.equal(items.map((l) => l.ch).join(''), text);
+    const d = items[0].dir; let prev = -Infinity;
+    for (const l of items) { const t = l.row.px * d.x + -l.row.pz * d.z; assert.ok(t > prev, `${w} ${l.ch} in order`); prev = t; }
+    for (let i = 0; i + 1 < items.length; i++) { const a = items[i].row, b = items[i + 1].row; assert.ok(Math.hypot(a.px - b.px, a.pz - b.pz) < 8, 'neighbours are within a letter width'); }
+    // the front (toward the reader) is the reader's right x up: standing there, the first letter is on the left
+    const n = items[0].n; assert.ok(Math.abs(n.dot(d)) < 1e-6 && Math.abs(n.y) < 1e-6);
+  }
+  assert.deepEqual(words.map((l) => l.ch).join(''), 'FROZENWOOD');
+  for (const ch of 'FROZEWND') {
+    const g = LT.letterGeometry(ch, 4, 10, 5); g.computeBoundingBox();
+    assert.ok(Math.abs(g.boundingBox.max.x - 2) < 0.01 && Math.abs(g.boundingBox.max.y - 5) < 0.01 && Math.abs(g.boundingBox.max.z - 2.5) < 0.01, `${ch} fills its bounds`);
+    assert.equal(LT.glyphShapes(ch).reduce((n, sh) => n + sh.holes.length, 0), { R: 1, O: 1, D: 1 }[ch] || 0, `${ch} holes`);
+  }
+  assert.ok(src('src/render/props/frozenwoodLetters.js').includes('ExtrudeGeometry'));
+});
+
+test('r2 the letters are drawn as extruded glyph parts (light face, darker side), in each record\'s bounds', () => {
+  const lets = ROWS.filter((r) => r.kind === 'sign' && /^FrozenWood_/.test(r.name));
+  assert.equal(lets.length, 10);
+  const cell = new Map(); for (const [k, b] of Object.entries(BUILT.builders)) cell.set(k, b);
+  let big = 0; for (const b of cell.values()) for (const g of b.parts) if (g.attributes.position.count > 200) { g.computeBoundingBox(); const s = g.boundingBox.getSize(new THREE.Vector3()); if (s.y > 9 && s.y < 11) big++; }
+  assert.ok(big >= 10, `${big} letter-sized parts`);
+});
+
+const SPEC_CONTENT = [ // every lettered object kind of the spec -> the panel it carries and the words that panel says
+  [/^Sign_Large/, 'check', ['CHECK YOURSELF', 'BEFORE YOU WRECK YOURSELF']],
+  [/^Sign_2x4/, 's2x4', ['Start Small', 'Make a Plan', 'Always Look', 'Respect', 'Take it Easy']],
+  [/^Sign_Square/, 'gap', ['GAP']],
+  [/^AdvertCube/, 'cube', ['540', 'INDY']],
+  [/^Tag_32/, 'bmb', ['BMB']],
+  [/^Tag_31/, 'trex', []],
+  [/^FlagGate$|^Flagport/, /^gate(Red|Blue)$/, ['540', 'INDY']],
+  [/^AdvertNet/, 'netAdv', ['540 INDY', 'Sunny Park Valley']],
+  [/^SafetyNetDirections/, 'netDir', []],
+  [/^WarningNet/, 'netClosed', ['CLOSED', 'FERME', 'GESPERRT', 'CHIUSO']],
+  [/^PartyTent/, 'valance', ['SHRED GARDEN']],
+  [/^Blimp/, 'blimp', ['540 INDY']],
+  [/^Helipad/, 'helipad', ['H']],
+  [/^Flag_[LR]Shape/, 'banner', ['540 INDY']],
+];
+
+test('r2 content: every sign, flag, net, gate, tent, blimp, helipad and tag record has its content entry from the spec and its faces', () => {
+  const hits = {};
+  for (const r of ROWS) {
+    const feather = /^AdvertFlag|^Flag(top|mid|low)Shape$/.test(r.name);
+    if (feather) { const keys = FACES.rowFaces.get(r.i) || []; const want = /Kings/i.test(r.mats) ? 'kings' : 'featherRed'; assert.ok(keys.includes(want), `${r.name} (${r.mats}) carries ${want}`); hits.flag = (hits.flag || 0) + 1; continue; }
+    for (const [re, panel, words] of SPEC_CONTENT) {
+      if (!re.test(r.name)) continue;
+      const keys = FACES.rowFaces.get(r.i) || [];
+      assert.ok(keys.length && keys.every((k) => (panel instanceof RegExp ? panel.test(k) : k === panel) || k === 'plate'), `${r.name} #${r.i}: ${keys}`);
+      const pk = keys.find((k) => k !== 'plate'); const text = SG.PANEL_TEXT[pk];
+      for (const w of words) assert.ok(text.includes(w), `${pk} says ${w}`);
+      hits[panel] = (hits[panel] || 0) + 1;
+    }
+  }
+  assert.equal(hits.flag, 27 + 33, 'feather flags: 27 advert + 11 x 3 alembic slices');
+  assert.equal(hits.check, 5); assert.equal(hits.s2x4, 4); assert.equal(hits.gap, 1); assert.equal(hits.cube, 2); assert.equal(hits.bmb, 1); assert.equal(hits.trex, 1);
+  assert.equal(hits[SPEC_CONTENT[6][1]], 28); assert.equal(hits.netAdv, 9); assert.equal(hits.netDir, 5); assert.equal(hits.netClosed, 1); assert.equal(hits.valance, 6); assert.equal(hits.blimp, 1); assert.equal(hits.helipad, 1); assert.equal(hits.banner, 4);
+  // 3D letters and the plain round markers have no panel: the round colours are exactly the spec's (red 55, blue 36, green 3, one warning disc)
+  const round = ROWS.filter((r) => /^Sign_Round/.test(r.name)), by = (re) => round.filter((r) => re.test(r.mats)).length;
+  assert.deepEqual([by(/Red/), by(/Blue/), by(/Green/), by(/Signs_Damaged/)], [55, 36, 3, 1]);
+  assert.equal(FACES.rowFaces.size > 0, true);
+});
+
+test('r2 panels: the words are set in the table, the atlas holds them all inside 2048 px wide, memory is bounded, one material for all faces', () => {
+  assert.deepEqual(SG.PANEL_TEXT.s2x4.slice(0, 5), ['Start Small', 'Make a Plan', 'Always Look', 'Respect', 'Take it Easy']);
+  assert.deepEqual(SG.PANEL_TEXT.check, ['CHECK YOURSELF', 'BEFORE YOU WRECK YOURSELF']);
+  assert.deepEqual(Object.keys(SG.PANELS).sort(), Object.keys(SG.PANEL_TEXT).sort());
+  const rs = Object.entries(SG.ATLAS.rects);
+  for (const [k, r] of rs) { assert.ok(r.x >= 0 && r.x + r.w <= SG.ATLAS.W && r.y + r.h <= SG.ATLAS.H, k); assert.ok(r.w >= 192 && r.h >= 94, `${k} not tiny`); }
+  for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i][1], b = rs[j][1]; assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${rs[i][0]} overlaps ${rs[j][0]}`); }
+  assert.ok(SG.ATLAS.W * SG.ATLAS.H <= 2048 * 2560, `atlas ${SG.ATLAS.W}x${SG.ATLAS.H}`);
+  assert.equal(FACES.geo.attributes.uv.count, FACES.geo.attributes.position.count);
+  assert.ok(FACES.triangles < 6000, `${FACES.triangles} face triangles in one mesh`);
+  const uv = FACES.geo.attributes.uv.array; for (const v of uv) assert.ok(v >= 0 && v <= 1);
+  const lookSrc = src('src/render/lookScene.js'); assert.match(lookSrc, /MAP_ID === 'frozenwood'\) \{\s*\n\s*const signs = await/);
+  const sg = src('src/render/props/frozenwoodSigns.js'); assert.match(sg, /anisotropy/); assert.match(sg, /LinearMipmapLinearFilter/); assert.match(sg, /document\.fonts\.load/);
+});
+
+test('r2 feather flags: the outline narrows to a tip, both sides are drawn, the flipped panel keeps the pole on its right', () => {
+  assert.ok(SG.featherX(0.3) > 0.95 && SG.featherX(1) < 0.01 && SG.featherX(0) > 0.5);
+  assert.ok(FACES.counts.featherRed === FACES.counts.featherRedB && FACES.counts.kings === FACES.counts.kingsB);
+  assert.ok(FACES.counts.featherRed > 500);
+});
+
+test('r2 no game artwork in the build: no image in public/ or src/ for Frozen Wood, the only added binary is the Anton font', () => {
+  const bin = [];
+  for (const f of fs.readdirSync(new URL('../public/', import.meta.url), { recursive: true })) if (/\.(png|jpe?g|gif|webp|ktx2?|basis|dds|tga|psd|fbx|obj|glb|gltf|unity3d|bundle|assets)$/i.test(String(f)) && /frozen/i.test(String(f))) bin.push(String(f));
+  assert.deepEqual(bin, []);
+  for (const f of ['src/render/props/frozenwoodSigns.js', 'src/render/props/frozenwoodLetters.js', 'src/park/layout/frozenwood/data/glyphs.js']) assert.ok(!/data:image|base64,/.test(src(f)), `${f} embeds no image`);
+  const g = src('src/park/layout/frozenwood/data/glyphs.js'); assert.ok(g.length < 6000 && /Anton/.test(g));
 });

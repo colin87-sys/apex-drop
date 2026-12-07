@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { PropBuilder } from './builder.js';
 import { inflateZlib } from '../../park/inflate.js';
+import { letterWords, letterGeometry } from './frozenwoodLetters.js';
 import { VIS_KINDS, VIS_ROW, VIS_N, VIS_COUNTS, VIS_VARIANTS, VIS_FEAT, VIS_NODES, VIS_B64 } from '../../park/layout/frozenwood/data/visuals.real.js';
 
 const CELL = 160;
@@ -54,7 +55,7 @@ export function famColour(mats) {
 const lip = (m) => (/Red/.test(m) ? '#D9302C' : /Green/.test(m) ? '#14B8A6' : '#E3226C'); // (the game's lines read magenta-pink on the snow in its footage; the red and green variants keep their names)
 
 // ---------------------------------------------------------------------------------------------------------------- the placement frame
-function frameOf(r) {
+export function frameOf(r) {
   // Unity-world axes of the box (first horizontal axis, the up-ish axis, the other), converted to the render frame (x, y, -z): a world direction (dx, dy, dz) is (-dx, dy, dz)
   const cp = Math.cos(r.yaw), sp = Math.sin(r.yaw), cA = Math.cos(r.tA), sA = Math.sin(r.tA), cB = Math.cos(r.tB), sB = Math.sin(r.tB);
   const a0 = new THREE.Vector3(cp * cA, sA, -sp * cA), a1 = new THREE.Vector3(sp * cB, sB, cp * cB);
@@ -64,8 +65,26 @@ function frameOf(r) {
   const m = new THREE.Matrix4().makeBasis(f(a0), f(av), f(a1));
   if (m.determinant() < 0) m.makeBasis(f(a0), f(av), f(a1).negate());
   m.setPosition(r.px, r.py, -r.pz);
-  return { m, a0: f(a0), a1: f(a1), av: f(av) };
+  return { m, a0: f(a0), a1: f(a1), av: f(av), z: new THREE.Vector3().setFromMatrixColumn(m, 2) }; // (z: the matrix's own third axis: a1, or its negative when the basis had to be flipped to stay right-handed)
 }
+
+
+/** The record as placed: skinned and run-time-built flags and gates stand on the snow (their bind-pose boxes are not where they stood). */
+export function placedRow(r, groundAt) { if (/^WarningNet/.test(r.name)) return { ...r, py: groundAt(r.px, r.pz) + r.hy + 0.35 }; return r.sk || r.est ? { ...r, py: (r.kind === 'gate' || r.kind === 'flag') ? groundAt(r.px, r.pz) + r.hy : r.py } : r; }
+/** The board of a Sign_Large / Sign_2x4 / Sign_Square on its post, in the record's local frame: width w, height h, centre y cy (and the 2x4's plate beneath: py, ph). The posts run from the ground to the board. */
+export function boardOf(r) {
+  const w = r.hz * 2, top = r.hy - 0.05;
+  if (/Sign_Large/.test(r.name)) return { w, h: 3.0, cy: top - 1.5, t: Math.max(r.hx * 2, 0.08) };
+  if (/Sign_2x4/.test(r.name)) return { w, h: w * 2, cy: top - w, py: top - w * 2 - 0.06 - 0.15, ph: 0.3, t: Math.max(r.hx * 2, 0.06) };
+  return { w, h: w, cy: top - w / 2, t: Math.max(r.hx * 2, 0.06) };
+}
+/** A party tent in its local frame: the pop-up's canopy base (bw x bl), valance (centre y vy, height vh), eave and roof rise. */
+export function tentOf(r) {
+  const H = r.hy * 2, vh = 0.8, eave = -r.hy + H * 0.62;
+  return { bw: r.hx * 2 + 0.5, bl: r.hz * 2 + 0.5, eave, rise: r.hy - eave, vh, vy: eave - vh / 2 };
+}
+/** The blimp: nose along the first axis, half-length len, round cross-section of radius rad (a horizontal ellipsoid at the record's own height). */
+export function blimpOf(r) { return { len: r.hy, rad: 3.6 }; }
 
 const _g = {};
 const unitBox = () => (_g.box ||= new THREE.BoxGeometry(1, 1, 1));
@@ -74,6 +93,9 @@ const unitOcta = () => (_g.octa ||= new THREE.OctahedronGeometry(1, 0));
 const unitCone = (n) => (_g[`cone${n}`] ||= new THREE.ConeGeometry(0.5, 1, n, 1, true));
 const _t = new THREE.Matrix4(), _s = new THREE.Matrix4(), _q = new THREE.Matrix4();
 const OFF = { ink: false, cap: 0, chip: 0 };
+const _lc = new THREE.Color();
+let _letters = null;
+const letterMap = () => (_letters ||= new Map(letterWords(visualRows()).map((l) => [l.row.i, l])));
 
 /** A drawing context for one record: local axes x (first horizontal axis, 2 hx long), y (up), z (the other, 2 hz); the origin is the box centre. */
 function ctxOf(pb, r) {
@@ -85,7 +107,7 @@ function ctxOf(pb, r) {
     r, F, get n() { return n; },
     box: (cx, cy, cz, sx, sy, sz, colour, o) => put(unitBox(), local(cx, cy, cz, sx, sy, sz), colour, o),
     /** cylinder, axis 'y' (default), 'x' or 'z' (the long axis is `len`, the diameter `d`) */
-    cyl: (cx, cy, cz, d, len, colour, o, axis = 'y', seg = 8) => put(unitCyl(seg), local(cx, cy, cz, axis === 'y' ? d : axis === 'x' ? len : d, axis === 'y' ? len : axis === 'x' ? d : d, axis === 'z' ? len : d, axis === 'x' ? RX : axis === 'z' ? RZ : null), colour, o),
+    cyl: (cx, cy, cz, d, len, colour, o, axis = 'y', seg = 8) => put(unitCyl(seg), local(cx, cy, cz, d, len, d, axis === 'x' ? RX : axis === 'z' ? RZ : null), colour, o),
     geo: (g, colour, o, M) => put(g, F.m.clone().multiply(M || _q.identity()), colour, o),
     local,
   };
@@ -141,6 +163,26 @@ function ribbon(pb, pts, w, colour) {
 const line2 = (a, b, step) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / step)), out = []; for (let i = 0; i <= n; i++) out.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); return out; };
 const mapDir = (v) => { const l = Math.hypot(v.x, v.z) || 1; return [v.x / l, -v.z / l]; }; // a render-frame direction in the map frame (px, pz)
 
+/** A box whose top is a different size (wt x lt) and shifted by dz along z: car hulls, cabins, canopies. Base at y 0, centred. */
+function frustum(wb, lb, wt, lt, h, dz = 0) {
+  const a = [[-wb / 2, 0, -lb / 2], [wb / 2, 0, -lb / 2], [wb / 2, 0, lb / 2], [-wb / 2, 0, lb / 2], [-wt / 2, h, -lt / 2 + dz], [wt / 2, h, -lt / 2 + dz], [wt / 2, h, lt / 2 + dz], [-wt / 2, h, lt / 2 + dz]];
+  const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]], v = [];
+  for (const t of f) for (const i of [t[0], t[2], t[1]]) v.push(...a[i]); // (wound so the faces look outward)
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
+}
+let _wheels = null;
+/** +1 or -1: which end of a car body's long (second) axis is the front, from the front and rear wheel records beside it (wheel names FL/FR front, RL/RR rear). */
+function carFront(r, F) {
+  _wheels ||= visualRows().filter((q) => q.kind === 'car' && /^Whl HD/.test(q.name));
+  const near = _wheels.filter((q) => Math.hypot(q.px - r.px, q.pz - r.pz) < 3.5);
+  const fr = near.filter((q) => /F[LR]$/.test(q.name)), rr = near.filter((q) => /R[LR]$/.test(q.name));
+  if (!fr.length || !rr.length) return 1;
+  const m = (a) => a.reduce((t, q) => [t[0] + q.px / a.length, t[1] + q.pz / a.length], [0, 0]), A = m(fr), B = m(rr);
+  const d = new THREE.Vector3(-(A[0] - B[0]), 0, A[1] - B[1]); // (map frame -> render frame: x, -z)
+  d.set(A[0] - B[0], 0, -(A[1] - B[1]));
+  return d.dot(F.z) >= 0 ? 1 : -1;
+}
+
 // ---------------------------------------------------------------------------------------------------------------- the kinds
 const ink = { ink: true };
 const KIND = {
@@ -152,36 +194,44 @@ const KIND = {
     D.box(0, -r.hy + H * 0.35, 0, t, H * 0.7, t, C.red, OFF); D.box(0, -r.hy + H * 0.85, 0, t, H * 0.3, t, C.white, OFF);
   },
   sign(D, r) {
-    const H = r.hy * 2;
-    if (/Sign_Round/.test(r.name)) {
-      const rad = Math.min(r.hz, 0.6) * 1.05, col = /Red/.test(r.mats) ? C.red : /Blue/.test(r.mats) ? C.blue : /Green/.test(r.mats) ? C.green : C.yellow;
+    const H = r.hy * 2, n = r.name, grey = '#8E95A3';
+    if (/Sign_Round/.test(n)) { // a round trail marker on its post: a plain disc in the colour of the difficulty (the warning one has its triangle on it)
+      const rad = Math.min(r.hz, 0.6) * 1.05, col = /Red/.test(r.mats) || /Signs_Damaged/.test(r.mats) ? '#D9302C' : /Blue/.test(r.mats) ? '#1F5FD0' : /Green/.test(r.mats) ? '#1FA352' : '#D9302C';
       D.box(0, 0, 0, 0.07, H, 0.07, C.steel, OFF);
-      D.cyl(0, r.hy - rad, 0, rad * 2, Math.max(r.hx * 2, 0.05), col, ink, 'x', 10); D.cyl(0, r.hy - rad, 0, rad * 1.1, Math.max(r.hx * 2, 0.05) + 0.03, C.white, OFF, 'x', 8);
-    } else if (/Sign_Large|Sign_2x4|Sign_Square/.test(r.name)) {
-      const pw = Math.max(r.hx, 0.04) * 2, w = Math.max(r.hz * 2, r.hx * 2), col = /Warning/.test(r.mats) ? C.yellow : '#D9D5C9';
-      D.box(0, r.hy * 0.3, 0, pw, H * 0.6, w, col, ink); D.box(0, -r.hy * 0.35, -w * 0.4, 0.08, H * 0.3, 0.08, C.steel, OFF); D.box(0, -r.hy * 0.35, w * 0.4, 0.08, H * 0.3, 0.08, C.steel, OFF);
-    } else if (/^FrozenWood_|^Frozen Wood$/.test(r.name)) {
-      D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2, '#9DB8E6', ink); D.box(0, 0, 0, r.hx * 2.02, r.hy * 1.2, r.hz * 2.02, '#6E8FD0', OFF);
-    } else if (/Extrude/.test(r.name)) D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2, '#E0B030', ink);
-    else if (/AdvertCube/.test(r.name)) D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2, C.red, ink);
-    else D.box(0, 0, 0, Math.max(r.hx * 2, 0.06), Math.max(r.hy * 2, 0.1), Math.max(r.hz * 2, 0.1), '#E86BB0', ink); // Tag_*: a sprayed panel
+      D.cyl(0, r.hy - rad, 0, rad * 2, Math.max(r.hx * 2, 0.05), col, ink, 'x', 16);
+    } else if (/Sign_Large|Sign_2x4|Sign_Square/.test(n)) { // a board on its post(s): the back is plain grey, the lettered face is a textured quad (frozenwoodSigns)
+      const b = boardOf(r), bot = b.cy - b.h / 2;
+      D.box(0, b.cy, 0, b.t, b.h, b.w, grey, ink);
+      if (b.ph) D.box(0, b.py, 0, b.t, b.ph, b.w, grey, ink);
+      const top = bot - (b.ph ? 0.06 + b.ph : 0), pl = (z) => D.box(0, (-r.hy + top) / 2, z, 0.1, top + r.hy, 0.1, C.steel, OFF);
+      if (/Sign_Large/.test(n)) { pl(-b.w * 0.33); pl(b.w * 0.33); } else pl(0);
+    } else if (/^FrozenWood_/.test(n)) {
+      const l = letterMap().get(r.i); if (!l) return;
+      const g = letterGeometry(l.ch, r.hx * 2, r.hy * 2, r.hz * 2), M = new THREE.Matrix4().makeBasis(l.dir, UPV, l.n).setPosition(r.px, r.py, -r.pz);
+      D.pb.add(g, { colour: (p, nn) => { const d = nn.dot(l.n); return _lc.set(d > 0.7 ? '#E9EDF5' : d < -0.7 ? '#C7CEDB' : '#8993A8'); }, matrix: M, rust: 0, chip: 0, cap: 0.25, ink: true });
+    } else if (/^Frozen Wood$/.test(n)) { // the wooden plank board: planks on both faces over a dark core
+      const N = Math.max(4, Math.round(r.hy * 2 / 0.95)), ph = r.hy * 2 / N, tones = ['#8F6A47', '#9C7653', '#80593B', '#946F4B'];
+      D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2 - 0.1, '#4E3828', ink);
+      for (let i = 0; i < N; i++) for (const s of [-1, 1]) D.box(0, -r.hy + ph * (i + 0.5), s * (r.hz - 0.04), r.hx * 2 - (i % 3) * 0.3, ph - 0.07, 0.1, tones[(i * 7 + (s > 0 ? 1 : 0)) % 4], OFF);
+    } else if (/Extrude/.test(n)) D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2, '#DCE3EF', ink);
+    else if (/AdvertCube/.test(n)) D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2, '#F4F6FA', ink);
+    // Tag_*: a spray decal on the wall behind it: its face is a textured quad with an alpha, nothing else
   },
   flag(D, r) {
-    const col = /kings/i.test(r.mats) ? '#2B6FD6' : /540|Mute/.test(r.mats) ? '#35A06B' : /Flaggy/.test(r.mats) ? '#D9442F' : /Banner/.test(r.mats) ? '#D9442F' : '#E8A020';
-    const sw = { sway: 0.5, ink: false, cap: 0, chip: 0 };
-    if (/PoleShape$/.test(r.name)) { D.box(0, 0, 0, 0.1, r.hy * 2, 0.1, C.steel, OFF); return; }
-    if (/^Flag(top|mid|low)Shape$|^Flag_[LR]Shape$/.test(r.name)) { D.box(0, 0, 0, Math.max(r.hx * 2, 0.5), r.hy * 2, 0.05, col, sw); return; }
-    // AdvertFlag: a pole at one end of the long horizontal axis and the banner hung from its top
-    const alongX = r.hx >= r.hz, L = Math.max(r.hx, r.hz) * 2, T = Math.max(Math.min(r.hx, r.hz) * 2, 0.04), H = r.hy * 2, bh = Math.min(H * 0.45, 2.2);
-    const pole = (x, z) => D.box(x, 0, z, 0.1, H, 0.1, C.steel, OFF);
-    if (alongX) { pole(-r.hx + 0.05, 0); D.box(0.05, r.hy - bh / 2 - 0.1, 0, L - 0.2, bh, T, col, sw); } else { pole(0, -r.hz + 0.05); D.box(0, r.hy - bh / 2 - 0.1, 0.05, T, bh, L - 0.2, col, sw); }
+    const n = r.name;
+    if (/PoleShape$/.test(n)) { D.box(0, 0, 0, 0.1, r.hy * 2, 0.1, C.steel, OFF); return; }
+    if (/^Flag(top|mid|low)Shape$|^Flag_[LR]Shape$/.test(n)) return; // their cloth is the textured strip / banner half of frozenwoodSigns
+    // AdvertFlag: the pole at the left edge of the feather as the reader sees it (the readable side faces uphill)
+    const thinX = r.hx <= r.hz, nA = thinX ? D.F.a0 : D.F.z, wA = thinX ? D.F.z : D.F.a0, nF = nA.clone().multiplyScalar(nA.z >= 0 ? 1 : -1), right = new THREE.Vector3().crossVectors(UPV, nF).normalize();
+    const off = -(Math.max(r.hx, r.hz) - 0.05) * Math.sign(right.dot(wA)), H = r.hy * 2;
+    D.box(thinX ? 0 : off, 0, thinX ? off : 0, 0.1, H, 0.1, C.steel, OFF);
   },
   gate(D, r) {
-    const col = r.hint === 'blue' || /Blue/.test(r.name) ? C.blue : C.red, H = Math.min(r.hy * 2, 5), by = -r.hy; // the bind-pose box is not the standing gate: 5 m poles on the snow
-    if (/^Flagport/.test(r.name)) { D.box(0, by + H * 0.5, 0, 0.1, H, 0.1, C.steel, OFF); D.box(0.3, by + H - 0.5, 0, 0.6, 0.8, 0.04, col, { sway: 0.5, ink: false, cap: 0, chip: 0 }); return; }
-    const w = Math.max(r.hx, r.hz) * 2 - 0.6, ax = r.hx >= r.hz;
-    for (const s of [-1, 1]) D.box(ax ? s * w / 2 : 0, by + H / 2, ax ? 0 : s * w / 2, 0.14, H, 0.14, C.steel, OFF);
-    D.box(0, by + H - 0.55, 0, ax ? w : 0.05, 0.9, ax ? 0.05 : w, col, { sway: 0.4, ink: false, cap: 0, chip: 0 });
+    const H = Math.min(r.hy * 2, 5), by = -r.hy; // the bind-pose box is not the standing gate: 5 m poles on the snow
+    if (/^Flagport/.test(r.name)) { D.box(-r.hx + 0.05, by + H * 0.5, 0, 0.1, H, 0.1, C.steel, OFF); return; }
+    const ax = r.hx >= r.hz;
+    for (const s of [-1, 1]) D.box(ax ? s * 0.8 : 0, by + H / 2, ax ? 0 : s * 0.8, 0.14, H, 0.14, C.steel, OFF); // two poles, the 540 INDY panel hung between them
+    D.box(0, by + H - 0.12, 0, ax ? 1.6 : 0.05, 0.05, ax ? 0.05 : 1.6, C.dark, OFF);
   },
   chair(D, r) {
     const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2;
@@ -212,11 +262,18 @@ const KIND = {
     D.cyl(0, r.hy - 0.5, 0, Math.min(1.1, r.hx), Math.max(r.hx, r.hz) * 1.6, C.dark, ink, r.hx >= r.hz ? 'x' : 'z', 10);
     D.box(0, r.hy - 0.5, 0, 0.5, 0.5, 0.5, C.orange, OFF);
   },
-  tent(D, r) {
-    const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2, legH = H * 0.5;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) D.box(sx * (r.hx - 0.1), -r.hy + legH / 2, sz * (r.hz - 0.1), 0.12, legH, 0.12, C.steel, OFF);
-    D.geo(pyramid(W + 0.5, L + 0.5, H * 0.5), C.white, ink, new THREE.Matrix4().makeTranslation(0, r.hy - H * 0.5, 0));
-    D.geo(pyramid(W * 0.62, L * 0.62, H * 0.32), C.red, OFF, new THREE.Matrix4().makeTranslation(0, r.hy - H * 0.5 + 0.02, 0).multiply(new THREE.Matrix4().makeScale(1.02, 1, 1.02)));
+  tent(D, r) { // a pop-up party tent: four legs, a dark blue canopy over a SHRED GARDEN valance (the lettering is frozenwoodSigns' quad), white logo triangles on the roof
+    const t = tentOf(r), navy = '#1F3E7A', navyDark = '#183163', legTop = t.eave - t.vh;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) D.box(sx * (r.hx - 0.1), (-r.hy + legTop) / 2, sz * (r.hz - 0.1), 0.12, legTop + r.hy, 0.12, C.steel, OFF);
+    for (const [cx, cz, sx, sz] of [[t.bw / 2, 0, 0.06, t.bl], [-t.bw / 2, 0, 0.06, t.bl], [0, t.bl / 2, t.bw, 0.06], [0, -t.bl / 2, t.bw, 0.06]]) D.box(cx, t.vy, cz, sx, t.vh, sz, navyDark, ink);
+    D.geo(pyramid(t.bw, t.bl, t.rise), navy, ink, new THREE.Matrix4().makeTranslation(0, t.eave, 0));
+    for (const [ax, hl, hh] of [['x', t.bw / 2, t.bl / 2], ['z', t.bl / 2, t.bw / 2]]) for (const s of [-1, 1]) { // a white triangle on each slope
+      const d = ax === 'x' ? new THREE.Vector3(s, 0, 0) : new THREE.Vector3(0, 0, s), tg = ax === 'x' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0), sl = new THREE.Vector3().addScaledVector(d, -hl).addScaledVector(UPV, t.rise).normalize();
+      const nrm = new THREE.Vector3().addScaledVector(UPV, hl).addScaledVector(d, t.rise).normalize(), c = new THREE.Vector3().addScaledVector(d, hl * 0.55).setY(t.eave + t.rise * 0.45).addScaledVector(nrm, 0.04);
+      const a = c.clone().addScaledVector(sl, 1.0), b = c.clone().addScaledVector(sl, -0.6).addScaledVector(tg, -0.9), e = c.clone().addScaledVector(sl, -0.6).addScaledVector(tg, 0.9);
+      const g = new THREE.BufferGeometry(); const flip = new THREE.Vector3().crossVectors(b.clone().sub(a), e.clone().sub(a)).dot(nrm) < 0;
+      g.setAttribute('position', new THREE.Float32BufferAttribute(flip ? [...a.toArray(), ...e.toArray(), ...b.toArray()] : [...a.toArray(), ...b.toArray(), ...e.toArray()], 3)); g.computeVertexNormals(); D.geo(g, '#F4F6FA', OFF);
+    }
   },
   bench(D, r) {
     const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2, col = /Neutral/.test(r.mats) ? '#B58A62' : C.wood;
@@ -225,15 +282,28 @@ const KIND = {
     for (const s of [-1, 1]) { D.box(s * W * 0.38, -r.hy * 0.1, 0, W * 0.22, 0.06, L, col, ink); D.box(s * W * 0.25, -r.hy * 0.5, 0, 0.07, H * 0.5, L * 0.9, C.woodDark, OFF); }
   },
   car(D, r) {
-    const n = r.name; const body = r.hint === 'blue' ? '#2B64C9' : r.hint === 'grey' ? '#8D95A1' : '#A6ADB8';
-    if (/^Whl/.test(n)) { const ax = r.hx <= r.hz ? 'x' : 'z'; D.cyl(0, 0, 0, r.hy * 2, Math.min(r.hx, r.hz) * 2, '#1E2127', ink, ax, 10); return; }
+    const n = r.name, body = r.hint === 'blue' ? '#2B64C9' : r.hint === 'grey' ? '#8D95A1' : /Grey/.test(r.mats) ? '#8D95A1' : '#A6ADB8';
+    if (/^Whl/.test(n)) { const ax = r.hx <= r.hz ? 'x' : 'z', t = Math.min(r.hx, r.hz) * 2; D.cyl(0, 0, 0, r.hy * 2, t, '#1E2127', ink, ax, 14); D.cyl(0, 0, 0, r.hy * 1.15, t + 0.03, '#C9CED8', OFF, ax, 10); return; }
     if (/^Caliper/.test(n)) { D.box(0, 0, 0, Math.max(r.hx * 2, 0.05), Math.max(r.hy * 2, 0.05), Math.max(r.hz * 2, 0.05), C.red, OFF); return; }
-    if (/Snowcat/.test(n)) {
-      const col = /Glass/.test(n) ? '#6C8DB8' : /Lower/.test(n) ? '#3A3F4A' : '#C0392B';
-      D.box(0, 0, 0, r.hx * 2, r.hy * 2, r.hz * 2, col, ink); return;
+    if (/Snowcat/.test(n)) { // a snowcat: two tracks and a chassis (Lowerhull), the engine deck (Upperhull), the glazed cab (Glass), a blade at the front
+      const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2;
+      if (/Lower/.test(n)) {
+        const tw = Math.min(1.9, W * 0.28), fz = 1;
+        for (const s of [-1, 1]) { const x = s * (r.hx - tw / 2); D.box(x, 0, 0, tw, H, L - H, '#2C3038', ink); for (const e of [-1, 1]) D.cyl(x, 0, e * (L - H) / 2, H, tw, '#2C3038', ink, 'x', 12); D.box(x, r.hy - 0.03, 0, tw * 1.02, 0.08, L - H, '#4A505C', OFF); }
+        D.box(0, 0.12, 0, W - tw * 2 + 0.2, H * 0.7, L * 0.82, '#B53A28', ink);
+        D.box(0, -r.hy * 0.1, r.hz * fz + 0.2, W, H * 1.0, 0.28, '#59606E', ink); D.box(0, r.hy * 0.5, r.hz * fz + 0.2, W, 0.14, 0.34, '#E8A020', OFF);
+        for (const s of [-1, 1]) D.box(s * (W * 0.38), -r.hy * 0.1, r.hz * fz - 0.5, 0.2, 0.2, 1.0, '#59606E', OFF); // the blade's arms
+      } else if (/Upper/.test(n)) D.box(0, -r.hy + H * 0.225, 0, W * 0.9, H * 0.45, L * 0.9, '#C0392B', ink);
+      else { D.geo(frustum(W * 0.92, L * 0.62, W * 0.8, L * 0.5, H * 0.58, -L * 0.02), '#4E6C94', ink, new THREE.Matrix4().makeTranslation(0, -r.hy + H * 0.42, -L * 0.08)); D.geo(frustum(W * 0.86, L * 0.54, W * 0.86, L * 0.54, 0.14, -L * 0.02), '#C0392B', ink, new THREE.Matrix4().makeTranslation(0, r.hy, -L * 0.08)); }
+      return;
     }
-    const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2; // the rally car body: a lower hull and a cabin
-    D.box(0, -r.hy + H * 0.3, 0, W, H * 0.6, L, body, ink); D.box(0, r.hy - H * 0.2, -L * 0.04, W * 0.88, H * 0.4, L * 0.5, body, ink); D.box(0, r.hy - H * 0.22, -L * 0.04, W * 0.9, H * 0.22, L * 0.42, C.glass, OFF);
+    // the sports car: a low hull, a glazed cabin set back, a roof, lights and a spoiler (front from the wheel records)
+    const W = r.hx * 2, L = r.hz * 2, H = r.hy * 2, fz = carFront(r, D.F), y0 = -r.hy + 0.16, hh = H * 0.5;
+    D.geo(frustum(W, L, W * 0.92, L * 0.84, hh, -fz * L * 0.02), body, ink, new THREE.Matrix4().makeTranslation(0, y0, 0));
+    D.geo(frustum(W * 0.92, L * 0.5, W * 0.8, L * 0.34, H * 0.36, -fz * L * 0.04), C.glass, ink, new THREE.Matrix4().makeTranslation(0, y0 + hh, -fz * L * 0.08));
+    D.geo(frustum(W * 0.82, L * 0.36, W * 0.8, L * 0.34, 0.07, -fz * L * 0.04), body, OFF, new THREE.Matrix4().makeTranslation(0, y0 + hh + H * 0.36, -fz * L * 0.08 - fz * L * 0.0));
+    for (const s of [-1, 1]) { D.box(s * W * 0.32, y0 + hh * 0.6, fz * (r.hz - 0.04), 0.3, 0.16, 0.08, '#FFF2C0', OFF); D.box(s * W * 0.32, y0 + hh * 0.6, -fz * (r.hz - 0.04), 0.3, 0.14, 0.08, C.red, OFF); }
+    D.box(0, y0 + hh + 0.12, -fz * (r.hz - 0.25), W * 0.86, 0.06, 0.34, body, OFF);
   },
   building(D, r) {
     const n = r.name, m = r.mats, W = r.hx * 2, L = r.hz * 2, H = r.hy * 2, wc = wallColour(m);
@@ -286,11 +356,11 @@ const KIND = {
     if (/Rope/.test(r.name)) { pn(r.hy * 0.5, 0.06, C.red, OFF); pn(-r.hy * 0.2, 0.06, C.red, OFF); D.box(0, 0, 0, 0.07, H, 0.07, C.red, OFF); return; }
     pn(0, H * 0.7, '#4D77C9', OFF); pn(-r.hy + 0.06, 0.12, C.dark, OFF); pn(r.hy - 0.06, 0.12, C.dark, OFF); // a commercial fence: boards
   },
-  net(D, r) {
-    const ax = r.hx >= r.hz, L = Math.max(r.hx, r.hz) * 2, T = Math.max(Math.min(r.hx, r.hz) * 2, 0.05), H = r.hy * 2, col = /Warning|Safety/.test(r.name) ? C.orange : '#3A5FAE';
+  net(D, r) { // posts and the top and bottom ropes; the banded net itself (540 INDY, Sunny Park Valley, the warning band, CLOSED) is a textured quad of frozenwoodSigns
+    const ax = r.hx >= r.hz, L = Math.max(r.hx, r.hz) * 2, T = Math.max(Math.min(r.hx, r.hz) * 2, 0.05), H = r.hy * 2;
     const hx = ax ? L / 2 : 0, hz = ax ? 0 : L / 2;
-    D.box(0, 0.1 * H, 0, ax ? L : T, H * 0.7, ax ? T : L, col, { sway: 0.3, ink: false, cap: 0, chip: 0 });
     for (const s of [-1, 1]) D.box(s * hx, 0, s * hz, 0.1, H, 0.1, C.steel, OFF);
+    for (const y of [r.hy - 0.03, -r.hy + 0.03]) D.box(0, y, 0, ax ? L : 0.04, 0.06, ax ? 0.04 : L, C.dark, OFF);
   },
   paint(D, r, ctx) {
     // a lip stripe at the high end of the slope axis, across the kicker's width, laid on the real ground; the projector decals get a bar and two edge lines
@@ -316,14 +386,22 @@ const KIND = {
   misc(D, r) {
     const n = r.name, W = r.hx * 2, L = r.hz * 2, H = r.hy * 2;
     if (/Pallet/.test(n)) { D.box(0, 0, 0, W, H, L, '#B58A62', OFF); return; }
-    if (/Blimp/.test(n)) { D.geo(new THREE.SphereGeometry(0.5, 10, 6), '#E8EBF2', ink, new THREE.Matrix4().makeScale(Math.max(W, 1), Math.max(H, 1), Math.max(L, 1))); D.box(0, 0.9 * -r.hy, 0, 0.3, 0.3, 0.3, C.red, OFF); return; }
-    if (/Helipad/.test(n)) { D.cyl(0, 0, 0, Math.max(W, L), Math.max(H, 0.3), '#4A525F', ink, 'y', 14); D.cyl(0, r.hy, 0, Math.max(W, L) * 0.7, 0.04, C.yellow, OFF, 'y', 14); return; }
+    if (/Blimp/.test(n)) { // an orange-red blimp: an ellipsoid nose along the first axis, tail fins, a gondola; "540 INDY" is a textured patch on both sides
+      const b = blimpOf(r), col = '#E2492B', fin = '#C73C22';
+      const o = { ink: true, cap: 0, chip: 0 };
+      D.geo(new THREE.SphereGeometry(1, 28, 14), col, o, new THREE.Matrix4().makeScale(b.len, b.rad, b.rad));
+      for (const [sy, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) D.box(-b.len * 0.86, sy * b.rad * 0.58, sz * b.rad * 0.58, b.len * 0.14, sy ? b.rad * 1.05 : 0.14, sz ? b.rad * 1.05 : 0.14, fin, o);
+      D.box(b.len * 0.05, -b.rad - 0.3, 0, b.len * 0.12, 0.9, 1.6, '#3A3F4A', o); return;
+    }
+    if (/Helipad/.test(n)) { D.cyl(0, 0, 0, Math.max(W, L), Math.max(H, 0.3), '#3E4551', ink, 'y', 36); return; } // (the H and the yellow ring are a textured disc on top)
     if (/RadioTower/.test(n)) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) D.box(sx * r.hx * 0.7, 0, sz * r.hz * 0.7, 0.14, H, 0.14, C.red, OFF); for (let k = 1; k < 5; k++) D.box(0, -r.hy + H * k / 5, 0, W * 0.9, 0.08, 0.08, C.white, OFF); return; }
     D.box(0, 0, 0, Math.max(W, 0.1), Math.max(H, 0.1), Math.max(L, 0.1), C.concrete, ink);
   },
 };
 
 // ---------------------------------------------------------------------------------------------------------------- build
+/** records whose whole look is a textured quad of frozenwoodSigns (spray tags, the banner halves, the stacked feather flag strips) */
+export const FACE_ONLY = /^(Tag_3\d_|Flag_[LR]Shape$|Flag(top|mid|low)Shape$)/;
 const FAR_KINDS = new Set(['building', 'hut', 'tower', 'light']); // large and few: not hidden past PROPS_FAR
 /** The dressing: { builders (same shape as buildFrozenProps), stats: { drawn: {kind: n}, inventoried: {kind: n} } }. `layout` gives RAILS, LIFT_LINES. */
 export function buildFrozenDress(layout, terrain) {
@@ -334,10 +412,10 @@ export function buildFrozenDress(layout, terrain) {
   for (const r of visualRows()) {
     const pb = pick(FAR_KINDS.has(r.kind), r.px, r.pz), before = pb.parts.length;
     // bind-pose boxes of skinned meshes, built-at-run-time meshes and flags: stand on the snow
-    const D = ctxOf(pb, r.sk || r.est ? { ...r, py: (r.kind === 'gate' || r.kind === 'flag') ? groundAt(r.px, r.pz) + r.hy : r.py } : r);
+    const D = ctxOf(pb, placedRow(r, groundAt));
     D.pb = pb;
     try { KIND[r.kind](D, r); } catch (e) { throw new Error(`dress ${r.kind} ${r.name}: ${e.message}`); }
-    if (pb.parts.length > before) drawn[r.kind]++;
+    if (pb.parts.length > before || FACE_ONLY.test(r.name)) drawn[r.kind]++;
   }
   // chairlift cables along the four lifts' paths
   let cable = 0;

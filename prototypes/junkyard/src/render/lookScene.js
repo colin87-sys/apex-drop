@@ -117,6 +117,13 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     if (pb.decals) decalSets.push([key, pb.decals]); // fidelity pass: graffiti pieces on the mountain's concrete
   }
 
+  // Frozen Wood's lettering (signs, flags, nets, gates, tent valances, the blimp, the helipad, the tags): one atlas drawn at run time with Anton, one mesh
+  if (MAP_ID === 'frozenwood') {
+    const signs = await (await import('./props/frozenwoodSigns.js')).buildSignLayer(renderer, (await import('../park/terrain.js')).groundAt);
+    scene.add(signs);
+    scene.userData.signAtlas = signs.userData.atlas;
+  }
+
   // JAM on the uphill face of D1 follows its ribs: a copy of the wall's ribbed surface 4 mm proud of it,
   // snapped to whole ribs so they line up
   const { texture: atlas } = await getGraffitiAtlas();
