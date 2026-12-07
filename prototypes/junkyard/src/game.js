@@ -401,6 +401,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (d || k.left || k.right) start(held ? d.id : null);
     }
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
+    if (game.playing) input.player = true; // (the ride profile's assist hold-off listens to a player's steer, not the autopilot's)
     if (game.sledPress) { game.sledPress = false; if (game.playing) input.sled = true; } // S3: the HUD button
     rider.step(dt, input);
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)

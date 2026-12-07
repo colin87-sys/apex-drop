@@ -2,7 +2,8 @@
 // rails) with a pop in the gold zone and a pop a beat early. Uses tests/rideall.mjs; spreads the features over
 // worker threads.
 //
-//   node tools/ride-all.mjs [--out <folder>] [--only id,id] [--workers 4] [--nominal]
+//   node tools/ride-all.mjs [--out <folder>] [--only id,id] [--workers 4] [--nominal] [--ride feel1]
+//   (--ride: a ride profile from src/config.js; the autopilot is not a player, so the assist hold-off never arms in these rides)
 //
 // Writes ride-all.json (every case) and ride-all.md (problems grouped by cause, then one line per feature) to --out.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -16,7 +17,7 @@ const root = path.resolve(here, '..');
 
 /** Ride the cases (all of them, or `only` these feature ids, or with `nominal` only each feature's line-speed ride on
  *  its approach's centre) on worker threads. */
-export async function rideAll({ only = null, nominal = false, workers = Math.max(1, Math.min(8, os.cpus().length)) } = {}) {
+export async function rideAll({ only = null, nominal = false, ride = null, workers = Math.max(1, Math.min(8, os.cpus().length)) } = {}) {
   const { cases } = await import('../tests/rideall.mjs');
   let all = cases();
   if (only) all = all.filter((c) => only.includes(c.id));
@@ -30,7 +31,7 @@ export async function rideAll({ only = null, nominal = false, workers = Math.max
   const parts = Array.from({ length: Math.min(workers, ids.length) }, () => []);
   ids.forEach((id, i) => parts[i % parts.length].push(...all.filter((c) => c.id === id)));
   const res = await Promise.all(parts.map((part) => new Promise((resolve, reject) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { part } });
+    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { part, ride } });
     w.on('message', resolve);
     w.on('error', reject);
   })));
@@ -39,6 +40,7 @@ export async function rideAll({ only = null, nominal = false, workers = Math.max
 }
 
 if (!isMainThread) {
+  if (workerData.ride) (await import('../src/config.js')).setRideProfile(workerData.ride);
   const { runCase } = await import('../tests/rideall.mjs');
   parentPort.postMessage(workerData.part.map((c) => runCase(c)));
 } else if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -46,7 +48,7 @@ if (!isMainThread) {
   const out = path.resolve(arg('out', path.join(root, 'shots', 'ride-all')));
   fs.mkdirSync(out, { recursive: true });
   const t0 = Date.now();
-  const rows = await rideAll({ only: arg('only') ? arg('only').split(',') : null, nominal: process.argv.includes('--nominal'), workers: +arg('workers', 0) || undefined });
+  const rows = await rideAll({ only: arg('only') ? arg('only').split(',') : null, nominal: process.argv.includes('--nominal'), ride: arg('ride'), workers: +arg('workers', 0) || undefined });
   fs.writeFileSync(path.join(out, 'ride-all.json'), JSON.stringify(rows, null, 0));
   const { report } = await import('./ride-report.mjs');
   fs.writeFileSync(path.join(out, 'ride-all.md'), report(rows));

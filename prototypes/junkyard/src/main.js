@@ -4,7 +4,7 @@
 // Adding &cam=<name> shows a fixed camera instead (src/render/shotCams.js). ?view=grey is the step 2 grey-box
 // park, ?view=map the top-down map and ?view=rider the rider contact sheet. M toggles the map overlay in any view.
 import * as THREE from 'three';
-import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile, CONTROLS } from './config.js';
+import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile, setRideProfile, CONTROLS } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
 import { portraitFov } from './render/camera.js';
@@ -107,6 +107,8 @@ let simTime = 0, game = null, sheet = null;
 const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => { simTime += dt; } });
 const mapOverlay = createMapOverlay();
 window.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') mapOverlay.toggle(); });
+// Ride profile (riding-feel plan, first slice): ?ride=feel1. Without it nothing changes.
+if (params.get('ride')) setRideProfile(params.get('ride'));
 // Feel profile (feel plan 3.4): the calm flow camera by default; ?feel=arcade starts with the camera and effects from
 // before the plan. The pause menu's CAMERA button and the C key switch between the two, to compare on a phone.
 let undoFeel = params.get('feel') === 'arcade' ? setFeelProfile('arcade') : null;
