@@ -129,7 +129,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (f.pressDir) {
       // crouch-pop plan 1.1 item 4: a crouch is a latch. While the rider is crouched it ends when the thumb lifts, flicks up
       // or slides CANCEL_PX above where the stroke began, not when it relaxes back toward its anchor
-      if (V2On() && CROUCH.LATCH && f.pressDir === 'down' && crouching && crouching()) {
+      if (latchedNow(f)) {
         if (f.downY != null && f.y < f.downY - CROUCH.CANCEL_PX) { f.pressDir = null; f.pdWant = null; f.downY = null; }
         return;
       }
@@ -176,6 +176,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   // Crouch-pop plan 1.1 (CROUCH.V2): a stroke down by ANY thumb (a resting one, one that flicked, one holding) within
   // DOWN_HALF_DEG of straight down is the crouch, except on or just before a pipe wall (there the down diagonals push off)
   const V2On = () => !!(CROUCH.V2 && CROUCH.ANY_FINGER);
+  // (the latch holds on the snow only: rider.popPrep is not cleared when the rider rides onto a rail or a tow, and there a
+  // down press is a stance that must end when the thumb relaxes, as before)
+  const latchedNow = (f) => V2On() && CROUCH.LATCH && f.pressDir === 'down' && !!crouching && crouching() && (!mode || mode() === 'RIDE');
   // (a stroke that is not plain `down` (17.5 degrees either side) must be a fast one: a steering thumb that drifts down and
   // sideways slowly is still a carve, and does not crouch)
   const crouchStroke = (f, dx, dy, dir, fast = true) => {
@@ -393,7 +396,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // the anchor follows a finger that strays more than ANCHOR_FOLLOW_PX
     const ddx = f.x - f.ax, ddy = f.y - f.ay, d = Math.hypot(ddx, ddy);
     // (a latched crouch keeps its anchor's y: x follows, so the steering is unchanged)
-    const latched = V2On() && CROUCH.LATCH && f.pressDir === 'down' && crouching && crouching();
+    const latched = latchedNow(f);
     if (d > GESTURE.ANCHOR_FOLLOW_PX) { const k = (d - GESTURE.ANCHOR_FOLLOW_PX) / d; f.ax += ddx * k; if (!latched) f.ay += ddy * k; }
     f.steerHist.push([t, steerOf(f), f.x]);
     while (f.steerHist.length > 2 && t - f.steerHist[0][0] > JIB.GUARD_MS) f.steerHist.shift();

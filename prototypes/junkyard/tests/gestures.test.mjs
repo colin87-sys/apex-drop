@@ -288,3 +288,18 @@ test('A1: a 0.5 px/ms down stroke on the snow is the crouch within 150 ms (toPre
   const off = run(0, false);
   assert.ok(off.ev.some((e) => e.type === 'press-kick') && off.held === 'down', 'off the zone: the crouch');
 });
+
+test('crouch-pop plan: the crouch latch holds on the snow only (onto a rail or tow from the snow, a relaxed thumb ends the down press)', () => {
+  for (const after of ['RIDE', 'GRIND']) {
+    let mode = 'RIDE', prep = false, t = 0;
+    const rec = createRecognizer({ inAir: () => false, mode: () => mode, crouchZone: () => false, wall: () => false, crouching: () => prep, screen: () => ({ w: 390, h: 844 }) });
+    rec.down(1, 300, 600, t); t += 16; rec.tick(t);
+    for (let k = 1; k <= 12; k++) { t += 8; rec.move(1, 300, 600 + k * 7.5, t); }
+    t += 16; rec.tick(t); prep = rec.pressDir === 'down'; // (the rider crouches: r.popPrep, which a lock from the snow leaves set)
+    assert.equal(rec.pressDir, 'down', 'a swipe down is a down press');
+    mode = after;
+    for (let k = 1; k <= 30; k++) { t += 16; rec.move(1, 300, 690 - k * 3, t); rec.tick(t); }
+    const latched = CROUCH.V2 && CROUCH.LATCH && after === 'RIDE';
+    assert.equal(rec.pressDir, latched ? 'down' : null, `${after}: the thumb back at its anchor`);
+  }
+});
