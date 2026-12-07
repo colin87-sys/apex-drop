@@ -170,7 +170,10 @@ const FACE = collect(
   // 3 m snow ramp runs onto its level roof (0.6 m over the snow at the uphill wall), and the downhill eave stands about
   // 4 m over the 24 degree face: a roof drop. N4: moved to the Gut's mouth (136, 398), so the eave throws the rider onto
   // the Cabin log BCC4 (transfer X5, ridden: air 1.06 s, lands on the log at pz 417)
-  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [136, 398], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK3' }] },
+  // (gapTo: that designed drop onto the log, stated as data. Before feel pass S2 the ride-all harness's ride hopped off
+  // the snow ramp onto the roof and took that as its landing; from S2's start it rolls onto the roof, so the first
+  // landing it sees is the eave's drop onto BCC4, the transfer this comment describes)
+  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [136, 398], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK3', gapTo: 'BCC4' }] },
   { RAMPS: [{ id: 'BCH1r', name: 'Snow ramp', px: 136, pz0: 391, pz1: 394, W: 6, h0: 0, h1: 'box:BCH1', group: 'BCH1' }] },
   // The Spine (line spurRight, index.js): a ridge tree run on the spur between the Sisters and the Backcountry
   { KICKERS: [
