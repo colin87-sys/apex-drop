@@ -68,7 +68,7 @@ function bodyOf(p) {
     if (!o.sheared) return { body: o.obb };
     const v = boxCorners(p); return { body: { ...makeHull(v, BOX_IDX), verts: v } };
   }
-  const m = instanceMesh(p.hull, p.matrix); // a convex collider is its hull (the cooked-hull estimate over 255 vertices: DERIVED)
+  const m = instanceMesh(p.hull, p.matrix); // a convex collider is its hull (over 255 faces: the PhysX 4.1.2 cook, cook_request/COOKED_NOTE.md; EXACT)
   return { body: { ...makeHull(m.verts, m.idx), verts: m.verts } };
 }
 

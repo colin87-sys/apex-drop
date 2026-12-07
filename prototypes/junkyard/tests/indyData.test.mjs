@@ -54,7 +54,7 @@ test('features: record and class counts equal the spec', () => {
   assert.equal(D.FEATURES.filter((r) => r.rideable).length, SPEC.rideable.N); // 118 rideable (live, duplicates excluded)
   const grade = {};
   for (const r of D.FEATURES) if (r.rideable) grade[r.grade] = (grade[r.grade] || 0) + 1;
-  assert.deepEqual(grade, { EXACT: 84, DERIVED: 34 });
+  assert.deepEqual(grade, { EXACT: 118 }); // the 24 pillows and 10 rocks are EXACT since their hulls are PhysX 4.1.2's own cook (cook_request/COOKED_NOTE.md)
   assert.deepEqual(D.FRAME, SPEC.frame);
 });
 

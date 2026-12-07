@@ -34,8 +34,8 @@ test('every surface class can be ridden onto or, for a tall top, ridden into cle
   for (const [name, re, n] of [['SNOW', /^SN-/, 14], ['BRIDGE', /^BR/, 6], ['QP', /^QP/, 1], ['PANEL', /^PANEL/, 1], ['STAIR', /^ST/, 3], ['BOX', /^BX/, 9], ['BIGX', /^BIGX/, 1], ['BALL', /^BALL/, 1], ['PILLOW', /^PL/, 24], ['ROCK', /^RK/, 10]]) assert.equal(cls(re).length, n, name);
   assert.deepEqual(H.summary.failedSurfaces, []);
   // the tall obstacles (no ground line or drop-in stays on the top; the line is ridden into from 8 headings without a respawn or a stall): BIGX1 (two 39 degree slabs, the low edge 1.6 m over the snow behind an undercut),
-  // PL13 (a pillow on a drop), and the derived rock hulls RK02, RK04, RK05, RK08, RK09, RK10 (10 to 19 m, near-vertical rims)
-  assert.deepEqual(H.summary.tall, ['BIGX1', 'PL13', 'RK02', 'RK04', 'RK05', 'RK08', 'RK09', 'RK10']);
+  // with the PhysX-cooked hulls: PL04 and PL14 (pillows whose cooked rims stand steep over the snow) and the rocks RK01, RK02, RK04, RK05, RK08, RK09, RK10 (10 to 19 m, near-vertical rims)
+  assert.deepEqual(H.summary.tall, ['BIGX1', 'PL04', 'PL14', 'RK01', 'RK02', 'RK04', 'RK05', 'RK08', 'RK09', 'RK10']);
   for (const s of H.surfaces) if (s.tall) assert.equal(s.tall.bad, 0, s.id);
 });
 
