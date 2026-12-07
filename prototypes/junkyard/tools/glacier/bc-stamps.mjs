@@ -20,7 +20,7 @@ const { shapeOf, frameOf } = await import('../../src/park/layout/glacier/stampSh
 const { signedDistToLine } = await import('../../src/park/layout/glacier/glade.js');
 const OUT = new URL('../../src/park/layout/glacier/data/stamps.real.js', import.meta.url);
 const DEG = Math.PI / 180, PI = Math.PI;
-export const RULE = { gap: 48, gap2: 38, grid: { row: 30, col: 17 }, lanes: [0, -24, 24, -48, 48, -72, 72], seamZ: 1140, seamX: -350, seam: 16, window: { x0: -560, x1: -236, z0: 800, z1: 1250 }, edge: 14, tow: 10, towZ: 1008, landMean: 15, landMin: 11, landMean2: 12.5, landMin2: 10, landNet: 13, approachMean: 8, approach2: 6.5, domeLand: 12, domeLand2: 11, maxSlope: 44, vPoint: 6, gladeMax: 16, wall: 3, sideMax: 14, realBefore: 14, realAfter: 22, realSide: 5, seed: +(process.env.JJ_STAMP_SEED || 13) };
+export const RULE = { gap: 48, gap2: 38, grid: { row: 30, col: 17 }, lanes: [0, -24, 24, -48, 48, -72, 72], seamZ: 1140, seamX: -350, seam: 16, window: { x0: -560, x1: -236, z0: 800, z1: 1250 }, edge: 14, tow: 10, towZ: 1008, landMean: 15, landMin: 11, landMean2: 12.5, landMin2: 10, landNet: 13, approachMean: 8, approach2: 6.5, tint: 49, domeLand: 12, domeLand2: 11, maxSlope: 44, vPoint: 6, gladeMax: 16, wall: 3, sideMax: 14, realBefore: 14, realAfter: 34, realSide: 5, seed: +(process.env.JJ_STAMP_SEED || 41) };
 const V = VIDEO_LINE.pts;
 
 function mulberry32(a) { return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -82,6 +82,15 @@ export function check(rec, owner = rec.id) {
     for (const q of V) if (Math.abs(q[0] - x) < RULE.vPoint && Math.abs(q[1] - z) < RULE.vPoint && Math.hypot(q[0] - x, q[1] - z) < RULE.vPoint) return 'line V point'; // the tests stand a rider on the video's own points (sled SL1: the cornice face at point 8 is STEEP, not CLOSE)
   }
   if (occupied(foot, owner)) return 'overlap';
+  // the built surface (terrain plus the shape) never steeper than RULE.tint over the footprint: the snow shader tints a face over 43 degrees as rock (look.js), which a snow lip must not show
+  {
+    const g = (x, z) => { const dx = x - rec.c[0], dz = z - rec.c[1], ss = dx * f.fx + dz * f.fz, tt = dx * f.lx + dz * f.lz; return hfAt(x, z) + S.h(ss, tt); };
+    for (const [x, z] of foot) {
+      const gx = (g(x + 0.5, z) - g(x - 0.5, z)) / 1, gz = (g(x, z + 0.5) - g(x, z - 0.5)) / 1;
+      const sd = Math.atan(Math.hypot(gx, gz)) / DEG;
+      if (sd > RULE.tint && sd > slopeDeg(x, z) + 2) return 'rock tint'; // (ground that is already over it is not ours)
+    }
+  }
   // the strip: the take-off run (14 m before) and the landing run (30 m after the footprint)
   const W = (S.t1 - S.t0) / 2;
   for (let s = S.s0 - 14; s <= S.s1 + 30; s += 3) for (let t = -W - 2; t <= W + 2; t += 4) {
