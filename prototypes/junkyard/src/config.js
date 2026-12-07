@@ -1122,6 +1122,28 @@ FEEL.PROFILE = 'calm';
 
 // ---- Ride profiles (riding-feel plan, Step 0 and the first slice): ?ride=feel1. Separate from the feel profile
 // (?feel=): own name field, own table. The default lists nothing, so without the flag nothing changes.
+// GROUNDFEEL: render only. FOLLOW: the board pitches and banks to the snow under it (S1); ABSORB: the legs and the
+// camera soak up rollers (S2). Both off by default.
+export const GROUNDFEEL = {
+  FOLLOW: {
+    ON: false,
+    AHEAD: 0.6, SIDE: 0.3, // m: the ground is sampled this far ahead and behind, and either side, of the board
+    T: 0.09, // s, the critically damped follower's 80% time
+    BOARD: 1, TORSO: 0.35, // the share of the snow's pitch and bank the board and the torso take
+    OFF_T: 0.15, // s, the weight's own ease in and out
+    AFTER_LAND: 0.4, // s after a landing before it comes in
+  },
+  ABSORB: {
+    ON: false,
+    VY_T: 0.10, // s, the vertical acceleration's smoothing
+    LOAD: [0.2, 2.5], // clamp of the load proxy a_n / g
+    HIP_K: 0.06, HIP: [-0.08, 0.05], // m: hip = clamp(-HIP_K (load - 1), ...): crouch up to 8 cm, extend 5 cm
+    HIP_T: 0.12, // s, the hip follower
+    CAM_SHARE: 0.3, // the share of it the camera height takes
+    AFTER_LAND: 0.4, // s after a landing it stays off (the landing sequence owns the body)
+  },
+};
+
 export const RIDE_PROFILES = {
   default: {},
   // first slice: the player's steer survives the assists, the camera shows the turn, the board and legs follow the snow
@@ -1132,6 +1154,7 @@ export const RIDE_PROFILES = {
       // portrait lens: +8 over 8 to 30 m/s (landscape keeps +8 over 12 to 22)
       PORTRAIT: { FOV_SPEED_ADD: 8, FOV_SPEED_FROM: 8, FOV_SPEED_TO: 30 },
     },
+    GROUNDFEEL: { FOLLOW: { ON: true }, ABSORB: { ON: true } },
   },
 };
 RIDE.PROFILE = 'default';
@@ -1163,7 +1186,7 @@ export function setRideProfile(name) {
   const prof = RIDE_PROFILES[name];
   if (!prof || name === 'default') return () => {};
   const undo = [[RIDE, 'PROFILE', RIDE.PROFILE]];
-  applyProfile(prof, { RIDE, CAMERA }, undo);
+  applyProfile(prof, { RIDE, CAMERA, GROUNDFEEL }, undo);
   RIDE.PROFILE = name;
   return () => { for (const [d, k, v] of undo.reverse()) d[k] = v; };
 }

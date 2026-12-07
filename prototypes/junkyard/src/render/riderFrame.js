@@ -8,6 +8,8 @@
 //   const out = rf.frame({ dt, adt, alpha, prev, now, rider, zone, paused, pull, push })  // pull, push: the finger (A1)
 //   out.p        interpolated { x, y, z, yaw, lean, steer } (park axes; lean is the simulation's, with the arcs')
 //   out.roll     the whole figure's roll (rad, + into a right turn, travel frame): carveLean.js, capped and springed
+//   out.pitch    rad, + nose up: the ride profile's follow-the-snow pitch (groundFeel.js; 0 by default); its bank is in out.roll
+//   out.absorb   m: the camera's share of the roller absorb (groundFeel.js; 0 by default)
 //   out.carve    the carve signal (carveLean.js: roll, edge, lead, body, rate, load)
 //   out.viewYaw  the holder's heading: out.p.yaw plus the slash twist
 //   out.q        the pivot's quaternion [x, y, z, w] (trick rotation and switch)
@@ -19,13 +21,14 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM, paceMul } from '../config.js';
+import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM, GROUNDFEEL, paceMul } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
-import { riderState } from './riderAnim.js';
+import { createGroundFeel } from './groundFeel.js';
+import { riderState, rotateBody } from './riderAnim.js';
 import { createPoseAnim } from './poseAnim/index.js';
 import { createTrickPose } from './trickPose.js';
-import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
+import { qaxis, qmul, qrot, riderWorld, ikFootToMount } from '../vendor/apex/ik.js';
 import { normalAt } from '../park/terrain.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
@@ -102,6 +105,7 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   qmul(f.q, _bq, _bq);
   // lean: a roll about the travel axis (z), outside the pivot
   qaxis(0, 0, 1, -(f.roll || 0), outQ);
+  if (f.pitch) qmul(qaxis(1, 0, 0, f.pitch, _a), outQ, outQ); // (the ride profile's pitch to the snow, outside the roll)
   qrot(outQ, _v, _v);
   qmul(outQ, _bq, _bq);
   // the holder's squash scale, then its heading and position
@@ -114,14 +118,14 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   return outP;
 }
 
-export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
+export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean(), ground = createGroundFeel() } = {}) {
   const vAir = [0, 0, 0]; // the rider's velocity in its last airborne frame
   let lastShare = 1, squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
   // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
   let squashDur = FEEL.SQUASH_TIME, kickT = 9, kickDeg = 0, kickNx = 0, kickNz = 0;
-  const out = { p: null, q: [0, 0, 0, 1], squash: 0, roll: 0, carve: carve.out, trick: null, flow: flow.out, cam: null };
+  const out = { p: null, q: [0, 0, 0, 1], squash: 0, roll: 0, pitch: 0, absorb: 0, carve: carve.out, trick: null, flow: flow.out, cam: null };
   return {
-    anim, trickPose, flow, carve,
+    anim, trickPose, flow, carve, ground,
     event(e) {
       // flow layer 2.6: a landing's impact is the last airborne velocity along the snow's normal (m/s, + into the slope);
       // render side only, the event and the simulation are not changed
@@ -132,7 +136,7 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
         e = { ...e, impact: Math.max(0, -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2])), turned };
       }
       anim.event(e);
-      if (e.type === 'respawn') carve.reset();
+      if (e.type === 'respawn') { carve.reset(); ground.reset(); }
       // the pose animator (POSEANIM) squashes the figure itself on a landing (anim.figureSquash)
       if (e.type === 'land' && !(POSEANIM.ON && anim.figureSquash !== undefined)) {
         squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME;
@@ -202,6 +206,20 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
       state.tp = tp;
       state.rdt = dt; // the real frame time (the pose animator's balance drift runs on it through hang time)
       anim.update(adt, state);
+      // the ride profile's ground feel (groundFeel.js, render only): the snow's pitch and bank under the board, the legs' absorb
+      const gf = ground.update(paused ? 0 : adt, p, rider, { lip: !!state.lip, press: state.press, paused });
+      if (GROUNDFEEL.FOLLOW.ON && gf.w > 1e-3) {
+        // the torso takes only TORSO of what the board does: turn it back by the rest (about the travel and the lateral axis; a switch rider's body is turned half a turn)
+        const back = (GROUNDFEEL.FOLLOW.BOARD - GROUNDFEEL.FOLLOW.TORSO) * (rider.switch ? -1 : 1);
+        rotateBody(anim.pose, 'torso', 0, 0, 1, back * gf.roll);
+        rotateBody(anim.pose, 'torso', 1, 0, 0, back * -gf.pitch);
+      }
+      if (GROUNDFEEL.ABSORB.ON && Math.abs(gf.hip) > 1e-4) {
+        const pose = anim.pose;
+        pose.t[pose.L.tindex.root * 3 + 1] += gf.hip;
+        // the feet stay on the bindings: the legs fold or reach
+        if (!anim.swapping) { const m = anim.mirrored; ikFootToMount(pose, 'L', m ? 'bindBack' : 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', m ? 'bindFront' : 'bindBack', 1, 'board'); }
+      }
       // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME
       squashT += adt;
       const sqk = squashT / squashDur;
@@ -218,12 +236,18 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
       out.tp = tp;
       out.p = p;
       out.roll = cv.roll;
+      out.pitch = gf.pitch;
+      out.absorb = gf.cam;
       // the hit's roll kick: toward the object's normal (a positive roll leans to where a positive steer turns:
       // (cos h, -sin h) in park axes), up and back over HITFX.ROLL_T
       kickT += adt;
       if (kickT < HITFX.ROLL_T) {
         const h = rider.heading || 0, side = Math.sign(kickNx * Math.cos(h) - kickNz * Math.sin(h)) || 0;
         out.roll += side * kickDeg * (Math.PI / 180) * Math.sin(Math.PI * kickT / HITFX.ROLL_T);
+      }
+      if (gf.roll) { // the snow's bank adds to the roll, inside the existing cap (the pipe wall's bank is cv.bank's, and the weight is 0 there), capped at ROLL_HARD
+        const lim = Math.max(CARVE.ROLL_HARD, Math.abs(out.roll));
+        out.roll = clamp(out.roll + gf.roll, -lim, lim);
       }
       out.bank = cv.bank; // P5: the pipe wall's part of the roll (the face's own tilt; the ride metrics leave it out)
       out.viewYaw = p.yaw + tw + fm.yaw;

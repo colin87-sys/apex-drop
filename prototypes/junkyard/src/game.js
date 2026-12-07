@@ -725,7 +725,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     coilCues(dt);
     const p = rf.p;
     view.applyPose(anim.pose);
-    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
+    view.update({ ...p, roll: rf.roll, pitch: rf.pitch, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
     if (tails) tails.update(rf, anim.pose, game.paused ? 0 : adt, game.govLevel || 0); // (main.js sets govLevel from the governor)
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
@@ -740,7 +740,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       camera.lookAt(orbit.c.x, orbit.c.y + 1.5, orbit.c.z);
       const fov = portrait ? 62 : 50;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait, coil: game.coilCharge || 0 }); // feel plan 3.3: a share of the idle arcs
+    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait, coil: game.coilCharge || 0, absorb: rf.absorb }); // feel plan 3.3: a share of the idle arcs
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);

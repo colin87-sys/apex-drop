@@ -288,7 +288,8 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map', sk
       holder.position.set(p.x, p.y, -p.z);
       holder.rotation.set(0, -p.yaw, 0);
       // the board rolls onto its edge in a carve: capped, speed-scaled and springed (carveLean.js)
-      lean.rotation.set(0, 0, -(p.roll || 0));
+      // (the ride profile's pitch to the snow, + nose up, about the lateral axis: outside the roll)
+      lean.rotation.set(p.pitch || 0, 0, -(p.roll || 0));
       // fun pass 1g: landing squash about the feet (p.squash 0..1)
       const sq = p.squash || 0;
       holder.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);

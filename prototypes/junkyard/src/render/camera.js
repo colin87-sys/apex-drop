@@ -91,7 +91,7 @@ export function createChaseCamera(camera) {
     kick(nx, nz) { const h = Math.hypot(nx, nz); if (!(h > 0)) return; st.kickX = nx / h; st.kickZ = nz / h; st.kickT = 0; },
     /** Animation plan A1: a pop left the snow; the lens opens CAMERA.POP_FOV and settles. */
     onPop() { st.popT = 0; },
-    update(r, dt, { portrait = false, coil = 0 } = {}) {
+    update(r, dt, { portrait = false, coil = 0, absorb = 0 } = {}) {
       st.portrait = portrait;
       const F0 = CAMERA.FLOW, flow = !!(F0 && F0.ON);
       const F = flow ? (portrait ? { ...F0, ...F0.PORTRAIT } : F0) : null;
@@ -177,7 +177,7 @@ export function createChaseCamera(camera) {
         // on a rail the old height frames the rail; blend toward it by the rail weight
         const cp = Math.cos(st.pitch) * (1 - rb) + rb;
         cx = fx - sx * dist * cp; cz = fz - sz * dist * cp;
-        cy = (fy + F.HIP - dist * Math.sin(st.pitch)) * (1 - rb) + (fy + height) * rb;
+        cy = (fy + F.HIP - dist * Math.sin(st.pitch)) * (1 - rb) + (fy + height) * rb + absorb; // (absorb: the ride profile's roller sink, m, already the camera's share)
         // the landing sink: a damped spring on the aim, kicked by onLand
         const w = 2 * Math.PI * F.SINK_HZ;
         // in steps of at most 1/120 s, so a long frame (dt is allowed up to 0.25 s) cannot blow the spring up
@@ -251,7 +251,7 @@ export function createChaseCamera(camera) {
         const ah = F.LOOK_AHEAD + (CAMERA.RAIL.ahead - F.LOOK_AHEAD) * rb;
         const tilt = clamp(st.pitch - (r.mode === 'AIR' ? F.PITCH_BASE_AIR : F.PITCH_BASE), -0.7, 0.7);
         const bs = b * b * (3 - 2 * b); // eased, so the aim's lift starts and ends without a step in rate
-        const up = F.HIP + F.LOOK_RAISE + F.AIM_AIR * bs * (1 - rb) + ah * Math.tan(tilt) * (1 - rb) - st.sink;
+        const up = F.HIP + F.LOOK_RAISE + F.AIM_AIR * bs * (1 - rb) + ah * Math.tan(tilt) * (1 - rb) - st.sink + absorb;
         tmp.set(dx * ah, up * (1 - rb) + CAMERA.LOOK_UP * rb, -dz * ah);
         if (!st.lookInit || !st.lookFlow) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(F.AIM_HL, dt));
         tmp.set(fx + st.look.x, fy + st.look.y, -fz + st.look.z);
