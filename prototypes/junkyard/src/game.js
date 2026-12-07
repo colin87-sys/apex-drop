@@ -2,7 +2,7 @@
 // between the last two steps. On load the title card shows over a slow orbit (40 m out, 18 m up) of the rider
 // riding on autopilot; the first touch (or key) hands the board to the player at once, wherever the rider is,
 // and the camera snaps to the chase pose. With no input after that, the rider cruises and the line magnet and
-// edge assist do the rest. The pause menu resumes, lists the spots and restarts from the start pad.
+// edge assist do the rest. The pause menu resumes, lists the spots, and RESTART (like EXIT TO MAPS) opens the map menu to pick the spawn.
 //
 // Query parameters: &t=<seconds> fast-forwards the simulation before the first frame (screenshots),
 // &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
@@ -179,7 +179,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), onMaps: () => openMaps(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => openMaps(), onGuide: () => openGuide(), onMaps: () => openMaps(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
