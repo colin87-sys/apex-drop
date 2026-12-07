@@ -17,7 +17,8 @@ import { pathMiss, predictScore } from './approachPredict.js';
 import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM, PARAMS } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
-import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
+import { polyQuery } from './convex.js';
+import { groundAt, groundTopAt, HAS_ROOFS, setRoofRef, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
@@ -51,9 +52,13 @@ export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(
 // the rail query outputs: their own literal shapes holding doubles (a bare {} shares V8's map transitions with every other {} that
 // gains an x, and one that stores a non-number there makes every double stored here a new heap number: most of a step's garbage)
 const RAIL_OUT = () => ({ x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 });
-const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _mg = [0, 0];
+const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _nearX = [], _mg = [0, 0];
 // Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
 const PLAY = PARAMS?.play || null;
+const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; // a map names its own air magnet reach (PARAMS.rail, Frozen Wood); the others keep the engine's
+// PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
+// those (PARAMS.railTransfer.aimed, Frozen Wood: only one the rider steers toward or one that continues its line within `autoTurn`, never against the steer): the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
+const XFER = PARAMS?.railTransfer || null;
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
 const _pm = { miss: 0, s: 0, w: 0 };
 const CAP_PP = { maxLen: 15, horizon: 0.9, railLen: 5 }; // S2c: the path read for the capture rule when the predictive layer is off
@@ -112,7 +117,7 @@ export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
   const s = kickerSpan(k);
   const tall = k.H >= RIDE.GOV_TALL_H;
   const before = k.govBefore ?? (k.cluster && k.alt ? CLUSTER_GOV_BEFORE : RIDE.GOV_BEFORE);
-  return { id: k.id, v: k.v, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
+  return { id: k.id, v: k.v, lipY: k.lipY ?? null, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
     px0: k.c[0] - k.W / 2 - (k.seamL ? 0 : RIDE.GOV_SIDE), px1: k.c[0] + k.W / 2 + (k.seamR ? 0 : RIDE.GOV_SIDE), pz0: s.z0 - before, pz1: s.lip,
     fr: (k.cluster || (PARAMS?.turnedFeatures && k.turned)) && k.rot ? rotFrame(k) : null };
 });
@@ -332,10 +337,16 @@ export function launchShape(x, z, v, vyGround, heading = null) {
   return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z), nat);
 }
 
+const ROOF_HEAD = PARAMS?.meshRoofs ? COLLIDE.BODY_LEN + COLLIDE.BODY_R : 1.7; // m: feet to the top of the head. 2.0 on a map with roofs (the body capsule's own reach, REVIEW_C 6.4 D); 1.7 on the others (they have no roofs)
+const HAS_CEIL = !!PARAMS?.meshRoofs;
+const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's surface is on it, not under it
+const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
+
+const _gp = { d: 0, nx: 0, nz: 0 };
 export function createRider({ spawn = SPAWN } = {}) {
   const r = {
     mode: MODE.RIDE,
-    x: spawn.x, y: groundAt(spawn.x, spawn.z), z: spawn.z,
+    x: spawn.x, y: groundTopAt(spawn.x, spawn.z), z: spawn.z,
     heading: spawn.heading || 0,
     speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
@@ -456,7 +467,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       p = best || SPAWN;
     }
     r.mode = MODE.RIDE;
-    r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
+    r.x = p.x; r.z = p.z; r.y = groundTopAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
     r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
@@ -485,8 +496,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.RIDE) return;
     for (const g of LIFT_GATES) {
       if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
-      r.x = SPAWN.x; r.z = SPAWN.z; r.y = groundAt(SPAWN.x, SPAWN.z);
-      r.heading = SPAWN.heading || 0;
+      const T = g.to || SPAWN; // a map with several lifts names each gate's arrival (`to`); the others return to the one spawn
+      r.x = T.x; r.z = T.z; r.y = groundTopAt(T.x, T.z);
+      r.heading = T.heading || 0;
       r.speed = RIDE.SPAWN_SPEED; r.vx = r.vz = 0; r.vy = groundVy(r);
       r.slowT = 0; r.pushing = false; r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.railZone = false;
       r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
@@ -594,6 +606,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (Math.abs(diff) > (ov?.cone ?? pm.railCone) || Math.abs(wrap(e.dir - r.heading)) > (ov?.align ?? pm.railAlign)) continue;
       } else if (Math.abs(diff) > ((e.tf && PLAY?.magnet?.kickCone) || RIDE.MAGNET_CONE)) continue;
       if (pm) lat = Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)); // a rail's: how far its entry lies from the heading line
+      if (pm && pm.railSide !== undefined && lat > pm.railSide) continue; // a rail entry further than railSide m off the heading line does not pull (REVIEW_C 6.4 C; only a map that sets it)
       if (e.tf || pm) { // a neighbour's magnet at 7 to 8 m must not capture a rider standing on another kicker's own line
         const hd = Math.abs(diffDir(e)), tol = pm ? 0.4 : 0.05;
         if (PLAY?.choose) { // play assist (choose): the best fit by score (lateral offset, heading error, nearer ahead), kickers and rails alike
@@ -723,8 +736,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // physics audit C3: the objects that stand on the snow (buildings, vehicles, masts, trees, fences) are walls with
     // no top: the same look-ahead turn along the face and the same speed cost
-    for (const w of wallsNear(r.z)) {
-      if (w.post) continue; // (stage C4: a post is never hopped nor turned along)
+    for (const w of wallsNear(r.z, r.x)) {
+      if (w.post || w.ceil) continue; // (stage C4: a post is never hopped nor turned along; a roof's underside is no wall to hop)
       const k = wallAhead(w, r.x, r.z, dx, dz, look);
       if (!k) continue;
       const [y0, y1] = wallSpan(w, r.x + dx * k.t, r.z + dz * k.t);
@@ -776,6 +789,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (d > 1e-9) { GNX = dx / d; GNZ = dz / d; } else { GNX = 0; GNZ = -1; }
       return d - w.round.r;
     }
+    if (w.kind === 'poly') { polyQuery(w.poly, x, z, _gp); GNX = _gp.nx; GNZ = _gp.nz; return _gp.d; } // E4: an oriented solid's plan polygon (signed gap, negative inside)
     if (w.kind === 'box') {
       const qx = Math.min(w.px1, Math.max(w.px0, x)), qz = Math.min(w.pz1, Math.max(w.pz0, z));
       const dx = x - qx, dz = z - qz, d = Math.sqrt(dx * dx + dz * dz);
@@ -794,19 +808,22 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** Is a wall in reach of a body with its feet at footY at (x, z) (not under it, not over it, not hopped over)? */
   function wallInReach(w, x, z, footY) {
     if (x < w.px0 - 1 || x > w.px1 + 1 || z < w.pz0 - 1 || z > w.pz1 + 1) return false;
+    // E6 (a roof's underside, w.ceil = the plane y = A x + B z + C): a wall only to a rider whose feet are under the surface (not riding on it) and whose head reaches it
+    if (w.ceil) { const t = Math.min(w.y1, Math.max(w.y0, w.ceil[0] * Math.min(w.px1, Math.max(w.px0, x)) + w.ceil[1] * Math.min(w.pz1, Math.max(w.pz0, z)) + w.ceil[2])); return footY < t - ROOF_BELOW && footY + ROOF_HEAD >= t; }
     // (stage C9: a rideable box's side only out of the hop's reach; under it the box rules hop or ride on. Checked
     // before the snow's height: riding on its top passes every step)
     if (RIDE_BOX.has(w)) return w.y1 - footY > RIDE.BOX_HOP_MAX + 0.1 && footY + 1.5 >= Math.min(w.y0, groundAt(x, z));
     // (a fence follows the snow under it: a long segment's straight line between its ends does not)
     // (and a box that stands on the snow reaches down to it on a slope: its y0 is the snow at its centre)
-    const y0 = w.kind === 'box' ? Math.min(w.y0, groundAt(x, z)) : groundAt(x, z), y1 = w.kind === 'box' ? w.y1 : y0 + 2 * w.r;
+    const boxy = w.kind === 'box' || w.kind === 'poly';
+    const y0 = boxy ? Math.min(w.y0, groundAt(x, z)) : groundAt(x, z), y1 = boxy ? w.y1 : y0 + 2 * w.r;
     return !(footY + 1.5 < y0 || y1 - footY <= RIDE.BOX_HOP_MIN);
   }
   /** Is the ray from (x, z) along (dx, dz) clear of every object for `len` m? */
   function rayClear(x, z, dx, dz, len, footY) {
     for (let t = 0.25; t <= len; t += 0.25) {
       const px = x + dx * t, pz = z + dz * t;
-      for (const w of wallsNear(pz)) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
+      for (const w of wallsNear(pz, px)) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
       if (DEFLECT.BOX_LAW) for (const w of BOX_WALLS) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
     }
     return true;
@@ -823,7 +840,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const R = DEFLECT.RIDER_R, mx = nx - ox, mz = nz - oz;
     const n = Math.max(1, Math.ceil(Math.sqrt(mx * mx + mz * mz) / DEFLECT.SAMPLE));
     let hw = null, hs = 2, hnx = 0, hnz = 0, hg = 0, inside = false;
-    const near = wallsNear(nz), nNear = near.length, nAll = nNear + (DEFLECT.BOX_LAW ? BOX_WALLS.length : 0);
+    const near = wallsNear(nz, nx), nNear = near.length, nAll = nNear + (DEFLECT.BOX_LAW ? BOX_WALLS.length : 0);
     for (let wi = 0; wi < nAll; wi++) {
       const w = wi < nNear ? near[wi] : BOX_WALLS[wi - nNear]; // (stage C9: then the rideable boxes' tall sides)
       if (Math.max(ox, nx) < w.px0 - R - 0.1 || Math.min(ox, nx) > w.px1 + R + 0.1 || Math.max(oz, nz) < w.pz0 - R - 0.1 || Math.min(oz, nz) > w.pz1 + R + 0.1) continue;
@@ -988,8 +1005,36 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
   }
 
+  /** REVIEW_C 6.4 E: headroom at (x, z) for feet at footY: the lowest roof underside (a CEIL plane whose plan triangle holds the point) over the feet, less footY; Infinity with none. */
+  function headroom(x, z, footY) {
+    let h = Infinity;
+    for (const w of wallsNear(z)) {
+      if (!w.ceil || x < w.px0 || x > w.px1 || z < w.pz0 || z > w.pz1) continue;
+      const t = Math.min(w.y1, Math.max(w.y0, w.ceil[0] * x + w.ceil[1] * z + w.ceil[2]));
+      if (footY < t - ROOF_BELOW && gapTo(w, x, z) <= 0.02) h = Math.min(h, t - footY);
+    }
+    return h;
+  }
+  /** A step that goes to a point with less headroom than a body needs, and less than where it stands, is not made: the move slides in the direction in which the headroom does not shrink (or stays).
+ *  The plan-polygon ceiling walls (objectHit) stay behind it as the backstop for a rider that arrives from the air or is already inside a triangle (measured: 24 penetrating steps of 96,000 with the walls alone, 365 with the height test alone, 11 with both). */
+  function ceilingStep(ox, oz, nx, nz, footY) {
+    if (!HAS_CEIL) return null;
+    const fy = Math.min(footY, groundAt(nx, nz)), hn = headroom(nx, nz, fy);
+    if (hn >= ROOF_HEAD) return null;
+    const ho = headroom(ox, oz, Math.min(footY, groundAt(ox, oz)));
+    if (hn >= ho - 1e-6) return null;
+    const mx = nx - ox, mz = nz - oz, L = Math.hypot(mx, mz) || 1;
+    let best = [ox, oz], bh = ho;
+    for (const sgn of [1, -1]) {
+      const qx = ox - mz * sgn, qz = oz + mx * sgn, hq = headroom(qx, qz, Math.min(footY, groundAt(qx, qz)));
+      if (hq >= bh + 1e-6 || (hq >= ROOF_HEAD && bh < ROOF_HEAD)) { best = [ox + (qx - ox) * 1, oz + (qz - oz) * 1]; bh = hq; }
+    }
+    return [best[0], best[1], true];
+  }
   /** Never move into a box whose top is out of reach: slide along its wall instead. */
   function blockSolids(ox, oz, nx, nz, footY) {
+    const cs = ceilingStep(ox, oz, nx, nz, footY);
+    if (cs) return cs;
     // physics audit C3: never into an object that stands on the snow; slide along its face, and a hard hit is a smack
     if (DEFLECT.LAW) {
       const h = objectHit(ox, oz, nx, nz, footY);
@@ -1426,8 +1471,9 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** S6: rails that touch. A rail's end within PLAY.capture.transfer.none m (horizontal) of another rail's entry, at most a 1 m step down (0.3 m up) and 40 degrees in direction, is one line: the grind goes on
    *  along the second (no hop, no air). Returns true when it did. (XR6 ends 0.3 m from LR55's start: the video's chain.) */
   function railChain() {
-    const T = PLAY?.capture?.transfer;
+    const T = PLAY?.capture?.transfer || PLAY?.chain; // (540 INDY: PLAY.chain, without the rest of the capture rule)
     if (!T) return false;
+    const ANG = PLAY.capture ? PLAY.capture.angle : T.angle;
     const g = r.grind, q = g.q, a = railAt(q, g.dir > 0 ? q.length : 0, _ra);
     const tx = a.tx * g.dir, tz = a.tz * g.dir, th = hyp(tx, tz) || 1;
     let best = null, bd = T.none * T.none + 1e-9, bes = 0;
@@ -1440,7 +1486,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const d2 = (b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z);
         if (d2 > bd || a.y - b.y > 1.0 || b.y - a.y > 0.3) continue; // (a step down of up to 1 m is a drop onto it, a step up of 0.3 m is a lip)
         const ux = back ? -b.tx : b.tx, uz = back ? -b.tz : b.tz, uh = hyp(ux, uz) || 1;
-        if ((tx * ux + tz * uz) / (th * uh) < Math.cos(PLAY.capture.angle)) continue;
+        if ((tx * ux + tz * uz) / (th * uh) < Math.cos(ANG)) continue;
         bd = d2; best = q2; bes = es;
       }
     }
@@ -1491,9 +1537,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (redirect) up = JIB.REDIRECT_UP; // a wall ride's flick down drops off it early
     if (kind === 'perfect') r.speed = clamp(r.speed * GRIND.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.speed = clamp(r.speed * th, RIDE.SPEED_MIN, RIDE.SPEED_MAX); // horizontal part of the rail speed
-    let next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null;
-    let target = null, nextEs = 0;
-    // S6 (RA7): a pop at the end of a rail with no gapTo aims at the rail ahead (PLAY.capture.transfer)
+    let next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null; // (`let`: the Glacier's transferNext may set it)
+    let target = null, aimVy = NaN, nextEs = 0;
+    // S6 (RA7, Glacier only: PLAY.capture.transfer): a pop at the end of a rail with no gapTo aims at the rail ahead. Frozen Wood's aimed transfer (PARAMS.railTransfer, XFER) is the block below; each is gated on its own flag
     if (!next && kind !== 'end') { const t = transferNext(q, r.x, r.z, heading); if (t) { next = t.q; nextEs = t.es; } }
     if (next) {
       const b = railAt(next, nextEs < 0 ? Math.max(0, -nextEs - 2) : nextEs + Math.min(2, next.length / 2), _rb);
@@ -1510,6 +1556,55 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // REDIRECT: turned up to REDIRECT_TURN toward the fall line (heading 0 is straight downhill)
     if (redirect) heading = wrap(heading - clamp(wrap(heading), -JIB.REDIRECT_TURN, JIB.REDIRECT_TURN));
+    if (XFER && !redirect && !target) { // PARAMS.railTransfer: aimed at the nearest other rail within reach
+      let bq = null, bs = Infinity, bh = 0, bvy = NaN;
+      const stv = XFER.aimed && r.input ? r.input.steer || 0 : 0, held = Math.abs(stv) >= (XFER.steerMin || 0);
+      const cands = railsNear(r.x, r.z, _nearX);
+      for (let qi = 0; qi < cands.length; qi++) {
+        const c = cands[qi];
+        if (c.id === q.id) continue;
+        const n = nearestOnRail(c, r.x, r.z, _rn);
+        const dy = n.y - r.y;
+        if (n.d > (XFER.aimed ? XFER.aimReach : XFER.reach) || dy > (XFER.aimed ? XFER.aimAbove : XFER.above) || dy < -XFER.below) continue;
+        const b = railAt(c, n.s, _rb), px = b.x - r.x, pz = b.z - r.z;
+        if (n.d > 0.05 && px * Math.sin(heading) + pz * Math.cos(heading) < -XFER.behind) continue; // not one already passed
+        // the way along it: the one with at least 0.5 m of rail ahead (the lock's own rule) and the smaller turn
+        const bh0 = Math.atan2(b.tx, b.tz), d0 = c.length - n.s >= 0.5 ? wrap(bh0 - heading) : Infinity, d1 = n.s >= 0.5 ? wrap(bh0 + Math.PI - heading) : Infinity;
+        const turn = Math.abs(d0) <= Math.abs(d1) ? d0 : d1;
+        if (!(Math.abs(turn) <= XFER.turnMax)) continue;
+        let aim = heading + turn, d = n.d, avy = NaN;
+        if (XFER.aimed) { // the owner's rule: a rail is taken when the rider is on its line (a joint, a turn of autoTurn or less) or steers to it, flying at it; never against the steer
+          const lat = px * Math.cos(heading) - pz * Math.sin(heading); // + is to the right, as a positive steer turns the travel
+          let side = Math.abs(lat) > XFER.sideMin ? Math.sign(lat) : Math.abs(turn) > XFER.autoTurn ? Math.sign(turn) : 0;
+          if (side === 0) { // a rail on the line: the side its body (its middle) lies on
+            const bf = railAt(c, c.length / 2, _rb), lf = (bf.x - r.x) * Math.cos(heading) - (bf.z - r.z) * Math.sin(heading);
+            if (Math.abs(lf) > 1e-6) side = Math.sign(lf);
+          }
+          // a rail that starts at the rider's end is on the side it turns to
+          if (held && stv * side < 0) continue; // steered away from it: no hand-over
+          const toward = held && stv * side > 0;
+          if (!toward && (Math.abs(turn) > XFER.autoTurn || (n.d > XFER.reach && Math.abs(lat) > XFER.sideMin))) continue; // unaimed: only a rail that continues the line, close by
+          { // flown at: a point of the rail the rider arrives at within `arrive` of the rail's direction (the lock takes a travel within 50 degrees of it), the first such 0.2 m step along it from the nearest point, with 0.6 m of rail still ahead
+            const fw = Math.abs(d0) <= Math.abs(d1), sg = fw ? 1 : -1, smax = fw ? c.length - 0.6 : 0.6;
+            let ba = null, bestA = Infinity;
+            for (let k = 0; k <= 12; k++) {
+              const sa = fw ? Math.min(n.s + k * 0.2, smax) : Math.max(n.s - k * 0.2, smax), pa = railAt(c, Math.max(0, Math.min(c.length, sa)), _ra);
+              const ab = Math.atan2(pa.x - r.x, pa.z - r.z), rd = Math.atan2(pa.tx * sg, pa.tz * sg), an = Math.abs(wrap(ab - rd));
+              if (an < bestA) { bestA = an; ba = { x: pa.x, y: pa.y, z: pa.z, ab }; }
+              if (an <= XFER.arrive || sa === smax) break;
+            }
+            if (ba && toward && Math.abs(wrap(ba.ab - heading)) <= XFER.turnMax) aim = heading + wrap(ba.ab - heading);
+            if (ba) { // the flight is thrown at it (the hop-on's own arithmetic), whatever the pop's height
+              const Dd = Math.max(0.3, hyp(ba.x - r.x, ba.z - r.z)), T = Dd / Math.max(1, r.speed);
+              avy = (ba.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T;
+            }
+          }
+        }
+        const sc = hyp(d, dy) + XFER.turnW * Math.abs(turn);
+        if (sc < bs) { bs = sc; bq = c; bh = wrap(aim); bvy = avy; }
+      }
+      if (bq) { heading = bh; target = bq.id; if (bvy === bvy) aimVy = clamp(bvy, XFER.vyMin, XFER.vyMax); }
+    }
     r.heading = heading;
     r.excludeUntil = r.time + (kind === 'end' && PLAY?.choose?.transfer ? PLAY.choose.endExclude : GRIND.EXCLUDE_TIME); // (a hop off the end that may lock a neighbour must not lock the rail it left, either way)
     emit({ type: 'grind-end', rail: q.id, how: kind, time: g.t, style: sum ? sum.last : g.style, sum });
@@ -1522,9 +1617,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     const fside = flick ? (flick.includes('left') ? -1 : flick.includes('right') ? 1 : 0) : 0;
     const lean = sum ? (columnOf(sum.last) || sum.lean) : 0;
     if (kind !== 'end') r.pendingSet = { carve: fside && lean === fside ? lean : 0, flat: false, loaded: false, perfect: kind === 'perfect', thrown: !!flick, dir: null };
-    takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
-      { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer, target },
+    takeoff(aimVy === aimVy ? aimVy : Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
+      { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer && !target, target },
         trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
+    // play assist (PARAMS.play.sideHop, 540 INDY): the steer held at the hop adds a sideways speed, so a rail 2 to 3 m to the side is a hop away (rail to rail across a gap)
+    if (PLAY?.sideHop && r.input && r.mode === MODE.AIR) {
+      const st = clamp(r.input.steer || 0, -1, 1) * PLAY.sideHop.speed, ch = Math.cos(r.heading), sh = Math.sin(r.heading);
+      r.vx += ch * st; r.vz -= sh * st; // right of the heading is (cos, -sin), as a positive steer turns the travel
+    }
     if (kind !== 'end') tricks.touched(); // touching the rail frees the spin commitment
     r.gapFrom = kind !== 'end' ? q.id : null;
     // popping off with a sideways or diagonal flick spins (or corks) off the rail: a spin OUT
@@ -2017,7 +2117,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hx = g.V[0] * h - g.N[0] * inward, hz = g.V[1] * h - g.N[1] * inward;
     const vy = U * ca - w.va * sa;
     const p = wallPoint(g, g.xr - 0.02, w.v);
-    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
+    r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]);
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const popped = !!w.pop, perfect = !!w.perfect, trick = wallSet(w, popped, perfect);
@@ -2059,7 +2159,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hx = g.V[0] * hh - g.N[0] * inward, hz = g.V[1] * hh - g.N[1] * inward;
     const vy = U * ca - w.va * sa;
     const p = wallPoint(g, w.d - 0.02, w.v);
-    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + 0.02;
+    r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]) + 0.02;
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const trick = wallSet(w, false, false);
@@ -2092,7 +2192,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function plantPlace() {
     const w = r.wallRide, g = w.g;
     const p = wallPoint(g, g.xr - 0.02, w.v);
-    r.vy = 0; r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
+    r.vy = 0; r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]);
     r.speed = RIDE.SPEED_MIN; r.wallTheta = wallTheta(g, g.xr, w.v) * g.side;
   }
   /** Held while the thumb keeps its press, up to PLANT_T s; then back down the wall at PLANT_OUT m/s or more. */
@@ -2127,7 +2227,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hx = g.V[0] * h + g.N[0] * out, hz = g.V[1] * h + g.N[1] * out;
     const vy = U * ca - w.va * sa;
     const p = wallPoint(g, g.xr + 0.1, w.v);
-    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
+    r.x = p[0]; r.z = p[1]; r.y = groundTopAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const perfect = !!w.perfect, trick = wallSet(w, true, perfect);
@@ -2194,8 +2294,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (gov) {
       // S6: PARAMS.play.gov { brake: false, cap }: the run-in governor still pushes a slow rider up to the design speed but does not slow a fast one, up to cap x the design speed; above that it eases down to the cap
       const G = PLAY?.gov;
-      const target = G && !G.brake && !gov.oneSided && !burst && s > gov.v ? (s > gov.v * G.cap ? gov.v * G.cap : s) : gov.v;
-      a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : target - s);
+      // 540 INDY (PARAMS.play.gov.lipTarget): the design speed is the speed AT THE LIP; below the lip the target is the speed that climbs to it (v^2 + 2 SLOPE_ACCEL dy), so a tall ramp out of a dip is not left short
+      const dyLip = G?.lipTarget && gov.lipY != null ? gov.lipY - r.y : 0;
+      const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * RIDE.SLOPE_ACCEL * dyLip) : gov.v;
+      const target = G && !G.brake && !gov.oneSided && !burst && s > gv ? (s > gv * G.cap ? gv * G.cap : s) : gv;
+      a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gv - s) : target - s);
     }
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
@@ -2597,6 +2700,26 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (best) { if (r.air.target !== best) { r.air.miss = bestMiss; r.air.ang = bestAng; r.air.loose = false; } r.air.target = best; if (PRED) r.air.aimed = true; }
   }
 
+  /** PARAMS.play.railCatch { below, side, ahead, angle }: the rail ahead (its nearest point to where the rider is `ahead` m on) within `side` m across, from `below` under its line to the
+   *  air lock's `above` over it, travelling along it within `angle`, with 0.5 m or more left: { q, s, dir } (the best by lateral offset), else null. */
+  const _rc = [], _rcn = {}, _rca = {};
+  function railCatch(C) {
+    const hs = hyp(r.vx, r.vz) || 1, ux = r.vx / hs, uz = r.vz / hs, px = r.x + ux * C.ahead, pz = r.z + uz * C.ahead;
+    let best = null, bd = Infinity;
+    for (const q of railsNear(px, pz, _rc)) {
+      if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      const n = nearestOnRail(q, px, pz, _rcn);
+      if (n.d > C.side) continue;
+      const dy = r.y - n.y;
+      if (dy < -C.below || dy > (PLAY.railLock?.above ?? AIR.RAIL_LOCK_ABOVE)) continue;
+      const a = railAt(q, n.s, _rca), th = hyp(a.tx, a.tz) || 1, c = (ux * a.tx + uz * a.tz) / th;
+      const dir = c >= Math.cos(C.angle) ? 1 : c <= -Math.cos(C.angle) ? -1 : 0;
+      if (!dir || (dir > 0 ? q.length - n.s : n.s) < 0.5) continue;
+      if (n.d < bd) { bd = n.d; best = { q, s: n.s, dir }; }
+    }
+    return best;
+  }
+
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
   function airMagnet(dt) {
     const hs = hyp(r.vx, r.vz) || 1;
@@ -2619,7 +2742,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (sideOnly) { const l = ex * uz - ez * ux; ex = l * uz; ez = -l * ux; }
       const d = hyp(ex, ez);
       const am = PLAY?.airMagnet;
-      if (!sideOnly || d <= (am ? am.range : AIR.RAIL_MAGNET_RANGE)) {
+      if (!sideOnly || d <= (am ? am.range : RAIL_MAGNET_RANGE)) {
         r.railEta = r.time + T; // the trick director sizes to the rail the magnet is pulling onto
         const T2 = Math.max(0.08, T);
         const a = Math.min(am ? am.accel : AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
@@ -2632,15 +2755,18 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (!r.air.off && r.vy < 0 && r.landing && !r.landing.rail) {
       // the nearest rail around the landing that the rider is still above
       const cands = railsNear(r.landing.x, r.landing.z, _nearLand);
+      let bq = null, bd = Infinity; // PARAMS.railNearest: of the rails the landing nearly meets, the magnet pulls toward the nearest, not the first in the list
       for (let qi = 0; qi < cands.length; qi++) {
         const q = cands[qi];
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
         const n = nearestOnRail(q, r.landing.x, r.landing.z, _rn);
-        if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : AIR.RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
+        if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
         const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
-        if (pull(q, true)) break;
+        if (!PARAMS?.railNearest) { if (pull(q, true)) break; continue; }
+        if (n.d < bd) { bd = n.d; bq = q; }
       }
+      if (bq) pull(bq, true);
     }
     r.vx += ax * dt; r.vz += az * dt;
     // a pull never slows the rider under the speed floor
@@ -2836,6 +2962,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (bt && bt.type === 'bonk-tap') { emit({ type: 'bonk-tapped' }); tricks.touched(); }
     }
     r.dt = dt;
+    // 540 INDY (PARAMS.play.railCatch): a rail whose start sits on a body (ST1's rail box under RL05 / RL06) is caught from up to `below` m under its top, `ahead` m before the body's face meets the rider,
+    // so a rider who comes off the deck a little low rides the rail instead of smacking the box's end. Checked before the contacts; nothing else changes.
+    if (PLAY?.railCatch && r.vy <= 0 && !r.air.off) { const ck = railCatch(PLAY.railCatch); if (ck) { startGrind(ck.q, ck.s, ck.dir, 'air'); return; } }
     if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
@@ -2860,6 +2989,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   r.step = (dt, input = {}) => {
     const ox = r.x, oy = r.y, oz = r.z, ev0 = r.events.length;
+    if (ROOF_STEP !== null) setRoofRef(oy + ROOF_STEP); // E6 (PARAMS.meshRoofs): a roof's top is ground only up to the feet plus a step: the rider passes beneath a roof above its head
     r.time += dt;
     tricks.state.throw = !!input.throwMode; // Throw and Hold (the autopilot passes none: the title ride is as before)
     r.burstT = Math.max(0, r.burstT - dt);
@@ -2880,7 +3010,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     finishAndLift();
 
     // stuck guard: too slow for 1 s, or an invalid position, or under the ground
-    const g = groundAt(r.x, r.z);
+    // a grinding rider is held to its rail, which may lie under a roof top (a panel or box roof beside the line, the D19 blend below it): on a map with roofs the 'under the ground' test uses the snow only
+    const g = HAS_ROOFS && r.mode === MODE.GRIND ? snowAt(r.x, r.z) : groundAt(r.x, r.z);
     const [lx, rx] = limitsAt(r.z);
     const valid = Number.isFinite(r.x + r.y + r.z + r.heading + r.speed)
       && r.x >= lx - 0.01 && r.x <= rx + 0.01 && r.z >= PARK.PZ_MIN - 0.01 && r.z <= PARK.PZ_MAX + 0.01

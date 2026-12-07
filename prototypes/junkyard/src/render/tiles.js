@@ -24,12 +24,12 @@
 import * as THREE from 'three';
 import { buildCoarse, buildTile, runToEnd, mergePieces, LEVELS, FAR_BLOCK } from './tilebuild.js';
 import { limitsAt } from '../park/terrain.js';
-import { PARK } from '../park/layout.js';
+import { PARK, TILE_RANGE } from '../park/layout.js';
 import { MAP_ID } from '../park/map.js';
 
 export const TILES = {
-  // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584 (the Glacier: px -768 to 512, its heightmap's extent; pz as map 1)
-  X0: MAP_ID === 'glacier' ? -768 : -512, Z0: -512, COLS: MAP_ID === 'glacier' ? 5 : 4, ROWS: 16,
+  // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584 (the Glacier: px -768 to 512, its heightmap's extent; pz as map 1; 540 INDY: its own, layout/indy540)
+  X0: TILE_RANGE.X0, Z0: TILE_RANGE.Z0, COLS: TILE_RANGE.COLS, ROWS: TILE_RANGE.ROWS, // (the layout names them: map 1 -512 / 4 columns, the Glacier -768 / 5)
   L0_RANGE: 110, // m from the camera: level-0 tiles (plan 150, its fallback 110; QUALITY[tier].l0Range sets it)
   L1_RANGE: 340, // level-1 blocks (plan 520; 400 in step 4; 340 with the dense park's fields, V2-CHANGES stage 6)
   HYSTERESIS: 20,

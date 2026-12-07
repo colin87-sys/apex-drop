@@ -62,11 +62,11 @@ export function writeSave(data, storage = globalThis.localStorage) {
 }
 
 /** The part of the save one map owns: map 1 keeps today's fields on the save itself (its shape never changes); the glacier
- *  keeps { best, spots, tags } in save.maps.glacier, created on first use. Hints and settings stay shared. */
+ *  keeps { best, spots, tags } in save.maps.glacier (and map 3 in save.maps.indy540), created on first use. Hints and settings stay shared. */
 export function progressOf(save, mapId) {
-  if (mapId !== 'glacier') return save;
+  if (mapId === 'junkyard' || !mapId) return save;
   const maps = (save.maps = save.maps && typeof save.maps === 'object' ? save.maps : {});
-  const g = (maps.glacier = maps.glacier && typeof maps.glacier === 'object' ? maps.glacier : {});
+  const g = (maps[mapId] = maps[mapId] && typeof maps[mapId] === 'object' ? maps[mapId] : {});
   if (!(g.best > 0)) g.best = 0;
   g.spots = g.spots && typeof g.spots === 'object' ? g.spots : {};
   g.tags = Array.isArray(g.tags) ? g.tags : [];

@@ -58,9 +58,10 @@ import { spawnsOf, chosenSpawn, spawnAt, spawnKey } from './park/spawnList.js';
 import { MAPS, infoOf, setMapAndReload } from './park/map.js';
 import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
 import { createMapMenu } from './ui/mapMenu.js';
-import { LINES as G_LINES, LIFT as G_LIFT } from './park/layout/glacier/index.js';
-import { regionAt as gRegionAt } from './park/layout/glacier/play.js';
 import { createSpawnMap } from './ui/spawnMap.js';
+// The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
+const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
+const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 

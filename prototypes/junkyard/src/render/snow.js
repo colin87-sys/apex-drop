@@ -251,13 +251,14 @@ export { baseAt };
 import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
 import { LIGHT, PAINT } from '../config.js';
 
-export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {}) {
+export function createSnowMaterial({ sparkle = true, cheapShadow = false, doubleFace = false } = {}) {
   return new THREE.ShaderMaterial({
+    ...(doubleFace ? { side: THREE.DoubleSide } : {}),
     name: 'Snow',
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
-      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}) },
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -298,6 +299,9 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
       ${GLSL_SHADOW}
       void main() {
         vec3 n = normalize(vNormal);
+        #ifdef DOUBLE_FACE
+        if (!gl_FrontFacing) n = -n; // an open snow sheet seen from below (a roof mesh: lookScene.js)
+        #endif
         // corduroy: ridges down the fall line (they vary across x), lit as a tilt of the normal so the sun side of
         // each ridge is white and the far side pale blue; faded out before they alias
         float cord = 0.0;
@@ -370,6 +374,15 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
           float steep = 1.0 - n.y;
           float rk = smoothstep(uRockSlope.x, uRockSlope.y, steep + (grain - 0.5) * 0.015);
           vec3 rockCol = mix(uRockShade, uRock, clamp(tone * sun, 0.0, 1.0)) * (0.9 + 0.2 * grain);
+          #ifdef DOUBLE_FACE
+          rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...
+          // ... but not a flat lavender slab: layered, cut snow (horizontal strata, a few dirty flecks), darker toward the foot like the cut walls of the Glacier's kickers
+          float wall = 1.0 - smoothstep(0.25, 0.65, n.y);
+          float strata = smoothstep(0.42, 0.62, jjNoise3(vec3(vWorld.x * 0.35, vWorld.y * 2.6, vWorld.z * 0.35)));
+          float fleck = smoothstep(0.84, 0.9, jjNoise3(vWorld * 4.3));
+          col *= 1.0 - wall * (0.06 * strata + 0.04);
+          col = mix(col, rockCol, wall * fleck * 0.18);
+          #endif
           col = mix(col, rockCol, rk);
         }
         // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
