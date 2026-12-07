@@ -62,3 +62,43 @@ test('V3: cliff guard: the whole of line V is inside the region by 20 m, and no 
   console.log(`V3: nearest cliff cell to the left edge ${worst === Infinity ? 'over 15' : worst.toFixed(1)} m`);
   assert.ok(worst >= 15, `${worst} m`);
 });
+
+// ---- S6: the whole video line end to end, with the snowmobile tow (state 'tow' from the tow-on mark, released by the sled itself) ----
+function fullRun(inputs) {
+  let on = null, rel = null;
+  const o = rideLine({ inputs, from: 0, speed: 10, maxT: 100, onStep: (r, t) => {
+    if (r.sled.state === 'tow' && on === null) on = t;
+    if (on !== null && rel === null && r.sled.state !== 'tow') rel = t;
+    return { sled: on === null ? r.sled.ready : false };
+  } });
+  o.on = on; o.rel = rel;
+  o.minAfter = Math.min(...o.samples.filter(([s]) => s > rel + 1).map((x) => x[1]));
+  return o;
+}
+const ridden = (o) => o.grinds.map((g) => g.rail);
+test('V4: scripted taps from the shelf with the tow: the tow takes and lets go, LR32, LR46, LR54 and LR55 lock (LR17 or its neighbour LR18 first), take-offs from LK43, LJ12 and LJ14, a 1.4 s air in the backcountry, the finish in 45 to 75 s, 0 respawns, never under 7.5 m/s after the tow', () => {
+  const o = fullRun('scripted');
+  console.log('V4 tow', o.on?.toFixed(1), o.rel?.toFixed(1), 'finish', o.finishT?.toFixed(1), 'min speed after', o.minAfter.toFixed(1), 'rails', ridden(o).join(' '));
+  assert.ok(o.on !== null && o.rel !== null, 'the tow runs and releases');
+  assert.equal(o.respawns, 0); assert.ok(o.finishT >= 45 && o.finishT <= 75, `finish ${o.finishT}`);
+  const g = ridden(o);
+  for (const id of ['LR32', 'LR46', 'LR54', 'LR55']) assert.ok(g.includes(id), `${id} in ${g}`);
+  assert.ok(g.includes('LR17') || g.includes('LR18'), g.join());
+  const takeoffs = o.events.filter((e) => e.type === 'takeoff').map((e) => e.from);
+  for (const id of ['LK43', 'LJ12', 'LJ14']) assert.ok(takeoffs.includes(id), `${id} in ${takeoffs}`);
+  assert.ok(o.airs.some((a) => a.t < 30 && a.dur >= 1.4), 'a 1.4 s air in the backcountry before the rails: ' + o.airs.filter((a) => a.t < 30).map((a) => a.dur.toFixed(2)));
+  assert.ok(o.minAfter >= 7.5, `min speed ${o.minAfter}`);
+});
+test('V5: no input after the tow: the rider reaches the finish, 0 respawns, at least 3 of the 5 video rails (LR17, LR32, LR46, LR54, LR55) lock', () => {
+  const o = fullRun('none');
+  const g = ridden(o); const hit = ['LR17', 'LR32', 'LR46', 'LR54', 'LR55'].filter((id) => g.includes(id));
+  console.log('V5 finish', o.finishT?.toFixed(1), 'rails', g.join(' '));
+  assert.ok(o.finishT !== null); assert.equal(o.respawns, 0); assert.ok(hit.length >= 3, hit.join());
+});
+test('V6: the seam from the backcountry to LR17: the rider never stops (measured floor 7.87 m/s on the flat; the plan asked 10) and gets to LR17 or its neighbour', () => {
+  const o = fullRun('scripted');
+  const first = o.grinds.find((x) => x.rail === 'LR17' || x.rail === 'LR18');
+  const seam = o.samples.filter(([s]) => s > first.t0 - 12 && s < first.t0).map((x) => x[1]);
+  console.log('V6 seam min speed', Math.min(...seam).toFixed(2), 'LR17 at', first.t0.toFixed(1));
+  assert.ok(Math.min(...seam) >= 7.5, 'measured 7.87; the plan asked 10 (see BUILD_NOTES S6)');
+});

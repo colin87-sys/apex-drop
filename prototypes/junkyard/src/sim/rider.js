@@ -1422,6 +1422,60 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.airTime = 0; r.landing = null; r.hoop = null; r.gapFrom = null;
   }
 
+  /** S6: rails that touch. A rail's end within PLAY.capture.transfer.none m (horizontal) of another rail's entry, at most a 1 m step down (0.3 m up) and 40 degrees in direction, is one line: the grind goes on
+   *  along the second (no hop, no air). Returns true when it did. (XR6 ends 0.3 m from LR55's start: the video's chain.) */
+  function railChain() {
+    const T = PLAY?.capture?.transfer;
+    if (!T) return false;
+    const g = r.grind, q = g.q, a = railAt(q, g.dir > 0 ? q.length : 0, _ra);
+    const tx = a.tx * g.dir, tz = a.tz * g.dir, th = hyp(tx, tz) || 1;
+    let best = null, bd = T.none * T.none + 1e-9, bes = 0;
+    for (let qi = 0; qi < RAILS_Q.length; qi++) {
+      const q2 = RAILS_Q[qi];
+      if (q2 === q || a.x < q2.x0 - T.none || a.x > q2.x1 + T.none || a.z < q2.z0 - T.none || a.z > q2.z1 + T.none) continue;
+      const ents = railEntries(q2, true);
+      for (let ei = 0; ei < ents.length; ei++) {
+        const es = ents[ei], back = es < 0, b = railAt(q2, Math.abs(es), _rb);
+        const d2 = (b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z);
+        if (d2 > bd || a.y - b.y > 1.0 || b.y - a.y > 0.3) continue; // (a step down of up to 1 m is a drop onto it, a step up of 0.3 m is a lip)
+        const ux = back ? -b.tx : b.tx, uz = back ? -b.tz : b.tz, uh = hyp(ux, uz) || 1;
+        if ((tx * ux + tz * uz) / (th * uh) < Math.cos(PLAY.capture.angle)) continue;
+        bd = d2; best = q2; bes = es;
+      }
+    }
+    if (!best) return false;
+    const sum = jib.railEnd();
+    emit({ type: 'grind-end', rail: q.id, how: 'chain', time: g.t, style: sum ? sum.last : g.style, sum });
+    addMeter(BOOST.PER_RAIL);
+    r.grind = null; r.railZone = false;
+    startGrind(best, Math.abs(bes), bes < 0 ? -1 : 1, 'chain');
+    return true;
+  }
+  /** S6 (RA7): the rail a pop off a rail's end zone aims at when the rail has no `gapTo`: another rail's entry within PLAY.capture.transfer.dist m ahead, no more than `miss` m off the heading line and within the rule's
+   *  angle: { q, es } (es: the entry, negative for the far end) or null. The nearest miss wins. */
+  const _tn = { q: null, es: 0 };
+  function transferNext(q, x, z, heading) {
+    const T = PLAY?.capture?.transfer;
+    if (!T) return null;
+    const dx = Math.sin(heading), dz = Math.cos(heading);
+    let bm = T.miss + 1e-9;
+    _tn.q = null;
+    for (let qi = 0; qi < RAILS_Q.length; qi++) {
+      const q2 = RAILS_Q[qi];
+      if (q2 === q || x < q2.x0 - T.dist || x > q2.x1 + T.dist || z < q2.z0 - T.dist || z > q2.z1 + T.dist) continue;
+      const ents = railEntries(q2, true);
+      for (let ei = 0; ei < ents.length; ei++) {
+        const es = ents[ei], back = es < 0, b = railAt(q2, Math.abs(es), _rb);
+        const ox = b.x - x, oz = b.z - z, ahead = ox * dx + oz * dz, side = Math.abs(ox * dz - oz * dx);
+        if (ahead < 0.3 || ahead > T.dist || side > bm) continue;
+        const ux = back ? -b.tx : b.tx, uz = back ? -b.tz : b.tz, uh = hyp(ux, uz) || 1;
+        if ((dx * ux + dz * uz) / uh < Math.cos(PLAY.capture.angleTap)) continue;
+        bm = side; _tn.q = q2; _tn.es = es;
+      }
+    }
+    return _tn.q ? _tn : null;
+  }
+
   /** Leave the rail: 'perfect' and 'pop' (a tap or flick) look for the next rail, 'end' hops off to the snow. */
   function leaveRail(kind, flick = null, { redirect = false } = {}) {
     r.lockBlend = null;
@@ -1436,10 +1490,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (redirect) up = JIB.REDIRECT_UP; // a wall ride's flick down drops off it early
     if (kind === 'perfect') r.speed = clamp(r.speed * GRIND.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.speed = clamp(r.speed * th, RIDE.SPEED_MIN, RIDE.SPEED_MAX); // horizontal part of the rail speed
-    const next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null;
-    let target = null;
+    let next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null;
+    let target = null, nextEs = 0;
+    // S6 (RA7): a pop at the end of a rail with no gapTo aims at the rail ahead (PLAY.capture.transfer)
+    if (!next && kind !== 'end') { const t = transferNext(q, r.x, r.z, heading); if (t) { next = t.q; nextEs = t.es; } }
     if (next) {
-      const b = railAt(next, Math.min(2, next.length / 2), _rb);
+      const b = railAt(next, nextEs < 0 ? Math.max(0, -nextEs - 2) : nextEs + Math.min(2, next.length / 2), _rb);
       const toNext = Math.atan2(b.x - r.x, b.z - r.z);
       const d = wrap(toNext - heading);
       if (kind !== 'end') {
@@ -1496,7 +1552,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (act && act.redirect) { leaveRail('pop', null, { redirect: true }); return; }
     if (input.pop || input.flick) { leaveRail(g.zone ? 'perfect' : 'pop', input.flick || null); return; }
     const ds = r.speed * dt;
-    if (ds >= left) { g.s = g.dir > 0 ? q.length : 0; leaveRail('end'); return; }
+    if (ds >= left) { g.s = g.dir > 0 ? q.length : 0; if (railChain()) return; leaveRail('end'); return; }
     g.s += g.dir * ds;
     g.t += dt;
     const b = railAt(q, g.s, _rb);
@@ -1662,7 +1718,10 @@ export function createRider({ spawn = SPAWN } = {}) {
       const D = hyp(b.x - r.x, b.z - r.z);
       const T = D / Math.max(1, r.speed);
       let vy = (b.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T;
-      vy = Math.max(vy, GRIND.HOP_ON_MIN_UP, Math.sqrt(2 * AIR.GRAVITY * Math.max(0, b.y - r.y + 0.12)));
+      // S6: a rail that lies well below the rider (UR3 and UR4 fall 28 degrees from the crest: the hop is taken 0.6 s out, 3 to 5 m above the target) is reached on its own ballistic path: the engine's minimum upward
+      // speed would carry the rider over it, never in the lock window. The ground's own upward speed (at least 0.3 m/s) is the floor there.
+      const minUp = PLAY && b.y - r.y < -0.5 ? Math.max(r.vy, 0.3) : GRIND.HOP_ON_MIN_UP;
+      vy = Math.max(vy, minUp, Math.sqrt(2 * AIR.GRAVITY * Math.max(0, b.y - r.y + 0.12)));
       r.heading = Math.atan2(b.x - r.x, b.z - r.z);
       // trick depth: a pre-wind pending spins the hop-on (a spin ON): enough air for a finished 180, and the set
       // (with the pre-wind's direction) starts the spin at the take-off
@@ -2131,7 +2190,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
     if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE; a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > gov.v && !gov.oneSided ? gov.v - s : 0); }
-    else if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : gov.v - s);
+    else if (gov) {
+      // S6: PARAMS.play.gov { brake: false, cap }: the run-in governor still pushes a slow rider up to the design speed but does not slow a fast one, up to cap x the design speed; above that it eases down to the cap
+      const G = PLAY?.gov;
+      const target = G && !G.brake && !gov.oneSided && !burst && s > gov.v ? (s > gov.v * G.cap ? gov.v * G.cap : s) : gov.v;
+      a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : target - s);
+    }
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
     return a;

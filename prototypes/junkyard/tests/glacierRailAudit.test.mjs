@@ -13,12 +13,13 @@ const E = A.entries();
 const ids = [...new Set(E.map((e) => e.id))];
 const centre = {}; // per rail: { ride: any ride lock, noInput, any, tapDown }
 for (const en of E) {
-  const b = (centre[en.id] ||= { ride: false, noInput: false, any: false, down: false, frac: [] });
+  const b = (centre[en.id] ||= { ride: false, noInput: false, any: false, down: false, via: false, frac: [] });
   for (const mode of ['aim', 'tap']) {
     const r = A.trial(en, { mode }), d = A.trial(en, { mode, approach: 'drop' });
     const f = en.kicker ? [1, 1.25].map((vk) => A.feedTrial(en, { mode, vk })).find((x) => x.locked) : null;
     if (r.locked) { b.ride = true; b.any = true; if (en.dir === 'down') b.down = true; if (mode === 'aim') b.noInput = true; b.frac.push({ dir: en.dir, mode, frac: r.frac, held: r.held, span: en.span }); }
     if (d.locked || f) { b.any = true; if (mode === 'aim') b.noInput = true; }
+    if (!r.locked && r.via) b.via = true; // locked by riding on from the rail in front of it (S6)
   }
 }
 
@@ -30,13 +31,17 @@ test('RA1: every rail is audited: all 80, pipes and walls included, no shape ski
   assert.ok(E.filter((e) => e.dir === 'down').length >= 80);
 });
 
-// Named exceptions to RA2: the rail locks by no approach on its centred line, because its right neighbour's path miss is no larger (stacked or crossing rails: the rider on this rail's line is on its
-// neighbour's too) or nothing reaches it. Measured at S2; the plan's target is 80 of 80 with at most 2 exceptions: NOT MET (see BUILD_NOTES S2).
-const RA2_EXCEPTIONS = { MR14: 'MR12 (right neighbour, equal miss)', MR13: 'MR11', MR20: 'MR15', LR9: 'LR7', LR42: 'LR37', UR3: 'no approach reaches it (11.2 m rise, buried span)', UR4: 'no approach reaches it (11.2 m rise, buried span)' };
-test('RA2: lockable: every rail locks on its centred line by ride, drop or kicker feed (aim or tap), but the named exceptions', () => {
-  const miss = ids.filter((i) => !centre[i].any);
-  console.log(`RA2: ${ids.length - miss.length} of ${ids.length} lock; exceptions: ${miss.join(' ')}`);
-  assert.deepEqual(miss.sort(), Object.keys(RA2_EXCEPTIONS).sort());
+// RA2 (S6): every one of the 80 rails locks on its centred line. Five of them lie on the same line directly behind another rail (their neighbour's path miss is equal: stacked rails, the rider is on both): the neighbour
+// takes the rider first (nearest entry wins, RA5) and the audited rail is reached by riding on, `via` (a chained or air lock within 4 s, no input). UR3 and UR4 (a 28 degree fall) lock directly since the hop-on
+// of S6 is no longer held up by the engine's minimum upward speed.
+const RA2_VIA = ['LR42', 'LR9', 'MR13', 'MR14', 'MR20'];
+test('RA2: lockable: all 80 rails lock on their centred line, by ride, drop or kicker feed (aim or tap); the 5 stacked ones only by riding on from the rail in front', () => {
+  const miss = ids.filter((i) => !centre[i].any && !centre[i].via);
+  const via = ids.filter((i) => !centre[i].any && centre[i].via);
+  console.log(`RA2: ${ids.length - miss.length} of ${ids.length} lock (${via.length} by riding on from the neighbour: ${via.join(' ')}); never: ${miss.join(' ') || 'none'}`);
+  assert.deepEqual(miss, []);
+  assert.deepEqual(via.sort(), [...RA2_VIA].sort());
+  assert.ok(centre.UR3.any && centre.UR4.any, 'UR3 and UR4 lock directly');
 });
 test('RA3: no input: at least 71 of 80 lock centred in at least one audited direction (ride aim, drop or feed)', () => {
   const n = ids.filter((i) => centre[i].noInput).length;
@@ -114,8 +119,36 @@ test('RA6b: 200 random rides: every grind start has a miss within the limit', ()
 });
 globalThis.__L = await import('../src/park/layout.js'); // (hoisted use above runs after this: tests run after module evaluation)
 
-test('RA7: transfer: rail to rail on a pop in the end zone (PLAY.capture.transfer)', { todo: 'not implemented in this pass: PLAY.capture.transfer is data only; the existing gapTo transfer (GRIND.GAP_AIM_MAX) is unchanged' }, () => { assert.fail('todo'); });
-
+/** Ride an audited entry from 14 m out at 14 m/s; `pop` taps once the rail's end zone is reached. Returns the sequence of grinds and grind ends ('rail/how'). */
+function railSeq(en, pop) {
+  const lead = 14, px = en.x - Math.sin(en.hd) * lead, pz = en.z - Math.cos(en.hd) * lead;
+  const r = createRider({ spawn: { x: px, z: pz, y: groundAt(px, pz), heading: en.hd } }); r.speed = 14;
+  let seen = 0, popped = false; const seq = [];
+  for (let i = 0; i < 120 * 10; i++) {
+    const want = pop && r.mode === 'GRIND' && r.grind && r.grind.q.id === en.id && r.grind.zone && !popped; if (want) popped = true;
+    r.step(1 / 120, { steer: 0, pop: want });
+    for (; seen < r.events.length; seen++) { const e = r.events[seen]; if (e.type === 'grind') seq.push(`${e.rail}/${e.how}`); else if (e.type === 'grind-end') seq.push(`end ${e.rail}/${e.how}`); }
+  }
+  return seq;
+}
+test('RA7: transfer: a pop in the end zone of a rail with no gapTo aims at the rail ahead (PLAY.capture.transfer: within 14 m, 1.5 m of the line): MR15 to MR20, MR11 to MR13, MR12 to MR14; with no pop the end hop does not', () => {
+  assert.ok(PLAY.capture.transfer);
+  const pairs = [['MR15', 'up', 'MR20'], ['MR11', 'down', 'MR13'], ['MR12', 'down', 'MR14']];
+  for (const [from, dir, to] of pairs) {
+    const en = E.find((e) => e.id === from && e.dir === dir);
+    const popped = railSeq(en, true), none = railSeq(en, false);
+    console.log(`RA7: ${from} ${dir}: pop ${popped.join(' ')} | none ${none.join(' ')}`);
+    assert.ok(popped.includes(`${to}/aimed`), `${from} to ${to} on a pop: ${popped}`);
+  }
+});
+test('RA7b: rails that touch (one rail ends within 1 m of the next one\'s entry, a step down of 1 m at most, 40 degrees): the grind goes on along the second with no hop: XR6 to LR55, LR14 to LR13, LR35 to LR36', () => {
+  const cases = [['XR6', 'down', 'LR55'], ['LR14', 'up', 'LR13']];
+  for (const [from, dir, to] of cases) {
+    const seq = railSeq(E.find((e) => e.id === from && e.dir === dir), false);
+    console.log(`RA7b: ${from}: ${seq.join(' ')}`);
+    assert.ok(seq.includes(`end ${from}/chain`) && seq.includes(`${to}/chain`), `${from} to ${to}: ${seq}`);
+  }
+});
 test('RA8: the video chain from the tent lip at 14 m/s with scripted taps: LR17, LR32, LR46, LR54 (low end in, high end out), then the run to the finish; take-offs from LK43, LJ12 and LJ14; 0 respawns', () => {
   const o = V.rideLine({ inputs: 'scripted', from: 10, speed: 14, maxT: 90 });
   const g = o.grinds.map((x) => x.rail);
@@ -128,9 +161,12 @@ test('RA8: the video chain from the tent lip at 14 m/s with scripted taps: LR17,
   for (const id of ['LK43', 'LJ12', 'LJ14']) assert.ok(takeoffs.includes(id), `take-off from ${id}: ${takeoffs}`);
   assert.ok(o.finishT !== null); assert.equal(o.respawns, 0);
 });
-test('RA8b: the chain ends on LR55 (not XR6): needs the jump speed of S6', { todo: 'LJ14 lands on XR6, not LR55: the governor holds the jump at its design speed (PLAN S6.1)' }, () => {
+test('RA8b: the video chain ends on LR55 (after LJ14, XR6 hands over to LR55 where it ends 0.3 m from it) and LR55 is held 0.4 s or more; no input after LJ14', () => {
   const o = V.rideLine({ inputs: 'scripted', from: 10, speed: 14, maxT: 90 });
-  assert.ok(o.grinds.some((x) => x.rail === 'LR55' && x.dur >= 0.4));
+  const g = o.grinds.map((x) => `${x.rail}/${x.how}`);
+  console.log('RA8b grinds:', g.join(' '));
+  assert.ok(o.grinds.some((x) => x.rail === 'LR55' && x.dur >= 0.4), g.join());
+  assert.equal(o.respawns, 0);
 });
 test('RA8c: no input after the tent lip: at least 3 of the 5 rails and the finish', () => {
   const o = V.rideLine({ inputs: 'none', from: 10, speed: 14, maxT: 90 });

@@ -41,6 +41,8 @@ export function rideLine({ inputs = 'none', from = 0, speed = null, maxT = 90, o
       for (let i = 0; i < MARKS.length; i++) {
         const m = MARKS[i];
         if (tapped.has(i) || !(m.kind === 'rail-on' || m.kind === 'kicker' || m.kind === 'natural')) continue;
+        // a tap waits for an earlier mark of the line (< 2 s before it) that is still ahead: the rail-on lead grows with speed and would otherwise fire before the kicker in front of the rail
+        if (MARKS.some((q, j) => j < i && !tapped.has(j) && (q.kind === 'rail-on' || q.kind === 'kicker' || q.kind === 'natural') && m.t - q.t < 2 && Math.abs(wrap(Math.atan2(q.px - r.x, q.pz - r.z) - r.heading)) < 1.2)) continue;
         const d = Math.hypot(m.px - r.x, m.pz - r.z);
         const lead = m.kind === 'rail-on' ? 0.45 * r.speed + 0.5 : 1.5;
         if (d <= lead && Math.abs(wrap(Math.atan2(m.px - r.x, m.pz - r.z) - r.heading)) < 1.2) { tapped.add(i); pop = true; out.taps.push({ t, mark: i }); break; }

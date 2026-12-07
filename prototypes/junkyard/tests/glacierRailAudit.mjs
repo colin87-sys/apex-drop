@@ -89,10 +89,13 @@ export function trial(en, { approach = 'ride', mode = 'aim', off = 0, herr = 0, 
     for (; seen < rd.events.length; seen++) {
       const e = rd.events[seen];
       if (e.type === 'hop' && !e.into && !out.hop && rd.hopCands) out.hop = { pick: rd.hopCands[rd.hopPick].q.id, cands: rd.hopCands.map((c) => ({ id: c.q.id, miss: c.miss, hop: c.hop })) };
-      if (e.type === 'grind' && !out.first) { out.first = e.rail; out.how = e.how; out.miss = e.miss; out.ang = e.ang; out.loose = e.loose; out.tLock = t; out.locked = e.rail === en.id; if (!out.locked) endT = t; }
-      else if (e.type === 'grind-end' && out.first) { out.held = e.time; endT = t; }
+      if (e.type === 'grind' && !out.first) { out.first = e.rail; out.how = e.how; out.miss = e.miss; out.ang = e.ang; out.loose = e.loose; out.tLock = t; out.locked = e.rail === en.id; }
+      // S6: a rail that lies on the same line behind another (MR14 behind MR12, LR9 behind LR7) is reached by riding the first one on: the trial goes on, no input, until the audited rail locks (`via`) or 4 s have passed
+      else if (e.type === 'grind' && out.first && !out.locked && !out.via && e.rail === en.id) { out.via = e.how; out.viaT = t - out.tLock; }
+      else if (e.type === 'grind-end' && out.first && out.locked && endT === null) { out.held = e.time; endT = t; }
       else if (e.type === 'respawn' && !out.respawn) out.respawn = e.reason;
     }
+    if (out.first && !out.locked && (out.via || t > out.tLock + 4)) endT = t;
     if (!out.first && rd.mode === 'RIDE' && !tapped && dE < -3) break; // passed it on the snow
     if (!out.first && t > 1 && rd.mode === 'RIDE' && dE < -6) break;
   }
