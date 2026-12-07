@@ -40,6 +40,11 @@ try {
   await page.screenshot({ path: path.join(out, 'pause.png') });
   const box = await page.locator('#hud .paused .restart').boundingBox();
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  // RESTART opens the map menu; the start pad (the first spawn) restarts there
+  await page.waitForSelector('#mapmenu .sp[data-sp]', { timeout: 10000 });
+  r.restartMenu = await g(() => ({ paused: window.__game.paused, spawns: document.querySelectorAll('#mapmenu .sp[data-sp]').length }));
+  const sp = await page.locator('#mapmenu .sp[data-sp]').first().boundingBox();
+  await page.touchscreen.tap(sp.x + sp.width / 2, sp.y + sp.height / 2);
   await page.waitForFunction(() => !window.__game.paused, null, { timeout: 10000 });
   r.restart = await g(() => ({ x: window.__game.rider.x, z: window.__game.rider.z, paused: window.__game.paused }));
   // the grey outline of TAG3 (D1's west end), seen from a fixed camera
@@ -72,7 +77,7 @@ try {
 }
 r.ok = !r.failure && !errors.length && r.firstVisit?.title && r.firstVisit?.prompt && !r.firstVisit?.playing
   && r.afterOneTap?.playing && !r.afterOneTap?.title && !r.afterOneTap?.prompt
-  && r.pause?.buttons?.length === 3 && r.pause?.spots === 8 && !r.restart?.paused && r.restart.z < 0 && r.pause.zBefore > r.restart.z + 3 && Math.abs(r.restart.x) < 1
+  && r.pause?.buttons?.length === 3 && r.pause?.spots === 8 && r.restartMenu?.paused && r.restartMenu.spawns >= 1 && !r.restart?.paused && r.restart.z < 0 && r.pause.zBefore > r.restart.z + 3 && Math.abs(r.restart.x) < 1
   && r.tag?.events?.length >= 1 && r.reload?.tags?.length >= 1;
 fs.writeFileSync(path.join(out, 'shell-check.json'), JSON.stringify(r, null, 2));
 console.log(JSON.stringify(r, null, 1));
