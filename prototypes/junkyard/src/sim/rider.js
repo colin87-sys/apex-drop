@@ -1825,6 +1825,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     w.ws = Math.abs(w.ws) <= fr ? 0 : w.ws - Math.sign(w.ws) * fr;
     // a berm's end taper takes the speed up its face the way its lip does, so the rider leaves along its axis
     if (q.berm && w.ws > 0 && w.v > q.pz1) w.ws *= Math.exp(-dt / PIPE.BERM_TAU);
+    // a berm sets the rider back down its face turned down the gully, not mirrored off it: on the way down, the
+    // speed across is held to BERM_EXIT of the motion's angle from the axis (the rest turns into speed along it),
+    // so a steep entry no longer throws the rider back across the gully at the same steep angle
+    if (q.berm && w.ws < 0) {
+      // (and always down the gully: a rider who rode up it square, or turning uphill, comes back down its fall line)
+      if (w.va * g.V[1] < 0) w.va = -w.va;
+      const S = hyp(w.va, w.ws), cap = S * Math.sin(PIPE.BERM_EXIT);
+      if (-w.ws > cap) { w.ws = -cap; w.va = (w.va < 0 ? -1 : 1) * S * Math.cos(PIPE.BERM_EXIT); }
+    }
     // along the axis: the lane's speed rule (no floor pull), capped at VA_MAX
     const dir = w.va < 0 ? -1 : 1;
     const acc = RIDE.SLOPE_ACCEL * Math.sin(w.a) * dir - RIDE.FRICTION / 2 - RIDE.DRAG * w.va * w.va;
