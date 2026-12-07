@@ -2419,6 +2419,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     // controls plan v3: the slash is a speed check (never in the crouch zone, where a stroke down is the crouch)
     const zone = CROUCH.ON ? crouchZoneNow() : r.kickerRun;
     r.crouchZone = zone;
+    // coin (7 Dec): a crouch must never brake. A stroke down is the crouch at once (gestures.js), so the SLASH is the
+    // flick down that lifts straight off: a release under SET.RELEASE_DUCK s of duck, away from a kicker
+    if (CROUCH.ANYWHERE && input.release === 'down' && r.duckT < SET.RELEASE_DUCK && !zone && !r.wallRide && !input.slash) input = { ...input, slash: true };
     if (input.slash && CHECK.ON && !zone && !r.wallRide) {
       r.checkSide = Math.abs(input.steer || 0) > 0.05 ? Math.sign(input.steer) : (r.checkSide || 1);
       emit({ type: 'slash', check: true, from: r.speed });

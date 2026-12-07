@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThumb, mulberry32, ERR, IDEAL, PROFILE } from './thumb.mjs';
 import { createJib, spinName, createLineGuard } from '../src/sim/jib.js';
-import { JIB, RIDE } from '../src/config.js';
+import { JIB, RIDE, SET } from '../src/config.js';
 
 const DT = 1 / 60;
 
@@ -274,12 +274,14 @@ row('snow-slide-down-turning-slashes', 20, (seed) => {
 });
 
 row('snow-fast-down-off-zone-is-slash', 20, (seed) => {
-  // controls plan v3: away from a jump a quick flick down is the SLASH (the speed check), at any steer, never a press
+  // coin (7 Dec, CROUCH.ANYWHERE): a stroke down is the crouch at once (a press-kick); a quick flick down that lifts straight
+  // off releases it within SET.RELEASE_DUCK, which the rider reads as the SLASH (sim/rider.js stepRide). (Before: a flick
+  // down away from a jump was the slash in control.js, and kept down it braked: the crouch must never brake)
   const { h, jit } = rig(seed, 'RIDE');
   h.flick(jit.deg('down'), { len: jit.len(90), ms: 70, bow: jit.bow() });
   h.run(200);
-  const kick = h.events.find((e) => e.type === 'press-kick');
-  return h.seen('slash').length === 1 && !kick ? true : `slashes ${h.seen('slash').length}, press-kick ${!!kick}`;
+  const kick = h.events.find((e) => e.type === 'press-kick'), rel = h.events.find((e) => e.type === 'release' && e.dir === 'down');
+  return h.seen('slash').length + (kick && rel && rel.t - kick.t < SET.RELEASE_DUCK * 1000 ? 1 : 0) === 1 ? true : `slashes ${h.seen('slash').length}, press-kick ${!!kick}, release ${rel ? (rel.t - (kick ? kick.t : 0)).toFixed(0) + ' ms' : 'none'}`;
 });
 
 row('snow-quick-slide-lift-scores', 20, (seed) => {
