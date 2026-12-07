@@ -2288,17 +2288,31 @@ export function createRider({ spawn = SPAWN } = {}) {
     // fun pass 1d: during a burst the floor rises by BOOST.FLOOR_ADD, pulled toward at BOOST.KUP, and no run-in
     // governor brakes (it only pushes), so the burst carries into the lip
     const burst = r.burstT > 0;
-    if (garden) return (RIDE.CRUISE + r.boost + (burst ? BOOST.FLOOR_ADD : 0) - r.speed) * (burst ? BOOST.KUP : RIDE.RELAX) + RIDE.SLOPE_ACCEL * Math.sin(slope);
+    const V2 = CROUCH.V2, tuckOn = CROUCH.ANYWHERE && r.popPrep;
+    if (garden) return (RIDE.CRUISE + r.boost + (V2 && tuckOn ? CROUCH.GARDEN_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - r.speed) * (burst ? BOOST.KUP : RIDE.RELAX) + RIDE.SLOPE_ACCEL * Math.sin(slope);
     const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
     // S4: open backcountry snow (no placed feature within PARAMS.play.natural.clear m) is faster: its drag is scaled
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
-    // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's own ramp: there the crouch only
-    // loads the pop). In a run-in governor the tuck is let past the design speed up to CROUCH.GOV_CAP x it (below)
-    const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun;
-    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
+    // coin (7 Dec): the crouch is a tuck: less drag and a push. Crouch-pop plan (V2): the push fades out above
+    // CROUCH.TUCK_FADE, is zero on a kicker's own ramp and in a governed run-in above its cap, the tuck works on the ramp
+    // too, and while crouched nothing but a climb can slow the rider (the hold), so a crouch is never slower than coasting
+    const tuck = tuckOn && (V2 || !r.kickerRun);
+    const dragMul = tuck ? (V2 ? CROUCH.TUCK_DRAG : CROUCH.TUCK_DRAG_V1) : 1;
+    let push = 0;
+    if (tuck) {
+      push = V2 ? CROUCH.TUCK_ACCEL : CROUCH.TUCK_ACCEL_V1;
+      if (V2) {
+        push *= clamp((CROUCH.TUCK_FADE[1] - s) / (CROUCH.TUCK_FADE[1] - CROUCH.TUCK_FADE[0]), 0, 1);
+        const gz = govZoneAt(r.x, r.z);
+        if (r.kickerRun || (gz && !gz.oneSided && s >= gz.v * Math.max(CROUCH.GOV_CAP, PLAY?.gov && !PLAY.gov.brake ? PLAY.gov.cap : 1))) push = 0;
+      } else if (r.kickerRun) push = 0;
+    }
+    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * dragMul * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + push
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
+    // the hold: crouched on flat or downhill snow the rider never slows; uphill (a ramp, a roller) the only loss is the climb
+    if (V2 && CROUCH.HOLD && tuck && s <= CROUCH.HOLD_TOP) a = Math.max(a, Math.min(0, RIDE.SLOPE_ACCEL * Math.sin(slope)));
     const gov = govZoneAt(r.x, r.z);
-    if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE; a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > gov.v && !gov.oneSided ? gov.v - s : 0); }
+    if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE, hi = gov.v * (V2 && tuck ? CROUCH.GOV_CAP : 1); a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > hi && !gov.oneSided ? hi - s : 0); }
     else if (gov) {
       // S6: PARAMS.play.gov { brake: false, cap }: the run-in governor still pushes a slow rider up to the design speed but does not slow a fast one, up to cap x the design speed; above that it eases down to the cap
       const G = PLAY?.gov;
@@ -2462,6 +2476,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const downNow = input.pressDir === 'down' || (!input.pressDir && input.press);
     const crouch = crouchHere && downNow;
     r.popPrep = crouch;
+    if (CROUCH.V2 && crouch && r.checkT > 0) { r.checkT = 0; r.checkHeld = 0; r.braking = false; } // a crouch ends a slash at once
     const gin = crouch ? { ...input, pressDir: null, press: false, butter: null, pressKick: false } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
     const gr = r.wallRide ? { turnMul: 1, drag: 0, pop: null } : jib.groundStep(dt, gin, { speed: r.speed, surface: onTop ? (sb0.pad ? 'pad' : 'solid') : 'snow', flat: onTop && Math.abs(slopeAlong(r.x, r.z, r.heading)) < JIB.FLAT_SLOPE });
     r.pressTurn = gr.turnMul; r.pressDrag = gr.drag;
