@@ -77,8 +77,10 @@ tap('T-YD0', 'The Plumb (hanging block)', 'block', 'YDK5', [-115, 556], 0, 7.5, 
 ring('R-YD3', 'The Culvert (a concrete pipe section on trestles)', 'YDK3', [-126.0, 771.2], 3.6, { auto: ['yard'], innerR: 1.8, cat: 'C-061', placed: 'N2: under the PERFECT POP flight' });
 over('V-YD3-G', 'Over the Culvert', 'pipe', 'YDK3', [-128.4, -123.6, 770.0, 772.4], 6.0, { points: 300, solid: false, tier: 'gold', phase: 'flight', drawnBy: 'R-YD3', set: 'R-YD3' });
 tap('T-TP1', 'Top table lamp', 'lamp', 'TPK1', [-110.0, 845.2], 0, 5.6, {});
-tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1050.1], 0, 2.2, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1 (the lock-on moved the yard line\'s airs up the pipe); refit for feel pass S1 (the yard line meets the pipe 6 m earlier in its rhythm)' });
-tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-97.8, 1089.8], 0, 2.1, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1 and feel pass S1' });
+// the deck bells: one on each wall of the Trough's pipe, rung on two pipe airs in a row: one set (rule O4 counts a set
+// once; after feel pass S1 moved them 6 m up the pipe, T-TP1's lamp and the pair fell within 250 m)
+tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1050.1], 0, 2.2, { phase: 'lip', set: 'TR-BELLS', note: 'fit after the pipe builder; refit for pipe plan P1 (the lock-on moved the yard line\'s airs up the pipe); refit for feel pass S1 (the yard line meets the pipe 6 m earlier in its rhythm)' });
+tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-97.8, 1089.8], 0, 2.1, { phase: 'lip', set: 'TR-BELLS', note: 'fit after the pipe builder; refit for pipe plan P1 and feel pass S1' });
 over('V-TR1', 'The net fence (FENCE HOPPER)', 'fence', 'TRK1', [-93, -77, 1267.6, 1268.4], 2.4, { existing: 'TR-FENCE', points: 0, quiet: true, solid: false, auto: ['yard', 'forkLeft'], cat: 'D-080' });
 scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85, 1259.1, 10.3], [-85, 1262.8, 11.7], [-85, 1266.5, 12.5], [-85, 1270.1, 12.7], [-85, 1273.8, 12.2]], { auto: ['yard', 'forkLeft'] });
 gate('G-LU1', 'Luge stubby 1', 'stubby', 'LUB1', [-98.9, 1330], [-95.7, 1330], { phase: 'rest', cat: 'D-082', set: 'luge slalom' });
