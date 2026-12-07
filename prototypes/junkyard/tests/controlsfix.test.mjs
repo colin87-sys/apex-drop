@@ -287,7 +287,7 @@ test('the "How to trick" guide says what the gestures do, and shows itself once 
   assert.deepEqual(PAGES.map((p) => p.tag), ['IN THE AIR', 'MORE IN THE AIR', 'ON A RAIL', 'ON THE SNOW']);
   for (const w of [/POP, TRICK, GRAB, LAND/, /TAP A CORNER/, /CIRCLE FILLS THE RING/]) assert.match(txt(PAGES[0]), w); // air plan H1: page 1 is the four beats
   for (const w of [/SLIDE YOUR THUMB/, /switch-up/, /SPIN ON/, /SPIN OUT/, /270/, /RAIL x1.25/]) assert.match(txt(PAGES[2]), w);
-  for (const w of [/CROUCH/, /LET GO to pop/, /manual/, /butter/, /NOLLIE/, /wall tap/, /TAPPED BONK/, /STYLE/]) assert.match(txt(PAGES[3]), w);
+  for (const w of [/CROUCH/, /LET GO to pop/, /SWIPE UP, KEEP/, /SLASH/, /wall tap/, /TAPPED BONK/, /STYLE/]) assert.match(txt(PAGES[3]), w);
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   assert.equal(guideFirstRun(storage), true);
