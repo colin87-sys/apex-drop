@@ -27,7 +27,7 @@ import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from '.
 import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
-import { createHud, configurePopups } from './ui/hud.js';
+import { createHud, configurePopups, speedFlashOf } from './ui/hud.js';
 import { createGuide } from './ui/guide.js';
 import { createHints, HINT_MS } from './ui/hints.js';
 import { createScore, SPOTS } from './sim/score.js';
@@ -470,7 +470,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
       // air plan LF1: a STOMP kicks the camera's sink LANDFX.SINK_KICK deeper in place of a shake
-      if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
+      if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : LANDFX.ON && e.grade === 'SKETCHY' ? LANDFX.SINK_SKETCHY : 1));
+      // feel pass L2: PERFECT and SKETCHY flash the speed readout with the landing's speed change (nothing on CLEAN)
+      if (e.type === 'land' && LANDFX.ON && game.playing) hud.speedFlash(speedFlashOf(e, rider.takeIn, skin.accent));
       if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
       if (e.type === 'slash' && e.check) { hintTally.checks++; haptics.pulse(8); if (hintTally.checks === 2) hint('checkHold'); }

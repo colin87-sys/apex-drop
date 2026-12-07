@@ -621,6 +621,10 @@ export const LANDFX = {
   HAPTIC: { STOMPED: [25], PERFECT: [10], CLEAN: [10], SKETCHY: [12, 40, 12] }, // ms (navigator.vibrate)
   RAIL_SCALE: 0.6,
   IN_A_ROW: 3, // STOMPED x3: the third STOMP in a row in one line
+  // feel pass L2: PERFECT and SKETCHY look different (render only). The speed readout flashes the landing's speed change
+  // against the take-off's, "+N km/h" in the skin's accent on a PERFECT (or a STOMP), "-N km/h" in red on a SKETCHY, for
+  // FLASH s; nothing on CLEAN. A SKETCHY landing sinks the camera SINK_SKETCHY x deeper
+  FLASH: 0.6, FLASH_SKETCHY: '#FF3B30', FLASH_MIN_KMH: 1, SINK_SKETCHY: 1.5,
 };
 
 // ---- The timing bar (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 1.5, stage R1): one bar per air at the top centre of
