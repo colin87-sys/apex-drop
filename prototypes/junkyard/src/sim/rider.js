@@ -2373,9 +2373,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
     // S4: open backcountry snow (no placed feature within PARAMS.play.natural.clear m) is faster: its drag is scaled
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
-    // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's run or in a run-in governor,
-    // where the landing is tuned to the speed: there the crouch only loads the pop)
-    const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun && !govZoneAt(r.x, r.z);
+    // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's own ramp: there the crouch only
+    // loads the pop). In a run-in governor the tuck is let past the design speed up to CROUCH.GOV_CAP x it (below)
+    const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun;
     let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
@@ -2386,7 +2386,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       // 540 INDY (PARAMS.play.gov.lipTarget): the design speed is the speed AT THE LIP; below the lip the target is the speed that climbs to it (v^2 + 2 SLOPE_ACCEL dy), so a tall ramp out of a dip is not left short
       const dyLip = G?.lipTarget && gov.lipY != null ? gov.lipY - r.y : 0;
       const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * RIDE.SLOPE_ACCEL * dyLip) : gov.v;
-      const target = G && !G.brake && !gov.oneSided && !burst && s > gv ? (s > gv * G.cap ? gv * G.cap : s) : gv;
+      // (a tuck: the governor still pushes a slow rider up, and lets a tucked one run up to CROUCH.GOV_CAP x the design speed)
+      const capT = Math.max(tuck ? CROUCH.GOV_CAP : 1, G && !G.brake ? G.cap : 1);
+      const target = (tuck || (G && !G.brake)) && !gov.oneSided && !burst && s > gv ? (s > gv * capT ? gv * capT : s) : gv;
       a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gv - s) : target - s);
     }
     if (r.pushing) a += RIDE.SLOW_PUSH;
