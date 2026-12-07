@@ -17,7 +17,8 @@ const CFG = {
   frozenwood: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag }),
 };
 const mod = LOAD[MAP_ID] ? await LOAD[MAP_ID]() : null;
-const GL = MAP_ID === 'glacier' ? mod : (MAP_ID === 'junkyard' ? await LOAD.glacier() : null);
+// map 1: the Glacier's frame only (a few hundred bytes); its samples (2 MB) are never read there, so they are not loaded (an empty string: a read there would fail loudly, not return a height)
+const GL = MAP_ID === 'glacier' ? mod : (MAP_ID === 'junkyard' ? { HF: (await import('./layout/glacier/data/frame.js')).HF, HF_B64: '' } : null);
 /** The chosen real map's { HF, HF_B64, cfg }, or null on map 1. */
 export const REAL = mod ? { HF: mod.HF, HF_B64: mod.HF_B64, cfg: CFG[MAP_ID](mod) } : null;
 /** What heightfield.js reads: the chosen real map's data, the Glacier's on map 1 (its module-level constants need a frame; nothing reads it there). */
