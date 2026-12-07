@@ -4,7 +4,7 @@
 // Pure: no three.js, no DOM.
 import { AIR } from '../config.js';
 import { PARAMS } from '../park/layout.js';
-import { groundAt, snowAt } from '../park/terrain.js';
+import { groundAt, snowAt, setRoofRef } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
 import { railsNear, nearestOnRail, railAt, RAIL_Q_BY_ID } from './railQuery.js';
 import { bodyInside } from './collide.js';
@@ -78,10 +78,19 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
  * step; the result's `hit` is the first one met, { id, cls, time, x, y, z }, or null (the landing is still computed
  * as if it were passed through).
  */
-export function predictAir(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false } = {}) {
+// E6 (a map with roofs, PARAMS.meshRoofs): the rider reads a roof's top as ground only up to its feet plus a step, the reference set each step from its height then;
+// the predicted path advances that reference the same way, step by step, and gives the caller's back at the end (null: a map with no roofs, nothing to do)
+const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null;
+export function predictAir(s, opts = {}) {
+  if (ROOF_STEP === null) return predictPath(s, opts);
+  const keep = setRoofRef(Infinity);
+  try { return predictPath(s, opts); } finally { setRoofRef(keep); }
+}
+function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false } = {}) {
   let { x, y, z, vx, vy, vz } = s;
   let t = 0, maxAbove = 0, hit = null;
   while (t < maxTime) {
+    if (ROOF_STEP !== null) setRoofRef(y + ROOF_STEP);
     const nx = x + vx * dt, nz = z + vz * dt;
     const nvy = vy - gravity * dt;
     const ny = y + (vy + nvy) * 0.5 * dt;
