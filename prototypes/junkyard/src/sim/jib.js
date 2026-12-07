@@ -128,18 +128,28 @@ export function createJib(emit = () => {}) {
     if (g.pivot) {
       g.pivot.t += dt;
       j.spinYaw = g.pivot.y0 + g.pivot.sign * Math.PI * Math.min(1, g.pivot.t / JIB.SWITCH_UP_TIME);
+      // (a rail spin: a flick on the same side while turning queues the next half turn: two flicks a 360 on the rail)
+      if (input.railSpin && g.pivot.spin && (input.railSpin === 'left' ? -1 : 1) === g.pivot.sign && g.pivot.more < 3) g.pivot.more++;
       if (g.pivot.t >= JIB.SWITCH_UP_TIME) {
+        const pv = g.pivot;
         g.pivot = null; g.switchUps++;
-        emit({ type: 'switch-up', count: g.switchUps });
+        if (pv.spin) { pv.halves++; emit({ type: 'rail-spin', dir: pv.sign < 0 ? 'left' : 'right', halves: pv.halves, count: g.switchUps }); }
+        else emit({ type: 'switch-up', count: g.switchUps });
         mulCheck(g);
+        if (pv.more > 0) {
+          if (left < JIB.SWITCH_UP_MIN_LEFT) return { switched: true };
+          g.pivot = { t: 0, sign: pv.sign, y0: j.spinYaw, spin: true, more: pv.more - 1, halves: pv.halves };
+        }
         return { switched: true };
       }
       return null; // stance time does not run in a pivot, a second switch-up is ignored
     }
-    if (input.switchUp) {
-      const sign = g.lean || (g.lastSign = -g.lastSign);
+    if (input.switchUp || input.railSpin) {
+      // Throw and Hold: a throw-thumb side flick (railSpin) turns half a turn its own way, on the rail
+      const spin = !input.switchUp && input.railSpin;
+      const sign = spin ? (input.railSpin === 'left' ? -1 : 1) : g.lean || (g.lastSign = -g.lastSign);
       if (left < JIB.SWITCH_UP_MIN_LEFT) return { pop: true, side: sign < 0 ? 'left' : 'right' };
-      g.pivot = { t: 0, sign, y0: j.spinYaw };
+      g.pivot = { t: 0, sign, y0: j.spinYaw, ...(spin ? { spin: true, more: 0, halves: 0 } : {}) };
       return null;
     }
     const want = stanceCell(g.lean, input.pressDir || null);

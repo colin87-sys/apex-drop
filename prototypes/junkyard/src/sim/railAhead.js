@@ -2,8 +2,11 @@
 // approach. Sim side, read only: the camera gets the result in its view object and so stays free of sim imports.
 // The rail is the magnet's (r.magnetId names a rail), the air aim's (r.air.target while r.railEta is ahead), or the
 // nearest rail end ahead: within `time` seconds of travel, within SIDE m of the heading line, its direction within
-// ALIGN of the heading, and not more than RISE m over the rider on the snow (a kicker throws onto a higher rail).
+// ALIGN of the heading, and not more than RISE m over the rider on the snow (a kicker throws onto a higher rail): over
+// the higher of the rider and the snow under the rail's end, so a rail reached up a rise of snow still counts (merge of
+// the integration branch: its rail magnet engages nearer, about 1 s out, so the camera can no longer wait for it).
 import { RAILS_Q, RAIL_Q_BY_ID, railAt } from './railQuery.js';
+import { groundAt } from '../park/terrain.js';
 
 const SIDE = 2.5, ALIGN = 35 * Math.PI / 180, RISE = 4.5, IN = 3; // IN: the stretch of the rail the view frames (m)
 const _a = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 }, _b = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0 };
@@ -17,7 +20,7 @@ function entry(q, s, sg, r, ux, uz, sp, time, strict) {
     if (Math.abs(dx * uz - dz * ux) > Math.max(SIDE, q.lockSide || 0)) return Infinity;
     const th = Math.hypot(a.tx, a.tz) || 1;
     if ((sg * (a.tx * ux + a.tz * uz)) / th < Math.cos(ALIGN)) return Infinity;
-    if (r.mode !== 'AIR' && a.y - r.y > RISE) return Infinity;
+    if (r.mode !== 'AIR' && a.y - Math.max(r.y, groundAt(a.x, a.z)) > RISE) return Infinity;
   }
   return along / sp;
 }

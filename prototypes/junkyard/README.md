@@ -41,24 +41,44 @@ Playwright as a dependency.
 | Snow | flick down | Slash: a speed check. It scrubs speed (about 94 to 74 km/h in 0.4 s, never under 43 km/h). Keep the thumb down after the flick to keep braking, up to 1.2 s. Not in the crouch zone, and not in the air |
 | Snow, with a kicker (or a locking pipe wall) within about 1.2 s ahead | drag down, or a fast stroke down | The pop crouch (never a manual, a butter or a slash). Pops out of it are charged |
 | Snow | drag down and keep it there | Tail butter |
-| Air | flick | A trick, named on screen as it starts: left and right spin, up is a backflip, down a frontflip, the upward diagonals are corks and the downward ones rodeos. Each takes at most about a third of the air, so there is room for the next |
-| Air | another flick (up to three an air) | The next trick, a chain step up (x1.5, x2, x2.5). Flicked while a trick still turns, it starts the moment that one ends |
-| Air | flick, then keep the finger down | Go bigger (more half turns or flips), with a grab |
-| Air | touch down and hold (about 0.15 s) | A grab on its own: indy, or drag up for a method, down for a tail grab, left for a mute, right for a stalefish. The four drags show around the finger while it holds; held 0.5 s it is tweaked. A finger still down from the ride grabs too |
-| Air | tap | Shifty: the board kicks out and back, named on screen. A tap while a trick turns twists the same way |
+| Air, right thumb (touch starts in the right 60%) | flick | Throw a trick: right is a backside 360, left a frontside one (a 180 when a 360 does not fit the air), up a backflip, down a frontflip. Another flick the same way, or keeping the thumb down and circling, adds 180 for each half circle (a flip: each circle), as far as the air fits; past that is refused with the soft tick |
+| Air, right thumb | flick up or down while a spin turns | Cork (up) or rodeo (down). The sideways part of a diagonal is ignored |
+| Air, right thumb | flick the other way while a spin turns | Check: the spin stops at its next half turn (a 180 from a 360) |
+| Air, right thumb | flick after a trick ends | The next trick, a chain step up (x1.5, x2, x2.5; three an air) |
+| Air, left thumb (touch starts in the left 40%) | tap | Indy, held until you land. A tap from either thumb counts |
+| Air, left thumb | swipe up / down / toward the toes / toward the heels | Nose grab / tail grab / mute / melon, held while the thumb stays down; keep it down 0.5 s for the tweak (MELON becomes METHOD, MUTE becomes JAPAN) |
+| Air, left thumb | press and keep still (0.22 s) | Stalefish. A thumb already down at the take-off does not grab until it swipes quickly |
+| Air | one grab an air | A second grab is refused with the soft tick |
+
+`?controls=classic` gives the older air scheme (corner taps and flick-then-hold):
+
+| Air (classic) | flick | A trick, named on screen as it starts: left and right spin, up is a backflip, down a frontflip, the upward diagonals are corks and the downward ones rodeos. Each takes at most about a third of the air, so there is room for the next |
+| --- | --- | --- |
+| Air (classic) | another flick (up to three an air) | The next trick, a chain step up (x1.5, x2, x2.5). Flicked while a trick still turns, it starts the moment that one ends |
+| Air (classic) | flick, then keep the finger down | Go bigger (more half turns or flips), with a grab |
+| Air (classic) | tap a corner, or touch down and hold (about 0.15 s) | A grab: the corner picks it, or a drag up for a method, down for a tail grab, left for a mute, right for a stalefish; held 0.5 s it is tweaked (a tweaked MELON is a METHOD, a tweaked MUTE a JAPAN) |
+
+Query parameters for the scheme (each is kept in `localStorage` once given): `?controls=throw|classic` (throw is the
+default), `?lefty=1` (the hold thumb on the right, `0` to undo) and `?pace=sandbox|game` (spin and flip pace in the
+throw scheme: `sandbox`, the default, turns spins about 720 degrees a second and flips about 560 like the sandbox;
+`game` keeps the game's own pace, about 350 degrees a second, so a 1080 needs about 2.9 s of air).
+
+| On | Gesture | What happens |
+| --- | --- | --- |
 | Rail | lean left / right | Boardslide / lipslide |
 | Rail | drag up / drag down | Nose press / tail press. A pad at the thumb shows NOSE above, TAIL below, the slides beside it; the press is named live while it is held. A quick flick down is a switch-up |
 | Rail | tap | Pop off. In the last part of the rail, which glows gold, a tap is a PERFECT POP that carries you to the next rail of a gap |
 | Rail | sideways or diagonal flick | Pop off with a spin |
 | Tow rope | ride into a gate at the bottom | The rope pulls you back to the start pad in about 9 s |
 | Tow rope | tap, or flick up | Let go with a pop |
+| Snowmobile (Glacier only) | the SLED button, bottom right, or the T key | Call a snowmobile to tow you at up to 22 m/s. Offered only on gentle, clear snow at under 60 km/h; greyed with the reason shown otherwise. Press it again, tap, or flick up to let go; it also lets go before a kicker, a rail, a drop or the edge |
 
 Every touch shows a ring under the finger the moment it lands. The pause button is at the top left. The pause
 menu has RESUME, RESTART (back to the start pad), HOW TO TRICK (the air gestures drawn with arrows; it also shows
 for 6 s the first time you ride on a device), the spots list, and the frame counter. The counter shows real
 frames per second, the render scale, the quality tier, draw calls and triangles.
 
-Keyboard: A/D steer, Space taps, the arrow keys flick, Shift holds, S presses.
+Keyboard: A/D steer, Space taps (an indy in the air), the arrow keys flick (a repeat goes bigger), I/K/J/L are the left thumb's swipes up, down, left and right, H its press, S presses. With `?controls=classic`: Shift holds and Q/E/Z/C are the corner grabs.
 
 ## Maps
 
@@ -224,7 +244,7 @@ What `npm run dist-check` does:
 
 - Fails on any console error, failed request or request to another origin.
 - Starts on the title, then taps to ride.
-- Checks that the touch ring appears within 100 ms, and that nothing apart from pause takes touches during play.
+- Checks that the touch ring appears within 100 ms, and that nothing apart from pause (and, on the glacier, the SLED button) takes touches during play.
 - Taps in a gold zone for a PERFECT POP, drags to steer and flicks up to pop.
 - Checks there is no scroll or zoom, and that a touch at the edge is cancelled.
 - Checks the tier, adaptive resolution and the pause frame counter.
@@ -246,7 +266,7 @@ Results from step 12. The evidence for each is in the named test or tool.
 | Both tows return to the start pad in about 9 s | Pass: 9.2 s each | `acceptance.test` |
 | A visible response within 100 ms | Pass | `controls.test` (tap 0 ms, flick at most 64 ms, drag at most 100 ms); dist-check (the ring drawn about 1 ms after the touch) |
 | Tap, flick and hold told apart 98 times in 100 | Pass: 100, 100, 100 | `controls.test` |
-| No joystick or buttons in play apart from pause | Pass | dist-check `playControls` = `pause` |
+| No joystick or buttons in play apart from pause | Pass | dist-check `playControls` = `pause` (`pause,sled` on the glacier) |
 | No scroll, zoom, text selection or back swipe | Phone only | Script part passes in dist-check (no scroll or zoom, the edge touch is cancelled) |
 | A first run is playable without reading | Phone only | |
 | At most 120 draw calls and 250,000 triangles from any of the 12 cameras | Pass | `tools/perf.mjs`: at most 33 draw calls and 163k triangles; the busiest chase view 200k |

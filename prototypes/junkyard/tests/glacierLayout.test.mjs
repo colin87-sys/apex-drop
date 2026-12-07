@@ -56,8 +56,8 @@ test('D10: manifest rows per class and grade equal the spec\'s counts exactly; t
   assert.ok(COUNTS);
   const regraded = G.MANIFEST.filter((r) => r.grade !== r.specGrade).map((r) => `${r.id} ${r.specGrade}->${r.grade}`);
   // the regrades (owner rule: a miss caused by the spec's own reference regrades the record DERIVED with the reason): LJ6, 8 shapes whose stored heightfield
-  // is not the collider mesh, and 15 rails whose stated length is not their polyline's; each carries its reason in the manifest
-  assert.deepEqual(regraded.map((r) => r.split(' ')[0]).sort(), ['LC1', 'LH2', 'LH3', 'LJ6', 'LP1', 'LR19', 'LR32', 'LR38', 'LR39', 'LR42', 'LR43', 'LR44', 'MH1', 'MP1', 'MR13', 'MR14', 'MR7', 'MR8', 'MR9', 'UP1', 'UP2', 'UR3', 'UR4', 'UR5']);
+  // is not the collider mesh, (the 15 jointed rails were regraded for a lossy polyline until S2a built them from their capsules); each carries its reason in the manifest
+  assert.deepEqual(regraded.map((r) => r.split(' ')[0]).sort(), ['LC1', 'LH2', 'LH3', 'LJ6', 'LP1', 'MH1', 'MP1', 'UP1', 'UP2']); // (S2a: the 15 jointed rails are EXACT again, built from their capsules' own ends)
   for (const r of G.MANIFEST.filter((x) => x.grade !== x.specGrade)) assert.ok(r.approx && r.reason.length > 40, `${r.id}: regraded without approx or a reason`);
   assert.deepEqual(G.MANIFEST.filter((r) => r.status !== 'built').map((r) => r.id).sort(), ['O017', 'O032', 'O035', 'O036', 'O055', 'O056', 'XR1', 'XR2']);
   for (const id of ['O017', 'O035', 'O036']) assert.equal(G.MANIFEST.find((r) => r.id === id).status, 'marker'); // the 3 snowmobiles

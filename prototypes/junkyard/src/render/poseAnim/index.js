@@ -13,7 +13,7 @@
 import { createRiderAnim } from '../riderAnim.js';
 import { Pose } from '../../vendor/apex/pose.js';
 import { qnlerp, ikFootToMount, riderWorld, qrot, qinv } from '../../vendor/apex/ik.js';
-import { POSEANIM } from '../../config.js';
+import { POSEANIM, CONTROLS } from '../../config.js';
 import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
 import { ARM_BALANCE as AB } from './shredArmData.js';
@@ -92,6 +92,7 @@ export const LOOK = {
   OMEGA_MAX: 520, // deg/s: faster than this a spin only leads
   LAST: 0.6, // s: the last of every air always spots the landing
   AFTER: 0.6, // s on the snow after a landing the head still holds the travel
+  RESID_MAX: 0.6, // rad: the most the look takes off for the spine's tip of the head's axes (rail fix)
   OPEN: 0.9, // rad: a switch look opens the chest this far toward the travel, the head turns the rest
   OPEN_FROM: 1.2, // rad: the travel this far off the head's line before the chest opens
   HEAD_MAX: 1.65, // rad: the head's own yaw on the chest, at most
@@ -109,6 +110,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   // the phase clocks
   let slashSide = 1;
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
+  // Throw and Hold E1: the tweak that turns one grab into another (MELON to METHOD, MUTE to JAPAN); no allocation per frame
+  const tweakMix = { on: false, held: null, into: null, tw: 0 }, gMix = { grip: [0, 0, 0] };
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
   let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1, landYaw = null;
   // (P5) the responses: a finger down, a side flick, the arms' check, a dip
@@ -333,11 +336,15 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
         // the tweak, after a third of a second held: the board turns hard
         const tw = on ? smooth01((grabT - 0.35) / 0.3) : 0;
-        if (GB) mixP(inSpin ? GB.tweakSpin : GB.tweak, tw * gOut); // (P12) toward their tweak's peak, body and board
+        // (the tweak of a grab named for another: its pose, its free arm and its grip, the hand's mount kept)
+        const into = CONTROLS.TWEAK_POSE_INTO[held], TB = into ? GRAB_BODY[into] : null, TA = into && SHRED.grabs[into] ? SHRED.grabs[into] : A;
+        tweakMix.on = !!(into && TB && tw > 0); tweakMix.held = held; tweakMix.into = into; tweakMix.tw = tw;
+        const TG = TB || GB;
+        if (TG) mixP(inSpin ? TG.tweakSpin : TG.tweak, tw * gOut); // (P12) toward their tweak's peak, body and board
         else { want.bPitch += G.tweak[0] * tw; want.bYaw += G.tweak[1] * tw; want.bRoll += G.tweak[2] * tw; }
-        if (tw > 0) mixArms(want, sampleArms(A.tweak, (grabT - 0.35) / A.tweak.len, false, _h), tw * 0.85, free);
+        if (tw > 0) mixArms(want, sampleArms(TA.tweak, (grabT - 0.35) / TA.tweak.len, false, _h), tw * 0.85, free);
         phase = 'grab';
-      } else want.reach = 0;
+      } else { want.reach = 0; tweakMix.on = false; }
       // the pop's first moment: up tall, arms overhead
       if (popT < SEQ.POP_UP + SEQ.POP_OUT) {
         const w = popT < SEQ.POP_UP ? 1 : 1 - smooth01((popT - SEQ.POP_UP) / SEQ.POP_OUT);
@@ -467,7 +474,11 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // the head's yaw is not quite the sum (the spine's lean and bend tip the axes): what the last pose's head shows
       // against the sum its channels asked, taken off the ask
       riderWorld(mine, 'head', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
-      const resid = first ? 0 : wrapA(Math.atan2(-_f[2], _f[0]) - hipsYaw - (ch.x.twist + shownHeadY));
+      // (rail fix, rails only: on a rail the figure leans far over the board, the head's facing is near vertical and its yaw read is noise,
+      // which swung a switch rider's look round to the nose; the residual is only read off a head that faces out, and capped)
+      const fh = Math.hypot(_f[0], _f[2]), onRail = s.mode === 'GRIND';
+      const raw = first || (onRail && fh < 0.6) ? 0 : wrapA(Math.atan2(-_f[2], _f[0]) - hipsYaw - (ch.x.twist + shownHeadY));
+      const resid = onRail ? clamp(raw, -LOOK.RESID_MAX, LOOK.RESID_MAX) : raw;
       lookD = D; lookR = resid; lookOk = true;
       // (the head's turn is read about the chest's facing, so a look behind goes round over the shoulder, never across the back)
       extra = wrapA(D - want.twist - resid) - want.headY;
@@ -475,7 +486,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (air) {
         if (flip) w = last ? 1 : 0;
         else if (last) w = 1;
-        else w = Math.abs(D) < LOOK.CONE && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0;
+        else w = (Math.abs(D) < LOOK.CONE || (s.switch && !tr.active)) && Math.abs(om) < LOOK.OMEGA_MAX && horiz > 0.5 ? 1 : 0; // (a switch air with no trick keeps the switch look: it used to snap back to the nose off the lip)
       } else w = s.switch || groundT < LOOK.AFTER ? 1 : 0;
       if (horiz < 0.3) w = 0;
     }
@@ -571,7 +582,13 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (!POSEANIM.ON) legacyW = 1;
       info.phase = fallback ? 'old' : phase; info.legacy = legacyW;
       if (legacyW >= 0.999) { pose.copy(legacy.pose); return; }
-      const g = held ? GRABS[held] : null;
+      let g = held ? GRABS[held] : null;
+      if (g && tweakMix.on && tweakMix.held === held && g.grip && GRABS[tweakMix.into].grip) {
+        const a = g.grip, b = GRABS[tweakMix.into].grip, k = tweakMix.tw, o = gMix.grip;
+        gMix.hand = g.hand; gMix.mount = g.mount; gMix.tweak = g.tweak;
+        o[0] = a[0] + (b[0] - a[0]) * k; o[1] = a[1] + (b[1] - a[1]) * k; o[2] = a[2] + (b[2] - a[2]) * k; // (the grip moves with the tweak)
+        g = gMix;
+      }
       const hy = ch.x.headY, hr = LOOK.HEAD_RATE * Math.PI / 180 * Math.max(dt, s.rdt ?? 0);
       // (grab reach) the nod with the turn: the two together never over HEAD_RATE (a whip while the chest folds to a grab)
       const hp = ch.x.headP;

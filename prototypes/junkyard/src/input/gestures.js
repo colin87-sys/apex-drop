@@ -3,8 +3,8 @@
 //
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
-// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB, CHECK } from '../config.js';
+// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
+import { GESTURE, JIB, CHECK, CONTROLS } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
 /** Trick depth: the grab each of the eight cells of the hold's drag picks (the four diagonals past JIB.GRAB_DIAG_PX). */
@@ -48,18 +48,26 @@ export function grabCellOf(gx, gy, prev = null) {
 /**
  * One of eight directions (screen axes: y grows downward). The sectors are centred on the ideal angles; a thumb
  * aiming at a diagonal drifts toward the nearer axis, so the diagonals are GESTURE.DIAG_SECTOR degrees wide (55)
- * and the four straight directions share what is left (35 each).
+ * and the four straight directions share what is left (35 each). `diag`: another width (Throw and Hold: the air throw's
+ * CONTROLS.DIAG_SECTOR_AIR 30, so the straight ones get 60).
  */
-export function flickDirection(dx, dy) {
+export function flickDirection(dx, dy, diag = GESTURE.DIAG_SECTOR) {
   const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360; // 0 = right, 90 = down
-  let i = Math.round(deg / 45) % 8;
-  if (i % 2 === 0) {
-    // nearest is a straight direction: past the axis half-width, the neighbouring diagonal on that side
-    let off = deg - i * 45;
-    if (off > 180) off -= 360;
-    if (Math.abs(off) > (90 - GESTURE.DIAG_SECTOR) / 2) i = (i + (off > 0 ? 1 : 7)) % 8;
+  if (diag >= 45) {
+    // (today's: a diagonal's sector is wider than the nearest-diagonal split, so the straight directions give way to it)
+    let i = Math.round(deg / 45) % 8;
+    if (i % 2 === 0) {
+      // nearest is a straight direction: past the axis half-width, the neighbouring diagonal on that side
+      let off = deg - i * 45;
+      if (off > 180) off -= 360;
+      if (Math.abs(off) > (90 - diag) / 2) i = (i + (off > 0 ? 1 : 7)) % 8;
+    }
+    return DIRS[i];
   }
-  return DIRS[i];
+  // a narrow diagonal (the air throw's): the nearest diagonal (45, 135, 225, 315) inside half its sector, else the nearest straight one
+  const d0 = 45 + 90 * Math.round((deg - 45) / 90);
+  if (Math.abs(deg - d0) < diag / 2) return DIRS[(((d0 - 45) / 90) % 4 + 4) % 4 * 2 + 1];
+  return DIRS[(Math.round(deg / 90) % 4) * 2];
 }
 
 /**
@@ -92,6 +100,11 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   const zoneNow = () => !!(crouchZone ? crouchZone() : kickerRun && kickerRun());
   const fingers = new Map(); // id -> finger
   const events = [];
+  // Throw and Hold (PLAN-popular-tricks C): with CONTROLS.THROW and a screen the right 60% throws and the left 40% holds
+  // (mirrored by CONTROLS.LEFTY); every event carries its finger's `side`. Without a screen it is today's recogniser.
+  const throwOn = () => CONTROLS.THROW && !!screen;
+  const sides = new Map(); // finger id -> 'throw' | 'hold'
+  const holdSide = (x) => { const w = (screen && screen().w) || 0; return CONTROLS.LEFTY ? x > (1 - CONTROLS.SPLIT) * w : x < CONTROLS.SPLIT * w; };
   const R = {
     steer: 0, press: false, holding: false, grab: null, holdAt: null, pressDir: null, grabCell: null, grabDir: null, grabPlace: null,
     // animation plan A1: how far the steering finger sits below (pull) or above (push) its anchor, 0..1, from the
@@ -99,8 +112,12 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     pull: 0, push: 0,
     get fingers() { return fingers.size; },
     drain() { return events.splice(0, events.length); },
+    /** Throw and Hold: where an unpicked hold-side finger in the air began (the stick's origin), else null. */
+    stickAt() { for (const f of fingers.values()) if (throwOn() && f.side === 'hold' && !(f.sk && f.sk.picked) && inAir()) return f.sk ? { x: f.sk.ox, y: f.sk.oy } : { x: f.sx, y: f.sy }; return null; },
+    /** Throw and Hold: the winding finger, { x, y, axis, n }, else null. */
+    windAt() { for (const f of fingers.values()) if (f.wind && inAir()) return { x: f.x, y: f.y, axis: f.wind.axis, n: f.wind.n }; return null; },
   };
-  const emit = (e) => events.push(e);
+  const emit = (e) => events.push(sides.has(e.id) ? { ...e, side: sides.get(e.id) } : e);
   const primary = () => { let best = null; for (const f of fingers.values()) if (!best || f.t0 < best.t0) best = f; return best; };
 
   /** The dwell-and-release state machine behind pressDir, for finger f at time t. */
@@ -204,7 +221,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.pend0 = f.pend.t0; f.pend = null;
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
-    const dir = flickDirection(dx, dy);
+    const airThrow = throwOn() && f.side === 'throw' && inAir();
+    const dir = flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
     if (downPress(f, dir)) {
       // air plan A1: the press starts now and the anchor stays where the stroke began, so keeping the finger low
       // holds it (a flick would reset the anchor and leave the finger dead)
@@ -223,10 +241,56 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.flicked = true; f.armed = false; f.flickT = t;
     f.ax = f.x; f.ay = f.y; // the anchor resets to the finger
     f.samples = [[t, f.x, f.y]];
+    // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one
+    if (throwOn() && f.side === 'throw') {
+      f.wind = { axis: dir.includes('up') || dir.includes('down') ? 'pitch' : 'yaw', head: (Math.atan2(dy, dx) * 180) / Math.PI, hx: f.x, hy: f.y, turn: 0, n: 0, air: inAir() };
+    }
+  }
+
+  /** Throw and Hold C3: follow the winding finger's heading; emit `wind` each time the turn counts one more. */
+  function windStep(f) {
+    const w = f.wind, air = inAir();
+    if (air && !w.air) { w.air = true; w.turn = 0; w.n = 0; w.head = null; w.hx = f.x; w.hy = f.y; } // the turn counts from the take-off
+    if (!air) { w.air = false; return; }
+    const dx = f.x - w.hx, dy = f.y - w.hy;
+    if (Math.hypot(dx, dy) < CONTROLS.WIND_STEP_PX) return;
+    const head = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (w.head !== null) { let d = head - w.head; d -= 360 * Math.round(d / 360); w.turn += d; }
+    w.head = head; w.hx = f.x; w.hy = f.y;
+    const n = Math.floor((Math.abs(w.turn) + CONTROLS.WIND_EARLY_DEG) / (w.axis === 'yaw' ? 180 : 360));
+    if (n > w.n) { w.n = n; emit({ type: 'wind', id: f.id, axis: w.axis, n }); }
+  }
+
+  /**
+   * Throw and Hold C4: the left thumb in the air is a stick. A finger put down in the air measures from where it landed;
+   * one already down at the take-off lets its origin follow it for STICK_REST_MS, then only a swipe that covers STICK_PX
+   * inside STICK_REST_SWIPE_MS counts (a thumb relaxing out of the crouch never grabs), and it never presses.
+   */
+  function stickStep(f, t) {
+    if (!f.sk) f.sk = { ox: f.x, oy: f.y, t0: t, ground: !f.airDown, picked: false, leftAt: -1 };
+    const k = f.sk;
+    if (k.picked) return;
+    const dx = f.x - k.ox, dy = f.y - k.oy, d = Math.hypot(dx, dy);
+    if (k.ground) {
+      if (t - k.t0 < CONTROLS.STICK_REST_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; }
+      if (d < 3) { k.leftAt = -1; return; }
+      if (k.leftAt < 0) k.leftAt = t;
+      if (d >= CONTROLS.STICK_PX && t - k.leftAt > CONTROLS.STICK_REST_SWIPE_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; } // a drift
+    } else if (!k.picked && t - f.t0 >= CONTROLS.STICK_PRESS_MS && f.moved < GESTURE.TAP_MOVE_PX) {
+      k.picked = true;
+      emit({ type: 'stick', id: f.id, dir: 'press', t });
+      return;
+    }
+    if (d >= CONTROLS.STICK_PX) {
+      k.picked = true;
+      emit({ type: 'stick', id: f.id, dir: Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right'), t });
+      f.ax = f.x; f.ay = f.y; // the steering anchor goes to the finger
+    }
   }
 
   R.down = (id, x, y, t) => {
     const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity, steerHist: [] };
+    if (throwOn()) { f.side = holdSide(x) ? 'hold' : 'throw'; sides.set(id, f.side); }
     fingers.set(id, f);
     emit({ type: 'down', id, x, y, t });
     update(t);
@@ -257,6 +321,10 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (f.pend) {
       if (Math.hypot(x - f.pend.x, y - f.pend.y) >= f.pend.px || (f.pend.cross && (y - f.ay) * f.pend.cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
       else if (t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
+    } else if (throwOn() && f.side === 'hold' && inAir()) {
+      stickStep(f, t); // (the left thumb in the air never flicks: it is the stick)
+    } else if (f.wind && throwOn() && inAir()) {
+      windStep(f); // (a winding thumb cannot flick again until it lifts)
     } else if (f.armed) {
       const air = inAir();
       const m = !air && !f.holding && mode ? mode() : null;
@@ -269,6 +337,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
         // trick depth: the confirm gate (a slower stroke that stops short is a stance or press drag)
         let gated = false, cross = 0;
         const pdir = flickDirection(x - o[1], y - o[2]);
+        // Throw and Hold C6: the hold thumb on a rail or wall ride flicks only straight up (pop) or down (switch up); a
+        // sideways stroke is a lean, it never fires and never resets the anchor
+        if (rail && throwOn() && f.side === 'hold' && pdir !== 'up' && pdir !== 'down') { /* a lean, not a flick */ } else {
         // from a press, a stroke back toward the anchor is a flick only once it crosses the anchor by
         // PRESS_RELEASE_PX (a flick up from a tail press goes on past it; a quick return to centre stops at it)
         if (m && f.pressDir && pdir === (f.pressDir === 'down' ? 'up' : 'down')) cross = f.pressDir === 'down' ? -1 : 1;
@@ -283,6 +354,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
           ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross }
           : { x: o[1], y: o[2], t, t0: o[0], px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
         if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px || (cross && (y - f.ay) * cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
+        }
       }
     }
     // the anchor follows a finger that strays more than ANCHOR_FOLLOW_PX
@@ -300,6 +372,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const air = inAir();
     for (const f of fingers.values()) {
       if (f.pend && t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
+      if (air && !f.pend && throwOn() && f.side === 'hold') stickStep(f, t); // Throw and Hold C4: the press comes with time
       if (f.holding || f.pend) continue;
       // a finger still down from the ride counts from the take-off
       if (air && f.airAt < 0) { f.airAt = t; f.hx0 = f.x; f.hy0 = f.y; }
@@ -307,6 +380,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       let start = false;
       if (f.flicked) start = t - f.flickT >= GESTURE.HOLD_MS;
       else if (air && f.airAt >= 0) start = t - f.airAt >= GESTURE.AIR_HOLD_MS;
+      if (start && air && throwOn()) start = false; // Throw and Hold C5: no hold in the air (the left thumb is the stick)
       if (start) {
         f.holding = true; f.holdT = t;
         // the drag that picks the grab counts from where the finger went down in the air (or was at the take-off)
@@ -329,8 +403,10 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // a quick still touch is a tap, even when the in-air hold had just begun (its grab never shows)
     if (!f.flicked && t - f.t0 <= GESTURE.TAP_MS && f.moved < GESTURE.TAP_MOVE_PX) emit({ type: 'tap', id, x: f.x, y: f.y, t });
     if (f.holding) emit({ type: 'hold-end', id, t });
+    if (f.sk && f.sk.picked) emit({ type: 'stick-up', id, t });
     fingers.delete(id);
     emit({ type: 'up', id, t });
+    sides.delete(id);
     update(t);
   };
 
@@ -339,6 +415,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (!f) return;
     if (f.holding) emit({ type: 'hold-end', id });
     fingers.delete(id);
+    sides.delete(id);
     update();
   };
   return R;
@@ -390,6 +467,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
   document.addEventListener('dblclick', stop, opts);
 
   const KEY_CORNER = { q: [0.2, 0.2], e: [0.8, 0.2], z: [0.2, 0.85], c: [0.8, 0.85] };
+  const KEY_STICK = { i: 'up', k: 'down', j: 'left', l: 'right', h: 'press' };
   const KEY_FLICK = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] };
   const onKey = (e, down) => {
     if (e.repeat) return;
@@ -400,9 +478,12 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     else if (k === 's' || k === 'S') keys.press = down;
     else if (k === 'w' || k === 'W') keys.pressUp = down; // trick depth: nose press (pressDir 'up')
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
+    // Throw and Hold: I, K, J, L are the left thumb's stick (up, down, left, right), H its press; letting go lifts it
+    else if (CONTROLS.THROW && KEY_STICK[k.toLowerCase()]) { rec.keyEvents.push(down ? { type: 'stick', dir: KEY_STICK[k.toLowerCase()], key: true, t: now() } : { type: 'stick-up', key: true, t: now() }); }
     // the corner grabs on the keyboard: Q top left, E top right, Z bottom left, C bottom right (a tap in that corner)
-    else if (KEY_CORNER[k.toLowerCase()] && down) { const [u, v] = KEY_CORNER[k.toLowerCase()]; rec.keyEvents.push({ type: 'tap', key: true, x: innerWidth * u, y: innerHeight * v, t: now() }); }
+    else if (!CONTROLS.THROW && KEY_CORNER[k.toLowerCase()] && down) { const [u, v] = KEY_CORNER[k.toLowerCase()]; rec.keyEvents.push({ type: 'tap', key: true, x: innerWidth * u, y: innerHeight * v, t: now() }); }
     else if ((k === 'b' || k === 'B') && down) rec.keyEvents.push({ type: 'boost', key: true, t: now() });
+    else if ((k === 't' || k === 'T') && down) rec.keyEvents.push({ type: 'sled', key: true, t: now() }); // S3: call or let go of the snowmobile tow (Glacier)
     else if (KEY_FLICK[k] && down) {
       // arrow keys combine: up + left pressed together within 60 ms read as a diagonal
       const [dx, dy] = KEY_FLICK[k];
@@ -445,6 +526,10 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     pressDir() { return rec.pressDir || (keys.press ? 'down' : keys.pressUp ? 'up' : null); },
     /** Trick depth: the 8-way grab while holding (the keyboard's hold gives the 4-way one). */
     grabCell() { return rec.grabCell || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
+    /** Throw and Hold: where the left thumb's stick began (the grab hint sits there), or null. */
+    stickAt() { return rec.stickAt(); },
+    /** Throw and Hold: the winding thumb { x, y, axis, n }, or null. */
+    windAt() { return rec.windAt(); },
     /** Air plan G1: the screen's size (CSS px), for the place of a tap in the air. */
     screen() { return { w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }; },
     /** Control review C2: the hold's drag direction (null while still; A/D on the keyboard: left, right). */

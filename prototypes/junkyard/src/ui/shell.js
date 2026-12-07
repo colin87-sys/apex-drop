@@ -8,7 +8,7 @@
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
 import { BAR } from '../config.js';
-import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
+import { MAP_ID, labelOf } from '../park/map.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -31,14 +31,10 @@ const CSS = `
 @keyframes jjring { 0%, 100% { transform: scale(0.85); } 50% { transform: scale(1.1); } }
 @keyframes jjflick { 0%, 100% { transform: translateY(6px); opacity: 0.6; } 50% { transform: translateY(-8px); opacity: 1; } }
 @keyframes jjlean { 0%, 100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
-#hud .mapchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); pointer-events: auto; font: 800 12px system-ui, sans-serif; letter-spacing: 1px;
-  color: #fff; background: rgba(20,24,40,0.62); border: 2px solid rgba(255,255,255,0.7); border-radius: 14px; padding: 7px 12px; touch-action: manipulation; }
-#hud .mapchip b { color: #FFC21A; }
+#hud .mapchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); pointer-events: auto; text-align: left; font: 800 14px/1.1 system-ui, sans-serif; letter-spacing: 1px;
+  color: #1B1F3B; background: #FFC21A; border: 2px solid #fff; border-radius: 14px; padding: 9px 14px; touch-action: manipulation; box-shadow: 0 3px 0 rgba(27,31,59,0.5); cursor: pointer; }
+#hud .mapchip small { display: block; margin-top: 2px; font-size: 10px; letter-spacing: 0.5px; font-weight: 700; opacity: 0.8; }
 #hud:not(.title-on) .mapchip { display: none; }
-#hud .spawnchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 56px); pointer-events: auto; font: 800 14px system-ui, sans-serif; letter-spacing: 1px;
-  color: #1B1F3B; background: #FFC21A; border: 2px solid #fff; border-radius: 14px; padding: 9px 14px; touch-action: manipulation; box-shadow: 0 3px 0 rgba(27,31,59,0.5); }
-#hud .spawnchip small { display: block; font-size: 10px; letter-spacing: 0.5px; font-weight: 700; opacity: 0.8; }
-#hud:not(.title-on) .spawnchip { display: none; }
 @media (orientation: portrait) { #hud .title { top: 13%; } #hud .title .l1 { font-size: 38px; } #hud .title .l2 { font-size: 62px; } }
 `;
 
@@ -66,11 +62,11 @@ export function writeSave(data, storage = globalThis.localStorage) {
 }
 
 /** The part of the save one map owns: map 1 keeps today's fields on the save itself (its shape never changes); the glacier
- *  keeps { best, spots, tags } in save.maps.glacier, created on first use. Hints and settings stay shared. */
+ *  keeps { best, spots, tags } in save.maps.glacier (and every other map in save.maps.<id>), created on first use. Hints and settings stay shared. */
 export function progressOf(save, mapId) {
-  if (mapId !== 'glacier') return save;
+  if (mapId === 'junkyard' || !mapId) return save;
   const maps = (save.maps = save.maps && typeof save.maps === 'object' ? save.maps : {});
-  const g = (maps.glacier = maps.glacier && typeof maps.glacier === 'object' ? maps.glacier : {});
+  const g = (maps[mapId] = maps[mapId] && typeof maps[mapId] === 'object' ? maps[mapId] : {});
   if (!(g.best > 0)) g.best = 0;
   g.spots = g.spots && typeof g.spots === 'object' ? g.spots : {};
   g.tags = Array.isArray(g.tags) ? g.tags : [];
@@ -130,7 +126,7 @@ export function createHintLogic(counts) {
   return h;
 }
 
-export function createShell(hud, { title = true, save = loadSave(), onSpawns = null, spawnName = '' } = {}) {
+export function createShell(hud, { title = true, save = loadSave(), onMaps = null, spawnName = '', spawnCount = 1 } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -140,12 +136,10 @@ export function createShell(hud, { title = true, save = loadSave(), onSpawns = n
   const tapEl = add('<div class="hint tap">TAP</div>');
   const flickEl = add('<div class="hint flick"><b>&#8679;</b>FLICK</div>');
   const leanEl = add('<div class="hint lean"><b>&#8678;</b> LEAN <b class="r">&#8680;</b></div>');
-  const mapChip = add(`<button class="mapchip">MAP: <b>${MAP_ID.toUpperCase()}</b> &#9656; ${OTHER_MAP(MAP_ID).toUpperCase()}</button>`);
-  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
-  // the Glacier's spawn picker on the start screen (src/ui/spawnMap.js, opened by game.js)
-  const spawnChip = MAP_ID === 'glacier' && onSpawns ? add(`<button class="spawnchip">CHOOSE SPAWN &#9656;<small></small></button>`) : null;
-  if (spawnChip) spawnChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSpawns(); });
-  const setSpawnName = (n) => { if (spawnChip) spawnChip.querySelector('small').textContent = `NOW: ${String(n).toUpperCase()}`; };
+  // the map chip: the map (and spawn) you are on; a tap opens the map menu (src/ui/mapMenu.js, opened by game.js)
+  const mapChip = add(`<button class="mapchip">${labelOf(MAP_ID)} &#9656; MAPS<small></small></button>`);
+  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onMaps && onMaps(); });
+  const setSpawnName = (n) => { mapChip.querySelector('small').textContent = spawnCount > 1 ? `SPAWN: ${String(n).toUpperCase()}` : 'CHANGE MAP'; };
   setSpawnName(spawnName);
   const progress = () => progressOf(save, MAP_ID);
   const bestEl = titleEl.querySelector('.best');

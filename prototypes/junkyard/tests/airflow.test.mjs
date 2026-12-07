@@ -36,7 +36,7 @@ test('G1: a tap latches the quarter\'s grab (MUTE, MELON, INDY, STALEFISH), mirr
       const { res } = fly(1.6, [[0.4, (tr) => tr.grabLatch(place)]], { sw: s });
       const g = res.tricks.filter((t) => t.family === 'grab');
       assert.equal(g.length, 1, `${name}`);
-      assert.match(g[0].name, new RegExp(`${name === 'MELON' ? '(MELON|METHOD)' : name}$`)); // (a tweaked MELON is a METHOD)
+      assert.match(g[0].name, new RegExp(`${name === 'MELON' ? '(MELON|METHOD)' : name === 'MUTE' ? '(MUTE|JAPAN)' : name}$`)); // (a tweaked MELON is a METHOD, a tweaked MUTE a JAPAN)
       // held from 0.4 s to AUTO_LEVEL before the landing: over a second
       assert.ok(g[0].time > 0.9, `${name} held ${g[0].time}`);
     }
@@ -60,7 +60,7 @@ test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by th
   const two = fly(2.4, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [0.8, (tr) => tr.grabLatch({ row: 'bottom', col: 'left' })], [1.3, (tr) => tr.grabLatch({ row: 'top', col: 'left' })]]);
   const gs = two.res.tricks.filter((t) => t.family === 'grab').map((t) => t.name);
   assert.equal(gs.length, AIRFLOW.MAX_GRABS, gs.join());
-  assert.match(gs[0], /MUTE/);
+  assert.match(gs[0], /MUTE|JAPAN/);
   // the same quarter again does nothing
   const same = fly(1.6, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [0.6, (tr) => tr.grabLatch({ row: 'top', col: 'right' })]]);
   assert.equal(same.res.tricks.filter((t) => t.family === 'grab').length, 1);
