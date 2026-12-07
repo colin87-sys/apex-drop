@@ -79,6 +79,8 @@ const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 // centre line): once on the run the magnet straightens the rider onto that direction instead of the entry.
 // Dense park: an alternative feature (`alt`, layout/field.js) only pulls a rider already lined up with it (within
 // RIDE.ALT_MAGNET_SIDE of its width across), so a field of options beside a line never drags the line's rider off it.
+// A kicker of a line beside the lanes (`sideLine`, layout/yardlines.js: feel pass Y) only pulls a rider heading down it
+// (within RIDE.MAGNET_CONE of its direction), so a rider turning in a neighbouring lane (the Luge's berms) is not pulled.
 // A turned kicker (a hip) is ridden along its turn.
 export const MAGNET_ENTRIES = [
   ...KICKERS.map((k) => {
@@ -86,7 +88,7 @@ export const MAGNET_ENTRIES = [
     const fr = k.rot ? rotFrame(k) : null, e = fr ? toWorldFrame(fr, k.c[0], s.z0) : [k.c[0], s.z0];
     // a map with turned features (the Glacier): the run and the approach are tested in the kicker's own frame (PLAN 7.3)
     const tf = PARAMS?.turnedFeatures && k.turned && k.rot ? { fr, u0: k.c[0], v0: s.z0, v1: s.lip } : null;
-    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt, cluster: k.cluster || null, tf };
+    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt, side: !!k.sideLine, cluster: k.cluster || null, tf };
   }),
   ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6, alt: !!r.alt })),
   ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2, alt: !!(r.part && BOXES.find((b) => b.id === r.part)?.alt) })),
@@ -578,6 +580,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       }
       // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
       if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
+      if (e.side && Math.abs(wrap(e.dir - r.heading)) > RIDE.MAGNET_CONE) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       // play assist: a rail pulls inside its own cone, and only a rider heading along it (within railAlign of its direction)
       const pm = e.rail ? PLAY?.magnet : null;
@@ -1191,7 +1194,10 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (gp.chain) {
         const c = r.run.chain, i = gp.chain.indexOf(r.takeoffFrom);
         if (i < 0) continue;
-        if (i === c.length && inLandingZone(r.takeoffFrom, r.z)) c.push(r.takeoffFrom); else c.length = 0;
+        // (feel pass Y: several chains share r.run.chain, so a chain's first kicker landed starts it afresh, whatever a
+        // chain left before it)
+        if (i === c.length && inLandingZone(r.takeoffFrom, r.z)) c.push(r.takeoffFrom);
+        else if (i === 0 && inLandingZone(r.takeoffFrom, r.z)) { c.length = 0; c.push(r.takeoffFrom); } else c.length = 0;
         if (c.length === gp.chain.length) { hit = true; c.length = 0; }
       } else if (gp.from !== r.takeoffFrom) continue;
       else if (gp.over) hit = surface === 'snow' && r.z > BOX_BY_ID[gp.over].pz1;

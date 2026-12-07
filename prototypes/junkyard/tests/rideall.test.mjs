@@ -35,8 +35,7 @@ const KNOWN = [
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
-  ['TRR3', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
-  ['TRK6', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
+  // (TRR3 and TRK6 no-approach came off the list in feel pass Y: the Trough's side line troughLeft rides the left deck line)
   // (collisions stage C9: the Shelf's slab sides now answer with the law, no look-ahead turn: the harness's straight way
   // reaches the quarter, through the slabs, where the turn used to steer it off: no-approach before)
   ['YDQ2', 'crash', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter; the harness\'s straight way crosses the Shelf\'s slabs YDD3b, c and e'],
