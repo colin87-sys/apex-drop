@@ -11,7 +11,7 @@ const arg = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.inde
 const out = process.argv[2] || 'shots', label = process.argv[3] || 'shot', port = Number(arg('--port', 5301));
 const spawns = arg('--spawns', 'start,big-park,village-park,hotels').split(',');
 fs.mkdirSync(out, { recursive: true });
-const root = path.resolve(new URL('../../dist', import.meta.url).pathname);
+const root = path.resolve(arg('--dist', new URL('../../dist', import.meta.url).pathname));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 const srv = http.createServer((q, r) => {
   let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
@@ -31,10 +31,14 @@ if (arg('--cams', '')) { // fixed cameras: --cams file.json = [{ name, at: 'x,h,
     await p.goto(`http://127.0.0.1:${port}/?map=frozenwood&hud=0&cam=${encodeURIComponent('at:' + c.at)}`);
     await p.waitForFunction(() => window.__shotReady || window.__ready, null, { timeout: 150000 }).catch(() => errs.push(c.name + ' not ready'));
     await p.waitForTimeout(5000);
+    const reads = [];
+    for (let i = 0; i < 5; i++) { reads.push(await p.evaluate(() => (document.getElementById('fps')?.textContent || '').trim())); await p.waitForTimeout(600); }
+    stats[c.name] = reads.map((t) => { const m = /(\d+) fps\s+(\d+) dc\s+(\d+)k tri/.exec(t); return m ? { fps: +m[1], dc: +m[2], ktri: +m[3] } : { raw: t }; });
     await p.evaluate(() => { const e = document.getElementById('fps'); if (e) e.style.display = 'none'; });
-    await p.screenshot({ path: `${out}/${label}_${c.name}.png` }); console.log(c.name);
+    await p.screenshot({ path: `${out}/${label}_${c.name}.png` }); console.log(c.name, JSON.stringify(stats[c.name].slice(-1)));
     await ctx.close();
   }
+  fs.writeFileSync(`${out}/${label}_stats.json`, JSON.stringify({ stats, errs }, null, 1));
   await b.close(); srv.close(); if (errs.length) console.log('ERRORS', errs.slice(0, 6)); process.exit(0);
 }
 for (const sp of spawns) {
