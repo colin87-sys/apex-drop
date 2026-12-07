@@ -59,6 +59,10 @@ const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; //
 // PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
 // those (PARAMS.railTransfer.aimed, Frozen Wood: only one the rider steers toward or one that continues its line within `autoTurn`, never against the steer): the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
 const XFER = PARAMS?.railTransfer || null;
+// Frozen Wood (coin, 7 Dec): a kicker that throws the rider at a rail makes that rail the air's target: the rail whose entry lies on the launch line (within `side` m across and
+// `angle` of the travel, `reach` m ahead at most and no further than the natural landing plus `past`) takes the flight, which is trued up onto it (the upward speed changed by at most
+// `up` / `down` m/s, the plan direction by the `side` offset at most): a rider lined up with the rail locks on, one that is off rides snow. Null elsewhere.
+const KICK_RAIL = PARAMS?.kickRail || null;
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
 const _pm = { miss: 0, s: 0, w: 0 };
 const CAP_PP = { maxLen: 15, horizon: 0.9, railLen: 5 }; // S2c: the path read for the capture rule when the predictive layer is off
@@ -1136,6 +1140,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null; r.landJam = null; r.grabJam = false;
     r.railEta = -1;
     r.predictIn = 0;
+    kickRailAim();
     r.landing = predict();
     r.landingAt = r.time;
     // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
@@ -2721,6 +2726,40 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
+  /** Frozen Wood: off a kicker, the rail ahead on the launch line is the air's target and the flight is trued onto it (KICK_RAIL). */
+  function kickRailAim() {
+    if (!KICK_RAIL || r.air.target || r.air.off || !KICKER_BY_ID[r.takeoffFrom]) return;
+    const K = KICK_RAIL, hs = hyp(r.vx, r.vz) || 1, ux = r.vx / hs, uz = r.vz / hs, g = AIR.GRAVITY;
+    const nat = predictAir(r, { rails: { ...r.air }, colliders: false });
+    if (nat.rail) { r.air.target = nat.rail.q.id; r.air.kick = true; return; } // the flight meets a rail already: it is the target (its wider window holds it)
+    const reach = Math.min(K.reach, (Number.isFinite(nat.time) ? hs * nat.time : K.reach) + K.past), cosA = Math.cos(K.angle);
+    let best = null, bs = Infinity;
+    for (let qi = 0; qi < RAILS_Q.length; qi++) {
+      const q = RAILS_Q[qi];
+      if (r.x < q.x0 - reach || r.x > q.x1 + reach || r.z < q.z0 - reach || r.z > q.z1 + reach) continue;
+      const ents = railEntries(q, true);
+      for (let ei = 0; ei < ents.length; ei++) {
+        const es = ents[ei], back = es < 0, s0 = Math.abs(es);
+        const into = Math.min(K.into, q.length / 3), sT = back ? Math.max(0, s0 - into) : Math.min(q.length, s0 + into);
+        const b = railAt(q, sT, _rb), dx = b.x - r.x, dz = b.z - r.z;
+        const al = dx * ux + dz * uz, lat = dx * uz - dz * ux;
+        if (al < 1 || al > reach || Math.abs(lat) > K.side) continue;
+        const tx = back ? -b.tx : b.tx, tz = back ? -b.tz : b.tz, th = hyp(tx, tz) || 1;
+        if ((tx * ux + tz * uz) / th < cosA) continue;
+        const D = hyp(dx, dz), T = D / hs, vyNeed = (b.y - r.y + 0.5 * g * T * T) / T;
+        if (vyNeed - r.vy > K.up || r.vy - vyNeed > K.down) continue;
+        const sc = al + 3 * Math.abs(lat);
+        if (sc < bs) { bs = sc; best = { q, vy: vyNeed, x: b.x, z: b.z, D }; }
+      }
+    }
+    if (!best) return;
+    r.vy = best.vy;
+    r.vx = (best.x - r.x) / best.D * hs; r.vz = (best.z - r.z) / best.D * hs; // (at most `side` m across over the flight: a small turn)
+    r.heading = Math.atan2(r.vx, r.vz);
+    r.air.target = best.q.id; r.air.kick = true;
+    emit({ type: 'kick-rail', rail: best.q.id, from: r.takeoffFrom });
+  }
+
   function airMagnet(dt) {
     const hs = hyp(r.vx, r.vz) || 1;
     const ux = r.vx / hs, uz = r.vz / hs;
@@ -2865,6 +2904,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.vy = popLaunch(r.vy, perfectPopUp(k), k, true, AIR.GRAVITY); // (phone test 3: by the kicker's size)
       const hs0 = hyp(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
       r.vx *= f; r.vz *= f;
+      if (r.air.kick) { r.air.target = null; r.air.kick = false; kickRailAim(); } // (the late pop re-aims at the rail ahead)
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
       addMeter(BOOST.PER_PERFECT_POP);
       input = { ...input, pop: false, tap: false };
