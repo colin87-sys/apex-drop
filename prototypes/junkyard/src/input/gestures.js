@@ -129,6 +129,10 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (f.pressDir) {
       // crouch-pop plan 1.1 item 4: a crouch is a latch. While the rider is crouched it ends when the thumb lifts, flicks up
       // or slides CANCEL_PX above where the stroke began, not when it relaxes back toward its anchor
+      if (f.pressDir === 'up' && f.upLatch && (!mode || mode() === 'RIDE')) {
+        if (f.y > f.upY + CROUCH.CANCEL_PX) { f.pressDir = null; f.pdWant = null; f.upLatch = false; }
+        return;
+      }
       if (latchedNow(f)) {
         if (f.downY != null && f.y < f.downY - CROUCH.CANCEL_PX) { f.pressDir = null; f.pdWant = null; f.downY = null; }
         return;
@@ -189,6 +193,19 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     return angDiff((Math.atan2(dy, dx) * 180) / Math.PI, 90) <= CROUCH.DOWN_HALF_DEG;
   };
 
+  // coin (7 Dec, CROUCH.UP_HOLD): a stroke up on the snow waits UP_LIFT_MS to see if the thumb lifts (a flick: pop) or stays (the held slash)
+  const upHoldOn = (f, dir, m) => !!(CROUCH.UP_BRAKE && CROUCH.UP_HOLD) && dir === 'up' && m === 'RIDE' && !f.pressDir && !f.holding
+    && !(wall && wall()) && !(kickerRun && kickerRun());
+  function upToBrake(f, t) {
+    f.pend = null;
+    f.pressDir = 'up'; f.pressT0 = t; f.pdWant = 'up'; f.pdSince = t; f.upY = f.y; f.upLatch = true;
+    emit({ type: 'press-kick', id: f.id, dir: 'up', t, press: null, toPress: true });
+    f.armed = false; f.samples = [[t, f.x, f.y]];
+  }
+  // (a wall or a kicker's ramp reached while the stroke waits: it is the pop after all, at once)
+  const upHoldNowPop = () => !!((wall && wall()) || (kickerRun && kickerRun()));
+  const pendDue = (f, t) => { if (f.pend.upHold) { if (upHoldNowPop()) fire(f, t); else upToBrake(f, t); } else if (f.pend.gated) dropPend(f); else fire(f, t); };
+
   function update(t) {
     const f = primary();
     if (!f) {
@@ -205,6 +222,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (V2On()) {
       for (const g of fingers.values()) if (g !== f && g.pressDir) { pressState(g, Number.isFinite(t) ? t : g.lastT); if (g.pressDir === 'down' && !crouchF) crouchF = g; }
       if (!f.pressDir && crouchF && (!mode || mode() === 'RIDE')) R.pressDir = 'down';
+      if (!R.pressDir && (!mode || mode() === 'RIDE')) for (const g of fingers.values()) if (g !== f && g.pressDir === 'up' && g.upLatch) { R.pressDir = 'up'; break; }
     }
     R.ax = f.ax; R.ay = f.ay; // (controls plan v3: the thumb's anchor, where the rail pad sits)
     const dx = f.x - f.ax;
@@ -353,7 +371,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // arc at the start does not tip a diagonal into a straight direction
     if (f.pend) {
       if (Math.hypot(x - f.pend.x, y - f.pend.y) >= f.pend.px || (f.pend.cross && (y - f.ay) * f.pend.cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
-      else if (t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
+      else if (t - f.pend.t >= f.pend.ms || (f.pend.upHold && upHoldNowPop())) pendDue(f, t);
     } else if (throwOn() && f.side === 'hold' && inAir()) {
       stickStep(f, t); // (the left thumb in the air never flicks: it is the stick)
     } else if (f.wind && throwOn() && inAir()) {
@@ -386,17 +404,22 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
           for (const sm of f.samples) if (t - sm[0] <= fast + 1e-6) { q = sm; break; }
           gated = !(q && Math.hypot(x - q[1], y - q[2]) >= px);
         }
+        if (!cross && upHoldOn(f, pdir, m)) {
+          // (no fire on distance: only a lift inside UP_LIFT_MS makes it the flick)
+          f.pend = { x: o[1], y: o[2], t, t0: o[0], fast: fastSnow, px: Infinity, ms: CROUCH.UP_LIFT_MS, upHold: true };
+        } else {
         f.pend = gated
           ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross, fast: fastSnow }
           : { x: o[1], y: o[2], t, t0: o[0], fast: fastSnow, px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
         if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px || (cross && (y - f.ay) * cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
+        }
         }
       }
     }
     // the anchor follows a finger that strays more than ANCHOR_FOLLOW_PX
     const ddx = f.x - f.ax, ddy = f.y - f.ay, d = Math.hypot(ddx, ddy);
     // (a latched crouch keeps its anchor's y: x follows, so the steering is unchanged)
-    const latched = latchedNow(f);
+    const latched = latchedNow(f) || (f.pressDir === 'up' && f.upLatch);
     if (d > GESTURE.ANCHOR_FOLLOW_PX) { const k = (d - GESTURE.ANCHOR_FOLLOW_PX) / d; f.ax += ddx * k; if (!latched) f.ay += ddy * k; }
     f.steerHist.push([t, steerOf(f), f.x]);
     while (f.steerHist.length > 2 && t - f.steerHist[0][0] > JIB.GUARD_MS) f.steerHist.shift();
@@ -409,7 +432,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   R.tick = (t) => {
     const air = inAir();
     for (const f of fingers.values()) {
-      if (f.pend && t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
+      if (f.pend && (t - f.pend.t >= f.pend.ms || (f.pend.upHold && upHoldNowPop()))) pendDue(f, t);
       if (air && !f.pend && throwOn() && f.side === 'hold') stickStep(f, t); // Throw and Hold C4: the press comes with time
       if (f.holding || f.pend) continue;
       // a finger still down from the ride counts from the take-off

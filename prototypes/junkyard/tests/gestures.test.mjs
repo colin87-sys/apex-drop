@@ -303,3 +303,26 @@ test('crouch-pop plan: the crouch latch holds on the snow only (onto a rail or t
     assert.equal(rec.pressDir, latched ? 'down' : null, `${after}: the thumb back at its anchor`);
   }
 });
+
+test('UP_HOLD (coin, 7 Dec): a quick swipe up kept is the held slash (pressDir up, latched); the same swipe lifted is the flick up; on a kicker ramp it pops at once', () => {
+  const swipeUp = ({ lift, ramp = false }) => {
+    let t = 0;
+    const rec = createRecognizer({ inAir: () => false, mode: () => 'RIDE', kickerRun: () => ramp, crouchZone: () => ramp, wall: () => false, crouching: () => false, screen: () => ({ w: 390, h: 844 }) });
+    rec.down(1, 300, 600, t); t += 16; rec.tick(t);
+    for (let k = 1; k <= 10; k++) { t += 9; rec.move(1, 300, 600 - k * 8, t); } // 80 px in 90 ms
+    const ev = [...rec.drain()];
+    if (lift) { t += 20; rec.up(1, 300, 520, t); ev.push(...rec.drain()); return { ev, rec }; }
+    for (let k = 1; k <= 30; k++) { t += 16; rec.move(1, 300, 520 + Math.min(k, 15), t); rec.tick(t); } // the thumb relaxes 15 px
+    ev.push(...rec.drain());
+    return { ev, rec };
+  };
+  const kept = swipeUp({ lift: false });
+  if (CROUCH.UP_BRAKE && CROUCH.UP_HOLD) {
+    assert.equal(kept.rec.pressDir, 'up', 'kept: the held slash');
+    assert.ok(!kept.ev.some((e) => e.type === 'flick'), 'kept: no flick (no pop)');
+  }
+  const lifted = swipeUp({ lift: true });
+  assert.ok(lifted.ev.some((e) => e.type === 'flick' && e.dir === 'up'), 'lifted: the flick up');
+  const ramp = swipeUp({ lift: false, ramp: true });
+  assert.ok(ramp.ev.some((e) => e.type === 'flick' && e.dir === 'up'), 'on a kicker ramp: the flick up at once');
+});
