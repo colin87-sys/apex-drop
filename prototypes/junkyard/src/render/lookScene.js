@@ -51,10 +51,11 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   SHARED.uSparkle.value = tier.sparkle ? 1 : 0;
 
   // sky
-  scene.add(buildSkyDome());
+  scene.add(buildSkyDome({ cirrus: tierName !== 'low' }));
   for (const m of buildMountains()) scene.add(m);
   if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
+  if (new URLSearchParams(location.search).get('clouds') === '0') clouds.visible = false; // comparison stills
   scene.add(clouds);
 
   // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see
