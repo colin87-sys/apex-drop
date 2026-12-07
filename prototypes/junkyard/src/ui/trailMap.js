@@ -177,7 +177,7 @@ export function createTrailMap({ trail, flow, routes = {}, lifts = [], spawns, w
     const legend = `<div class="legend"><i style="background:#E0561B"></i>jumps <i style="background:#D81B7A"></i>rails <i style="background:#2B2F77"></i>boxes <i style="background:#C03BD6"></i>pillows <i style="background:#7A5A30"></i>buildings <i style="background:#1B1F3B;box-shadow:0 0 0 1px #C9D2F0"></i>lifts <i style="background:#19D3F3"></i>you</div>`;
     root.innerHTML = `<div class="box"><div class="mapwrap"><canvas></canvas></div><div class="side">
       <div class="acts"><button class="resume">RESUME</button><button class="zoom">ZOOM</button><button class="menu">MENU</button></div>
-      <h2>FROZEN WOOD</h2><small>Coloured lines are the park lines; dashed white routes lead from each lift top into a park. Tap a number to drop in there.</small>${legend}
+      <h2>FROZEN WOOD</h2><small>Coloured lines are the park lines; dashed white routes lead from each lift top into a park; each line runs on, dashed, to a lift, where the run ends and scores its medal. Tap a number to drop in there.</small>${legend}
       ${entries.map((e) => `<button data-sp="${e.spawn || ''}" style="--c:${e.colour}"><b>${e.n}</b>${e.name}<small>${e.sub}</small></button>`).join('')}
     </div></div>`;
     document.body.appendChild(root);
