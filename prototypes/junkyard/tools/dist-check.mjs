@@ -122,12 +122,12 @@ async function main() {
       c.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 77, bubbles: true, pointerType: 'touch' }));
       return { shown: shownByTap, latencyMs };
     });
-    // no joystick or buttons during play, apart from pause: every element that takes a touch is listed
+    // no joystick or buttons during play, apart from pause (and, on the glacier only, the snowmobile button): every element that takes a touch is listed
     report.checks.playControls = await game(() => [...document.querySelectorAll('#hud *')].filter((el) => {
       const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
       return cs.pointerEvents !== 'none' && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && rect.width > 0
         && !el.closest('.paused') && !(el.parentElement && el.parentElement.closest('.pause'));
-    }).map((el) => el.className));
+    }).map((el) => String(el.className).replace(/^sled\b.*/, 'sled')));
 
     // 2. tap in a gold zone (straight after the start, while the rider is on the centre line): wait for the rider to be in one, tap, expect a PERFECT POP
     // the world runs at a twelfth of real time for this one check, so the tap is not a frame late (software GL
@@ -258,7 +258,7 @@ async function main() {
   const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 + 40 * report.checks.map.riderTime && report.checks.tiles.worker && report.checks.tiles.names.every((n) => n === 'jj-map:glacier') && report.checks.tiles.vertex
     && Math.abs(report.checks.tiles.vertex.y - report.checks.tiles.riderY) <= 1.0 && Math.abs(report.checks.tiles.riderZ - 700) < 5);
   const ok = !bad && report.checks.map.id === MAP && glacierOk && report.checks.mapSwitch.after.id !== MAP && report.checks.mapSwitch.after.storage === report.checks.mapSwitch.after.id && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
-    && report.checks.playControls.join() === 'pause' && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
+    && report.checks.playControls.join() === (MAP === 'glacier' ? 'pause,sled' : 'pause') && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
     && report.checks.performance.tier === 'medium' && report.checks.performance.adaptive && /FPS/.test(report.checks.performance.pauseCounter)
     && !report.checks.performance.pageErrors.length && !report.checks.performance.consoleErrors.length
     && report.checks.page.edgeTouchCancelled && report.checks.page.scrollY === 0 && report.checks.page.scale === 1;

@@ -22,7 +22,8 @@ const pct = (a, n) => (n ? 100 * a / n : 0);
 // thresholds (percent), from the audit of this layer on the glacier (BUILD_NOTES D17); the sub-grid here is offsets -4, 0, 4 and heading errors -10, 0, 10
 // D18 (entry choice) measured on this sub-grid: unburied clean 87.2, flat 81.6, any rail on an aimed line 88.9, kickers 97.7 / jumps 92.8, chains aim any 86 / tap 95, paired rail (aim) 82;
 // the thresholds are those measures less 2 to 3 points, except where D17 had a looser one that still holds (aim assist alone 70)
-const T = { railsClean: 85, railsFlat: 79, railsAnyAimed: 86, kickClean: 90, jumpClean: 91, chainAny: 93, chainAnyAim: 84, chainPaired: 78, transferEither: 82, transferAim: 74 };
+// S2c re-pin (capture rule: automatic reach 3.0 -> 1.5 m, tap 4.5 -> 2.5 m): railsClean 85 -> 81, railsFlat 79 -> 72, railsAnyAimed 86 -> 84, transferAim 74 -> 69, transfers aim 64 -> 61, chainAny 93 -> 89, transferEither 82 -> 78 (measured less 2 to 3 points; before-and-after numbers in BUILD_NOTES S2)
+const T = { railsClean: 81, railsFlat: 72, railsAnyAimed: 84, kickClean: 90, jumpClean: 91, chainAny: 89, chainAnyAim: 84, chainPaired: 78, transferEither: 78, transferAim: 69 };
 
 test('P0: the play layer is on for the glacier and holds only assist data (no geometry key anywhere)', () => {
   assert.ok(L.PARAMS.play, 'PARAMS.play');
@@ -189,7 +190,7 @@ test('P12: transfers both ways: leaving a rail by its end or a pop, the rider lo
   const NEW = ['LR49(up)>LR47', 'LR47(up)>LR48', 'LR48(up)>LR47'], old = rr.filter((r) => !NEW.includes(`${r.from}>${r.to}`)), nOld = old.reduce((s, r) => s + r.n, 0);
   console.log(`transfers without the three pairs new in D19: ${old.length} pairs, aim ${pct(old.reduce((s, r) => s + r.aim, 0), nOld).toFixed(1)}%`);
   assert.ok(pct(old.reduce((s, r) => s + r.aim, 0), nOld) >= T.transferAim, `aim (the D18 pairs) ${pct(old.reduce((s, r) => s + r.aim, 0), nOld).toFixed(0)}%`);
-  assert.ok(pct(aim, n) >= 64, `aim ${pct(aim, n).toFixed(0)}%`);
+  assert.ok(pct(aim, n) >= 61, `aim ${pct(aim, n).toFixed(0)}%`);
   // the rail just left is never the lock of that flight: no pair reports it as `other`
   for (const r of transfers) assert.ok(!r.other[r.from.replace('(up)', '')], `${r.from} re-locked`);
 });
@@ -200,7 +201,7 @@ test('P6: the playable region holds every feature, run line and gate, and lies i
   const miss = [];
   for (const k of L.KICKERS) if (!inside(k.c[0], k.c[1])) miss.push(k.id);
   for (const q of RAILS_Q) for (let s = 0; s <= q.length; s += 2) { const p = railAt(q, s, {}); if (!inside(p.x, p.z)) { miss.push(q.id); break; } }
-  for (const n of ['A', 'B', 'C', 'D', 'E', 'fall', 'sbx']) for (const p of L.LINES[n]) if (!inside(p[0], p[1])) { miss.push('line ' + n); break; }
+  for (const n of ['A', 'B', 'C', 'D', 'E', 'fall', 'sbx', ...(L.LINES.V ? ['V'] : [])]) for (const p of L.LINES[n]) if (!inside(p[0], p[1])) { miss.push('line ' + n); break; }
   for (const p of L.POLES) if (!inside(p.px, p.pz)) miss.push(p.id);
   assert.deepEqual(miss, []);
   const K = L.LIMIT_KEYS, band = (z) => { let i = 0; while (i + 2 < K.pz.length && z > K.pz[i + 1]) i++; const t = (z - K.pz[i]) / (K.pz[i + 1] - K.pz[i]); return [K.left[i] + (K.left[i + 1] - K.left[i]) * t, K.right[i] + (K.right[i + 1] - K.right[i]) * t]; };
@@ -254,7 +255,7 @@ test('P14: close neighbours: of two rails the path passes closest to, that one i
   const rows = X.auditNeighbours(), tot = rows.reduce((a, r) => ({ n: a.n + r.n, win: a.win + r.win, lost: a.lost + r.lost }), { n: 0, win: 0, lost: 0 });
   console.log(`neighbours: ${rows.length} ridden pairs, ${tot.n} decided trials, closest-path rail first ${tot.win} (${pct(tot.win, tot.n).toFixed(1)}%), the other of the pair ${tot.lost}`);
   console.log('named:', JSON.stringify(rows.filter((r) => /^(LR43|LR41|LR42|LR18b|LR17|LR31|LR51|LR52|XR6|LR55|MR15|MR20|UR1)$/.test(r.a) && /^(LR43|LR41|LR42|LR18b|LR17|LR31|LR51|LR52|XR6|LR55|MR15|MR20|UR1)$/.test(r.b)).map((r) => `${r.a}>${r.b} ${r.win}/${r.n}`)));
-  assert.ok(tot.win / tot.n >= 0.66, `closest-path rail first ${pct(tot.win, tot.n).toFixed(1)}%`);
+  assert.ok(tot.win / tot.n >= 0.65, `closest-path rail first ${pct(tot.win, tot.n).toFixed(1)}%`);
   assert.ok(tot.lost / tot.n <= 0.07, `the other rail of the pair locked first in ${tot.lost} of ${tot.n}`);
   // centred on one of two close rails, that rail wins (the path-closest rail), from either: LR43 / LR41 and LR43 / LR42
   const gs = P.grindLines(), by = (id) => gs.find((g) => g.q.id === id);

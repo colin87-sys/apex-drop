@@ -61,7 +61,7 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     pressWas: null,
     input(r) {
-      let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
+      let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false, sled = false;
       const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
       let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
       // (or just back off its lip from a lip slash, or just past a carve's top, within LATE_POP: a flick read just after
@@ -73,6 +73,7 @@ export function createControl(source) {
         if (e.type === 'press-kick') { if (r.mode === 'RIDE') pressKick = true; continue; }
         if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
+        if (e.type === 'sled') { sled = true; continue; } // S3: the T key (the HUD button sets `sled` in game.js)
         if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
         // fun pass 1d: a second tap within BOOST.DOUBLE_TAP_MS is the burst, not a pop or a shifty
         if (e.type === 'tap') {
@@ -111,7 +112,7 @@ export function createControl(source) {
       if (pd === 'up' && c.pressWas !== 'up' && toWall) pop = true; // pipe plan P2: the slow swipe up kept down
       c.pressWas = pd;
       return {
-        steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
+        steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost, sled,
         press: source.press ? source.press() : false,
         pressDir: pd,
         popPress, switchUp, butter, preFlick, release, pressKick, grabTap, push,

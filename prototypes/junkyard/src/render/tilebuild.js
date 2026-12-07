@@ -15,6 +15,7 @@
 // Attributes: position (world), normal, groom (corduroy and the shape stripes), ao, surface (1 powder).
 import { snowAt, featureDistance, groomAt, limitsAt, surfaceAt } from '../park/terrain.js';
 import { PARK, TERRAFORM, PARAMS } from '../park/layout.js';
+import { powderLook } from '../park/natural.js';
 import { SNOW_LOD } from '../config.js';
 import { FOOTPRINTS, distanceTo } from '../park/footprints.js';
 
@@ -226,7 +227,7 @@ export function* buildCoarse(level, x0, z0, { step: stepOver = 0, skirt = LEVELS
   const grid = new Int32Array(n * n).fill(-1);
   const half = step / 2;
   const meta = (px, pz) => {
-    const powder = surfaceAt(px, pz) === 'powder';
+    const powder = (surfaceAt(px, pz) === 'powder' || powderLook(px, pz));
     return [powder ? 0 : corduroyAt(px, pz), powder ? 1 : 0];
   };
   const gv = (i, j) => {
@@ -495,7 +496,7 @@ export function* buildTile(x0, z0) {
       const e = 0.5;
       normalFrom(height(px - e, pz), height(px + e, pz), height(px, pz - e), height(px, pz + e), e, nTmp);
     } else normalFrom(hAt(i - 1, j), hAt(i + 1, j), hAt(i, j - 1), hAt(i, j + 1), 1, nTmp);
-    const powder = surfaceAt(px, pz) === 'powder';
+    const powder = (surfaceAt(px, pz) === 'powder' || powderLook(px, pz));
     const gr = powder ? 0 : Math.max(groomNear(px, pz), corduroyAt(px, pz));
     const a = fd <= 6 ? (onGrid ? gridAo(px, pz, i, j) : latticeAo(px, pz)) : 1;
     C.n += 2; // the vertex's own work, counted toward the next yield

@@ -131,6 +131,18 @@ const CSS = `
   background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
 #hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
 #hud .pause::before { left: 12px; } #hud .pause::after { right: 12px; }
+#hud .sled { position: absolute; right: var(--r); bottom: var(--b); width: 64px; height: 64px; pointer-events: auto; touch-action: none; border: 0; padding: 0; cursor: pointer;
+  background: #8E94B8; color: var(--ink); opacity: 0.4; transform: skewX(-8deg); display: none; -webkit-tap-highlight-color: transparent; }
+#hud .sled.on { display: block; }
+#hud .sled svg { position: absolute; left: 12px; top: 8px; width: 40px; height: 30px; fill: var(--ink); transform: skewX(8deg); pointer-events: none; }
+#hud .sled .lbl { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 900 10px/1 system-ui, sans-serif; letter-spacing: 1px; transform: skewX(8deg); pointer-events: none; }
+#hud .sled.ready { background: #B6F01E; opacity: 1; animation: sledpulse 1.4s ease-in-out infinite; }
+#hud .sled.towing { background: #FFC21A; opacity: 1; }
+#hud .sled.cool { background: #8E94B8; opacity: 0.6; }
+#hud .sledwhy { position: absolute; right: var(--r); bottom: calc(var(--b) + 72px); font: 900 12px/1 system-ui, sans-serif; letter-spacing: 1px; color: #fff; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); opacity: 0; transition: opacity 0.15s; pointer-events: none; white-space: nowrap; }
+#hud .sledwhy.show { opacity: 1; }
+#hud.hassled .tricks { right: calc(var(--r) + 76px); }
+@keyframes sledpulse { 50% { box-shadow: 0 0 0 5px rgba(182,240,30,0.35); } }
 #hud .grade { position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s ease-out, opacity 0.12s; font-size: 22px; }
 #hud .grade.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #hud .grade.PERFECT { --accent: #FFC21A; } #hud .grade.CLEAN { --accent: #B6F01E; } #hud .grade.SKETCHY { --accent: #FF7A1A; }
@@ -303,7 +315,7 @@ export function createBandQueue(o = BAND) {
   return q;
 }
 
-export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, sticky = false, peakStyle } = {}) {
+export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, onSled = null, sticky = false, peakStyle } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -311,6 +323,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
   root.id = 'hud';
   root.innerHTML = `
     <button class="pause" aria-label="Pause"></button>
+    ${onSled ? '<button class="sled" aria-label="Snowmobile tow (T)"><svg viewBox="0 0 40 30"><path d="M3 20h5l3-8h10l3 5h9l4 3v4H3z"/><circle cx="12" cy="25" r="3.2"/><circle cx="28" cy="25" r="3.2"/></svg><span class="lbl">SLED</span></button><div class="sledwhy"></div>' : ''}
     <div class="score"><div class="run"><span>0</span><em></em><b class="pace"><i></i></b></div>
       <div class="row"><span class="multx">x1</span><div class="chip total"><span>0</span></div><span class="walls"></span></div>
       <div class="why"></div><div class="clock"><i></i></div><div><span class="chip mult"><span>x1</span></span></div>
@@ -372,6 +385,15 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
     el.classList.add('show');
     if (!sticky) hides.set(el, clock + ms / 1000); // sticky: frozen screenshots
   };
+  // S3: the snowmobile button (Glacier only): a touch on it never reaches the gesture recogniser (as the pause button), and is one `sled` press for the step
+  const sledBtn = onSled ? $('.sled') : null, sledWhy = onSled ? $('.sledwhy') : null;
+  let sledWhyT = 0, sledFace = '';
+  const sledLbl = sledBtn ? sledBtn.querySelector('.lbl') : null, SLED_FACES = ['ready', 'towing', 'cool'];
+  if (sledBtn) {
+    root.classList.add('hassled');
+    sledBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSled(); });
+    sledBtn.addEventListener('pointerup', (e) => { e.stopPropagation(); });
+  }
   // a press pauses; held for LONG_PRESS_MS it toggles the ?perf=1 overlay instead (a window event, 'jj:perf')
   // and rides on, so the overlay can be opened on a phone without editing the address
   const LONG_PRESS_MS = 700;
@@ -615,6 +637,18 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onSpawns, st
       // to the upper right of the rider, clear of the centred grade and notes; a second one staggers
       pops.push({ el, age: 0, dx: 90 + (pops.length % 2) * 26 });
       while (pops.length > POPUP.MAX) pops.shift().el.remove();
+    },
+    /** S3: the button's face from the rider's `sled` state: 'off' (greyed), 'ready', 'towing' (LET GO), 'cool' (cooldown); `why` a refusal's text, shown for 1.2 s. */
+    setSled(face, why = '') {
+      if (!sledBtn) return;
+      if (face !== sledFace) { // (the DOM only on a change: this runs every frame)
+        sledFace = face;
+        sledBtn.classList.toggle('on', face !== 'hidden');
+        for (const c of SLED_FACES) sledBtn.classList.toggle(c, face === c);
+        sledLbl.textContent = face === 'towing' ? 'LET GO' : 'SLED';
+      }
+      if (why) { sledWhy.textContent = why; sledWhy.classList.add('show'); sledWhyT = clock + 1.2; }
+      else if (sledWhyT && clock >= sledWhyT) { sledWhy.classList.remove('show'); sledWhyT = 0; }
     },
     /** Every frame: move the pop-ups with the rider's screen point (x, y in CSS px; null when off screen). */
     updatePopups(dt, at) {

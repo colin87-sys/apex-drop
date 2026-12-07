@@ -24,12 +24,12 @@ export const SCATTER = {
   SPACING: { fir: 3.4, birch: 3.0 }, ROCK_SPACING: 3.0, FLANK_MARGIN: 3, TRIES: 60,
 };
 
-function hash(s) {
+export function hash(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
-function rng(seed) {
+export function rng(seed) {
   let a = seed | 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -53,7 +53,7 @@ const rectShape = (px0, px1, pz0, pz1, m, rot = 0, about = null) => {
   const r = (rot || 0) * DEG;
   return { type: 'rect', cx: wx, cz: wz, hx: (px1 - px0) / 2, hz: (pz1 - pz0) / 2, cos: Math.cos(r), sin: Math.sin(r), m };
 };
-function dist(s, px, pz) {
+export function dist(s, px, pz) {
   if (s.type === 'rect') {
     let ux = px - s.cx, uz = pz - s.cz;
     const a = ux * s.cos - uz * s.sin, b = ux * s.sin + uz * s.cos; ux = a; uz = b;
