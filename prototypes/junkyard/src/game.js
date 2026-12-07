@@ -833,6 +833,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         } else if (st.latches && st.grab && game.stickOrigin) {
           stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER), labels: { up: '', down: '', left: '', right: '' } };
         }
+        // (Opus check: the trick line follows the tweak too, so a melon kept down reads "BS 540 · METHOD" like the stick's chip)
+        if (st.latched && st.grab && game.airGrab) {
+          const nm = grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER);
+          if (nm !== game.airGrab) { game.airGrab = nm; hud.trickName(game.airName ? `${game.airName} · ${nm}` : nm, '#B6F01E', '', 1400); }
+        }
         const wa = gestures.windAt(), a = st.active && !st.active.done ? st.active : null;
         if (wa && a && a.kind !== 'shifty' && a.axis === wa.axis) {
           const tier = a.tier || SET.TIERS[SET.TIERS.length - 1];

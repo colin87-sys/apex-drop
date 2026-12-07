@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const flag = (n, d = null) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true; };
 const OUT = args.find((a, i) => !a.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) || '/tmp/throw-check';
 const only = flag('only') ? String(flag('only')).split(',') : null;
-const PACE = flag('pace', 'sandbox');
+const PACE = flag('pace', 'game'); // the owner's pick: the game's spin pace
 const CONTROLS = flag('controls', 'throw'); // 'classic': the same rows on the old scheme (a baseline for the ground rows)
 const SHOTS = !args.includes('--no-shots');
 fs.mkdirSync(OUT, { recursive: true });
@@ -27,6 +27,8 @@ const SP = {
   prail: { url: 't=69', until: 'r.mode==="GRIND" && r.grind && r.grind.q && r.grind.q.id==="PLR2" && r.grind.t>0.12' },
   prailRunIn: { url: 't=69', until: 'false', pre: 0.9, rail: 'PLR2' },
   fastSnow: { url: 't=132', until: 'r.mode==="RIDE" && !r.crouchZone && !r.kickerRun && r.speed>18 && r.time>134' },
+  ball: { line: 'yard', url: 't=67', until: 'r.mode==="AIR" && r.takeoffFrom==="TPB1" && r.airTime>=0.12' }, // The ball (Top Park)
+  ballRunIn: { line: 'yard', url: 't=67', until: 'r.time >= 68.2 && r.mode==="RIDE"' },
   snow: { url: 't=81', until: 'r.mode==="RIDE" && !r.crouchZone && !r.kickerRun && r.speed>15 && r.time>82.5' },
 };
 const L = [200, 280], R = [640, 250];
@@ -106,6 +108,39 @@ add(16, 'L down, crouch 45 px, held through the lip, back up 45 px in the first 
 add(17, 'L tap, then L swipe up', 'bigAir', holdThen(async (h) => { await h.tap(...L); await h.run(400); const f = await h.down(...L); await h.run(14); await swipe(f, h, -90, 34, 100); await h.run(300); await f.up(); }),
   (r) => ok(evOf(r, 'grab-latch').length === 1 && evOf(r, 'trick-refused').some((e) => e.why === 'grab'), `latches ${evOf(r, 'grab-latch').length}, refused ${evOf(r, 'trick-refused').map((e) => e.why).join()}`));
 
+// ---- FLOW: one move into the next, with no dead spot (pop, throw, grab, stomp, ride away, the next input)
+const lastLand = (r) => evOf(r, 'land').slice(-1)[0];
+const refusedNot = (r) => evOf(r, 'trick-refused').map((e) => e.why);
+add('f-ball', 'The ball: L crouch through the lip, relax; R flick right; L swipe left, keep; R stomp tap; ride away, L steers, then L tap (pops, or grabs if the next kicker TRB0 already threw him up)', 'ballRunIn', async (h, p) => {
+  const l = await h.down(...L); await l.glide(L[0], L[1] + 45, 200); await untilTrue(p, 'r.mode==="AIR"', 1200);
+  h.from = await p.evaluate(() => window.__game.rider.takeoffFrom); h.t0 = await p.evaluate(() => window.__game.rider.time) - 0.5;
+  await l.glide(L[0], L[1], 100, 3); await h.run(40); await l.up();
+  await flickAt(h, R, -8); await h.run(60);
+  const g2 = await h.down(...L); await h.run(14); await swipe(g2, h, 180, 34, 100); await h.run(300); await g2.up();
+  await untilLeft(p, 0.08); await h.tap(...R, 60); await untilTrue(p, 'r.mode!=="AIR"', 900);
+  h.landT = await p.evaluate(() => window.__game.rider.time); await h.run(250);
+  const s = await h.down(...L0); const hd0 = (await state(p)).heading; await s.glide(L0[0] + 80, L0[1], 300, 6); await h.run(300); h.hd = [hd0, (await state(p)).heading]; await s.up(); await h.run(200);
+  await h.tap(...L0); await h.run(900); h.end = await state(p); await shotPage(p, 'flow-ball-after');
+}, (r, h) => { const ld = evOf(r, 'land').find((e) => e.t > h.t0) || land(r), pops = evOf(r, 'pop').filter((e) => !Number.isFinite(e.t) || e.t > h.landT).length + evOf(r, 'takeoff').filter((e) => e.t > h.landT).length;
+  return ok(h.from === 'TPB1' && ld && /BS (180|360)/.test(ld.tricks.join()) && /MELON|METHOD/.test(ld.tricks.join()) && !evOf(r, 'bail').length && Math.abs(h.hd[1] - h.hd[0]) > 0.03 && pops > 0 && (evOf(r, 'grab-latch').some((e) => e.t > h.landT) || evOf(r, 'pop').length),
+    `from ${h.from}; ${ld ? ld.tricks.join() + ' grade ' + ld.grade + ' stomp ' + JSON.stringify(ld.stomp) : 'no land'}; steer ${h.hd.map((x) => x.toFixed(2)).join(' -> ')}; take-offs after landing ${pops} (${evOf(r, 'takeoff').filter((e) => e.t > h.landT).map((e) => e.from).join()}), then ${evOf(r, 'grab-latch').filter((e) => e.t > h.landT).map((e) => e.name).join() || 'pop'}; refused ${refusedNot(r).join() || 'none'}`); });
+add('f-ball-shot', 'The ball: R flick right + L swipe left (screenshot at the peak)', 'ball', async (h, p) => {
+  await flickAt(h, R, -8); await h.run(40); const g2 = await h.down(...L); await h.run(14); await swipe(g2, h, 180, 34, 100); await h.run(260); await shotPage(p, 'flow-ball-air'); await h.run(200); await g2.up(); await settle(h, p);
+}, (r) => ok(/BS (180|360)/.test(names(r).join()) && /MELON|METHOD/.test(names(r).join()), names(r).join()));
+add('f-hold-land', 'lastAir: R flick right; L press and keep it down through the landing, then steer with it', 'lastAir', async (h, p) => {
+  await flickAt(h, R, -8); await h.run(100); const l = await h.down(...L); await h.run(600);
+  await untilTrue(p, 'r.mode!=="AIR"', 1500); h.landT = await p.evaluate(() => window.__game.rider.time); await h.run(200);
+  const hd0 = (await state(p)).heading; await l.glide(L[0] + 80, L[1], 300, 6); await h.run(300); h.hd = [hd0, (await state(p)).heading]; h.st = await state(p); await l.up(); await h.run(600);
+}, (r, h) => { const ld = land(r); return ok(ld && /BS 360/.test(ld.tricks.join()) && !evOf(r, 'bail').length && h.st.mode === 'RIDE' && Math.abs(h.hd[1] - h.hd[0]) > 0.03,
+  `${ld ? ld.tricks.join() + ' ' + ld.grade : 'no land'}; after landing mode ${h.st.mode}, steer ${h.hd.map((x) => x.toFixed(2)).join(' -> ')}`); });
+add('f-land-pop', 'lastAir: R flick right, R stomp tap, then L tap 0.25 s after touching down pops', 'lastAir', async (h, p) => {
+  await flickAt(h, R, -8); await untilLeft(p, 0.08); await h.tap(...R, 60); await untilTrue(p, 'r.mode!=="AIR"', 900);
+  h.landT = await p.evaluate(() => window.__game.rider.time); await h.run(250); await h.tap(...L0); await h.run(900);
+}, (r, h) => { const pops = evOf(r, 'pop').length; return ok(land(r) && pops > 0 && !evOf(r, 'bail').length, `${names(r).join()} ${land(r) ? land(r).grade : ''}; pops ${pops}`); });
+add('f-late-grab', 'lastAir: R flick right; L swipe left in the LAND block (too late to grab)', 'lastAir', async (h, p) => {
+  await flickAt(h, R, -8); await untilLeft(p, 0.1); const l = await h.down(...L); await h.run(14); await swipe(l, h, 180, 34, 100); await h.run(100); await l.up(); await settle(h, p);
+}, (r) => ok(land(r) && !evOf(r, 'bail').length, `${names(r).join()} ${land(r) ? land(r).grade : ''}; grab-latch ${evOf(r, 'grab-latch').length}; refused ${refusedNot(r).join() || 'none'}`));
+
 // ---- RAILS and WALL RIDES: the hold thumb leans, it does not pop off
 const stays = (p) => state(p);
 add(18, 'prail: L 60 px sideways in 95 ms', 'prail', async (h, p) => { const f = await h.down(...L0); await h.run(30); await swipe(f, h, 180, 60, 95, 4); await h.run(300); h.st = await state(p); await f.up(); await h.run(800); },
@@ -179,12 +214,12 @@ async function open(sp, extraUrl) {
   page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); });
   await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* */ } });
   let spot = SP[sp];
-  const url = (s) => `${origin}/?line=main&${s.url}&tricks=0&drive=1&${/controls=/.test(extraUrl || '') ? '' : `controls=${CONTROLS}&`}pace=${PACE}${extraUrl || ''}`;
+  const url = (s) => `${origin}/?line=${s.line || 'main'}&${s.url}&tricks=0&drive=1&${/controls=/.test(extraUrl || '') ? '' : `controls=${CONTROLS}&`}pace=${PACE}${extraUrl || ''}`;
   if (spot.rail) {
     await page.goto(url(spot), { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
     const s0 = await stage(page, spot);
-    spot = { url: spot.url, until: `r.time >= ${s0.grindAt - spot.pre}` };
+    spot = { line: spot.line, url: spot.url, until: `r.time >= ${s0.grindAt - spot.pre}` };
   }
   await page.goto(url(spot), { waitUntil: 'load' });
   await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
@@ -205,7 +240,7 @@ for (const sc of S) {
   const row = { id: sc.id, name: sc.name, spot: sc.spot, pass: !!res[0] && !errs.length, detail: res[1], points: raw ? { grade: raw.grade, stomp: raw.stomp, tricks: raw.tricks, total: Math.round(raw.tricks.reduce((a, t) => a + t.base * (t.mult || 1), 0)) } : null, errs, staged };
   rows.push(row);
   console.log(`${row.pass ? 'PASS' : 'FAIL'}  ${sc.id.padEnd(12)} ${sc.name}\n      ${row.detail}${errs.length ? '\n      ERRORS: ' + errs.join(' | ') : ''}`);
-  if (!row.pass) console.log('      gestures:', r.gestures.filter((x) => !['down', 'up'].includes(x.type)).map((x) => `${x.type}${x.dir ? ':' + x.dir : ''}${x.n ? '#' + x.n : ''}@${x.side || ''}`).join(' '), '\n      events:', r.events.filter((e) => !['lane', 'flow', 'brush', 'pump', 'style', 'link', 'spray', 'wobble', 'scrap', 'diamond', 'chain', 'trick-done'].includes(e.type)).map((e) => `${e.type}${e.name ? ':' + e.name : ''}${e.why ? ':' + e.why : ''}${e.kind ? '/' + e.kind : ''}`).join(' '));
+  if (!row.pass || process.env.VERBOSE) console.log('      gestures:', r.gestures.filter((x) => !['down', 'up'].includes(x.type)).map((x) => `${x.type}${x.dir ? ':' + x.dir : ''}${x.n ? '#' + x.n : ''}@${x.side || ''}${process.env.VERBOSE ? '/' + x.t + x.mode[0] : ''}`).join(' '), '\n      events:', r.events.filter((e) => !['lane', 'flow', 'brush', 'pump', 'style', 'link', 'spray', 'wobble', 'scrap', 'diamond', 'chain', 'trick-done'].includes(e.type)).map((e) => `${e.type}${e.name ? ':' + e.name : ''}${e.why ? ':' + e.why : ''}${e.kind ? '/' + e.kind : ''}${process.env.VERBOSE && Number.isFinite(e.t) ? '@' + e.t : ''}${e.from ? '<' + e.from : ''}`).join(' '));
   await ctx.close();
 }
 // ---- points: the first passing run's land points of the air rows (for the record)
