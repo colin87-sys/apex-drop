@@ -182,30 +182,21 @@ test('objects W1: balance, the autopilot\'s banked total per line rises 15% at m
 // ---------------------------------------------------------------------------------------------------------------
 // Stage N1: the PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4 and 3.5 step 5)
 
-test('objects N1: a GOLD arc\'s tokens carry gold and its name, and the whole arc fills the meter once', () => {
-  const o = OBJECTS.find((q) => q.tier === 'gold' && q.verb === 'scrap');
-  const r = fakeRider(), meter = [];
-  const sense = createObjectSense((e) => r.events.push(e), (v) => meter.push(v));
-  const pts = o.pts.map(([x, z, h]) => [x, G(x, z) + h - OBJ.SCRAP_CENTRE, z, 'AIR']);
-  [r.x, r.y, r.z, r.mode] = [pts[0][0], pts[0][1], pts[0][2] - 3, 'AIR'];
-  for (const [x, y, z] of [[pts[0][0], pts[0][1], pts[0][2] - 3], ...pts]) {
-    const ox = r.x, oy = r.y, oz = r.z;
-    r.x = x; r.y = y; r.z = z;
-    sense.step(r, ox, oy, oz, r.events.length);
-  }
-  const got = r.events.filter((e) => e.type === 'scrap' && e.id === o.id);
-  assert.equal(got.length, o.pts.length);
-  assert.ok(got.every((e) => e.gold === true && e.name === o.name), JSON.stringify(got[0]));
-  assert.deepEqual(meter, [CFG.GOLD.METER]);
-  // a plain arc's tokens carry no gold and fill nothing
-  const p = OBJECTS.find((q) => q.id === o.set);
+// The Yard has no GOLD arc since the target layer (TARGET_LAYER_PLAN.md 3.5): the gold arc's sensor (tokens carrying
+// gold and its name, the meter filled once) is tested on Glacier's PERFECT POP arcs in tests/targetsGlacier.test.mjs.
+test('objects N1: a plain arc\'s tokens carry no gold and fill nothing', () => {
+  const p = OBJECTS.find((q) => q.verb === 'scrap');
+  assert.ok(p && p.tier !== 'gold');
   const ev = pass(p.pts.map(([x, z, h]) => [x, G(x, z) + h - OBJ.SCRAP_CENTRE, z, 'AIR']));
-  assert.ok(ev.filter((e) => e.type === 'scrap').every((e) => !e.gold));
+  const got = ev.filter((e) => e.type === 'scrap' && e.id === p.id);
+  assert.equal(got.length, p.pts.length);
+  assert.ok(got.every((e) => !e.gold));
 });
 
 test('objects N1: GOLD targets pay GOLD.MUL x their kind with a GOLD LINE banner and the target\'s name', () => {
   const sc = createScore(), r = createRider();
-  const o = OBJECTS.find((q) => q.tier === 'gold' && q.verb === 'scrap');
+  // (a GOLD arc built here: the Yard has none since the target layer, plan 3.5; Glacier's are data of that map)
+  const o = { id: 'S-TEST-G', verb: 'scrap', name: 'Test gold arc', tier: 'gold' };
   for (let n = 1; n <= 5; n++) sc.event({ type: 'scrap', id: o.id, n, of: 5, gold: true, name: o.name }, r);
   const entries = sc.out.filter((e) => e.type === 'entry');
   assert.equal(entries.filter((e) => e.name === 'GOLD SCRAP').length, 5);

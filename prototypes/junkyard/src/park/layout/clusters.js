@@ -74,11 +74,11 @@ export const KICKERS = [
   ])),
   // CL9 The Array (F-038 to F-042) across the giant's landing: wherever the 4 s air comes down, a ramp is ahead
   ...z('lastsend', cluster('ARRAY', 'ARRAY', 'The Array', 0, 2192, [
-    { id: 'LSB1a', W: 10, H: 1.2, L: 8, lip: 10 }, // lower than the plan's H 1.6 lip 14 (1.8 s onto 8 degrees)
-    { id: 'LSB2a', W: 6, H: 0.8, L: 5, lip: 6 },
-    { id: 'LSB0', name: 'Array ramp', W: 6, H: 1.0, L: 6, lip: 5, design: 22, alt: false, land: [2196, 2232] },
+    { id: 'LSB1a', W: 10, H: 1.2, L: 8, lip: 10, v: 20.5 }, // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight); // lower than the plan's H 1.6 lip 14 (1.8 s onto 8 degrees)
+    { id: 'LSB2a', W: 6, H: 0.8, L: 5, lip: 6, v: 20.6 }, // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight)
+    { id: 'LSB0', name: 'Array ramp', W: 6, H: 1.0, L: 6, lip: 5, design: 22, v: 21.2, alt: false, land: [2196, 2232] }, // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight)
     { id: 'LSB3a', W: 6, H: 0.6, L: 4, lip: 2 },
-    { id: 'LSB4a', W: 10, H: 1.0, L: 7, lip: 4, dz: 4 }, // lower than the plan's H 1.2 lip 8 (1.6 s onto 11 degrees)
+    { id: 'LSB4a', W: 10, H: 1.0, L: 7, lip: 4, dz: 4, v: 20.6 }, // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight); // lower than the plan's H 1.2 lip 8 (1.6 s onto 11 degrees)
   ])),
   // CL10 Out-run twins (F-004/F-005): narrow left, wide right
   ...z('lastsend', cluster('TWIN', 'ARRAY', 'Out-run twins', 0, 2244, [

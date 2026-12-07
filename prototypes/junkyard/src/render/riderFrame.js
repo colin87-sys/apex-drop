@@ -19,7 +19,7 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM, paceMul } from '../config.js';
+import { SIM, FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM, paceMul } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
 import { riderState } from './riderAnim.js';
@@ -200,6 +200,8 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
         mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap, lip: state.lip,
       });
       state.tp = tp;
+      // the air shown so far: the sim's time in the air less the part of a step the drawn frame is behind it
+      state.airSince = rider.mode === 'AIR' ? Math.max(0, (rider.airTime || 0) - (1 - alpha) * SIM.DT) : 0;
       state.rdt = dt; // the real frame time (the pose animator's balance drift runs on it through hang time)
       anim.update(adt, state);
       // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME

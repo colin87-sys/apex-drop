@@ -7,7 +7,7 @@ import { createRecognizer, flickDirection } from '../src/input/gestures.js';
 import { createTricks } from '../src/sim/tricks.js';
 import { MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
-import { GESTURE, TRICK, CHAIN, SCORE, LINK } from '../src/config.js';
+import { GESTURE, TRICK, CHAIN, SCORE, LINK, simTime as S } from '../src/config.js';
 import { createScore } from '../src/sim/score.js';
 import { FLICKS, GRAB_PLACES, GRAB_DRAGS, STANCE_PAD, PAGES, guideFirstRun } from '../src/ui/guide.js';
 import { grabOf, grabLabel } from '../src/sim/tricks.js';
@@ -164,17 +164,18 @@ test('the chain: a medium air (1.9 s) fits two tricks, a short one (0.9 s) one t
 }));
 
 test('a flick while a trick turns is buffered: it starts the next trick the moment the first ends (hurried past 70%) (TRICK.FILL off)', oldDirector(() => {
-  const { ev } = fly(2.6, [[0.1, 'left'], [0.2, 'down']]);
+  // (feel pass G2: the trick pace is set in real seconds, so the air and the flicks are too: S = simTime)
+  const { ev } = fly(S(2.6), [[S(0.1), 'left'], [S(0.2), 'down']]);
   const q = ev.find((e) => e.type === 'trick-queued');
   assert.ok(q && q.dir === 'down', 'queued');
   const done1 = ev.find((e) => e.type === 'trick-done'), start2 = ev.filter((e) => e.type === 'trick-start')[1];
   assert.ok(start2 && start2.kind === 'flip', 'the second trick started');
   assert.ok(start2.at - done1.at <= DT + 1e-9, `started ${(start2.at - done1.at).toFixed(3)} s after the first ended`);
   // a flick late in the first trick's turn makes it hurry to finish
-  const late = fly(2.6, [[0.1, 'left']]);
-  const end1 = late.ev.find((e) => e.type === 'trick-done').at - 0.1;
-  const hurried = fly(2.6, [[0.1, 'left'], [0.1 + end1 * 0.75, 'left']]); // C0: 'right' here would check the spin
-  const d1 = hurried.ev.find((e) => e.type === 'trick-done').at - 0.1;
+  const late = fly(S(2.6), [[S(0.1), 'left']]);
+  const end1 = late.ev.find((e) => e.type === 'trick-done').at - S(0.1);
+  const hurried = fly(S(2.6), [[S(0.1), 'left'], [S(0.1) + end1 * 0.75, 'left']]); // C0: 'right' here would check the spin
+  const d1 = hurried.ev.find((e) => e.type === 'trick-done').at - S(0.1);
   assert.ok(d1 < end1 - 0.03 && d1 <= end1 * 0.75 + TRICK.HURRY_TIME + DT, `hurried: ${d1.toFixed(2)} s vs ${end1.toFixed(2)} s`);
 }));
 

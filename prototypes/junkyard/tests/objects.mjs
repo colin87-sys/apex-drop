@@ -563,6 +563,8 @@ export function goldCheck(rides, objects = OBJECTS) {
  * ride does not score, and those a PERFECT POP misses by more than the no-pop ride does (an aim tap, missed by its
  * 0.3 m of aim with every pop, is not punished) while their kicker has no GOLD target. A row whose PERFECT POP tap
  * never fell (T-PL4: the gold-zone pop does not fire on PLK5, plan 8) is left out. Returns [{ id, why }].
+ * A token arc is not held to it (fun-research/TARGET_LAYER_PLAN.md 3.5): an arc is one trail on one flight, the ride
+ * line, and a better pop flies over it by design (the Yard's gold arcs above them were removed).
  */
 export function ruleP1(rows, objects = OBJECTS) {
   const goldVia = new Set(goldTargets(objects).map((o) => o.via));
@@ -570,6 +572,7 @@ export function ruleP1(rows, objects = OBJECTS) {
   const out = [];
   for (const r of rows) {
     if (r.note || r.o.tier === 'gold') continue;
+    if (r.o.verb === 'scrap') { if (!scoredBy(r, 'none') && (r.o.auto || []).length) out.push({ id: r.o.id, why: 'the no-pop ride misses it' }); continue; }
     if (!scoredBy(r, 'none') && (r.o.auto || []).length) out.push({ id: r.o.id, why: 'the no-pop ride misses it' });
     else if (r.gold.tapped && short(r.gold) > short(r.none) + 0.1 && !goldVia.has(r.o.via)) out.push({ id: r.o.id, why: `a PERFECT POP misses it by ${short(r.gold).toFixed(2)} m and ${r.o.via} has no GOLD target` });
   }

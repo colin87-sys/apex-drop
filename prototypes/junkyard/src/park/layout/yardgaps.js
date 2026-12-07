@@ -21,8 +21,10 @@ export const BOXES = Z([
   { id: 'YGF6', name: 'Frame wall, middle', kind: 'slab', c: [-150.5, 603.8], sx: 1, sz: 14.4, H: 5 },
   { id: 'YGB1', name: 'The Canteen', kind: 'building', c: [-150, 664], sx: 9, sz: 26, H: 2.4, roofRide: true },
 ].map((b) => ({ group: b.id === 'YGB1' ? 'YGB1' : 'YGF', ...b })));
+// YGR1 `keep: false`: the clean-leave speed give-back (GRIND.KEEP) would carry an unpopped roll-off past YGR2's start;
+// the chain is sized for the rail's own exit speed, so the idle rider still drops onto YGR2
 export const RAILS = Z([
-  { id: 'YGR1', name: 'Siding rail, upper', shape: 'round', d: 0.06, colour: 'craneYellow', ref: 'ground', friction: 0.5, pts: [[-128.5, 543.15, 0.5], [-137.5, 549.45, 0.5]], gapTo: 'YGR2', group: 'YGS' },
+  { id: 'YGR1', name: 'Siding rail, upper', shape: 'round', d: 0.06, colour: 'craneYellow', ref: 'ground', friction: 0.5, keep: false, pts: [[-128.5, 543.15, 0.5], [-137.5, 549.45, 0.5]], gapTo: 'YGR2', group: 'YGS' },
   { id: 'YGR2', name: 'Siding rail, lower', shape: 'round', d: 0.06, colour: 'craneYellow', ref: 'ground', friction: 0.5, pts: [[-142.2, 552.75, 0.5], [-150.5, 558.55, 0.5], [-154.8, 564, 0.5], [-155.5, 570, 0.5]], group: 'YGS' },
   { id: 'YGR4', name: 'Spoil rail', shape: 'flat', colour: 'orange', ref: 'ground', street: true, pts: [[-148, 700, 0.7], [-144, 716, 0.7]] },
 ]);

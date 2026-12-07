@@ -14,6 +14,8 @@ import { features } from './rideall.mjs';
 // [id, cause, why it is kept for now]. `sim` is for the prototype's simulation (rider.js and its constants), `layout`
 // for a layout change that needs a design call (no small move fixes it without breaking the field around it).
 const QUARTER_EXIT = 'sim: a quarter or bank sends the rider back at RIDE.SPEED_MIN (6 m/s); FABLE-REVIEW 2a';
+// (feel pass S1, clean landings keep their speed: BTQ2, PLA21 and FKR1 slow-out, CTK7a, GDA6, BFM4 and PLA12 dead-after,
+// TRK5 no-approach and BFB3 crash-after no longer happen and came off the list)
 const KNOWN = [
   // flat landings (1.2 s or more of air onto less than 12 degrees) that no move of up to 20 m along or 8 m across fixes
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
@@ -25,19 +27,15 @@ const KNOWN = [
   // slow out
   // lane themes L2: BTA4's slow-out and BTB1's landing on BTA5 stopped once blockRight became Scaffold Alley (the
   // features' approach speeds are sampled from the lines' rides)
-  ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTQ2', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT],
+  ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT], // (BTQ2 off the list: feel pass S1)
   ['BTB3', 'slow-out', QUARTER_EXIT],
-  ['PLA21', 'slow-out', 'layout: 31 km/h out onto the fin channel\'s flat'],
   ['CTR7', 'slow-out', 'layout: 32 km/h off the end of the long court rail'],
   // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
   ['WRB8', 'dead-after', 'layout: 5.02 s to WRM4 (marginal)'],
-  ['CTK7a', 'dead-after', 'harness: its only clean start is on the main line at pz 450 (the courts line\'s starts pass the fence walls CTR1 and CTR2 first); from the courts line the bar CTA6 follows in 1.6 s'],
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
-  ['TRK5', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
-  ['TRR3', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
-  ['TRK6', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
+  // (TRR3 and TRK6 no-approach came off the list in feel pass Y: the Trough's side line troughLeft rides the left deck line)
   // (collisions stage C9: the Shelf's slab sides now answer with the law, no look-ahead turn: the harness's straight way
   // reaches the quarter, through the slabs, where the turn used to steer it off: no-approach before)
   ['YDQ2', 'crash', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter; the harness\'s straight way crosses the Shelf\'s slabs YDD3b, c and e'],
@@ -52,16 +50,11 @@ const KNOWN = [
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
   // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
   // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
-  ['BFB3', 'crash-after', 'stage C3: the harness steers straight back to the line through BF-CHALET4, a wall on the snow (its downhill side now reaches the snow on the slope)'],
   ['CTA2', 'crash', 'harness (N3) and stage C3: the fallback start is the main line at pz 267, 300 m above it, and that route meets BF-CHALET4 and TREE@69,423'],
   ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
-  ['GDA6', 'dead-after', 'physics audit C3: 5.4 s to the next hit after sliding round a wall on the way back'],
   ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
-  ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
   ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],
-  ['PLA12', 'dead-after', 'physics audit L4: 9.3 s to PLK2 (was a flat landing; the popped air now lands short of the line)'],
   ['YDWR1', 'slow-out', 'physics audit L4: as above'],
-  ['FKR1', 'slow-out', 'physics audit L4: 31 km/h (marginal) off the rail\'s end'],
   ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
   // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): the transfer rails take the line points these starts used
   ['CTR1', 'crash-after', 'harness (N3): the gas main CTR9 now fills the courts bench at pz 504 to 518, where its start was; from higher up the courts line meets CTK0 and CTR9 first, so the start falls back to the main line at pz 343'],

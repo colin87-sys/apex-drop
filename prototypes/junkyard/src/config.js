@@ -8,7 +8,23 @@ export const KMH = 1 / 3.6; // multiply km/h by this to get m/s
 export const SIM = {
   DT: 1 / 120, // fixed simulation step
   MAX_STEPS_PER_FRAME: 12, // never spiral: drop time beyond this (0.1 s)
+  // Feel pass G1 (fun-research/FEEL_PASS_PLAN.md, route C, "the world clock"): the game runs the simulation at this
+  // share of real time, so gravity 15 (sim) is 10 m/s^2 for the player and every jump lands where it did with 22%
+  // more hang time: real s = sim s / WORLD_RATE, real m/s = sim m/s x WORLD_RATE, real m/s^2 = sim x WORLD_RATE^2.
+  // Every number in this file, the layouts, the tests and the tools is in SIM units unless it is wrapped in simTime(),
+  // simSpeed() or simAccel(). 1 switches the clock off (today's game).
+  WORLD_RATE: Math.sqrt(10 / 15),
 };
+/** Sim seconds to the seconds the player lives through. */
+export const realTime = (t) => t / SIM.WORLD_RATE;
+/** Sim m/s (or km/h) to what the player sees. */
+export const realSpeed = (v) => v * SIM.WORLD_RATE;
+/** A duration the player should feel (real seconds) as sim seconds. */
+export const simTime = (t) => t * SIM.WORLD_RATE;
+/** A real speed (m/s, or a rate such as degrees a second) as sim units. */
+export const simSpeed = (v) => v / SIM.WORLD_RATE;
+/** A real acceleration as sim units. */
+export const simAccel = (a) => a / (SIM.WORLD_RATE * SIM.WORLD_RATE);
 
 // ---- RIDE ----
 // controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
@@ -178,6 +194,10 @@ export const LANE_STAKES = {
 // 1.57 x GOLD on main, 1.34 on the Yard, 1.61 on the Courts. The plan's checks hold: "pops and stomps" BRONZE on all
 // three lanes (599k, 574k, 505k), "one trick an air" SILVER or better (main 2.10M GOLD, yard 1.04M, courts 1.20M);
 // no input no medal (331k, 245k, 214k). A larger scale (x1.12 and up) drops the Yard's "one trick an air" below SILVER
+// Target layer (TARGET_LAYER_PLAN.md v2: the Yard's 8 gold arcs removed, the hidden target and gap guides added),
+// re-measured on the feel pass (`node tools/medals.mjs`): showcase main 2.93M (1.44 x GOLD), yard 2.53M (1.24), courts
+// 2.98M (1.46), inside the 1.2 to 1.6 rule; "pops and stomps" BRONZE on all three; "one trick an air" GOLD, SILVER,
+// SILVER; no input no medal (334k, 259k, 214k). The thresholds stand
 export const MEDALS = [['GOLD', 2040000], ['SILVER', 1020000], ['BRONZE', 408000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
@@ -208,6 +228,7 @@ export const FIDELITY = {
 
 // ---- AIR ----
 export const AIR = {
+  // 15 in sim units = 10 real (m/s^2), see SIM.WORLD_RATE
   GRAVITY: 15,
   GAP_CARRY_PAST: 1.5, // step 12: a PERFECT POP off K1 or K4 clears the box by this far past its far side
   GAP_CARRY_ABOVE: 0.6, // and this high above its top there
@@ -230,11 +251,14 @@ export const AIR = {
   QP_LAND_TURN: 40 * DEG, // landing back in a quarter turns the travel this far toward the centre to ride out
   AUTO_LEVEL: 0.15,
   LAND_SNAP: 0.12,
-  SLOPPY_COST: 0.25, // speed *= 1 - SLOPPY_COST * e
+  SLOPPY_COST: 0.25, // speed *= 1 - SLOPPY_COST * e, on a SKETCHY landing only (feel pass L1)
   PERFECT_E: 0.08,
   PERFECT_EARLY: 0.1,
   PERFECT_SPEED: 1.05,
-  CLEAN_E: 0.35,
+  CLEAN_E: 0.5, // feel pass L1: CLEAN up to 45 degrees off straight (Shredders' straightAngleThreshold 45; was 0.35, 31.5 deg)
+  // feel pass S1: a landing that is neither cased nor SKETCHY gives back the speed of the take-off (the launch law's
+  // upward share is not lost); false: the landing keeps only the air's horizontal speed (before the pass)
+  LAND_KEEP: true,
   QP_MIN_UP: 5,
   QP_RETURN: 1.2,
   STEP_UP: 0.6, // a box edge met in the air this far above the feet is stepped up onto (not in the plan)
@@ -348,6 +372,7 @@ export const GRIND = {
   // street rails (PLAN-v2: 1.5). Corrections C49: a 14 m rail at 12 m/s costs about 8 km/h and a 26 m rail about
   // 16 km/h on the flat (0.6 km/h a metre); 1.9 does that, and a rail down a 18 to 22 degree stair still holds speed
   STREET_FRICTION: 1.9,
+  KEEP: true, // feel pass S2: a clean leave of a park rail (not a street rail) gives back the speed at the lock; false: off
   WALL_LOCK_SIDE: 0.9, // a wall ride catches an airborne rider this far to the side (PLAN-v2 section 6, GRIND)
   HOP_ON_RANGE: 5, // m, or HOP_ON_TIME seconds of travel when that is further
   HOP_ON_TIME: 0.4,
@@ -419,7 +444,7 @@ export const JIB = {
   STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
   FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
   HALF_TIME: 1.5, // s at half, then nothing
-  SWITCH_UP_TIME: 0.36, // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
+  SWITCH_UP_TIME: simTime(0.36), // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
   SWITCH_UP_MIN_LEFT: 0.25, // s of rail: under this a switch-up is a pop off with a 180
   SWITCH_UP_COUNTED: 2,
   RAIL_MUL_STEP: 0.25,
@@ -509,12 +534,13 @@ export const STYLE = {
 const SET_DEG = Math.PI / 180;
 export const SET = {
   COMMIT: true, // false: no commitment, any flick any way (today)
+  // (feel pass G2: the tiers' rates are trick pace, written in real deg/s like TRICK's: simSpeed)
   // name, flick rate cap, hold (tucked) rate, most a hold may push it to (and corks' cap), most half turns, flips
   TIERS: [
-    { name: 'LATE', flick: 400 * SET_DEG, hold: 520 * SET_DEG, holdMax: 520 * SET_DEG, halves: 2, flips: 1, cork: false },
-    { name: 'POPPED', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 4, flips: 1, cork: true },
-    { name: 'SET', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 6, flips: 2, cork: true },
-    { name: 'WOUND', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 8, flips: 3, cork: true },
+    { name: 'LATE', flick: simSpeed(400 * SET_DEG), hold: simSpeed(520 * SET_DEG), holdMax: simSpeed(520 * SET_DEG), halves: 2, flips: 1, cork: false },
+    { name: 'POPPED', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 4, flips: 1, cork: true },
+    { name: 'SET', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 6, flips: 2, cork: true },
+    { name: 'WOUND', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 8, flips: 3, cork: true },
   ],
   DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
   TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
@@ -524,7 +550,7 @@ export const SET = {
   GRACE_K: 0.3,
   GRACE_MIN: 0.35,
   GRACE_MAX: 0.8,
-  CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
+  CHECK_RATE_MIN: simSpeed(360 * SET_DEG), // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
   ALLEY_MUL: 1.25, // pipe plan P2: a wall air's first spin that turns up the pipe first: named ALLEY-OOP, x this
   CAB_NAMES: true, // SW FS spins are named CAB
@@ -601,6 +627,10 @@ export const LANDFX = {
   HAPTIC: { STOMPED: [25], PERFECT: [10], CLEAN: [10], SKETCHY: [12, 40, 12] }, // ms (navigator.vibrate)
   RAIL_SCALE: 0.6,
   IN_A_ROW: 3, // STOMPED x3: the third STOMP in a row in one line
+  // feel pass L2: PERFECT and SKETCHY look different (render only). The speed readout flashes the landing's speed change
+  // against the take-off's, "+N km/h" in the skin's accent on a PERFECT (or a STOMP), "-N km/h" in red on a SKETCHY, for
+  // FLASH s; nothing on CLEAN. A SKETCHY landing sinks the camera SINK_SKETCHY x deeper
+  FLASH: 0.6, FLASH_SKETCHY: '#FF3B30', FLASH_MIN_KMH: 1, SINK_SKETCHY: 1.5,
 };
 
 // ---- The timing bar (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 1.5, stage R1): one bar per air at the top centre of
@@ -741,49 +771,53 @@ export const GESTURE = {
 };
 
 // ---- Tricks ----
+// Feel pass G2 (FEEL_PASS_PLAN.md): the world clock (SIM.WORLD_RATE) slows the sim to 0.8165 of real time, so every
+// trick rate, acceleration and duration here is written in REAL units and converted: a flicked spin still turns
+// 420 degrees a real second and an air 22% longer fits 22% more rotation. (The landing windows, LINK, BOOST and the
+// steering rates stay in sim units on purpose: they get 22% more forgiving for the thumb.)
 export const TRICK = {
-  SAFETY: 0.12,
-  HALF_TURN_TIME: 0.34,
-  SPIN_END_EARLY: 0.05,
-  SPIN_RATE_MIN: 360 * DEG,
-  SPIN_RATE_MAX: 640 * DEG,
-  SPIN_RATE_HOLD_MAX: 880 * DEG,
-  SPIN_RATE_RESCUE: 1000 * DEG,
+  SAFETY: simTime(0.12),
+  HALF_TURN_TIME: simTime(0.34),
+  SPIN_END_EARLY: simTime(0.05),
+  SPIN_RATE_MIN: simSpeed(360 * DEG),
+  SPIN_RATE_MAX: simSpeed(640 * DEG),
+  SPIN_RATE_HOLD_MAX: simSpeed(880 * DEG),
+  SPIN_RATE_RESCUE: simSpeed(1000 * DEG),
   SPIN_ADD_WITHIN: 60 * DEG,
   SPIN_MAX_HALVES: 8, // 1440
   SPIN_FLICK_MAX_HALVES: 4,
-  SHIFTY_BELOW: 0.2,
-  FLIP_MIN: 0.5,
-  FLIP_MAX: 1.1,
-  CORK_MIN_AIR: 0.45, // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
-  CORK_RATE_MAX: 880 * DEG, // a short cork may turn this fast
+  SHIFTY_BELOW: simTime(0.2),
+  FLIP_MIN: simTime(0.5),
+  FLIP_MAX: simTime(1.1),
+  CORK_MIN_AIR: simTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
+  CORK_RATE_MAX: simSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
-  GRAB_BLEND: 0.12,
-  GRAB_MIN: 0.1, // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
-  TWEAK_AFTER: 0.5,
-  SECOND_TRICK_MIN: 0.3,
-  SHIFTY_TIME: 0.42, // controls fix (was 0.3): out fast, held, back: a twist you can see
+  GRAB_BLEND: simTime(0.12),
+  GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
+  TWEAK_AFTER: simTime(0.5),
+  SECOND_TRICK_MIN: simTime(0.3),
+  SHIFTY_TIME: simTime(0.42), // controls fix (was 0.3): out fast, held, back: a twist you can see
   SHIFTY_AMP: 1.15, // rad of board twist at the shifty's peak (was 0.75)
   // controls fix, the chain: each flick trick takes at most a share of the air measured at the take-off, so the next
   // flick has room: CHAIN_SHARE of it, never under CHAIN_MIN or over CHAIN_MAX seconds (the hold still goes bigger).
   // A flick while a trick turns is buffered and starts the moment it ends; past HURRY_AT of its turn the current
   // trick hurries to finish within HURRY_TIME.
   CHAIN_SHARE: 0.3,
-  CHAIN_MIN: 0.55,
-  CHAIN_MAX: 1.2,
+  CHAIN_MIN: simTime(0.55),
+  CHAIN_MAX: simTime(1.2),
   HURRY_AT: 0.7,
-  HURRY_TIME: 0.1,
+  HURRY_TIME: simTime(0.1),
   // spin-speed fix: a turn's pace never jumps. It eases toward the rate it is asked for at SPIN_ACCEL (rad/s/s); a
   // trick that starts within CARRY_WITHIN s of one on the same axis begins at that one's pace; within CARRY_RESCUE s
   // of the landing the pace is the rate (the landing must finish the turn)
-  SPIN_ACCEL: 900 * DEG,
-  CARRY_WITHIN: 0.3,
-  CARRY_RESCUE: 0.3,
+  SPIN_ACCEL: simAccel(900 * DEG),
+  CARRY_WITHIN: simTime(0.3),
+  CARRY_RESCUE: simTime(0.3),
   RESIZE_PACE: 1.1, // a flick queued while a trick turns: the first ends sooner by dropping the half turns it could only fit faster than this x its pace
-  HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
-  HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
-  FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
-  AUTO_LEVEL: 0.22, // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
+  HOLD_SPIN_RATE: simSpeed(760 * DEG), // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
+  HOLD_FLIP_TIME: simTime(0.55), // and a held flip takes this long, so a second fits off K6 and the quarters
+  FLICK_HOLD_WINDOW: simTime(0.3), // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
+  AUTO_LEVEL: simTime(0.22), // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
   // active-reload plan A2 (3.3, owner decisions 6, 7, 9): the calm trick lifecycle. FILL: a flick trick is sized to
   // end where the descent starts (DESCENT before the landing; DESCENT_SHORT on airs under DESCENT_SHORT_BELOW) at
   // about FILL_RATE (the half turns that fit, rounded down; never under FILL_RATE_MIN or over the tier's cap); a
@@ -792,15 +826,15 @@ export const TRICK = {
   // director (CHAIN_SHARE, the late shifty, the flourish twist, the latch going bigger)
   FILL: true,
   // spin and flip pace (coin's pick: match Shredders, about 350 deg/s; the calm lifecycle only: FILL off keeps the old tiers)
-  PACE_FLICK: 420 * DEG, // a flicked spin or cork never turns faster than this (was the tier's 640)
-  PACE_HOLD: 500 * DEG, // a held one goes bigger no faster than this (was 760 to 880)
-  HOLD_FLIP_TIME_FILL: 0.9, // a held flip takes this long (was 0.55)
-  FILL_RATE: 360 * DEG,
-  FILL_RATE_MIN: 240 * DEG,
-  FILL_FLIP_MIN: 0.95, FILL_FLIP_MAX: 1.6, // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
-  DESCENT: 0.55, DESCENT_SHORT: 0.45, DESCENT_SHORT_BELOW: 1.2,
-  HOLD_RAMP: 3000 * DEG, // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
-  SHIFTY_MIN: 0.3, // s: a shifty is never squeezed under this; with less air than that, nothing
+  PACE_FLICK: simSpeed(420 * DEG), // a flicked spin or cork never turns faster than this (was the tier's 640)
+  PACE_HOLD: simSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
+  HOLD_FLIP_TIME_FILL: simTime(0.9), // a held flip takes this long (was 0.55)
+  FILL_RATE: simSpeed(360 * DEG),
+  FILL_RATE_MIN: simSpeed(240 * DEG),
+  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
+  HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
+  SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
   // one rotation at a time (owner feedback): while a spin, cork, rodeo or flip turns, a flick on the other axis (up or
   // down against a spin; sideways or diagonal against a flip) never changes it: no re-size, no hurry. It waits
   // (AXIS_BUFFER) only when the rotation's own end leaves room for it before the descent, and then starts AXIS_GAP s
@@ -808,7 +842,7 @@ export const TRICK = {
   // false: the A2 director (the first re-sizes to half of what is left and hurries, the other starts the same step)
   ONE_AXIS: true,
   AXIS_BUFFER: true,
-  AXIS_GAP: 0.1, // s between the end of one rotation and the start of one on the other axis
+  AXIS_GAP: simTime(0.1), // s between the end of one rotation and the start of one on the other axis
 };
 
 // ---- Throw and Hold (PLAN-popular-tricks): right thumb throws, left thumb holds, in the air ----
@@ -909,6 +943,11 @@ export const CAMERA = {
   RIDE: { dist: 5.2, height: 2.3, swing: 0 },
   AIR: { dist: 6.8, height: 3.1, swing: 0, toLanding: 0.25 }, // toLanding was 0.35 (smooth trick animation, stage 4)
   RAIL: { dist: 6.4, height: 3.0, swing: 25 * DEG, ahead: 8 },
+  // feel pass R2 (fun-research/FEEL_PASS_PLAN.md R2): a rail ahead within TIME s of travel (the view's railAhead,
+  // src/sim/railAhead.js) swings the view SWING toward the open side, raises it RISE m and moves the aim AIM of the way
+  // toward the rail's first metres, so the rail is beside the rider and not behind them. Eased with HL, held HOLD s
+  // after the rail is lost; the rail pose takes over at the lock. null: off
+  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3 },
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,
@@ -1412,6 +1451,27 @@ export const OBJECTS = {
   GOLD: { MUL: 2.5, SEP_MIN: 2.7, SEP_MIN_ARC: 2.4, MAGNET: 0.6, HOLE: 1.5, METER: 0.1 },
 };
 
+// The target layer (fun-research/TARGET_LAYER_PLAN.md v2, section 2.2): token arcs on the other maps, named gaps
+// with a guide, hidden targets and thread-through lines. The data is in src/park/targets/; the sensors in
+// src/sim/targets.js; the looks in src/render/targets.js.
+// ARC: an arc's 5 tokens SPACING m apart (3.2 on a flight of 26 m or more, 2.8 from 20 m, 2.4 under), each H_MIN to
+//   H_MAX m over the snow, between FRAC of the flight; two arcs on one line LINE_APART m apart (or a kicker between),
+//   at most PER_MIN_MAX arcs a minute on a line ride (the Yard's densest lane has 1.53).
+// GAP_GUIDE: the dashed guide of a named gap shows to a rider within SHOW_FROM m of the lip, LANE m of the kicker's
+//   axis and CONE degrees of its heading: DASHES dashes on a parabola from the lip to the landing mark, its apex
+//   APEX_K x the span over the chord (APEX_MIN to APEX_MAX m); a ring of chevrons MARK_R m round the mark and a flag
+//   FLAG_H m tall by the lip. SIDE: a `reach` gap's landing within SIDE m of the kicker's axis.
+// HIDDEN: found within R m in plan (and 3 m in height); FIRST points the first time ever, AGAIN on a later run (once
+//   a run); at least OFF_ROUTE m from every run line.
+// LINE: a gate step pays GATE + GATE_SET x (n - 1), the whole line CLEAN + PER_STEP x its steps; a gate counts
+//   crossed at most MAX_ABOVE m over the snow.
+export const TARGETS = {
+  ARC: { N: 5, SPACING: [2.4, 3.2], H_MIN: 3.5, H_MAX: 25, FRAC: [0.15, 0.8], LINE_APART: 250, PER_MIN_MAX: 1.6 },
+  GAP_GUIDE: { SHOW_FROM: 70, LANE: 6, CONE: 40, DASHES: 14, APEX_K: 0.25, APEX_MIN: 4, APEX_MAX: 20, MARK_R: 5, FLAG_H: 4, SIDE: 10, FADE: 1 },
+  HIDDEN: { R: 2.5, DY: 3, FIRST: 2000, AGAIN: 200, OFF_ROUTE: 28 },
+  LINE: { GATE: 150, GATE_SET: 50, CLEAN: 500, PER_STEP: 100, MAX_ABOVE: 15 },
+};
+
 // Transfers (junkyard-proto/v2-natural/FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 4.2 rule T7, stage N3): an air off a
 // kicker, a lip, a roof or a quarter that lands straight on a rail (not a hop-on, not rail to rail). Scored in
 // src/sim/score.js as POINTS x (1 + air / AIR_DIV), family `jib`; a PERFECT POP onto a rail whose `transfer.tier` is
@@ -1581,8 +1641,10 @@ export const POSEANIM = {
 };
 
 // Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.
+// The game's speeds are mapped into ours through gravity, as the Glacier's design speeds are (layout/real/adapt.js: GRAVITY 15 ours vs 10 real, SPEED_FACTOR sqrt(1.5))
+const SLED_REAL_V = Math.sqrt(15 / 10);
 export const SLED = {
-  START_MAX_SPEED: 16.667, // m/s; real MAX_RIDER_SPEED_TO_START (confirmed)
+  START_MAX_SPEED: 16.667 * SLED_REAL_V, // m/s (20.4); real MAX_RIDER_SPEED_TO_START 16.667 (confirmed), mapped
   FLAT_MAX_DOWN: 8,        // degrees: mean slope along the heading over the next 20 m no steeper downhill than this (ours)
   CLEAR_AHEAD: 15, CLEAR_CONE: 30, // m, degrees either side: no rail entry, kicker foot, solid, tree, pole or fence in it (ours)
   CLEAR_ROUND: 6,          // m all round (ours)
@@ -1591,7 +1653,7 @@ export const SLED = {
   INTRO_TIME: 0.75,        // s for the sled to pass the rider (video: 1.75 to about 2.5 s)
   GRAB_TIME: 0.5,          // s; real GrabAnimationTime (confirmed)
   ROPE: 7, ROPE_MIN: 5, ROPE_MAX: 9, // m (video estimate; real values not extracted)
-  SPEED: 22, SPEED_MIN: 16, SPEED_MAX: 25, // m/s: normal, thumb held down; 25 = real RiderMaxSpeed (confirmed), 22 and 16 are guesses
+  SPEED: 22, SPEED_MIN: 16, SPEED_MAX: 25 * SLED_REAL_V, // m/s: normal, thumb held down, cap (30.6); 25 = real RiderMaxSpeed (confirmed), mapped; 22 and 16 are our own (fitted in our units, not mapped)
   ACCEL: 6,                // m/s^2 (guess: at speed about 2 s after the grab, as in the video)
   RIDER_INERTIA: 0.33,     // s, rider speed follows the sled's (real RiderInertia, confirmed value, meaning assumed)
   LATERAL: 2.0, LATERAL_RATE: 2.0, // m swing either side (real LateralFreedom, confirmed), m/s

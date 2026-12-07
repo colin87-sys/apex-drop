@@ -30,7 +30,8 @@ const call = (r) => { r.step(DT, { sled: true }); };
 
 test('SL1: offered where it should be, refused where it should not', () => {
   const r = atMark(1, 10); assert.equal(r.sled.reason, SLED_WHY.READY, 'at the tow-start mark at 10 m/s'); assert.ok(r.sled.ready);
-  const fast = atMark(1, 17.5); assert.equal(fast.sled.reason, SLED_WHY.FAST, 'at 17.5 m/s');
+  const fast = atMark(2, SLED.START_MAX_SPEED + 1); // (mark 2: at 21 m/s the shelf's rollers at marks 0 and 1 throw the rider into the air)
+  assert.equal(fast.sled.reason, SLED_WHY.FAST, 'just over START_MAX_SPEED (16.667 real, mapped to 20.4)');
   const steep = atMark(8, 10); assert.equal(steep.sled.reason, SLED_WHY.STEEP, 'on the cornice face');
   // on LJ14's run
   const k = L.KICKERS.find((q) => q.id === 'LJ14'), hd = k.rot * Math.PI / 180;

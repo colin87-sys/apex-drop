@@ -5,10 +5,12 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER, DEFLECT } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER, DEFLECT, TARGETS } from '../config.js';
 import { laneAt, zoneAt } from '../park/zones.js';
 import { NAT_BY_ID, NAT_NAME } from '../park/natural.js';
-import { QUARTERS, SPINES, KICKERS, RAILS } from '../park/layout.js';
+import { QUARTERS, SPINES, KICKERS, RAILS, PARAMS } from '../park/layout.js';
+// the finish card's medal thresholds: a map's own (PARAMS.medals, 540 INDY) or the shared ones (config MEDALS, set on map 1's main run)
+const MEDAL_AT = PARAMS?.medals || MEDALS;
 
 // Transfers (stage N3): every rail by id, for its transfer banner and tier; wall rides are not transfer targets
 const RAIL_BY_ID = new Map(RAILS.map((q) => [q.id, q]));
@@ -79,7 +81,7 @@ export function createScore() {
     run: newRun(),
   };
   // air plan S1: the run's numbers for the finish card (best entry, tricks and names, the peak multiplier, what was used)
-  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {}, best: null, tricks: 0, names: new Set(), peak: 1, used: {}, hits: 0 }; }
+  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {}, best: null, tricks: 0, names: new Set(), peak: 1, used: {}, hits: 0, arcs: new Set(), found: new Set() }; }
   const TRICK_FAMILIES = new Set(['spin', 'flip', 'grab', 'rail', 'ground', 'wall']);
   /** Air plan S1: the one multiplier the HUD shows, the line multiplier times the LINK, to the nearest half. */
   const shownMul = () => Math.round(multiplier() * linkMul() * 2) / 2;
@@ -434,6 +436,7 @@ export function createScore() {
         break;
       case 'spray': addObject('SPRAYED', OBJECTS.SPRAYED); break;
       case 'scrap':
+        if (e.n === e.of) { s.run.arcs.add(e.id); s.out.push({ type: 'arc', id: e.id }); } // (target layer 2.3: the save's "arc done once")
         if (e.gold) {
           addObject('GOLD SCRAP', Math.round(OBJECTS.SCRAP * OBJECTS.GOLD.MUL), 'gap');
           if (e.n === e.of) goldLine(e, OBJECTS.SCRAP_LINE);
@@ -441,6 +444,17 @@ export function createScore() {
         }
         addObject('SCRAP', OBJECTS.SCRAP);
         if (e.n === e.of) addObject('SCRAP LINE', OBJECTS.SCRAP_LINE);
+        break;
+      // the target layer (sim/targets.js, TARGET_LAYER_PLAN.md 2.5 and 2.6), family `gap`
+      case 'hidden':
+        addObject(`FOUND: ${(e.name || '').toUpperCase()}`, e.first ? TARGETS.HIDDEN.FIRST : TARGETS.HIDDEN.AGAIN, 'gap');
+        s.run.found.add(e.id);
+        s.out.push({ type: 'hidden', id: e.id, label: `FOUND: ${(e.name || '').toUpperCase()}`, first: !!e.first });
+        break;
+      case 'line-step': addObject('THREAD', TARGETS.LINE.GATE + TARGETS.LINE.GATE_SET * ((e.n || 1) - 1), 'other', `LINE:${e.id}:${e.n}`); break;
+      case 'line-run':
+        addObject(e.label || 'THREAD LINE', TARGETS.LINE.CLEAN + TARGETS.LINE.PER_STEP * e.of, 'gap');
+        s.out.push({ type: 'slalom', label: `${e.label || 'THREAD LINE'} ${e.of}/${e.of}` });
         break;
       case 'roof':
         add('ROOF RIDE', 'other', SCORE.ROOF_RIDE);
@@ -514,7 +528,7 @@ export function createScore() {
    *  line multiplier (where they were scored). */
   s.finishCard = () => {
     const t = s.run.banked + lineTotal();
-    const medal = (MEDALS.find(([, at]) => t >= at) || [null])[0];
+    const medal = (MEDAL_AT.find(([, at]) => t >= at) || [null])[0];
     const lanes = s.run.lanes, top = Object.keys(lanes).reduce((a, b) => (lanes[b] > lanes[a] ? b : a), 'main');
     const best = Math.max(s.run.bestLine, lineTotal());
     const R = s.run;
@@ -525,13 +539,13 @@ export function createScore() {
           : !R.used.ground ? 'NO MANUALS THIS RUN: SLIDE DOWN AND KEEP ON THE SNOW'
             : R.names.size < 6 ? 'NEW TRICKS RAISE THE MULTIPLIER: MIX THEM UP' : null;
     return { total: t, medal, lane: top, bestLine: best, bestLane: best > s.run.bestLine ? (s.lane || 'main') : s.run.bestLane, lanes: { ...lanes }, tags: { ...s.run.tags },
-      bestEntry: R.best ? { ...R.best } : null, tricks: R.tricks, different: R.names.size, peak: R.peak, tip, hits: R.hits };
+      bestEntry: R.best ? { ...R.best } : null, tricks: R.tricks, different: R.names.size, peak: R.peak, tip, hits: R.hits, arcs: R.arcs.size, found: R.found.size };
   };
   /** Air plan S1: the run so far (banked plus the open line). */
   s.runTotal = () => s.run.banked + lineTotal();
   /** Air plan S1: the next medal and the share of the way to it from the one below: { medal, k } (null past GOLD). */
   s.pace = () => {
-    const t = s.runTotal(), up = [...MEDALS].reverse(); // BRONZE, SILVER, GOLD
+    const t = s.runTotal(), up = [...MEDAL_AT].reverse(); // BRONZE, SILVER, GOLD
     for (let i = 0; i < up.length; i++) if (t < up[i][1]) { const lo = i ? up[i - 1][1] : 0; return { medal: up[i][0], k: (t - lo) / (up[i][1] - lo) }; }
     return null;
   };

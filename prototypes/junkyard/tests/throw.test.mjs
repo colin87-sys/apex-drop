@@ -6,18 +6,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTricks, stickGrab } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
-import { CONTROLS, TRICK } from '../src/config.js';
+import { CONTROLS, TRICK, SIM, simTime } from '../src/config.js';
 
 const DT = 1 / 120, DEG = Math.PI / 180;
 
 /** Run `fn` with CONTROLS.PACE set to `pace`, restored after. */
 const atPace = (pace, fn) => { const was = CONTROLS.PACE; CONTROLS.PACE = pace; try { return fn(); } finally { CONTROLS.PACE = was; } };
 
+// The world clock (feel pass G1, SIM.WORLD_RATE): the trick pace is set in real seconds (feel pass G2), so every air,
+// script time and rate in this file is in REAL seconds, the air the player lives through; run() and peak() convert to
+// the sim's own (simTime) and report rates in real degrees a second. The tests were written when the two were one.
+
 /**
- * One air of T s on a throwing rider. `script` entries at air time `at`: { dir } a flick, { wind: 'yaw' | 'pitch' },
+ * One air of T real s on a throwing rider. `script` entries at air time `at`: { dir } a flick, { wind: 'yaw' | 'pitch' },
  * { grab: stick } a grabLatch({ stick }), { release: true }, { after: 'trick-done', dir } a flick when the first trick is done.
  */
-function run(T, script, { sw = false, throwOn = true } = {}) {
+function run(Treal, script, { sw = false, throwOn = true } = {}) {
+  const T = simTime(Treal);
+  script = script.map((s) => (s.at != null ? { ...s, at: simTime(s.at) } : s));
   const r = { time: 0, airTime: 0, switch: sw };
   const ev = [];
   const tr = createTricks(r, (e) => ev.push({ t: r.airTime, ...e }));
@@ -175,7 +181,8 @@ test('throw, sandbox pace: a wound spin fits more: BS 720 or more on a 2.0 s air
 }));
 
 test('throw, sandbox pace: the spin turns at the sandbox rate (about 720 deg/s wound) and flips faster', () => {
-  const peak = (pace, script, T, key) => atPace(pace, () => {
+  const peak = (pace, script0, Treal, key) => atPace(pace, () => {
+    const T = simTime(Treal), script = script0.map((s) => ({ ...s, at: simTime(s.at) }));
     const r = { time: 0, airTime: 0, switch: false };
     const tr = createTricks(r, () => {});
     tr.takeoff(null); tr.setAir(T); tr.state.throw = true;
@@ -185,7 +192,7 @@ test('throw, sandbox pace: the spin turns at the sandbox rate (about 720 deg/s w
       for (const s of todo) if (!s.fired && r.airTime >= s.at - 1e-9) { s.fired = true; if (s.dir) tr.flick(s.dir, T - r.airTime, {}); else tr.wind(s.wind, T - r.airTime); }
       tr.step(DT, { left: T - r.airTime });
       r.time += DT; r.airTime += DT;
-      mx = Math.max(mx, Math.abs(tr.state[key] - last) / DT / DEG); last = tr.state[key];
+      mx = Math.max(mx, (Math.abs(tr.state[key] - last) / DT / DEG) * SIM.WORLD_RATE); last = tr.state[key]; // real deg/s
     }
     return mx;
   });
