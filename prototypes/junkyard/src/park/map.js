@@ -1,8 +1,8 @@
-// Map selection. Junkyard Jam has three maps: 'junkyard' (the default), 'glacier' and 'indy540' (540 INDY). The id is resolved once at load
+// Map selection. Junkyard Jam has four maps: 'junkyard' (the default), 'glacier', 'indy540' (540 INDY) and 'frozenwood' (FROZEN WOOD). The id is resolved once at load
 // (every park module caches its data at import), so changing maps reloads the page.
 // Precedence: env JJ_MAP (Node tests and tools) or globalThis.JJ_MAP, then a worker name 'jj-map:<id>' (the tile
 // worker has no page URL and no storage), then ?map=<id> (also written to storage), then storage, then 'junkyard'.
-export const MAPS = ['junkyard', 'glacier', 'indy540'];
+export const MAPS = ['junkyard', 'glacier', 'indy540', 'frozenwood'];
 export const MAP_LABEL = { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD' };
 export const labelOf = (id) => MAP_LABEL[id] || String(id).toUpperCase();
 /** The map menu's card for each map (src/ui/mapMenu.js): a one-line description and an accent. A map without a row still gets a card (its label, a rotating accent). */
@@ -70,6 +70,6 @@ export function setMapAndReload(id) {
     location.reload();
   } catch (e) { location.reload(); }
 }
-/** The next map in MAPS (wrapping): the map chip cycles junkyard > glacier > 540 INDY > junkyard. */
+/** The next map in MAPS (wrapping): the map chip cycles junkyard > glacier > 540 INDY > frozen wood > junkyard. */
 export const NEXT_MAP = (id) => MAPS[(MAPS.indexOf(id) + 1) % MAPS.length];
 export const OTHER_MAP = NEXT_MAP; // kept for the old name

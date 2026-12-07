@@ -11,7 +11,7 @@
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
 // E4 (540 INDY): 'obb' { c, ax, half } (an oriented box) and 'hull' { planes, tv, n } (a convex hull), see sim/convex.js; a sphere is a capsule with a = b.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES, SOLIDS3D, SOFTS } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES, SOLIDS3D, SOFTS, PARAMS } from './layout.js';
 import { makePoly, polyQuery, planPolygon, obbCorners } from '../sim/convex.js';
 import { groundAt, poleSpan } from './terrain.js';
 import { rockTop } from './scatter.js';
@@ -217,17 +217,27 @@ for (const c of out) {
 export const COLLIDERS = out;
 
 const STRIP = 16, PAD = 3; // m: a strip holds every collider within PAD of it
-const strips = new Map();
-for (const c of out) {
-  for (let i = Math.floor((c.aabb.z0 - PAD) / STRIP); i <= Math.floor((c.aabb.z1 + PAD) / STRIP); i++) {
-    if (!strips.has(i)) strips.set(i, []);
-    strips.get(i).push(c);
+// PARAMS.bin2d (a real map with thousands of colliders spread across the width: Frozen Wood): square cells of that many metres in (px, pz) instead of strips of pz. The other maps have none.
+const CELL = PARAMS?.bin2d || 0;
+const cellKey = (ix, iz) => ix * 4096 + iz; // |ix|, |iz| < 2048 cells
+function binInto(map, aabb, item) {
+  if (CELL) {
+    for (let i = Math.floor((aabb.x0 - PAD) / CELL); i <= Math.floor((aabb.x1 + PAD) / CELL); i++) for (let j = Math.floor((aabb.z0 - PAD) / CELL); j <= Math.floor((aabb.z1 + PAD) / CELL); j++) {
+      const k = cellKey(i, j); if (!map.has(k)) map.set(k, []); map.get(k).push(item);
+    }
+    return;
+  }
+  for (let i = Math.floor((aabb.z0 - PAD) / STRIP); i <= Math.floor((aabb.z1 + PAD) / STRIP); i++) {
+    if (!map.has(i)) map.set(i, []);
+    map.get(i).push(item);
   }
 }
+const strips = new Map();
+for (const c of out) binInto(strips, c.aabb, c);
 const NONE = [];
-/** The colliders that may be within PAD m of (x, z) (their strip of pz; x is filtered by the caller's test). */
+/** The colliders that may be within PAD m of (x, z) (their strip of pz, or on a map with bin2d their cell; x is filtered by the caller's test on the strips). */
 export function collidersNear(x, z) {
-  return strips.get(Math.floor(z / STRIP)) || NONE;
+  return CELL ? (strips.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE) : (strips.get(Math.floor(z / STRIP)) || NONE);
 }
 
 // ---- physics audit C3: on the snow, the solid objects that stand on it are walls with no top ----
@@ -272,12 +282,9 @@ for (const o of CEILINGS) { // E6 (540 INDY): a plane over a plan triangle: a wa
   if (poly.length >= 3) GROUND_WALLS.push({ id: o.id, kind: 'poly', px0: a3.x0, px1: a3.x1, pz0: a3.z0, pz1: a3.z1, y0: a3.y0, y1: a3.y1, thick: 'wall', mat: 'rock', poly: makePoly(poly), ceil: o.extra.ceil });
 }
 const wallStrips = new Map();
-for (const w of GROUND_WALLS) for (let i = Math.floor((w.pz0 - PAD) / STRIP); i <= Math.floor((w.pz1 + PAD) / STRIP); i++) {
-  if (!wallStrips.has(i)) wallStrips.set(i, []);
-  wallStrips.get(i).push(w);
-}
-/** The ground walls that may be within PAD m of z (a pz strip). */
-export const wallsNear = (z) => wallStrips.get(Math.floor(z / STRIP)) || NONE;
+for (const w of GROUND_WALLS) binInto(wallStrips, { x0: w.px0, x1: w.px1, z0: w.pz0, z1: w.pz1 }, w);
+/** The ground walls that may be within PAD m of z (a pz strip; on a map with bin2d, of the cell of (x, z)). */
+export const wallsNear = (z, x) => (CELL ? (wallStrips.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) || NONE) : (wallStrips.get(Math.floor(z / STRIP)) || NONE));
 /** Distance in plan from (x, z) to a wall (0 inside a square), and the outward normal. */
 const _pq = { d: 0, nx: 0, nz: 0 };
 export function wallDist(w, x, z) {
@@ -302,7 +309,7 @@ export function wallSpan(w, x, z) {
 }
 /** The ground wall a body standing at (x, footY, z) is inside, or null. */
 export function wallAt(x, z, footY) {
-  for (const w of wallsNear(z)) {
+  for (const w of wallsNear(z, x)) {
     if (w.ceil) continue; // (a roof's underside is met by rider.js wallInReach only)
     if (x < w.px0 || x > w.px1 || z < w.pz0 || z > w.pz1) continue;
     const [y0, y1] = wallSpan(w, x, z);

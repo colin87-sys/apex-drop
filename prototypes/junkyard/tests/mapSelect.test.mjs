@@ -11,7 +11,7 @@ const store = (init) => {
 test('M1: nothing given resolves to junkyard', () => {
   assert.equal(resolveMap({}), 'junkyard');
   assert.equal(resolveMap(), 'junkyard');
-  assert.deepEqual(MAPS, ['junkyard', 'glacier', 'indy540']);
+  assert.deepEqual(MAPS, ['junkyard', 'glacier', 'indy540', 'frozenwood']);
 });
 test('M2: env wins over everything', () => {
   assert.equal(resolveMap({ env: 'glacier', workerName: 'jj-map:junkyard', search: '?map=junkyard', storage: store('junkyard') }), 'glacier');
@@ -90,8 +90,8 @@ test('M8: indy540 resolves from env, worker name, ?map=, #map-indy540 and storag
   assert.equal(resolveMap({ hash: '#indy540' }), 'indy540');
   assert.equal(resolveMap({ storage: store('indy540') }), 'indy540');
 });
-test('M8: the chip cycles junkyard > glacier > indy540 > junkyard and labels read 540 INDY', () => {
-  assert.equal(NEXT_MAP('junkyard'), 'glacier'); assert.equal(NEXT_MAP('glacier'), 'indy540'); assert.equal(NEXT_MAP('indy540'), 'junkyard');
+test('M8: the chip cycles junkyard > glacier > indy540 > frozenwood > junkyard and labels read 540 INDY', () => {
+  assert.equal(NEXT_MAP('junkyard'), 'glacier'); assert.equal(NEXT_MAP('glacier'), 'indy540'); assert.equal(NEXT_MAP('indy540'), 'frozenwood'); assert.equal(NEXT_MAP('frozenwood'), 'junkyard');
   assert.equal(OTHER_MAP, NEXT_MAP);
   assert.deepEqual(MAP_LABEL, { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD' });
   assert.equal(labelOf('indy540'), '540 INDY');
@@ -108,4 +108,25 @@ test('M8: a 540 best is stored in save.maps.indy540 and leaves the others unchan
   const again = loadSave(st);
   assert.equal(again.maps.indy540.best, 12000); assert.deepEqual(again.maps.indy540.tags, ['T1']);
   assert.equal(recordBest(again, 'indy540', 5), false);
+});
+
+// ---- M9: the fourth map, frozenwood (FROZEN WOOD) ----
+test('M9: frozenwood resolves from env, worker name, ?map=, #map-frozenwood and storage', () => {
+  assert.equal(resolveMap({ env: 'frozenwood', search: '?map=glacier' }), 'frozenwood');
+  assert.equal(resolveMap({ workerName: 'jj-map:frozenwood' }), 'frozenwood');
+  const s = store(null);
+  assert.equal(resolveMap({ search: '?map=frozenwood', storage: s }), 'frozenwood');
+  assert.equal(s.m.get(MAP_KEY), 'frozenwood');
+  assert.equal(resolveMap({ hash: '#map-frozenwood' }), 'frozenwood');
+  assert.equal(resolveMap({ hash: '#frozenwood' }), 'frozenwood');
+  assert.equal(resolveMap({ storage: store('frozenwood') }), 'frozenwood');
+  assert.equal(labelOf('frozenwood'), 'FROZEN WOOD');
+});
+test('M9: a Frozen Wood best is stored in save.maps.frozenwood and leaves the other maps unchanged', () => {
+  const save = { best: 4200, maps: { glacier: { best: 9000, spots: [], tags: [] }, indy540: { best: 7000, spots: [], tags: [] } } };
+  assert.equal(recordBest(save, 'frozenwood', 15000), true);
+  assert.equal(save.best, 4200); assert.equal(save.maps.glacier.best, 9000); assert.equal(save.maps.indy540.best, 7000); assert.equal(save.maps.frozenwood.best, 15000);
+  progressOf(save, 'frozenwood').tags.push('T1');
+  assert.deepEqual(save.maps.indy540.tags, []);
+  assert.equal(recordBest(save, 'frozenwood', 5), false);
 });

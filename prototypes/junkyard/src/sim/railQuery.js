@@ -4,6 +4,7 @@ import { RAIL_PATHS, railPointAt } from '../park/rails.js';
 import { TOW_LINES } from '../park/zones.js';
 import { groundAt } from '../park/terrain.js';
 import { AIR, GRIND } from '../config.js';
+import { PARAMS } from '../park/layout.js';
 import { hyp } from './hyp.js';
 
 // How far the riding surface sits above the path line (pipes are described by their top already).
@@ -31,7 +32,7 @@ export const RAILS_Q = RAIL_PATHS.map((p) => {
     feet: feetOffset(r), length: p.length, spans: p.spans || null, // E3: the arc-length ranges not under the ground (null: the whole rail)
     // how far to the side an airborne rider is caught: wide bodies (pipes, booms) catch from their whole top
     // (a wall ride is wide and forgiving: GRIND.WALL_LOCK_SIDE)
-    lockSide: Math.max(AIR.RAIL_LOCK_SIDE, r.flatTop ? r.flatTop / 2 : 0, r.shape === 'pipe' || r.shape === 'boom' ? (r.d || 0) / 2 + 0.1 : 0, r.shape === 'wall' ? GRIND.WALL_LOCK_SIDE : 0),
+    lockSide: Math.max(AIR.RAIL_LOCK_SIDE, PARAMS?.rail?.lockSide ?? 0, r.flatTop ? r.flatTop / 2 : 0, r.shape === 'pipe' || r.shape === 'boom' ? (r.d || 0) / 2 + 0.1 : 0, r.shape === 'wall' ? GRIND.WALL_LOCK_SIDE : 0),
     material: r.shape === 'pipe' ? (r.material || 'concrete') : r.shape === 'ledge' ? 'concrete' : 'steel',
     x0: x0 - 2, x1: x1 + 2, z0: z0 - 2, z1: z1 + 2,
   };
