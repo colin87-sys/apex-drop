@@ -20,7 +20,7 @@ const { shapeOf, frameOf } = await import('../../src/park/layout/glacier/stampSh
 const { signedDistToLine } = await import('../../src/park/layout/glacier/glade.js');
 const OUT = new URL('../../src/park/layout/glacier/data/stamps.real.js', import.meta.url);
 const DEG = Math.PI / 180, PI = Math.PI;
-export const RULE = { gap: 48, grid: { row: 30, col: 17 }, lanes: [0, -24, 24, -48, 48, -72, 72], seamZ: 1140, seamX: -350, seam: 16, window: { x0: -560, x1: -236, z0: 800, z1: 1250 }, edge: 14, tow: 10, towZ: 1008, landMean: 15, landMin: 11, landMean2: 12.5, landMin2: 10, landNet: 13, approachMean: 8, approach2: 6.5, maxSlope: 44, vPoint: 6, gladeMax: 16, wall: 3, sideMax: 14, seed: +(process.env.JJ_STAMP_SEED || 4) };
+export const RULE = { gap: 48, gap2: 38, grid: { row: 30, col: 17 }, lanes: [0, -24, 24, -48, 48, -72, 72], seamZ: 1140, seamX: -350, seam: 16, window: { x0: -560, x1: -236, z0: 800, z1: 1250 }, edge: 14, tow: 10, towZ: 1008, landMean: 15, landMin: 11, landMean2: 12.5, landMin2: 10, landNet: 13, approachMean: 8, approach2: 6.5, domeLand: 12, domeLand2: 11, maxSlope: 44, vPoint: 6, gladeMax: 16, wall: 3, sideMax: 14, realBefore: 14, realAfter: 22, realSide: 5, seed: +(process.env.JJ_STAMP_SEED || 13) };
 const V = VIDEO_LINE.pts;
 
 function mulberry32(a) { return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -64,12 +64,16 @@ function hitsOf(rec, nextId) {
 }
 
 let LEVEL = 0; // 1: the second gap-fill rounds take a landing that falls 12.5 degrees on average (not the 15 of the first ones)
+/** A real natural hit's take-off and landing strip (16 m before its lip to 24 m after, its length plus 6 m each side): an invented shape keeps off it (the real hits' own airs, N3 and N4, stay as measured). */
+const REAL = NATURAL.map((n) => { const r = n.rot * DEG, a = n.lip[0], b = n.lip[n.lip.length - 1], mid = n.lip[n.lip.length >> 1]; return { mx: mid[0], mz: mid[1], fx: Math.sin(r), fz: Math.cos(r), hw: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + RULE.realSide }; });
+const onRealStrip = (x, z) => { for (const q of REAL) { const dx = x - q.mx, dz = z - q.mz; if (dx > 45 || dx < -45 || dz > 45 || dz < -45) continue; const al = dx * q.fx + dz * q.fz, la = dx * q.fz - dz * q.fx; if (al > -RULE.realBefore && al < RULE.realAfter && Math.abs(la) < q.hw) return true; } return false; };
 /** Is a proposed stamp acceptable? Returns null or a reason string. */
 export function check(rec, owner = rec.id) {
   const S = shapeOf(rec), f = frameOf(rec), r = rec.rot * DEG, pad = S.pad || 0;
   const foot = footPoints(rec, 1.5);
   for (const [x, z] of foot) {
     if (!inWindow(x, z)) return 'window';
+    if (onRealStrip(x, z)) return 'real hit';
     if (!inRegion(x, z, RULE.edge)) return 'region';
     if (!isBackcountry(x, z)) return 'features';
     if (slopeDeg(x, z) > RULE.maxSlope) return 'steep';
@@ -98,6 +102,12 @@ export function check(rec, owner = rec.id) {
     let a = 0, an = 0;
     for (let s = Math.max(S.s0 - 12, -16); s <= -1; s += 2) { a += alongSlope(rec.c[0] + s * f.fx + t * f.lx, rec.c[1] + s * f.fz + t * f.lz, r); an++; }
     if (an && a / an < (LEVEL ? RULE.approach2 : RULE.approachMean)) return 'approach';
+  }
+  // a pillow stack: every dome's own landing (the terrain 1.5 to 12 m below it) falls too, not just the foot of the stack
+  if (rec.kind === 'pillow') for (const d of rec.p.domes) {
+    let sum = 0, n = 0;
+    for (let q = d.s + 1.5; q <= d.s + 12; q += 1.5) { sum += alongSlope(rec.c[0] + q * f.fx + d.t * f.lx, rec.c[1] + q * f.fz + d.t * f.lz, r); n++; }
+    if (sum / n < (LEVEL ? RULE.domeLand2 : RULE.domeLand)) return 'dome landing';
   }
   // the surface (terrain plus the stamp) along the centre line past the lip: no flat landing: every 3 m window from the lip to the end of the shape falls >= 13 degrees... except inside a pillow stack or a whoop field
   if (rec.kind === 'windlip' || rec.kind === 'sidehit' || rec.kind === 'ledge') {
@@ -246,7 +256,7 @@ export function laneGaps(off, segs, z0 = W0.z0, z1 = W0.z1) {
   if (run) gaps.push(run);
   return gaps; // each run: { start, ev: [[x, z]...] (event points) } ; the caller derives stretches
 }
-function pass2(maxPass = 5) {
+function pass2(maxPass = 5, GAP = RULE.gap) {
   for (let pass = 0; pass < maxPass; pass++) {
     const segs = hitSegs();
     let added = 0;
@@ -268,7 +278,7 @@ function pass2(maxPass = 5) {
         if (id && id !== id0) { id0 = id; startIdx = i; streak = 0; continue; }
         if (!id) id0 = null;
         streak = (i - startIdx) * 1.5;
-        if (streak > RULE.gap) {
+        if (streak > GAP) {
           // the middle of the stretch
           const order = FALLBACK.filter((k) => k !== 'ledge');
           let placed = false;
@@ -315,7 +325,7 @@ export function staticGaps(z0 = 976, z1 = 1170, offs = [-100, -75, -50, -25, 0, 
 }
 export function build() {
   pass0(); passSide(); pass1(); const n1 = STAMPS.length;
-  pass2(); LEVEL = 1; pass2(); LEVEL = 0;
+  pass2(); LEVEL = 1; pass2(); pass2(4, RULE.gap2); LEVEL = 0;
   return { STAMPS, n1 };
 }
 function summary() {
