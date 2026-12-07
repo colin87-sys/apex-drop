@@ -212,7 +212,16 @@ export const PAGES_THROW = [
     ['KEEP IT DOWN 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD, a tweaked MUTE a JAPAN)'],
     ['KEEP THE CROUCH THUMB DOWN AND TAP WITH THE OTHER', 'a thumb that lifts at the lip loses the crouch'],
   ] },
-  PAGES[2], PAGES[3],
+  { tag: 'ON A RAIL', list: [
+    ['LEFT THUMB: SLIDE IT', 'pick the slide: lean left or right, drag up or down (a quick side swipe leans too, it never hops you off)'],
+    ['CHANGE SLIDES', 'each new one scores: RAIL x1.25, x1.5, x1.75'],
+    ['RIGHT THUMB: FLICK LEFT OR RIGHT', 'spin on the rail: 180 a flick, flick again for a 360'],
+    ['FLICK DOWN', 'switch-up'],
+    ['TAP OR FLICK UP', 'pop off (in the gold zone: PERFECT)'],
+    ['RIGHT THUMB: FLICK SIDEWAYS IN THE GOLD ZONE', 'spin off: SPIN OUT'],
+    ['FLICK SIDEWAYS JUST BEFORE THE RAIL', 'spin on: SPIN ON'],
+  ] },
+  PAGES[3],
 ];
 const list = (p) => `<ul class="list">${p.list.map(([k, v]) => `<li><i>${k}</i> ${v}</li>`).join('')}</ul>`;
 
@@ -242,7 +251,7 @@ export function createGuide(root, { onClose } = {}) {
         <div class="cell">${list(PG[1])}</div></div></div>
       <div class="page"><div class="row">
         <div class="cell"><b>STANCE PAD</b>${padSvg()}slide your thumb: pick the slide</div>
-        <div class="cell">${list(PAGES[2])}</div></div></div>
+        <div class="cell">${list(PG[2])}</div></div></div>
       <div class="page"><div class="row">
         <div class="cell"><b>PRESS</b>${snowSvg()}drag and keep, then flick</div>
         <div class="cell">${list(PAGES[3])}</div></div></div>
