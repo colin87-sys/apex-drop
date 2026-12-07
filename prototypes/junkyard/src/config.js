@@ -831,10 +831,10 @@ export const CONTROLS = {
   // ... and whose tweak pose the animator blends to. MUTE stays on its own tweak pose: the JAPAN pose pulls the feet off the
   // bindings (tests/poseAnim.test.mjs J14 and J16 fail at 2.9 cm), so only the name changes for that pair
   TWEAK_POSE_INTO: { melon: 'method' },
-  // spin and flip pace in throw mode (owner's pick, switchable): 'game' is TRICK's own pace; 'sandbox' turns
+  // spin and flip pace in throw mode (owner's pick 7 Dec: 'game'; switchable): 'game' is TRICK's own pace; 'sandbox' turns
   // spins about 720 deg/s and flips about 560 deg/s like the sandbox (src/sandbox/main.js SPIN_RATE, FLIP_RATE).
   // PACE_MUL are multipliers on TRICK's pace, rate and fill constants, applied only while the rider throws
-  PACE: 'sandbox',
+  PACE: 'game',
   // (spin: FILL_RATE 360 x 2 = 720 deg/s; flip: a flip's fastest time FILL_FLIP_MIN 0.95 s is 379 deg/s, x 1.478 = 560)
   PACE_MUL: { game: { spin: 1, flip: 1 }, sandbox: { spin: 720 / 360, flip: (560 * 0.95) / 360 } },
 };
