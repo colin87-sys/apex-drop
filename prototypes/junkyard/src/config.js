@@ -8,7 +8,23 @@ export const KMH = 1 / 3.6; // multiply km/h by this to get m/s
 export const SIM = {
   DT: 1 / 120, // fixed simulation step
   MAX_STEPS_PER_FRAME: 12, // never spiral: drop time beyond this (0.1 s)
+  // Feel pass G1 (fun-research/FEEL_PASS_PLAN.md, route C, "the world clock"): the game runs the simulation at this
+  // share of real time, so gravity 15 (sim) is 10 m/s^2 for the player and every jump lands where it did with 22%
+  // more hang time: real s = sim s / WORLD_RATE, real m/s = sim m/s x WORLD_RATE, real m/s^2 = sim x WORLD_RATE^2.
+  // Every number in this file, the layouts, the tests and the tools is in SIM units unless it is wrapped in simTime(),
+  // simSpeed() or simAccel(). 1 switches the clock off (today's game).
+  WORLD_RATE: Math.sqrt(10 / 15),
 };
+/** Sim seconds to the seconds the player lives through. */
+export const realTime = (t) => t / SIM.WORLD_RATE;
+/** Sim m/s (or km/h) to what the player sees. */
+export const realSpeed = (v) => v * SIM.WORLD_RATE;
+/** A duration the player should feel (real seconds) as sim seconds. */
+export const simTime = (t) => t * SIM.WORLD_RATE;
+/** A real speed (m/s, or a rate such as degrees a second) as sim units. */
+export const simSpeed = (v) => v / SIM.WORLD_RATE;
+/** A real acceleration as sim units. */
+export const simAccel = (a) => a / (SIM.WORLD_RATE * SIM.WORLD_RATE);
 
 // ---- RIDE ----
 // controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
@@ -208,6 +224,7 @@ export const FIDELITY = {
 
 // ---- AIR ----
 export const AIR = {
+  // 15 in sim units = 10 real (m/s^2), see SIM.WORLD_RATE
   GRAVITY: 15,
   GAP_CARRY_PAST: 1.5, // step 12: a PERFECT POP off K1 or K4 clears the box by this far past its far side
   GAP_CARRY_ABOVE: 0.6, // and this high above its top there

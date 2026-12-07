@@ -404,7 +404,8 @@ SCENARIOS.push({
   // (the plan's row tapped at 1.2 s; the flick's 360 is done by then on this air, so the tap comes while it turns)
   name: 'air-flick-then-tap', spot: 'big', gesture: `flick left at 0.3 s, tap bottom right while it turns (0.6 s) in ${SPOTS.big.label}`,
   expected: TRICK.FILL ? 'the FS spin keeps its flick size (decision 7: only a held finger goes bigger); INDY scored' : 'the FS spin grows past its flick size (the latch is the hold); INDY scored',
-  play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.run(200); await h.tap({ at: [700, 320] }); await h.run(2400); },
+  // (feel pass G1: the world clock makes the big air 22% longer in real time, so the wait to its landing is 3.0 s, was 2.4)
+  play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.run(200); await h.tap({ at: [700, 320] }); await h.run(3000); },
   check: (r) => {
     const g = grabsLanded(r.events), ext = r.events.filter((e) => e.type === 'trick-extend').length, l = landOf(r.events);
     const line = hudSaw(r.trace, /^FS \d+ · (TWEAKED )?INDY$/); // air plan H1: the grab joins the name line
