@@ -2484,7 +2484,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     // decision 3: lifting the finger off a charged press pops (a flick up or a tap pops through the path below)
     if (gr.pop && gr.pop.release) input = { ...input, pop: true };
     // coin (7 Dec): lifting the thumb off a crouch pops, with the crouch's charge (a short dip is no pop)
-    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) input = { ...input, pop: true };
+    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) {
+      // crouch-pop plan 2: in front of a kicker's ramp (not on it, no wall ahead) letting go is no pop: the rider stands up and the
+      // charge is kept for SET.CHARGE_KEEP s as ever; the hint tells the thumb to stay down until the lip
+      if (CROUCH.V2 && CROUCH.CONTEXT_POP && r.crouchZone && !kickerAt(r.x, r.z) && !r.wallAhead) emit({ type: 'crouch-early', charge: chargeNow() });
+      else input = { ...input, pop: true };
+    }
     r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
@@ -2516,7 +2521,10 @@ export function createRider({ spawn = SPAWN } = {}) {
       // (trick depth: a nose press charges the same way, for the NOLLIE; off a kicker's run only)
       const charge = Math.max(chargeNow(), !r.kickerRun && r.pressPop ? r.pressPop.k : 0);
       // (animation plan A1: there the take-off's launch adds SET.CHARGE_GAIN_KICKER for a full charge, below)
-      const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : nat || RIDE.POP_UP) * (perfect || r.kickerRun || nat ? 1 : 1 + SET.CHARGE_GAIN * charge);
+      let popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : nat || RIDE.POP_UP) * (perfect || r.kickerRun || nat ? 1 : 1 + SET.CHARGE_GAIN * charge);
+      // crouch-pop plan 2: on plain snow a crouch pop is a small ollie, OLLIE_UP x (CHARGE_MIN + (1 - CHARGE_MIN) x charge): 2.2 m/s
+      // for the shortest crouch that pops and 3.6 for a full one (a tap stays POP_UP; a NOLLIE keeps its own; a pop at a kicker is unchanged)
+      if (CROUCH.V2 && CROUCH.CONTEXT_POP && !perfect && !r.kickerRun && !nat && !(r.pressPop && r.pressPop.name) && chargeNow() > 0) popUp = CROUCH.OLLIE_UP * (CROUCH.CHARGE_MIN + (1 - CROUCH.CHARGE_MIN) * charge);
       const vy = r.vy + popUp;
       // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
       const popDir = SET.DIAG_POP && input.popDir ? (input.popDir.includes('left') ? 'left' : 'right') : null;

@@ -502,6 +502,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
       if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
+      if (e.type === 'crouch-early') hint('crouch'); // crouch-pop plan: let go in front of the ramp: no pop, keep it down to the lip
       if (e.type === 'slash' && e.check) { hintTally.checks++; haptics.pulse(8); if (hintTally.checks === 2) hint('checkHold'); }
       if (e.type === 'grind-style') { hud.note(STYLE_NAMES[e.style] || e.style, 700); if (e.style === 'nosepress' || e.style === 'tailpress') { sfx.play('coiltick', { n: e.style === 'nosepress' ? 2 : 1 }); haptics.pulse(8); } }
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
