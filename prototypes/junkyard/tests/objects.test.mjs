@@ -21,14 +21,15 @@ const REACH_MIN = 20;
 // Stage W4 (plan 5.1 and 6.2): reachable objects per 100 m of a zone, at least, on the lanes the first pass left thin
 const DENSITY_MIN = [['PROVING LINE', 'courts', 0.8], ['BLOCKTOWN', 'blockLeft', 0.8], ['BLOCKTOWN', 'blockRight', 0.8]];
 
-test('objects: 113 objects, unique ids, the ten verbs', () => {
+test('objects: 105 objects, unique ids, the ten verbs', () => {
   // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots; N1: eight GOLD arcs; round 2 N4: the
   // Glade's three gates and the Gut's four; N2: five rings became three portals and two bars (an under and a GOLD over
-  // each), and two GOLD overs (the Culvert, the arch)
-  assert.equal(OBJECTS.length, 113); // N6: the Proving run-in's third speed gate
+  // each), and two GOLD overs (the Culvert, the arch); the target layer (TARGET_LAYER_PLAN.md 3.5): the eight GOLD
+  // arcs removed, one trail of tokens on every jump
+  assert.equal(OBJECTS.length, 105); // N6: the Proving run-in's third speed gate
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 16, gate: 27, over: 13, under: 6, knock: 9, ring: 2, portal: 3, spray: 4 });
+  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 8, gate: 27, over: 13, under: 6, knock: 9, ring: 2, portal: 3, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);
@@ -113,8 +114,10 @@ test(`objects: fitted objects sit on today's flights (rule O10, ${FIT_TOL} m; to
 // Stage N1 (seven tall taps, eight GOLD arcs): 33 targets; no pop 22, a plain pop 13, a PERFECT POP 15; 8 GOLD.
 // Stage N2 (five rings converted: three portals, two bars whose LIMBO side is a target, four GOLD overs): 37 targets;
 // no pop 22, a plain pop 13, a PERFECT POP 21; 12 GOLD.
-const POP_MIN = { targets: 37, none: 22, plain: 13, gold: 21 };
-const GOLD_MIN = 12;
+// The target layer (TARGET_LAYER_PLAN.md 3.5, the eight GOLD arcs removed; measured after feel pass S1): 29 targets;
+// no pop 22, a plain pop 14, a PERFECT POP 13; 4 GOLD (the two bars' overs, the Culvert, the arch).
+const POP_MIN = { targets: 29, none: 22, plain: 14, gold: 13 };
+const GOLD_MIN = 4;
 const POPS = popTable(RIDES);
 
 test('objects: pops against the air targets hold (ratchet N1: no target scored by fewer pops than today)', () => {
@@ -182,12 +185,12 @@ test('objects N2: each converted target meets rule P1: the no-pop ride scores it
   for (const id of ['W-YD1', 'W-FK1']) { const row = POPS.find((r) => r.o.id === id); assert.ok(row.plain.hit && row.gold.hit, `${id}: every pop`); }
 });
 
-test('objects N1: GOLD targets have room (rule P2) and the eight GOLD arcs pair with their plain arcs', () => {
-  const arcs = goldTargets().filter((o) => o.verb === 'scrap');
+test('objects N1: GOLD targets have room (rule P2); one trail of tokens on every jump (no two arcs share a kicker)', () => {
+  // the target layer (TARGET_LAYER_PLAN.md 3.5): the eight GOLD arcs that paired with the plain arcs were removed
+  const arcs = OBJECTS.filter((o) => o.verb === 'scrap');
   assert.equal(arcs.length, 8);
-  for (const o of arcs) {
-    const plain = OBJECTS.find((q) => q.id === o.set);
-    assert.ok(plain && plain.verb === 'scrap' && plain.via === o.via && plain.tier !== 'gold', `${o.id}: partner ${o.set}`);
+  assert.equal(new Set(arcs.map((o) => o.via)).size, arcs.length, 'two arcs on one kicker');
+  for (const o of goldTargets().filter((q) => q.verb === 'scrap')) {
     // P2 for an arc: every token (on the PERFECT POP flight) is SEP_MIN_ARC or more from the no-pop and plain-pop rides
     const g = GOLD.find((q) => q.o === o);
     for (const k of ['none', 'plain']) assert.ok(g.miss[k] + OBJ.SCRAP_R >= OBJ_CFG.GOLD.SEP_MIN_ARC, `${o.id}: ${(g.miss[k] + OBJ.SCRAP_R).toFixed(2)} m from the ${k} ride`);

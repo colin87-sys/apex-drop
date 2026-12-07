@@ -12,9 +12,11 @@ import { OBJECTS as MAP1_OBJECTS } from './layout/objects.js';
 import { MAP_ID } from './map.js';
 import { snowAt, BIN } from './terrain.js';
 import { KICKERS } from './layout.js';
+import { ARCS } from './targets/index.js';
 
-// map 1's world objects are solid colliders; another map has none (its layout exports [])
-export const OBJECTS = MAP_ID === 'junkyard' ? MAP1_OBJECTS : [];
+// map 1's world objects are solid colliders; another map has only the target layer's token arcs (src/park/targets/,
+// TARGET_LAYER_PLAN.md 2.1): the same scrap sensor, look, sound and score as the Yard's
+export const OBJECTS = MAP_ID === 'junkyard' ? MAP1_OBJECTS : ARCS;
 
 /** Sensor and body sizes (plan 3.3 and 4.1). */
 export const OBJ = {
@@ -202,27 +204,33 @@ export const GOLD_DOTS = 6;
 /**
  * The gold dots of a GOLD arc (`tier: 'gold'`, verb scrap): GOLD_DOTS points [x, y, z] (world y, park z) on its
  * PERFECT POP flight from its kicker's lip to 1.5 m before its first token. The tokens sit on that flight (the fit),
- * which is a parabola in pz while the air lasts, so the dots are the least-squares parabola y(z) and line x(z) through
- * the five tokens, carried back to the lip. tests/objects.test.mjs checks them against the ridden flight.
+ * which is a parabola in the distance along the kicker's heading while the air lasts, so the dots are the
+ * least-squares parabola y(u) and line w(u) (w: across the heading) through the five tokens, carried back to the lip.
+ * Read along the kicker's own heading (TARGET_LAYER_PLAN.md 2.3), so a kicker turned near 90 degrees off the fall
+ * line (Glacier's MJ19, 81 degrees) gets its dots on its flight; for a kicker pointing down the map u is pz.
+ * tests/objects.test.mjs and tests/targets.test.mjs check them against the ridden flight.
  */
 export function goldDots(o) {
   if (o.tier !== 'gold' || o.verb !== 'scrap') return [];
   const k = KICKERS.find((q) => q.id === o.via);
-  const P = o.pts.map(([x, z, h]) => [x, z, snowAt(x, z) + h]);
-  const z0 = P[0][1], zl = k ? k.c[1] : z0 - 20, n = P.length;
-  // least squares in u = z - z0: y = a + b u + c u2, x = d + e u
-  const S = (f) => P.reduce((a, p) => a + f(p[1] - z0, p), 0);
-  const s0 = n, s1 = S((u) => u), s2 = S((u) => u * u), s3 = S((u) => u ** 3), s4 = S((u) => u ** 4);
-  const t0 = S((u, p) => p[2]), t1 = S((u, p) => u * p[2]), t2 = S((u, p) => u * u * p[2]);
+  const rot = k ? ((k.rot || 0) * Math.PI) / 180 : 0, sn = Math.sin(rot), cs = Math.cos(rot);
+  const ox = k ? k.c[0] : o.pts[0][0], oz = k ? k.c[1] : o.pts[0][1] - 20;
+  // (u along the heading from the lip, w across it, y world)
+  const P = o.pts.map(([x, z, h]) => [(x - ox) * cs - (z - oz) * sn, (x - ox) * sn + (z - oz) * cs, snowAt(x, z) + h]);
+  const u0 = P[0][1], ul = k ? 0 : u0 - 20, n = P.length;
+  // least squares in t = u - u0: y = a + b t + c t2, w = d + e t
+  const S = (f) => P.reduce((acc, p) => acc + f(p[1] - u0, p), 0);
+  const s0 = n, s1 = S((t) => t), s2 = S((t) => t * t), s3 = S((t) => t ** 3), s4 = S((t) => t ** 4);
+  const t0 = S((t, p) => p[2]), t1 = S((t, p) => t * p[2]), t2 = S((t, p) => t * t * p[2]);
   const det3 = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
   const M = [[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]], D = det3(M), T = [t0, t1, t2];
   const col = (j) => det3(M.map((row, i) => row.map((v, c) => (c === j ? T[i] : v)))) / D;
   const a = col(0), b = col(1), c = col(2);
-  const xs = S((u, p) => p[0]), xu = S((u, p) => u * p[0]), e = (n * xu - s1 * xs) / (n * s2 - s1 * s1 || 1), d = (xs - e * s1) / n;
+  const ws = S((t, p) => p[0]), wt = S((t, p) => t * p[0]), e = (n * wt - s1 * ws) / (n * s2 - s1 * s1 || 1), d = (ws - e * s1) / n;
   const out = [];
   for (let i = 0; i < GOLD_DOTS; i++) {
-    const z = zl + ((z0 - 1.5 - zl) * (i + 0.5)) / GOLD_DOTS, u = z - z0;
-    out.push([d + e * u, a + b * u + c * u * u, z]);
+    const u = ul + ((u0 - 1.5 - ul) * (i + 0.5)) / GOLD_DOTS, t = u - u0, w = d + e * t;
+    out.push([ox + w * cs + u * sn, a + b * t + c * t * t, oz - w * sn + u * cs]);
   }
   return out;
 }

@@ -1,6 +1,11 @@
 // The Glacier must not change by one bit under the map-3 work (PLAN C0): terrain at 20,000 points, hashes of the layout lists and the seed-1 fall ride,
 // recorded on the code before any map-3 edit (tests/fixtures/glacier-golden.json).
 // Re-recorded after the merge of the backcountry flow (PR 180, branch claude/project-thread-ovek33): that work changes the Glacier on purpose (region, line V, capsule rails, capture rule, natural hits). The fixture is the Glacier of the backcountry branch tip, and the merged tree was verified bit-identical to it, so the Frozen Wood work adds no change.
+// Re-recorded on the merge of that branch into the feel pass (claude/project-thread-7p3xxf): only the seed-1 fall ride moves
+// (terrain and every list hash are unchanged): clean landings keep their speed (S1), CLEAN to 45 degrees and SLOPPY_COST on
+// SKETCHY only (L1), a park rail gives back its lock speed (S2). With those switched off (AIR.LAND_KEEP and GRIND.KEEP false,
+// CLEAN_E 0.35, the old rotation cost) the merged tree gives the previous fixture bit for bit; SIM.WORLD_RATE 1 against
+// sqrt(10 / 15) changes nothing (the world clock is not in the simulation).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

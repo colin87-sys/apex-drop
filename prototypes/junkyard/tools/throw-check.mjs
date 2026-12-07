@@ -29,8 +29,10 @@ const SP = {
   prailAuto: { url: 't=69', until: 'r.time >= 69.3', auto: true },
   prailRunIn: { url: 't=69', until: 'false', pre: 0.9, rail: 'PLR2' },
   fastSnow: { url: 't=132', until: 'r.mode==="RIDE" && !r.crouchZone && !r.kickerRun && r.speed>18 && r.time>134' },
-  ball: { line: 'yard', url: 't=67', until: 'r.mode==="AIR" && r.takeoffFrom==="TPB1" && r.airTime>=0.12' }, // The ball (Top Park)
-  ballRunIn: { line: 'yard', url: 't=67', until: 'r.time >= 68.2 && r.mode==="RIDE"' },
+  // The ball (Top Park). The yard line reaches it 2.1 s sooner since the feel pass (clean landings keep their speed): TPB1's
+  // take-off at 66.84 s (was 69.03), the TPR2 landing before it at 66.08 (was 68.16); both spots moved with it
+  ball: { line: 'yard', url: 't=65', until: 'r.mode==="AIR" && r.takeoffFrom==="TPB1" && r.airTime>=0.12' },
+  ballRunIn: { line: 'yard', url: 't=65', until: 'r.time >= 66.1 && r.mode==="RIDE"' },
   snow: { url: 't=81', until: 'r.mode==="RIDE" && !r.crouchZone && !r.kickerRun && r.speed>15 && r.time>82.5' },
 };
 const L = [200, 280], R = [640, 250];

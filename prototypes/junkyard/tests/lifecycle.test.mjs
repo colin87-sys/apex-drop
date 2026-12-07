@@ -70,8 +70,10 @@ test('A2: a latched grab does not make the spin bigger; a second flick the same 
   const a = flickAt(0.2, 'left'), b = flickAt(0.5, 'left');
   const twice = air('BFS1', (ta) => ({ ...a(ta), ...b(ta) }));
   const done = twice.events.find((e) => e.type === 'trick-done');
-  // (spin pace, about 350 deg/s: BFS1's air has no room for the half turn more at the held pace, so the second flick ends where the first would: 540, not 720)
-  assert.match(done.name, /540$/);
+  // (spin pace, about 350 deg/s: before the world clock BFS1's air had no room for the half turn more at the held pace,
+  // so the second flick ended where the first would, at 540. Feel pass G2: the same air is 22% longer in real time at
+  // the same real pace, so the half turn now fits: 720, more rotation from the same air, never less)
+  assert.match(done.name, /720$/);
   assert.ok(Math.abs(done.ta - (twice.T - TRICK.DESCENT)) <= 0.05, `the bigger spin keeps its end: ${done.ta.toFixed(3)}`);
 });
 

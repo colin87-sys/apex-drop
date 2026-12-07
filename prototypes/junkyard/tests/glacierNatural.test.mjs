@@ -63,8 +63,10 @@ test('N1: the data is the tool run again; every hit clear of placed features, in
 
 test('N2: JJ_GLACIER_NAT=0 and JJ_GLACIER_BC=0 give the earlier ride bit for bit (2,000 steps of line A, 3,600 steps of line V)', () => {
   const run = (env, line) => JSON.parse(execFileSync(process.execPath, [new URL('../tools/glacier/ride-hash.mjs', import.meta.url).pathname, line], { env: { ...process.env, ...env }, maxBuffer: 1 << 24 }).toString());
-  // recorded on the code before S4 (commit 5da2d3e)
-  const want = { A: '6feaaee185d343d381e0ae400719e396e890183004e1e349731112b80dd3a513', Vnat0: 'de8305e32ae86a8b2ef1bdd1f5a86f2f5bc6419055c290294523d02d0c86f8ec', Vbc0: '451c5c746d7dea3dd0d82497ddd71861ee8ea53406d9fa812c74f2195be5dd97' };
+  // recorded on the code before S4 (commit 5da2d3e): A 6feaaee1..., Vnat0 de8305e3..., Vbc0 451c5c74...; re-recorded on the merge into
+  // the feel pass (claude/project-thread-7p3xxf), whose S1, L1 and S2 change every ride: with those switched off the merged tree
+  // still gives the three hashes above bit for bit
+  const want = { A: '673e221770120c2d0bae1047407343563e989cb11454fe255d1a38ad6d4ab659', Vnat0: 'c289444613ffa8b7ab53acdcd0b5664a630558acdb4c7b79159a740f0eab13ad', Vbc0: 'abb8742111f7329505268c6b5d8bc7346de6dfff706ec22cce10f8e3ac4d973c' };
   const old = { JJ_GLACIER_BC_TREES: '0', JJ_GLACIER_GOV: '0' }; // the later switches (S5 glade, S6 governor) off too
   assert.equal(run({ JJ_GLACIER_NAT: '0', ...old }, 'A').hash, want.A);
   assert.equal(run({ JJ_GLACIER_BC: '0' }, 'A').hash, want.A);

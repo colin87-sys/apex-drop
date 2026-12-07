@@ -1,7 +1,7 @@
 // Air plan H1: the upper-centre band's queue, the guide's four beats and the merged pop-up's limit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBandQueue, BAND } from '../src/ui/hud.js';
+import { createBandQueue, BAND, speedFlashOf } from '../src/ui/hud.js';
 import { PAGES, BEATS, beatSvg } from '../src/ui/guide.js';
 import { FEEL, BAR } from '../src/config.js';
 
@@ -67,4 +67,22 @@ test('LF1: the landing beat holds longest for a STOMP, stamps at 0.25 s and coun
   assert.ok(LANDFX.HOLD.STOMPED > LANDFX.HOLD.CLEAN && LANDFX.HOLD.CLEAN >= LANDFX.HOLD.SKETCHY);
   assert.ok(LANDFX.HOLD.STOMPED >= 0.1 && LANDFX.HOLD.STOMPED <= 0.35, 'the video: held 0.1 to 0.35 s past the default');
   assert.equal(LANDFX.IN_A_ROW, 3);
+});
+
+// feel pass L2: PERFECT and SKETCHY look different. The speed readout gets the landing's change against the take-off speed
+// (real km/h) on a PERFECT or a STOMP, in the accent, and on a SKETCHY, in red; a CLEAN landing gets nothing.
+test('L2 the HUD gets the landing\'s speed change on PERFECT and SKETCHY, and nothing on CLEAN', () => {
+  const land = (grade, speed, more = {}) => ({ type: 'land', grade, speed, airTime: 1.2, ...more });
+  const perfect = speedFlashOf(land('PERFECT', 21), 20, '#B6F01E');
+  assert.ok(perfect && /^\+\d+ km\/h$/.test(perfect.text), JSON.stringify(perfect));
+  assert.equal(perfect.color, '#B6F01E');
+  assert.equal(perfect.text, `+${Math.round(1 * 3.6 * Math.sqrt(10 / 15))} km/h`, 'real km/h (the world clock)');
+  const stomp = speedFlashOf(land('CLEAN', 21, { stomp: 'STOMPED' }), 20, '#B6F01E');
+  assert.ok(stomp && stomp.text.startsWith('+'));
+  const sketchy = speedFlashOf(land('SKETCHY', 16), 20, '#B6F01E');
+  assert.ok(sketchy && /^-\d+ km\/h$/.test(sketchy.text), JSON.stringify(sketchy));
+  assert.notEqual(sketchy.color, perfect.color, 'told apart by colour as well as sign');
+  assert.equal(speedFlashOf(land('CLEAN', 20), 20, '#fff'), null);
+  assert.equal(speedFlashOf(land('CLEAN', 23), 20, '#fff'), null, 'CLEAN shows nothing even when faster');
+  assert.equal(speedFlashOf(land('PERFECT', 21, { rail: true }), 20), null, 'a rail lock has its own beat');
 });

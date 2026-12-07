@@ -21,6 +21,7 @@
 //   knock { id, piece, n, of }             a piece knocked (soft, no speed change); all of them: n === of
 //   spray { id }                           a slash within reach of a target or a pass object (once per descent)
 //   scrap { id, n, of }                    a token collected
+//   hidden, line-step, line-run            the target layer (sim/targets.js)
 // A GOLD target's events (`tier: 'gold'`, FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.3, stage N1) carry `gold: true`
 // and its `name`; scoring one in full (a ring threaded, a tap touched in the air, an over flown, a whole arc) adds
 // OBJECTS.GOLD.METER to the boost meter through `addMeter`.
@@ -32,6 +33,7 @@ import { GAPS } from '../park/layout.js';
 import { snowAt } from '../park/terrain.js';
 import { hyp } from './hyp.js';
 import { createDiamondSense } from './diamonds.js';
+import { createTargetSense } from './targets.js';
 
 const H1 = HOOP_ZONE ? { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HOOP_MAGNET, gap: GAPS.find((g) => g.through === HOOP_ZONE.id) || null } : null;
 
@@ -111,7 +113,8 @@ export function createObjectSense(emit, addMeter = null) {
     gates: { set: null, n: 0, last: null },
     mode: null, lastZ: -Infinity,
   };
-  const diamonds = createDiamondSense(emit);
+  const targets = createTargetSense(emit); // the target layer's hidden targets and thread-through lines (sim/targets.js)
+  const diamonds = createDiamondSense((e) => { emit(e); targets.event(e); });
   const reset = () => { st.knocked.clear(); st.scrap.clear(); st.sprayed.clear(); st.near.clear(); st.gates = { set: null, n: 0, last: null }; };
 
   /** The armed ring's magnet: pull toward its centre where the rider crosses its plane. */
@@ -143,6 +146,7 @@ export function createObjectSense(emit, addMeter = null) {
   function step(r, ox, oy, oz, ev0 = r.events.length) {
     if (!OBJ_CFG.ON) return;
     diamonds.step(r, ox, oy, oz); // the diamond run's frames (sim/diamonds.js)
+    targets.step(r, ox, oy, oz);
     // a new air, a respawn or a lift (the rider jumps back up the hill)
     if (r.mode === MODE_AIR && st.mode !== MODE_AIR) st.air.clear();
     if (r.z < st.lastZ - 30) reset();
@@ -243,5 +247,5 @@ export function createObjectSense(emit, addMeter = null) {
     }
   }
 
-  return { step, magnet, thread, reset, state: st };
+  return { step, magnet, thread, reset, state: st, targets };
 }

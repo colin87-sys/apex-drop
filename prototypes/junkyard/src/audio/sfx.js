@@ -352,6 +352,11 @@ export function createSfx() {
           break;
         }
         case 'scrap': tone(1046.5 * Math.pow(2, [0, 2, 4, 7, 12][Math.min(4, (o.n || 1) - 1)] / 12), { d: 0.14, peak: 0.12, type: 'triangle' }); break; // a five-note run
+        // the target layer (TARGET_LAYER_PLAN.md 2.5): a hidden target found, a low bell and three rising notes
+        case 'hidden':
+          for (const [m, pk, d] of [[1, 0.3, 1.2], [2.76, 0.12, 0.7], [5.4, 0.06, 0.4]]) tone(196 * m, { d, peak: pk, type: 'sine' });
+          tone(784, { d: 0.18, peak: 0.12, type: 'triangle', at: 0.18 }); tone(987.8, { d: 0.18, peak: 0.12, type: 'triangle', at: 0.3 }); tone(1174.7, { d: 0.5, peak: 0.14, type: 'triangle', at: 0.42 });
+          break;
         case 'limbo': burst({ type: 'lowpass', freq: 400, a: 0.02, d: 0.3, peak: 0.35, to: 1400 }); break;
         // animation plan A1: the pop is in (kept for the lip): a short rising whoosh over a low thump
         case 'load': burst({ type: 'bandpass', freq: 500, q: 0.9, a: 0.02, d: 0.16, peak: 0.3, to: 1800 }); tone(120, { to: 180, d: 0.1, peak: 0.18 }); break;

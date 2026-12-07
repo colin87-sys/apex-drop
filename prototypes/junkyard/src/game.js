@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -18,6 +18,7 @@ import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
+import { railAhead } from './sim/railAhead.js'; // feel pass R2: the rail ahead, for the camera's rail approach
 import { createRiderView } from './render/riderView.js';
 import { createTailsView } from './render/tailsView.js';
 import { riderState } from './render/riderAnim.js';
@@ -30,7 +31,7 @@ import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
-import { createHud, configurePopups } from './ui/hud.js';
+import { createHud, configurePopups, speedFlashOf } from './ui/hud.js';
 import { createGuide } from './ui/guide.js';
 import { createHints, HINT_MS } from './ui/hints.js';
 import { createScore, SPOTS } from './sim/score.js';
@@ -48,7 +49,10 @@ import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { toLocal, toWorldFrame } from './park/footprints.js';
-import { createShell, loadSave, writeSave, progressOf } from './ui/shell.js';
+import { createShell, loadSave, writeSave, progressOf, targetsOf } from './ui/shell.js';
+import { FOUND } from './sim/targets.js';
+import { ARC_COUNT } from './park/targets/guides.js';
+import { HIDDEN } from './park/targets/index.js';
 import { MAP_ID } from './park/map.js';
 import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
@@ -181,6 +185,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const peakXY = { x: null, y: null, dir: 0 };
   const landCircle = createLandCircle(scene, { colour: skin.secondary }); // the LAND circle on the snow (its moving ring in the skin's secondary)
   const barCtl = createBarController();
+  // the target layer (TARGET_LAYER_PLAN.md 2.3, 2.5): hidden targets found before pay AGAIN, not FIRST; the finish card
+  // counts the arcs ever done on this map
+  for (const id of Object.keys(targetsOf(save, MAP_ID).found)) FOUND.add(id);
+  const ARC_TOTAL = ARC_COUNT;
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
@@ -475,7 +483,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function finishCard() {
     const c = score.lastFinish || score.finishCard();
     const tb = tags ? tagsByLane() : {};
-    return { ...c, tags: Object.keys(tb).length ? tb : null };
+    const t = targetsOf(save, MAP_ID);
+    const arcs = ARC_TOTAL ? `ARCS ${Object.keys(t.arcs).length}/${ARC_TOTAL}${HIDDEN.length ? `  ·  FOUND ${Object.keys(t.found).length}/${HIDDEN.length}` : ''}` : null;
+    return { ...c, tags: Object.keys(tb).length ? tb : null, arcs };
   }
   function tagsByLane() {
     const out = {};
@@ -518,7 +528,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
       // air plan LF1: a STOMP kicks the camera's sink LANDFX.SINK_KICK deeper in place of a shake
-      if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
+      if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : LANDFX.ON && e.grade === 'SKETCHY' ? LANDFX.SINK_SKETCHY : 1));
+      // feel pass L2: PERFECT and SKETCHY flash the speed readout with the landing's speed change (nothing on CLEAN)
+      if (e.type === 'land' && LANDFX.ON && game.playing) hud.speedFlash(speedFlashOf(e, rider.takeIn, skin.accent));
       if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
       if (e.type === 'slash' && e.check) { hintTally.checks++; haptics.pulse(8); if (hintTally.checks === 2) hint('checkHold'); }
@@ -579,7 +591,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'hoop' && e.through && !e.h1) { if (e.label) hud.stamp(e.label); else hud.note('THREAD', 800); chase.shake(0.04); }
       if (e.type === 'hoop' && !e.through && e.rim) hud.note('RIM', 600);
       if (e.type === 'diamond' && e.through) chase.shake(0.02); // the diamond run: a tick per frame (the run's stamp comes from score.js)
-      if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
+      if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${realTime(e.time).toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
         // collisions stage C7 (plan 3): the shake and haptic by severity (HITFX); a knockback always pauses and
         // pushes the camera away from the object
@@ -638,7 +650,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         game.lineName = next;
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
-      if (e.type === 'finish') hud.finish({ time: e.time, top: e.top * 3.6, ...finishCard() });
+      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard() });
       if ((e.type === 'respawn' && e.reason === 'restart') || e.type === 'lift') { runTags.clear(); tagQueue.length = 0; if (tags) tags.resetLines(); }
       if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
@@ -663,6 +675,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'grade') { if (!beat) hud.grade(o.grade); }
       else if (o.type === 'style') { if (!beat) mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap' || o.type === 'slalom' || o.type === 'diamond-run') hud.stamp(o.label);
+      else if (o.type === 'hidden') { hud.stamp(o.label); sfx.play('hidden'); if (game.playing) shell.found(o.id); } // the target layer
+      else if (o.type === 'arc') { if (game.playing) shell.arc(o.id); }
       else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
@@ -709,7 +723,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap' || o.type === 'gold')); }
   // (a fast-forward past the arch in the last 4 s still shows the finish card, for stills)
   { const f = rider.events.filter((e) => e.type === 'finish').pop();
-    if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, ...finishCard() }); }
+    if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: realTime(f.time), top: realSpeed(f.top * 3.6), ...finishCard() }); }
   if (params.get('pause') === '1') setPaused(true);
   chase.reset(rider);
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
@@ -723,6 +737,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       setTimeout(() => { wipe.style.opacity = '0'; }, Math.max(0, game.wipeHold - 130));
     }
     // timeScale slows the world for headless checks, where a software-rendered frame takes ~300 ms
+    // feel pass G1: SIM.WORLD_RATE is the world clock (gravity 15 sim = 10 real); the HUD converts times and speeds
     // fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower (the fixed step
     // only advances less per frame: the simulation itself is untouched)
     const hang = hangOf(rider);
@@ -731,10 +746,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     let held = false;
     if (game.hitPause > 0) { game.hitPause -= dt; held = true; }
     const tSim = performance.now(), steps0 = loop.steps;
-    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang);
+    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang * SIM.WORLD_RATE);
     game.perfTimes.sim = performance.now() - tSim; game.perfTimes.steps = loop.steps - steps0;
     handleEvents();
-    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang;
+    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang * SIM.WORLD_RATE;
     // animation plan A1: the finger's pull and push reach the rider's pose at once (drawn only)
     const fingerOn = game.playing && rider.mode === 'RIDE';
     const pull = fingerOn ? gestures.pull() : 0, push = fingerOn ? gestures.push() : 0;
@@ -759,7 +774,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       camera.lookAt(orbit.c.x, orbit.c.y + 1.5, orbit.c.z);
       const fov = portrait ? 62 : 50;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait, coil: game.coilCharge || 0 }); // feel plan 3.3: a share of the idle arcs
+    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow, railAhead: CAMERA.RAIL_APPROACH ? railAhead(rider, CAMERA.RAIL_APPROACH.TIME) : null }, dt, { portrait, coil: game.coilCharge || 0 }); // feel plan 3.3: a share of the idle arcs
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
@@ -896,7 +911,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       hud.setSled(face, game.sledWhy || ''); game.sledWhy = '';
       if (face === 'ready' && !game.sledHinted) { game.sledHinted = true; try { if (!localStorage.getItem('jj-sled-hint')) { localStorage.setItem('jj-sled-hint', '1'); hud.setSled(face, 'SLOW? CALL THE SLED (T)'); } } catch (e) { /* no storage */ } }
     }
-    hud.setSpeed(rider.speedKmh());
+    hud.setSpeed(realSpeed(rider.speedKmh())); // feel pass G1: the player reads real km/h
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
     hud.setWalls(score.walls()); // pipe plan P6: the wall chain
@@ -940,8 +955,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // the press, live: POP while crouching (its underline fills with the charge), the manual or the rail press as it counts
       let live = null;
       if (game.playing && rider.mode === 'RIDE' && rider.popPrep) { const ch = Math.min(1, rider.setView().charge); live = { name: 'POP', secs: -1, pts: 0, charge: ch, gold: ch >= 1 - 1e-6 }; }
-      else if (game.playing && rider.mode === 'RIDE' && rider.jib.ground && rider.jib.ground.t > 0.12 && !rider.jib.ground.spin) { const gd = rider.jib.ground; live = { name: gd.end === 'nose' ? 'NOSE MANUAL' : 'TAIL MANUAL', secs: gd.t, pts: JIB.PRESS_PER_S * gd.t, charge: 0, gold: false }; }
-      else if (game.playing && railAt && (jr.stance === 'nosepress' || jr.stance === 'tailpress')) live = { name: STYLE_NAMES[jr.stance], secs: jr.t, pts: 0, charge: 0, gold: false };
+      else if (game.playing && rider.mode === 'RIDE' && rider.jib.ground && rider.jib.ground.t > 0.12 && !rider.jib.ground.spin) { const gd = rider.jib.ground; live = { name: gd.end === 'nose' ? 'NOSE MANUAL' : 'TAIL MANUAL', secs: realTime(gd.t), pts: JIB.PRESS_PER_S * gd.t, charge: 0, gold: false }; }
+      else if (game.playing && railAt && (jr.stance === 'nosepress' || jr.stance === 'tailpress')) live = { name: STYLE_NAMES[jr.stance], secs: realTime(jr.t), pts: 0, charge: 0, gold: false };
       hud.pressLive(live); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
     hud.setLine({ run: score.runTotal(), shown: score.shownMul(), pace: score.pace(), total: score.line ? score.lineTotal() : 0, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
