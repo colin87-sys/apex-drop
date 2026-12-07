@@ -112,6 +112,10 @@ const CSS = `
 #hud .grabhint .l { left: -78px; top: 0; } #hud .grabhint .r { left: 78px; top: 0; }
 #hud .grabhint .u::after { content: ' \\2191'; } #hud .grabhint .d::after { content: ' \\2193'; }
 #hud .grabhint .l::before { content: '\\2190 '; } #hud .grabhint .r::after { content: ' \\2192'; }
+#hud .windpips { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; pointer-events: none; }
+#hud .windpips.on { opacity: 1; }
+#hud .windpips i { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #fff; background: transparent; box-sizing: border-box; }
+#hud .windpips i.lit { background: #B6F01E; border-color: #B6F01E; }
 #hud .grabhint .cur { left: 0; top: -104px; font-size: 18px; font-family: "JJ Spray", system-ui, sans-serif; font-weight: normal; color: #B6F01E; background: var(--ink); padding: 4px 10px 3px; }
 #hud .chain .pips { margin-left: 6px; letter-spacing: 1px; font: 800 12px system-ui, sans-serif; }
 #hud .link { width: 132px; margin: 5px 0 0 auto; text-align: right; opacity: 0; transition: opacity 0.2s; }
@@ -329,7 +333,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-    <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
+    <div class="windpips"></div><div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
     <div class="laneban"></div>
@@ -407,7 +411,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
   const wallsEl = $('.score .walls'); let shownWalls = 0;
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
-  let trickTimer = 0, hintKey = '';
+  const windEl = $('.windpips');
+  let trickTimer = 0, hintKey = '', windKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   const runEl = $('.score .run span'), runMedal = $('.score .run em'), paceEl = $('.score .run .pace'), paceBar = $('.score .run .pace i');
@@ -580,7 +585,32 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
       hintCur.textContent = h.name;
       for (const [k, el] of Object.entries(hintDirs)) {
         if (h.labels && h.labels[k]) el.textContent = h.labels[k];
+        el.style.display = h.labels && !h.labels[k] ? 'none' : ''; // (a blank label hides its word: the live grab name alone)
         el.classList.toggle('sel', k === h.sel);
+      }
+    },
+    /**
+     * Throw and Hold E2: the winding thumb's pips, in an arc 46 px above it: `lit` of `max` (one more each half circle of a
+     * spin, circle of a flip). null hides them.
+     */
+    windPips(w) {
+      const key = w && w.max > 0 ? `${Math.round(w.at.x / 4)},${Math.round(w.at.y / 4)}|${w.lit}|${w.max}` : '';
+      if (key === windKey) return;
+      windKey = key;
+      windEl.classList.toggle('on', !!key);
+      if (!key) return;
+      const n = Math.min(8, w.max);
+      while (windEl.children.length < n) windEl.appendChild(document.createElement('i'));
+      const x = Math.min(innerWidth - 60, Math.max(60, w.at.x)), y = Math.max(70, w.at.y - 46);
+      windEl.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+      for (let i = 0; i < windEl.children.length; i++) {
+        const el = windEl.children[i];
+        el.style.display = i < n ? '' : 'none';
+        if (i < n) {
+          const a = n === 1 ? 0 : -0.9 + (1.8 * i) / (n - 1); // radians off straight up, an arc
+          el.style.left = `${(Math.sin(a) * 38).toFixed(1)}px`; el.style.top = `${(-Math.cos(a) * 14 + 14).toFixed(1)}px`;
+          el.classList.toggle('lit', i < w.lit);
+        }
       }
     },
     /** Fun pass 1e: the LINE link multiplier, its timer (0..1) and the lane's name. */

@@ -147,8 +147,9 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
     spot(id) { const p = progress(); if (!p.spots[id]) { p.spots[id] = true; writeSave(save); } },
     tag(id) { const p = progress(); if (!p.tags.includes(id)) { p.tags.push(id); writeSave(save); } },
     /** Every frame while playing: which hints show, and where the TAP ring sits (screen px, or null). */
-    update({ mode, zoneAhead, ring }) {
+    update({ mode, zoneAhead, ring, grabOn = false }) {
       const st = hints.state({ mode, zoneAhead });
+      if (grabOn) st.flick = false; // Throw and Hold (playtest issue 8): no FLICK prompt while a grab is on
       for (const k of ['tap', 'flick', 'lean']) if (st[k] && !hints.shown[k]) hints.shown[k] = 1;
       tapEl.classList.toggle('show', st.tap && !!ring);
       if (st.tap && ring) { tapEl.style.left = `${ring[0]}px`; tapEl.style.top = `${ring[1]}px`; }

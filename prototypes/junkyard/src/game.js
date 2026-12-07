@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -60,7 +60,7 @@ const tmpV = new THREE.Vector3();
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
 const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
 import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
-import { grabOf, grabLabel } from './sim/tricks.js'; // control review C2: grabs by place
+import { grabOf, grabLabel, stickGrab } from './sim/tricks.js'; // control review C2: grabs by place
 
 const _zl = [0, 0];
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
@@ -166,7 +166,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0, plainSpins: 0, plain360: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -185,7 +185,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.type === 'wall' && e.kind === 'carve' && e.top >= 0.6 * e.height && ++H.highCarves >= 2) hint('push');
     if (e.type === 'takeoff') H.pushed = e.kind === 'push';
     if (e.type === 'land' && H.pushed) { H.pushed = false; hint('plant'); }
-    if (e.type === 'trick-refused' && e.why === 'axis' && ++H.axis >= 2) hint('axis'); // one rotation at a time
+    if (e.type === 'trick-refused' && e.why === 'axis' && !CONTROLS.THROW && ++H.axis >= 2) hint('axis'); // one rotation at a time
+    if (CONTROLS.THROW && e.type === 'land' && e.tricks) {
+      // Throw and Hold: the left thumb after a long air with no grab, the cork after the second plain spin, the wind after the third 360
+      const spins = e.tricks.filter((t) => t.family === 'spin');
+      if (e.airTime > 1 && !e.tricks.some((t) => t.family === 'grab')) hint('grab');
+      if (spins.length && ++H.plainSpins >= 2) hint('axis');
+      if (spins.some((t) => /\b360$/.test(t.name)) && ++H.plain360 >= 3) hint('wind');
+    }
     if (e.type === 'takeoff' && e.kind === 'quarter' && e.pop && WALL_GEOM[e.from] && !(e.set && e.set.dir) && ++H.pipePops >= 3) hint('pipeSpin');
   }
   /** Each frame: the hints that wait on a state rather than an event. */
@@ -196,7 +203,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (g && !g.spin && g.halves === 0 && g.t > 0.5) hint('butter');
     // (pipe plan P3: never on a pipe wall or its floor: the pipe's own hints teach it)
     if (score.line && rider.mode === 'RIDE' && !g && !rider.wallRide && !pipeFloorAt(rider.x, rider.z) && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
-    if (rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
+    if (!CONTROLS.THROW && rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
     // controls plan v3: a rider over 79 km/h on the snow for 2 s who has not checked this run is shown the slash
     H.fastT = rider.mode === 'RIDE' && rider.speedKmh() > 79 ? H.fastT + 1 / 60 : 0;
     if (H.fastT > 2 && !H.checks) { hint('check'); H.fastT = 0; }
@@ -239,6 +246,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     grabPlace: () => gestures.grabPlace(),
     // air plan G1: the screen, for the quarter a tap in the air touched (AIRFLOW.TAP_GRAB)
     screen: () => gestures.screen(),
+    // Throw and Hold: the right thumb throws and the left holds in the air (CONTROLS.THROW; control.js reads it)
+    throwOn: () => true,
   };
   const control = createControl(source);
 
@@ -474,7 +483,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         barCtl.grab(!!e.peaked); // (its cue: the PERFECT GRAB chime, or the dull click of a plain grab)
         game.airGrab = e.name;
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
-        if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
+        if (e.place && !CONTROLS.THROW) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
       }
       if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
       if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
@@ -744,7 +753,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       game.bar = b.draw;
       game.peakUp = !!(circlesOn && b.draw && !b.draw.gone && b.draw.circles && b.draw.circles.peak);
       let corners = null;
-      if (game.barUp && game.bar.grab && !st.latches && AIRFLOW.TAP_GRAB && (!circlesOn || game.peakUp)) { // (circles: with the PEAK circle)
+      if (!CONTROLS.THROW && game.barUp && game.bar.grab && !st.latches && AIRFLOW.TAP_GRAB && (!circlesOn || game.peakUp)) { // (circles: with the PEAK circle)
         const toeRight = !st.switchAtTakeoff;
         corners = {};
         for (const row of ['top', 'bottom']) for (const col of ['left', 'right']) corners[row[0] + col[0]] = GRAB_SHORT[grabOf(null, { row, col }, toeRight)] || '';
@@ -794,7 +803,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         tmpV.set(zx, zoneAhead.lipY + 0.4, -zz).project(camera);
         if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) ring = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
       }
-      shell.update({ mode: rider.mode, zoneAhead, ring });
+      const tst = rider.tricks.state;
+      shell.update({ mode: rider.mode, zoneAhead, ring, grabOn: CONTROLS.THROW && rider.mode === 'AIR' && (tst.latches > 0 || tst.grabHeld) });
     }
     if (game.playing) hintStep();
     const tHud = performance.now();
@@ -811,8 +821,29 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
       // controls plan v3: on a rail the same four-way pad shows at the thumb: NOSE above, TAIL below, the slides beside it
       const jr = rider.jib && rider.jib.rail, railAt = !on && game.playing && rider.mode === 'GRIND' && jr && !jr.wall && rider.grind && rider.grind.kind === 'rail' ? gestures.anchorAt() : null;
-      hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) }
-        : railAt ? { at: railAt, sel: gestures.pressDir(), labels: RAIL_PAD, name: STYLE_NAMES[jr.stance] || '' } : null);
+      // Throw and Hold E2: the left thumb's stick shows NOSE, TAIL, MELON and MUTE round where it landed until a grab is taken
+      // (or the grab cut-off passes), then the live name of the grab, tweak included; the winding thumb's pips sit over it
+      let stickHint = null, windHud = null;
+      if (CONTROLS.THROW && game.playing && rider.mode === 'AIR') {
+        const so = gestures.stickAt();
+        if (so) game.stickOrigin = so;
+        const pk = rider.peakOf();
+        if (so && !st.latches && !(pk && rider.airTime > pk.cut)) {
+          stickHint = { at: so, sel: null, name: '', labels: { up: GRAB_SHORT.nose, down: GRAB_SHORT.tail, left: GRAB_SHORT[stickGrab('left', toeRight)], right: GRAB_SHORT[stickGrab('right', toeRight)] } };
+        } else if (st.latches && st.grab && game.stickOrigin) {
+          stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER), labels: { up: '', down: '', left: '', right: '' } };
+        }
+        const wa = gestures.windAt(), a = st.active && !st.active.done ? st.active : null;
+        if (wa && a && a.kind !== 'shifty' && a.axis === wa.axis) {
+          const tier = a.tier || SET.TIERS[SET.TIERS.length - 1];
+          windHud = a.axis === 'yaw'
+            ? { at: wa, lit: Math.round(a.target / Math.PI) - 2, max: Math.min(tier.halves, 8) - 2 }
+            : { at: wa, lit: Math.round(a.target / (2 * Math.PI)) - 1, max: tier.flips - 1 };
+        }
+      } else game.stickOrigin = null;
+      hud.windPips(windHud);
+      hud.grabHint(stickHint || (on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) }
+        : railAt ? { at: railAt, sel: gestures.pressDir(), labels: RAIL_PAD, name: STYLE_NAMES[jr.stance] || '' } : null));
       // the press, live: POP while crouching (its underline fills with the charge), the manual or the rail press as it counts
       let live = null;
       if (game.playing && rider.mode === 'RIDE' && rider.popPrep) { const ch = Math.min(1, rider.setView().charge); live = { name: 'POP', secs: -1, pts: 0, charge: ch, gold: ch >= 1 - 1e-6 }; }

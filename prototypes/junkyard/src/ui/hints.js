@@ -4,6 +4,7 @@
 //
 //   const h = createHints({ storage });
 //   h.offer('manual', now)   // the hint's text when it may show now (and counts it), else null
+import { CONTROLS } from '../config.js';
 const KEY = 'junkyard-jam-hints';
 export const HINT_MS = 2500;
 
@@ -27,6 +28,13 @@ export const HINTS = {
   axis: 'ONE AT A TIME: FLICK DIAGONALLY FOR A CORK', // one rotation at a time: the second flick refused for the other axis
 };
 
+/** Throw and Hold (CONTROLS.THROW): the lines that change, and the one that is new. */
+export const HINTS_THROW = {
+  grab: 'LEFT THUMB: TAP OR SWIPE TO GRAB, KEEP IT DOWN TO TWEAK', // the first air over 1 s landed with no grab
+  axis: 'FLICK UP WHILE YOU SPIN: CORK', // the second spin landed with no cork
+  wind: 'KEEP CIRCLING: +180', // the third plain 360 landed
+};
+
 export function createHints({ storage = globalThis.localStorage, max = 2, gap = 10, guideOn = () => false } = {}) {
   let seen = {};
   try { seen = JSON.parse((storage && storage.getItem(KEY)) || '{}') || {}; } catch { seen = {}; }
@@ -34,11 +42,12 @@ export function createHints({ storage = globalThis.localStorage, max = 2, gap = 
   const h = {
     /** The text of hint `id` if it may show at `now` (s), counting it as shown; else null. */
     offer(id, now) {
-      if (!HINTS[id] || (seen[id] || 0) >= max || now - lastAt < gap || guideOn()) return null;
+      const text = (CONTROLS.THROW && HINTS_THROW[id]) || HINTS[id];
+      if (!text || (seen[id] || 0) >= max || now - lastAt < gap || guideOn()) return null;
       seen[id] = (seen[id] || 0) + 1;
       lastAt = now;
       try { if (storage) storage.setItem(KEY, JSON.stringify(seen)); } catch { /* private mode: this session only */ }
-      return HINTS[id];
+      return text;
     },
     count: (id) => seen[id] || 0,
   };
