@@ -483,8 +483,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.RIDE) return;
     for (const g of LIFT_GATES) {
       if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
-      r.x = SPAWN.x; r.z = SPAWN.z; r.y = groundTopAt(SPAWN.x, SPAWN.z);
-      r.heading = SPAWN.heading || 0;
+      const T = g.to || SPAWN; // a map with several lifts names each gate's arrival (`to`); the others return to the one spawn
+      r.x = T.x; r.z = T.z; r.y = groundTopAt(T.x, T.z);
+      r.heading = T.heading || 0;
       r.speed = RIDE.SPAWN_SPEED; r.vx = r.vz = 0; r.vy = groundVy(r);
       r.slowT = 0; r.pushing = false; r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.railZone = false;
       r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
@@ -720,7 +721,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // physics audit C3: the objects that stand on the snow (buildings, vehicles, masts, trees, fences) are walls with
     // no top: the same look-ahead turn along the face and the same speed cost
-    for (const w of wallsNear(r.z)) {
+    for (const w of wallsNear(r.z, r.x)) {
       if (w.post || w.ceil) continue; // (stage C4: a post is never hopped nor turned along; a roof's underside is no wall to hop)
       const k = wallAhead(w, r.x, r.z, dx, dz, look);
       if (!k) continue;
@@ -807,7 +808,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function rayClear(x, z, dx, dz, len, footY) {
     for (let t = 0.25; t <= len; t += 0.25) {
       const px = x + dx * t, pz = z + dz * t;
-      for (const w of wallsNear(pz)) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
+      for (const w of wallsNear(pz, px)) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
       if (DEFLECT.BOX_LAW) for (const w of BOX_WALLS) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
     }
     return true;
@@ -824,7 +825,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const R = DEFLECT.RIDER_R, mx = nx - ox, mz = nz - oz;
     const n = Math.max(1, Math.ceil(Math.sqrt(mx * mx + mz * mz) / DEFLECT.SAMPLE));
     let hw = null, hs = 2, hnx = 0, hnz = 0, hg = 0, inside = false;
-    const near = wallsNear(nz), nNear = near.length, nAll = nNear + (DEFLECT.BOX_LAW ? BOX_WALLS.length : 0);
+    const near = wallsNear(nz, nx), nNear = near.length, nAll = nNear + (DEFLECT.BOX_LAW ? BOX_WALLS.length : 0);
     for (let wi = 0; wi < nAll; wi++) {
       const w = wi < nNear ? near[wi] : BOX_WALLS[wi - nNear]; // (stage C9: then the rideable boxes' tall sides)
       if (Math.max(ox, nx) < w.px0 - R - 0.1 || Math.min(ox, nx) > w.px1 + R + 0.1 || Math.max(oz, nz) < w.pz0 - R - 0.1 || Math.min(oz, nz) > w.pz1 + R + 0.1) continue;

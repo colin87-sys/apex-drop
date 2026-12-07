@@ -46,7 +46,7 @@ export const CHECKPOINT_POINTS = CHECKPOINTS.map((c) => ({ id: c.id, name: c.nam
 
 /** The name of the zone a point is in (section 5), or null. */
 export function zoneNameAt(px, pz) {
-  for (const zn of ZONES) if (px >= zn.px[0] && px <= zn.px[1] && pz >= zn.pz[0] && pz < zn.pz[1]) return zn.name;
+  for (const zn of ZONES) if (px >= zn.px[0] && px <= zn.px[1] && pz >= zn.pz[0] && pz < zn.pz[1] && (!zn.test || zn.test(px, pz))) return zn.name; // (`test`: a polygon rule, Frozen Wood)
   return null;
 }
 
@@ -120,7 +120,7 @@ import { ZONE_IDENTITY } from './layout.js';
 const ZONE_CARDS = ZONES.map((zn) => ({ ...zn, ...ZONE_IDENTITY[zn.name], name: zn.name }));
 /** The zone a point is in, with its identity card (layout/identity.js), or null. */
 export function zoneAt(px, pz) {
-  for (const zn of ZONE_CARDS) if (px >= zn.px[0] && px <= zn.px[1] && pz >= zn.pz[0] && pz < zn.pz[1]) return zn;
+  for (const zn of ZONE_CARDS) if (px >= zn.px[0] && px <= zn.px[1] && pz >= zn.pz[0] && pz < zn.pz[1] && (!zn.test || zn.test(px, pz))) return zn;
   return null;
 }
 /** How far (m) before a boundary the next zone starts to blend in. */
