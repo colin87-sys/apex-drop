@@ -542,7 +542,7 @@ export const SET = {
   CHARGE_FULL: 0.45, // s of duck for a full charge
   CHARGE_POINT: 0.5, // a charge this big is the set's +1 pop point
   RELEASE_DUCK: 0.15, // s of duck before lifting off it pops on a wall (the old charge's start)
-  CHARGE_KEEP: 0.25, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it)
+  CHARGE_KEEP: 0.45, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it; two-thumb playtest: 0.25 lost the charge of a lift-then-tap at the lip)
   CHARGE_GAIN: 0.9, // outside a kicker's run a full charge pops POP_UP * (1 + this) (animation plan A1: was 0.5)
   // animation plan A1 (owner decision 4): on a kicker's run, and in the gold zone, a full charge pops x (1 + this)
   CHARGE_GAIN_KICKER: 0.08,

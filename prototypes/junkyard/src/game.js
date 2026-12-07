@@ -53,6 +53,10 @@ import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
+import { GLACIER_SPAWNS, chosenSpawnId, spawnPoint, SPAWN_KEY } from './park/layout/glacier/spawns.js';
+import { LINES as G_LINES, LIFT as G_LIFT } from './park/layout/glacier/index.js';
+import { regionAt as gRegionAt } from './park/layout/glacier/play.js';
+import { createSpawnMap } from './ui/spawnMap.js';
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -71,8 +75,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   // (the glacier has no Scrap Garden: those params fall back to the summit and the main line)
   const gardenLine = MAP_ID === 'junkyard' && (['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || ''));
   const summit = MAP_ID !== 'junkyard' || (params.get('start') !== 'garden' && !gardenLine);
-  const SPAWN = summit ? SUMMIT_SPAWN : GARDEN_SPAWN;
-  const rider = createRider({ spawn: SPAWN });
+  // the Glacier's spawn points (src/park/layout/glacier/spawns.js): ?spawn=<id> or the saved choice; 'start' is the crest start
+  const storage = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+  const spawnById = (id) => GLACIER_SPAWNS.find((s) => s.id === id);
+  let spawnId = MAP_ID === 'glacier' ? chosenSpawnId({ search: typeof location !== 'undefined' ? location.search : '', storage }) : 'start';
+  const spawnOf = (id) => (MAP_ID === 'glacier' && id !== 'start' ? spawnPoint(spawnById(id), groundAt) : SUMMIT_SPAWN);
+  let SPAWN = summit ? spawnOf(spawnId) : GARDEN_SPAWN;
+  const rider = createRider({ spawn: params.has('spawn') || params.has('t') || params.get('play') === '1' ? SPAWN : (summit ? SUMMIT_SPAWN : GARDEN_SPAWN) }); // (the title ride starts on the crest)
   const LINE_ALIAS = { centre: 'gardenCentreLap', left: 'gardenLeftLap', right: 'gardenRightLap' };
   const lineOf = (name) => LINE_ALIAS[name] || name;
   const LINE_ORDER = ['gardenCentreLap', 'gardenLeftLap', 'gardenRightLap'];
@@ -162,16 +171,36 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), onSpawns: () => openSpawns(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
+  const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
+    spawns: GLACIER_SPAWNS, lines: G_LINES, regionAt: gRegionAt,
+    lift: (() => { const st = G_LIFT.stations || []; const a = st.find((q) => q.id === 'LST_T') || st[0], b = st.find((q) => q.id === 'LST_B'); return a && b ? [[a.px, a.pz], [b.px, b.pz]] : null; })(),
+    where: () => ({ x: rider.x, z: rider.z }),
+    onPick: (id) => pickSpawn(id),
+    onClose: () => { if (game.paused) hud.showPause(true); },
+  }) : null;
+  if (spawnMap) hud.setSpawnLabel(spawnById(spawnId).name);
+  /** Pick a Glacier spawn: saved, used by RESTART from now on, and the rider goes there now (the run starts if it had not). */
+  function pickSpawn(id) {
+    if (!spawnById(id)) return;
+    spawnId = id; SPAWN = spawnOf(id);
+    try { storage?.setItem(SPAWN_KEY, id); } catch (e) { /* private mode */ }
+    hud.setSpawnLabel(spawnById(id).name);
+    shell.setSpawnName(spawnById(id).name);
+    record({ type: 'spawn-pick', id });
+    if (!game.playing) start();
+    restart();
+    setPaused(false);
+  }
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
+  const hintTally = { duck: false, grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, checks: 0, fastT: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -205,9 +234,15 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // controls plan v3: a rider over 79 km/h on the snow for 2 s who has not checked this run is shown the slash
     H.fastT = rider.mode === 'RIDE' && rider.speedKmh() > 79 ? H.fastT + 1 / 60 : 0;
     if (H.fastT > 2 && !H.checks) { hint('check'); H.fastT = 0; }
+    // two-thumb playtest: a crouch let go on a kicker's run with no pop taken yet (its charge fades in CHARGE_KEEP s)
+    if (H.duck && !rider.popPrep && rider.mode === 'RIDE' && rider.crouchZone && !rider.popAt) hint('crouch');
+    H.duck = !!rider.popPrep;
   }
   function openGuide() { hud.showPause(false); guide.show(); }
-  const shell = createShell(hud, { title: titleMode, save });
+  function openSpawns() { if (!spawnMap) return; hud.showPause(false); spawnMap.open(spawnId); }
+  const shell = createShell(hud, { title: titleMode, save, onSpawns: spawnMap ? () => spawnMap.open(spawnId) : null, spawnName: spawnMap ? spawnById(spawnId).name : '' });
+  // arriving on the glacier from the start screen's map switch: the spawn map opens at once
+  if (spawnMap && titleMode) { let sw = null; try { sw = sessionStorage.getItem('jj-map-switched'); sessionStorage.removeItem('jj-map-switched'); } catch (e) { sw = null; } if (sw === 'glacier') setTimeout(() => spawnMap.open(spawnId), 300); }
   const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
   const tagsDone = new Set(progressOf(save, MAP_ID).tags);
   const runTags = new Set(), tagQueue = []; // fun pass 1f: the line tags sprayed this run, and those to show
@@ -259,6 +294,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     hitPause: 0, hang: 1, pipeCues: {}, // (pipe plan P3: MORE ANGLE and MORE SPEED shown so far)
     log: [], // recent events for tests and tools
     lineName: firstLine,
+    spawnMap, pickSpawn, get spawnId() { return spawnId; },
   };
   // the snow streams and the near shadow follows this point (src/render/lookScene.js)
   scene.userData.focus = () => ({ x: rider.x, z: rider.z, heading: rider.mode === 'AIR' ? Math.atan2(rider.vx, rider.vz) : rider.heading });
@@ -282,6 +318,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     sfx.unlock();
     // the first ride on this device (not the tools' fast-forwards and driven pages): a glance at the gestures
     if ((titleMode || params.get('guide') === '1') && params.get('drive') !== '1' && guide.firstRun()) guide.show({ auto: true });
+    // a chosen Glacier spawn other than the crest: the run starts there (the title ride rode from the crest)
+    if (titleMode && spawnId !== 'start' && MAP_ID === 'glacier') rider.respawn('restart', SPAWN);
     record({ type: 'start', t: rider.time });
   }
   if (params.get('play') === '1') start();
@@ -803,7 +841,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         tmpV.set(zx, zoneAhead.lipY + 0.4, -zz).project(camera);
         if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) ring = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
       }
-      shell.update({ mode: rider.mode, zoneAhead, ring });
+      const tst = rider.tricks.state;
+      shell.update({ mode: rider.mode, zoneAhead, ring, busy: rider.mode === 'AIR' && (tst.grabBlend > 0.05 || !!(tst.active && !tst.active.done)) });
     }
     if (game.playing) hintStep();
     const tHud = performance.now();
