@@ -117,7 +117,7 @@ export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
   const s = kickerSpan(k);
   const tall = k.H >= RIDE.GOV_TALL_H;
   const before = k.govBefore ?? (k.cluster && k.alt ? CLUSTER_GOV_BEFORE : RIDE.GOV_BEFORE);
-  return { id: k.id, v: k.v, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
+  return { id: k.id, v: k.v, lipY: k.lipY ?? null, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
     px0: k.c[0] - k.W / 2 - (k.seamL ? 0 : RIDE.GOV_SIDE), px1: k.c[0] + k.W / 2 + (k.seamR ? 0 : RIDE.GOV_SIDE), pz0: s.z0 - before, pz1: s.lip,
     fr: (k.cluster || (PARAMS?.turnedFeatures && k.turned)) && k.rot ? rotFrame(k) : null };
 });
@@ -2293,8 +2293,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (gov) {
       // S6: PARAMS.play.gov { brake: false, cap }: the run-in governor still pushes a slow rider up to the design speed but does not slow a fast one, up to cap x the design speed; above that it eases down to the cap
       const G = PLAY?.gov;
-      const target = G && !G.brake && !gov.oneSided && !burst && s > gov.v ? (s > gov.v * G.cap ? gov.v * G.cap : s) : gov.v;
-      a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : target - s);
+      // 540 INDY (PARAMS.play.gov.lipTarget): the design speed is the speed AT THE LIP; below the lip the target is the speed that climbs to it (v^2 + 2 SLOPE_ACCEL dy), so a tall ramp out of a dip is not left short
+      const dyLip = G?.lipTarget && gov.lipY != null ? gov.lipY - r.y : 0;
+      const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * RIDE.SLOPE_ACCEL * dyLip) : gov.v;
+      const target = G && !G.brake && !gov.oneSided && !burst && s > gv ? (s > gv * G.cap ? gv * G.cap : s) : gv;
+      a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gv - s) : target - s);
     }
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
@@ -2696,6 +2699,26 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (best) { if (r.air.target !== best) { r.air.miss = bestMiss; r.air.ang = bestAng; r.air.loose = false; } r.air.target = best; if (PRED) r.air.aimed = true; }
   }
 
+  /** PARAMS.play.railCatch { below, side, ahead, angle }: the rail ahead (its nearest point to where the rider is `ahead` m on) within `side` m across, from `below` under its line to the
+   *  air lock's `above` over it, travelling along it within `angle`, with 0.5 m or more left: { q, s, dir } (the best by lateral offset), else null. */
+  const _rc = [], _rcn = {}, _rca = {};
+  function railCatch(C) {
+    const hs = hyp(r.vx, r.vz) || 1, ux = r.vx / hs, uz = r.vz / hs, px = r.x + ux * C.ahead, pz = r.z + uz * C.ahead;
+    let best = null, bd = Infinity;
+    for (const q of railsNear(px, pz, _rc)) {
+      if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      const n = nearestOnRail(q, px, pz, _rcn);
+      if (n.d > C.side) continue;
+      const dy = r.y - n.y;
+      if (dy < -C.below || dy > (PLAY.railLock?.above ?? AIR.RAIL_LOCK_ABOVE)) continue;
+      const a = railAt(q, n.s, _rca), th = hyp(a.tx, a.tz) || 1, c = (ux * a.tx + uz * a.tz) / th;
+      const dir = c >= Math.cos(C.angle) ? 1 : c <= -Math.cos(C.angle) ? -1 : 0;
+      if (!dir || (dir > 0 ? q.length - n.s : n.s) < 0.5) continue;
+      if (n.d < bd) { bd = n.d; best = { q, s: n.s, dir }; }
+    }
+    return best;
+  }
+
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
   function airMagnet(dt) {
     const hs = hyp(r.vx, r.vz) || 1;
@@ -2933,6 +2956,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (bt && bt.type === 'bonk-tap') { emit({ type: 'bonk-tapped' }); tricks.touched(); }
     }
     r.dt = dt;
+    // 540 INDY (PARAMS.play.railCatch): a rail whose start sits on a body (ST1's rail box under RL05 / RL06) is caught from up to `below` m under its top, `ahead` m before the body's face meets the rider,
+    // so a rider who comes off the deck a little low rides the rail instead of smacking the box's end. Checked before the contacts; nothing else changes.
+    if (PLAY?.railCatch && r.vy <= 0 && !r.air.off) { const ck = railCatch(PLAY.railCatch); if (ck) { startGrind(ck.q, ck.s, ck.dir, 'air'); return; } }
     if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }

@@ -390,7 +390,7 @@ export function createScore() {
       case 'graze':
         if (e.how === 'tap') {
           feature();
-          add(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP', 'other', SCORE.BEAM_TAP * (e.inverted ? 2 : 1));
+          add(e.inverted ? 'UPSIDE-DOWN TAP' : e.glance ? 'BALL TAP' : 'BEAM TAP', 'other', SCORE.BEAM_TAP * (e.inverted ? 2 : 1));
           s.line.bonks++; // counts for the spot "bonk three targets"
           if (s.line.bonks >= 3) spot('bonks');
         } else if (e.how === 'wire') add('WIRE TAP', 'other', SCORE.WIRE_TAP);
