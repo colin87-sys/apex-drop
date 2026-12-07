@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, realTime, realSpeed, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook } from './config.js';
+import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, applyLook } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -18,6 +18,7 @@ import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
+import { railAhead } from './sim/railAhead.js'; // feel pass R2: the rail ahead, for the camera's rail approach
 import { createRiderView } from './render/riderView.js';
 import { createTailsView } from './render/tailsView.js';
 import { riderState } from './render/riderAnim.js';
@@ -711,7 +712,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       camera.lookAt(orbit.c.x, orbit.c.y + 1.5, orbit.c.z);
       const fov = portrait ? 62 : 50;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait, coil: game.coilCharge || 0 }); // feel plan 3.3: a share of the idle arcs
+    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow, railAhead: CAMERA.RAIL_APPROACH ? railAhead(rider, CAMERA.RAIL_APPROACH.TIME) : null }, dt, { portrait, coil: game.coilCharge || 0 }); // feel plan 3.3: a share of the idle arcs
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);

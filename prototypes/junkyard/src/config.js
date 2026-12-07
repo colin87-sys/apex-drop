@@ -906,6 +906,11 @@ export const CAMERA = {
   RIDE: { dist: 5.2, height: 2.3, swing: 0 },
   AIR: { dist: 6.8, height: 3.1, swing: 0, toLanding: 0.25 }, // toLanding was 0.35 (smooth trick animation, stage 4)
   RAIL: { dist: 6.4, height: 3.0, swing: 25 * DEG, ahead: 8 },
+  // feel pass R2 (fun-research/FEEL_PASS_PLAN.md R2): a rail ahead within TIME s of travel (the view's railAhead,
+  // src/sim/railAhead.js) swings the view SWING toward the open side, raises it RISE m and moves the aim AIM of the way
+  // toward the rail's first metres, so the rail is beside the rider and not behind them. Eased with HL, held HOLD s
+  // after the rail is lost; the rail pose takes over at the lock. null: off
+  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3 },
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,

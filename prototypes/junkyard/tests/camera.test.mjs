@@ -120,3 +120,23 @@ test('portrait: the lens is at least HFOV_MIN across and shows the park wider th
   assert.ok(o.ride.stand > 15 && o.air.standMin > 13, `figure ${o.ride.stand.toFixed(1)}%, in the air at least ${o.air.standMin.toFixed(1)}%`);
   for (const a of [0.4, 0.462, 0.75]) assert.ok(portraitFov(a) <= CAMERA.PORTRAIT.VFOV_MAX);
 });
+
+// Feel pass R2 (fun-research/FEEL_PASS_PLAN.md R2, tools/rail-camera.mjs): on a centred approach that locks, the
+// rail's first 3 m are on screen, beside the rider and not behind them or the ground, 1.5 s and 1.0 s before the
+// lock in at least 90% of the approaches, portrait and landscape, on the Yard and on Glacier (counted: the approaches
+// with a sample that long before the lock, less rails whose first point is under the ground). Before R2: Yard
+// portrait 6% and 4%, landscape 21% and 15%; Glacier portrait 63% and 54%, landscape 70% and 70%.
+import { execFileSync } from 'node:child_process';
+for (const map of ['junkyard', 'glacier']) {
+  test(`R2 ${map}: the camera shows the rail 1.5 s and 1.0 s before the lock (90% of centred approaches)`, () => {
+    assert.ok(CAMERA.RAIL_APPROACH, 'CAMERA.RAIL_APPROACH is on');
+    const out = execFileSync(process.execPath, [new URL('../tools/rail-camera.mjs', import.meta.url).pathname, '--json'], { env: { ...process.env, JJ_MAP: map }, maxBuffer: 1 << 24 }).toString();
+    const bad = [];
+    for (const o of JSON.parse(out)) {
+      console.log(`# ${o.map} ${o.portrait ? 'portrait' : 'landscape'}: ${o.locked} locks; seen at 1.5 s ${Math.round(100 * o.share['1.5'])}% of ${o.counted['1.5']}, at 1.0 s ${Math.round(100 * o.share['1'])}% of ${o.counted['1']}`);
+      assert.ok(o.counted['1.5'] >= o.locked * 0.8, `${o.counted['1.5']} of ${o.locked} counted`);
+      for (const ts of ['1.5', '1']) if (o.share[ts] < 0.9) bad.push(`${o.map} ${o.portrait ? 'portrait' : 'landscape'} ${ts} s: ${Math.round(100 * o.share[ts])}%`);
+    }
+    assert.deepEqual(bad, []);
+  });
+}
