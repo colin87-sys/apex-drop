@@ -35,6 +35,10 @@ export const PARAMS = {
   magnetTurnMax: 60 * (Math.PI / 180), // a turned kicker's magnet pulls only a rider heading within this of its own heading
   sled: ACTIVE && GLACIER.SLED && GLACIER.PLAY_ASSIST ? { id: 'sled' } : null, // S3: the snowmobile tow (src/config.js SLED); needs the play layer's region for its edge rule
   play: ACTIVE && GLACIER.PLAY_ASSIST ? (GLACIER.PLAY_PREDICT ? PLAY : { ...PLAY, predict: null }) : null, // the play layer (play.js); null: the faithful first pass
+  // the medals, by config MEDALS' own rule (the main line's autopilot showcase at about 1.44 x GOLD, as map 1's main):
+  // `JJ_MAP=glacier node tools/medals.mjs` (feel pass + target layer, 2026-12-07): showcase 1.065M -> GOLD 740k (1.44 x),
+  // one trick an air 588k SILVER, no input 14k none. Pops and stomps scores 75k (under BRONZE): line main has few gold zones
+  medals: [['GOLD', 740000], ['SILVER', 370000], ['BRONZE', 148000]],
 };
 
 // ---- the terrain: the real heightmap, and nothing else ----
