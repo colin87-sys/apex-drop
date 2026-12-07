@@ -7,7 +7,9 @@ import { PALETTE, LIGHT } from '../config.js';
 import { MAP_ID } from '../park/map.js';
 
 const DEG = Math.PI / 180;
-const GLACIER_LOOK = {
+/** The look the Glacier, 540 Indy and Frozen Wood had before the glacier look plan (PLAN.md PR 1), frozen: `?look=v1` and the two other maps use it. */
+const REAL_LOOK_V1 = {
+  v1: true,
   palette: {
     snowSun: '#E2E9F6', snowAway: '#8EA4D6', snowShadow: '#7088C2', // exposure: the lit snow sits under white, shade and away faces carry the form
     skyTop: '#2C62B5', skyMid: '#4A84CC', skyHorizon: '#B9D3EE', haze: '#C8D8EC', sun: '#FFE7C2',
@@ -15,9 +17,27 @@ const GLACIER_LOOK = {
   },
   light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: 48 * DEG, SUN_COLOUR: '#FFE7C2', FOG_DENSITY: 0.0009 },
   rock: { colour: '#7A7468', shade: '#4A4C5C', slope: [0.27, 0.42] }, // 1 - n.y: from 43 degrees (a trace) to 54 degrees (all rock): the real heightmap slope
+  zoneGrade: { snowShadow: '#A9C4F5', snowAway: '#C3D5F7', fog: 0.0006 }, // the glacier's zone grade (glacier/identity.js) as it was
 };
-// per-map profiles: 540 INDY starts as a copy of the Glacier's (a snow course on a real mountain); map 1 has none
-const PROFILES = { glacier: GLACIER_LOOK, indy540: { ...GLACIER_LOOK }, frozenwood: { ...GLACIER_LOOK } };
+/** The Glacier's look after PR 1 of the glacier look plan: values from the real clip (sky/light extract): a paler sky and haze, a high-ish sun
+ *  that sits ahead of the rider, slate-blue shade, dark rock and dark firs. Every key can be put back with `?look=v1`. */
+const GLACIER_LOOK = {
+  v1: false,
+  palette: {
+    snowSun: '#DCD9E6', snowAway: '#9AA6C8', snowShadow: '#7482A9', // lit snow just under white, away faces and shade carry the form
+    skyTop: '#6D88C2', skyMid: '#8799CB', skyHorizon: '#A5B0D5', haze: '#B5BEE2', sun: '#FFF0F1', cloudShade: '#9AA7CC',
+    mountainRock: '#2E313B', firGreen: '#24352F',
+  },
+  // the sun: about 10 degrees to the RIGHT of downhill (negative = right), as in the clip, where it is ahead of a rider going downhill (glacier-look/00-baseline/README.md)
+  light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: -10 * DEG, SUN_COLOUR: '#FFF0F1', FOG_DENSITY: 0.0009 },
+  rock: { colour: '#4A4A50', shade: '#23252E', slope: [0.30, 0.38] }, // a crisper edge: dark rock where the slope is over about 46 degrees
+  // the zone grade takes the profile's shade colours, so zoneLook.js stops paling the shadows (it copies the grade into the uniforms every frame)
+  zoneGrade: { snowShadow: '#7482A9', snowAway: '#9AA6C8', fog: 0.0006 },
+};
+// per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has none.
+// `?look=v1` puts the glacier back to the old look whole (for comparison stills).
+const wantV1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'v1';
+const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, indy540: { ...REAL_LOOK_V1 }, frozenwood: { ...REAL_LOOK_V1 } };
 export const LOOK = PROFILES[MAP_ID] || null;
 if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); }
 
