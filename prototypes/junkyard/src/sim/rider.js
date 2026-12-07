@@ -1466,8 +1466,9 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** S6: rails that touch. A rail's end within PLAY.capture.transfer.none m (horizontal) of another rail's entry, at most a 1 m step down (0.3 m up) and 40 degrees in direction, is one line: the grind goes on
    *  along the second (no hop, no air). Returns true when it did. (XR6 ends 0.3 m from LR55's start: the video's chain.) */
   function railChain() {
-    const T = PLAY?.capture?.transfer;
+    const T = PLAY?.capture?.transfer || PLAY?.chain; // (540 INDY: PLAY.chain, without the rest of the capture rule)
     if (!T) return false;
+    const ANG = PLAY.capture ? PLAY.capture.angle : T.angle;
     const g = r.grind, q = g.q, a = railAt(q, g.dir > 0 ? q.length : 0, _ra);
     const tx = a.tx * g.dir, tz = a.tz * g.dir, th = hyp(tx, tz) || 1;
     let best = null, bd = T.none * T.none + 1e-9, bes = 0;
@@ -1480,7 +1481,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const d2 = (b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z);
         if (d2 > bd || a.y - b.y > 1.0 || b.y - a.y > 0.3) continue; // (a step down of up to 1 m is a drop onto it, a step up of 0.3 m is a lip)
         const ux = back ? -b.tx : b.tx, uz = back ? -b.tz : b.tz, uh = hyp(ux, uz) || 1;
-        if ((tx * ux + tz * uz) / (th * uh) < Math.cos(PLAY.capture.angle)) continue;
+        if ((tx * ux + tz * uz) / (th * uh) < Math.cos(ANG)) continue;
         bd = d2; best = q2; bes = es;
       }
     }

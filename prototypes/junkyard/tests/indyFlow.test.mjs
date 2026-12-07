@@ -13,7 +13,7 @@ const K = Object.fromEntries(L.KICKERS.map((k) => [k.id, k]));
 
 function rideMain() {
   const r = createRider(), ap = createAutopilot({ line: L.LINES.main });
-  const airs = [], hits = [], grinds = [];
+  const airs = [], hits = [], grinds = [], ends = [];
   let t = 0, cur = null, finish = null, resp = 0;
   while (t < 200 && finish === null) {
     r.step(DT, ap.input(r)); t += DT;
@@ -23,12 +23,13 @@ function rideMain() {
       if (e.type === 'respawn') resp++;
       if (e.type === 'smack' || e.type === 'air-hit') hits.push(e.id);
       if (e.type === 'grind') grinds.push(e.rail);
+      if (e.type === 'grind-end') ends.push(`${e.rail}:${e.how}`);
       if (e.type === 'land' && cur) { airs.push({ ...cur, x1: r.x, z1: r.z, grade: e.grade, speed: r.speedNow, rail: !!e.rail || r.mode === 'GRIND' }); cur = null; }
     }
     r.events.length = 0;
     if (r.mode !== 'AIR' && cur && r.mode === 'GRIND') cur = null;
   }
-  return { airs, hits, grinds, finish, resp };
+  return { airs, hits, grinds, ends, finish, resp };
 }
 const M = rideMain();
 
@@ -40,6 +41,8 @@ test('flow: the main line finishes with no respawn and no smack or air hit on an
 
 test('flow: Zone 1 deck to RL05 to RL06: the rail box is ridden, not smacked', () => {
   assert.ok(M.grinds.includes('RL05') && M.grinds.includes('RL06'), JSON.stringify(M.grinds));
+  // the bend from RL05 (flat) into RL06 (25 degrees down) is one line: the grind carries on across the joint, no hop off and no air
+  assert.ok(M.ends.includes('RL05:chain'), JSON.stringify(M.ends));
 });
 
 for (const id of ['JUMP1', 'AJ1', 'AJ2']) {

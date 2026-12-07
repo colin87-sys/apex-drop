@@ -97,7 +97,8 @@ function approach(g, en, { off = 0, herr = 0, v = 13, mode = 'aim', lead = 14, m
     if (lock !== null && t > lock + Math.abs(en.sX - (sLock ?? en.sE)) / 4 + 3) break;
   }
   const span = sLock !== null ? Math.abs(en.sX - sLock) : 0, slid = sLock !== null && sLast !== null ? Math.abs(sLast - sLock) : 0;
-  const full = lock !== null && endHow === 'end' && (sLock === null || slid >= span - 0.5); // (a lock on the coincident twin: its own end)
+  const full = lock !== null && (endHow === 'end' || endHow === 'chain') && // (a chain: the grind went on along the next piece of the same line, RL05 into RL06)
+    (sLock === null || slid >= span - 0.5); // (a lock on the coincident twin: its own end)
   return { locked: lock !== null, firstRail: first ? first.rail : null, full, slid: +slid.toFixed(2), span: +span.toFixed(2), endHow, bad, how: first ? first.how : null };
 }
 

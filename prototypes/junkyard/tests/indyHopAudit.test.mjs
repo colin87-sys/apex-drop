@@ -44,7 +44,7 @@ test('a grind on a carried rail counts as riding a box, a stair or the panel onl
   for (const id of ['SN-Z1P1', 'BR1', 'QP1', 'PL01', 'RK03']) assert.ok(S[id].ok && !S[id].first?.viaRail, id);
 });
 
-test('every rail locks and slides to its end from some line (RL06 is entered from RL05, which lies on its line: transfer 9 of 9)', () => {
+test('every rail locks and slides to its end from some line (RL06 is entered from RL05, which lies on its line: the grind carries on across the joint)', () => {
   const by = {};
   for (const r of R.lock) (by[r.id] ||= []).push(r);
   assert.equal(Object.keys(by).length, 29);
