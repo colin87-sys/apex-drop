@@ -14,6 +14,7 @@ import { createTerrain } from './tiles.js';
 import { createJunkMaterial } from './junk.js';
 import { createOutlineMaterial } from './outline.js';
 import { LOOK } from './look.js';
+import { buildBackdrop, backdropEnabled } from './backdrop/build.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
 import { createNearShadow, CAST_LAYER } from './shadows.js';
@@ -59,7 +60,8 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // sky
   scene.add(buildSkyDome({ cirrus: tierName !== 'low' }));
-  for (const m of buildMountains()) scene.add(m);
+  if (backdropEnabled()) scene.add(buildBackdrop()); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
+  else for (const m of buildMountains()) scene.add(m);
   if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
   if (new URLSearchParams(location.search).get('clouds') === '0') clouds.visible = false; // comparison stills

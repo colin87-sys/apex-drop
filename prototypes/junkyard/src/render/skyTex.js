@@ -48,24 +48,25 @@ export function cloudBankCanvas(shade = '#9AA7CC') {
   const ctx = c.getContext('2d'), r = rng(77);
   for (let v = 0; v < 4; v++) {
     const ox = (v % 2) * 512, oy = Math.floor(v / 2) * 256;
-    ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, 512, 256); ctx.clip(); ctx.filter = 'blur(4px)';
-    const rows = 3 + (v % 2);
-    for (let row = 0; row < rows; row++) {
-      const t = row / (rows - 1), span = 440 - t * 230 + r() * 30, cx = ox + 256 + (r() - 0.5) * 50, base = oy + 226 - row * 46;
-      const n = Math.round(span / 34);
-      for (let i = 0; i < n; i++) {
-        const u = i / (n - 1), x = cx - span / 2 + u * span + (r() - 0.5) * 16, hump = Math.sin(u * Math.PI);
-        const rad = 22 + hump * (34 - row * 4) + r() * 12, y = base - rad * 0.5 - hump * 8;
-        ctx.fillStyle = shade; ctx.beginPath(); ctx.arc(x, y + rad * 0.12, rad, 0, Math.PI * 2); ctx.fill();
-        const g = ctx.createRadialGradient(x - rad * 0.15, y - rad * 0.4, rad * 0.1, x, y - rad * 0.1, rad * 0.95);
-        g.addColorStop(0, '#ffffff'); g.addColorStop(0.65, '#f7f8ff'); g.addColorStop(1, 'rgba(247,248,255,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y - rad * 0.2, rad * 0.92, 0, Math.PI * 2); ctx.fill();
-      }
+    ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, 512, 256); ctx.clip();
+    // soft overlapping lobes on a flat base: big ones low and wide, small ones on top and toward one side (an irregular top)
+    ctx.filter = 'blur(6px)';
+    const lobes = 18 + (v % 2) * 4;
+    for (let i = 0; i < lobes; i++) {
+      const u = (i + r() * 0.8) / lobes, x = ox + 40 + u * 432, env = Math.pow(Math.sin(Math.PI * Math.min(1, u * (0.8 + 0.5 * (v % 2)) + 0.05)), 0.8);
+      const rad = 26 + env * 46 * (0.6 + r() * 0.6), y = oy + 214 - rad * (0.35 + env * 0.55 * r());
+      const g = ctx.createRadialGradient(x, y - rad * 0.2, rad * 0.1, x, y, rad);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.6, 'rgba(250,251,255,0.9)'); g.addColorStop(1, 'rgba(246,248,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
     }
-    // a flat hazy base: fade the bottom of the cell out
-    ctx.filter = 'none'; ctx.globalCompositeOperation = 'destination-out';
-    const gb = ctx.createLinearGradient(0, oy + 190, 0, oy + 250); gb.addColorStop(0, 'rgba(0,0,0,0)'); gb.addColorStop(1, 'rgba(0,0,0,1)');
-    ctx.fillStyle = gb; ctx.fillRect(ox, oy + 190, 512, 66);
+    ctx.filter = 'none';
+    // the shade side: one smooth wash toward the base (no per-lobe stripes), then the flat hazy base fades out
+    ctx.globalCompositeOperation = 'source-atop';
+    const gs = ctx.createLinearGradient(0, oy + 110, 0, oy + 225); gs.addColorStop(0, 'rgba(154,167,204,0)'); gs.addColorStop(1, shade);
+    ctx.fillStyle = gs; ctx.fillRect(ox, oy + 110, 512, 120);
+    ctx.globalCompositeOperation = 'destination-out';
+    const gb = ctx.createLinearGradient(0, oy + 196, 0, oy + 244); gb.addColorStop(0, 'rgba(0,0,0,0)'); gb.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.fillStyle = gb; ctx.fillRect(ox, oy + 196, 512, 60);
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;

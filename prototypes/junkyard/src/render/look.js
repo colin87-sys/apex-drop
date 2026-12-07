@@ -3,7 +3,7 @@
 // Map 1 has no profile (null): nothing below runs for it, and its uniforms keep the defaults that make the rock term a no-op.
 // The profile edits config's PALETTE and LIGHT once, before shaderLib builds its uniforms (shaderLib.js imports this first).
 import * as THREE from 'three';
-import { PALETTE, LIGHT } from '../config.js';
+import { PALETTE, LIGHT, CAMERA } from '../config.js';
 import { MAP_ID } from '../park/map.js';
 
 const DEG = Math.PI / 180;
@@ -35,6 +35,7 @@ const GLACIER_LOOK = {
   zoneGrade: { snowShadow: '#7482A9', snowAway: '#9AA6C8', fog: 0.0006 },
   // depth haze (PLAN.md PR 3, shaderLib.js GLSL_HAZE): replaces three's FogExp2 for the glacier. len: m for 63% haze on a thick (valley) path; scale: m of
   // height over which the air thins; base: the valley floor's height (world y); max: the most haze any pixel gets. The colour is the sky's horizon colour.
+  camera: { FAR: 16000 }, // the backdrop's far range stands 14 km out (the other maps keep 5,000)
   haze: { len: 4000, scale: 1500, base: -800, max: 0.92, col: '#A5B0D5', sunCol: '#D6D8EC' },
 };
 // per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has none.
@@ -42,7 +43,7 @@ const GLACIER_LOOK = {
 const wantV1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'v1';
 const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, indy540: { ...REAL_LOOK_V1 }, frozenwood: { ...REAL_LOOK_V1 } };
 export const LOOK = PROFILES[MAP_ID] || null;
-if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); }
+if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); if (LOOK.camera) Object.assign(CAMERA, LOOK.camera); }
 
 /** Uniform values of the slope-keyed rock term (snow.js): off (the smoothstep never leaves 0) for a map without a profile. */
 export function rockUniforms() {
