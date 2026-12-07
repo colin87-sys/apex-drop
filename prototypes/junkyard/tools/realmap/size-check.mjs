@@ -29,8 +29,10 @@ await page.waitForTimeout(8000);
 await browser.close(); srv.close();
 const files = [...seen].map(([file, v]) => ({ file, bytes: v.raw, gzip: v.gz })).sort((a, b) => b.bytes - a.bytes);
 const total = files.reduce((s, f) => s + f.bytes, 0), totalGz = files.reduce((s, f) => s + f.gzip, 0);
-// a data chunk of another map: a file whose name starts with that map's data chunk name (heightfield / features / meshes of <map>) is named in the bundle by the map
-const others = files.filter((f) => MAPS.filter((m) => m !== MAP).some((m) => new RegExp(`(^|[/-])${m}(Data|-data|\\.data)`, 'i').test(f.file)));
+// a data chunk of another map: a requested file that holds another real map's heightfield (its raster SHA-256 is in the chunk) or its Frozen Wood tree blob
+const shaOf = (m) => /sha256["\x27: ]+"([0-9a-f]{64})"/.exec(fs.readFileSync(path.join(root, `src/park/layout/${m}/data/heightfield.js`), 'utf8'))[1];
+const OTHER = MAPS.filter((m) => m !== MAP && m !== 'junkyard').map((m) => [m, shaOf(m)]);
+const others = files.filter((f) => { const t = fs.readFileSync(path.join(dist, f.file), 'utf8'); return OTHER.some(([, h]) => t.includes(h)); });
 const out = { map: MAP, total, totalGzip: totalGz, files, other_map_chunks: others.map((f) => f.file) };
 fs.mkdirSync(path.join(root, 'shots'), { recursive: true });
 fs.writeFileSync(path.join(root, 'shots', `size-${MAP}.json`), JSON.stringify(out, null, 1));
