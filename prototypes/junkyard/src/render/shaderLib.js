@@ -3,7 +3,7 @@
 // with no tone mapping, so the plan's palette shows as written.
 import * as THREE from 'three';
 import { PALETTE, LIGHT, PAINT } from '../config.js';
-import { rockUniforms } from './look.js'; // (first: it edits PALETTE and LIGHT for a map with a look profile before the uniforms below read them)
+import { rockUniforms, LOOK } from './look.js'; // (first: it edits PALETTE and LIGHT for a map with a look profile before the uniforms below read them)
 
 /** Bonk wobble slots (builder.js WOBBLE_IDS: the park's eight, then the world objects'). */
 export const WOBBLE_SLOTS = 48;
@@ -47,8 +47,36 @@ export const SHARED = {
   uStripe: { value: new THREE.Vector2(0, 0) },
   // look plan L3: the props' saturation (junk.js): the world is pale and quiet, the rider is the saturated thing
   uPropSat: { value: 0.8 },
+  // depth haze (look.js `haze`): inert on a map without it (the materials only call jjHaze under JJ_HAZE)
+  uHazeCol: { value: C(LOOK?.haze?.col || '#ffffff') },
+  uHazeSunCol: { value: C(LOOK?.haze?.sunCol || '#ffffff') },
+  uHazeLen: { value: LOOK?.haze?.len || 4000 },
+  uHazeBase: { value: LOOK?.haze?.base ?? -800 },
+  uHazeScale: { value: LOOK?.haze?.scale || 1500 },
+  uHazeMax: { value: LOOK?.haze?.max ?? 0.92 },
   ...rockUniforms(), // slope-keyed rock (look.js): inert on a map without a look profile
 };
+
+/** The Glacier's aerial perspective (PLAN.md PR 3): near snow stays crisp, each further layer is paler and bluer; thicker low in the valley and
+ *  warmer-white toward the sun. One exp and one pow per fragment. Used by snow, props and the backdrop under JJ_HAZE; the other fog materials get
+ *  the same distance falloff from the fog_fragment chunk below (no height or sun term: they are all near the camera). */
+export const GLSL_HAZE = /* glsl */ `
+uniform vec3 uHazeCol, uHazeSunCol;
+uniform float uHazeLen, uHazeBase, uHazeScale, uHazeMax;
+vec3 jjHaze(vec3 col, vec3 world) {
+  vec3 v = world - cameraPosition; float d = max(length(v), 0.001);
+  float hMid = 0.5 * (world.y + cameraPosition.y);
+  float thick = exp(-max(hMid - uHazeBase, 0.0) / uHazeScale);
+  float f = min(uHazeMax, 1.0 - exp(-d * thick / uHazeLen));
+  float toSun = pow(max(dot(v / d, uSunDir), 0.0), 8.0);
+  return mix(col, mix(uHazeCol, uHazeSunCol, toSun), f);
+}`;
+// the glacier: every other fog material (effects, rider, outlines, flurry) falls off with the same exponential (first power) instead of three's squared one
+if (LOOK?.haze) THREE.ShaderChunk.fog_fragment = /* glsl */ `
+#ifdef USE_FOG
+  float fogFactor = min(${(LOOK.haze.max).toFixed(3)}, 1.0 - exp(-fogDepthHaze()));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`.replace('fogDepthHaze()', 'fogDensity * vFogDepth');
 
 /** Vertex motion for props: wind sway and bonk wobble (needs the move attribute; absent = no motion). */
 export const GLSL_MOVE = /* glsl */ `
