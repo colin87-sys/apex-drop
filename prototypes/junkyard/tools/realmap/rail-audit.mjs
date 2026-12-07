@@ -23,6 +23,9 @@ const { meshTopAt } = await import(U('src/park/meshSurface.js'));
 const PROP_IDS = new Set(MANIFEST.filter((m) => ['PROP', 'GATE', 'LIFT'].includes(m.cls)).map((m) => m.id));
 const FLOORS = (ROOFS || []).filter((r) => !PROP_IDS.has(r.id.split('.')[0])).map((r) => r.surface);
 const floorAt = (x, z) => { let g = snowAt(x, z); for (const s of FLOORS) { const t = meshTopAt(s, x, z); if (t > g) g = t; } return g; };
+// A rail whose straight 14 m run-in starts on the wrong surface: RL10 lies on the SN-Z2P5 table (1.5 m above the SN-Z2P2 flat that the 14 m line starts on, a wall for a rider; the table is reached by its own
+// ramp at x = -2..2 and ridden from its front edge, 8 m before the rail): its good lines start on the table.
+const RUN_IN = { RL10: 7.5 };
 const DEG = Math.PI / 180, DT = 1 / 120;
 const hyp = Math.hypot;
 
@@ -105,7 +108,7 @@ for (const g of lines) for (const en of entries(g)) {
   const elevated = en.height > 3;
   const row = { id: g.q.id, end: en.which, height: +en.height.toFixed(2), span: +(g.s1 - g.s0).toFixed(1), mode: elevated ? 'drop-in' : 'ground', n: 0, lock: 0, full: 0, other: {}, fails: [] };
   for (const off of OFFS) for (const herr of HERR) for (const v of SPEEDS) for (const mode of (elevated ? ['aim'] : ['aim', 'tap'])) {
-    const r = approach(g, en, { off, herr, v, mode, drop: elevated });
+    const r = approach(g, en, { off, herr, v, mode, drop: elevated, lead: RUN_IN[g.q.id] ?? 14 });
     row.n++; row.lock += r.locked; row.full += r.full;
     if (!r.locked) { const o = r.firstRail || 'none'; row.other[o] = (row.other[o] || 0) + 1; }
     if (!r.locked || !r.full) row.fails.push({ off, herr, v, mode, locked: r.locked, first: r.firstRail, full: r.full, slid: r.slid, span: r.span, endHow: r.endHow });
