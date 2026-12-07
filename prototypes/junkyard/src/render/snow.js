@@ -373,10 +373,16 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         {
           float steep = 1.0 - n.y;
           float rk = smoothstep(uRockSlope.x, uRockSlope.y, steep + (grain - 0.5) * 0.015);
-          #ifdef DOUBLE_FACE
-          rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock
-          #endif
           vec3 rockCol = mix(uRockShade, uRock, clamp(tone * sun, 0.0, 1.0)) * (0.9 + 0.2 * grain);
+          #ifdef DOUBLE_FACE
+          rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...
+          // ... but not a flat lavender slab: layered, cut snow (horizontal strata, a few dirty flecks), darker toward the foot like the cut walls of the Glacier's kickers
+          float wall = 1.0 - smoothstep(0.25, 0.65, n.y);
+          float strata = smoothstep(0.42, 0.62, jjNoise3(vec3(vWorld.x * 0.35, vWorld.y * 2.6, vWorld.z * 0.35)));
+          float fleck = smoothstep(0.84, 0.9, jjNoise3(vWorld * 4.3));
+          col *= 1.0 - wall * (0.06 * strata + 0.04);
+          col = mix(col, rockCol, wall * fleck * 0.18);
+          #endif
           col = mix(col, rockCol, rk);
         }
         // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
