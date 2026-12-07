@@ -56,3 +56,11 @@ for (const id of ['JUMP1', 'AJ1', 'AJ2']) {
     assert.ok(a.speed >= 12, `${id}: leaves the landing at ${a.speed.toFixed(1)} m/s`);
   });
 }
+
+test('medals: 540 INDY has its own thresholds (map 1\'s scaled to the run\'s length, x 0.33), and the score reads them', async () => {
+  const { createScore } = await import('../src/sim/score.js');
+  assert.deepEqual(L.PARAMS.medals, [['GOLD', 670000], ['SILVER', 335000], ['BRONZE', 135000]]);
+  const s = createScore();
+  s.run.banked = 400000; // a run that was BRONZE against map 1's numbers
+  assert.equal(s.pace().medal, 'GOLD'); // past SILVER here: the next medal is GOLD
+});

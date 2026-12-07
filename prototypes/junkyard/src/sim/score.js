@@ -8,7 +8,9 @@
 import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER, DEFLECT } from '../config.js';
 import { laneAt, zoneAt } from '../park/zones.js';
 import { NAT_BY_ID, NAT_NAME } from '../park/natural.js';
-import { QUARTERS, SPINES, KICKERS, RAILS } from '../park/layout.js';
+import { QUARTERS, SPINES, KICKERS, RAILS, PARAMS } from '../park/layout.js';
+// the finish card's medal thresholds: a map's own (PARAMS.medals, 540 INDY) or the shared ones (config MEDALS, set on map 1's main run)
+const MEDAL_AT = PARAMS?.medals || MEDALS;
 
 // Transfers (stage N3): every rail by id, for its transfer banner and tier; wall rides are not transfer targets
 const RAIL_BY_ID = new Map(RAILS.map((q) => [q.id, q]));
@@ -514,7 +516,7 @@ export function createScore() {
    *  line multiplier (where they were scored). */
   s.finishCard = () => {
     const t = s.run.banked + lineTotal();
-    const medal = (MEDALS.find(([, at]) => t >= at) || [null])[0];
+    const medal = (MEDAL_AT.find(([, at]) => t >= at) || [null])[0];
     const lanes = s.run.lanes, top = Object.keys(lanes).reduce((a, b) => (lanes[b] > lanes[a] ? b : a), 'main');
     const best = Math.max(s.run.bestLine, lineTotal());
     const R = s.run;
@@ -531,7 +533,7 @@ export function createScore() {
   s.runTotal = () => s.run.banked + lineTotal();
   /** Air plan S1: the next medal and the share of the way to it from the one below: { medal, k } (null past GOLD). */
   s.pace = () => {
-    const t = s.runTotal(), up = [...MEDALS].reverse(); // BRONZE, SILVER, GOLD
+    const t = s.runTotal(), up = [...MEDAL_AT].reverse(); // BRONZE, SILVER, GOLD
     for (let i = 0; i < up.length; i++) if (t < up[i][1]) { const lo = i ? up[i - 1][1] : 0; return { medal: up[i][0], k: (t - lo) / (up[i][1] - lo) }; }
     return null;
   };
