@@ -15,6 +15,9 @@ export const PLAY = {
    *  so their flights cased the tables (and met the ball and the big X square). */
   gov: { brake: false, cap: 1.35, lipTarget: true, gain: 4 },
   /** A rail met from slightly under its line just before its body's face (rider.railCatch): ridden, not smacked. The main line off Zone 1's deck met ST1's rail box 0.8 m under RL05. */
+  /** Rails that touch are one line (rider.railChain): a rail's end within `none` m of another's entry (a step down of up to 1 m, up 0.3 m, within `angle`) hands the grind on with no hop or air.
+   *  RL05 (the flat 1.3 m start on ST1's rail box) ends 0.66 m from RL06 (its 25 degree down rail): the rider used to be thrown off the end and land 7 m down RL06. */
+  chain: { none: 1.0, angle: 40 * DEG },
   railCatch: { below: 1.0, side: 0.8, ahead: 0.6, angle: 25 * DEG },
   region: null, regionAt: null, fences: [], features: {},
 };
