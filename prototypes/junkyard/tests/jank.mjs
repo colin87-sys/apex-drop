@@ -55,6 +55,8 @@ export const SCENARIOS = {
   // input, spawn / speed / line (a spawn of its own; line null: no autopilot), sw (ride switch) }
   carveWeave: { ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.65) % 2 ? -1 : 1) } },
   carveWeaveFast: { ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.325) % 2 ? -1 : 1) } },
+  // a crouch held through a weave (CROUCH.ANYWHERE: swipe down and keep it): the head-fix window (tests/crouchHead.test.mjs)
+  crouchCarve: { extra: true, ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.65) % 2 ? -1 : 1), input: () => ({ pressDir: 'down' }) } },
   carveSine: { ground: { at: 8.8, dur: 2.6, steer: (t) => Math.sin(2 * Math.PI * t / 1.3) } },
   carveHalf: { ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.65) % 2 ? -0.5 : 0.5) } },
   carveFlat: { ground: { at: 8.9, dur: 0.9, steer: () => 0 } },
