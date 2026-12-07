@@ -182,10 +182,7 @@ export const PAGES = [
   ] },
   { tag: 'ON THE SNOW', list: [
     ['SLIDE DOWN, KEEP', 'CROUCH: tuck for speed and load the pop &middot; LET GO to pop (the longer the crouch, the higher)'],
-    ['DRAG UP SLOWLY, KEEP', 'nose manual (a quick flick up pops)'],
-    ['THEN FLICK SIDEWAYS', 'butter spin'],
-    ['THEN FLICK UP OR TAP', 'NOLLIE out of the nose manual: the longer the press, the higher'],
-    ['FLICK DOWN', 'SLASH: scrubs speed (keep your thumb down to keep braking). Near a jump a flick down is the crouch too'],
+    ['SWIPE UP, KEEP', 'SLASH: brakes for as long as you hold it (a quick flick up pops)'],
     ['PIPE: SWIPE UP AT THE LIP', 'pops out of the wall (on the gold lip: PERFECT) &middot; at an angle: a spin'],
     ['PIPE: FLICK BACK OFF THE WALL', 'PUSH-OFF &middot; drag down and hold at the lip: HANDPLANT'],
     ['TAP AT A WALL', 'wall tap (in the air: WALL BONK)'],

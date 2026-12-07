@@ -397,7 +397,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // control review C1: the take-off set (config.js SET)
     crouchZone: false, // controls plan: a kicker's run, or a kicker or locking wall within CROUCH.AHEAD s ahead: a thumb down is the crouch
     popPrep: false, // the thumb-down this step is the pop crouch (the pose shows the jump crouch, never a press)
-    checkT: 0, checkSide: 1, checkGov: 0, checkHeld: 0, // the speed check: s left, the edge it skids on, the governor guard, the kept thumb
+    checkT: 0, checkSide: 1, checkGov: 0, checkHeld: 0, braking: false, // the speed check: s left, the edge it skids on, the governor guard, the kept thumb
     kickerRun: false, // on a kicker's run-in (a duck there is a crouch; a diagonal swipe up pops into a spin)
     setZone: false, // on a kicker's run, SET.WINDOW s or less from its lip (the finger's lean steers at half)
     leanRing: [], // [dt, lean] over the last SET.WINDOW s of riding
@@ -476,7 +476,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
     r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
-    r.checkT = 0; r.checkGov = 0; r.checkHeld = 0; r.popPrep = false; r.crouchZone = false;
+    r.checkT = 0; r.checkGov = 0; r.checkHeld = 0; r.braking = false; r.popPrep = false; r.crouchZone = false;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.dispT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.knockT = 0; r.hitGrace = DEFLECT.GRACE; touches.reset();
@@ -1136,7 +1136,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.takeoff(set, { from, ...trick }); // trick: a pop off a rail's { out, stance, onSide } (trick depth)
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
-    r.checkT = 0; r.checkHeld = 0; r.popPrep = false; r.crouchZone = false; // a check ends at take-off
+    r.checkT = 0; r.checkHeld = 0; r.braking = false; r.popPrep = false; r.crouchZone = false; // a check ends at take-off
     r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null; r.landJam = null; r.grabJam = false;
     r.railEta = -1;
     r.predictIn = 0;
@@ -2421,8 +2421,20 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.crouchZone = zone;
     // coin (7 Dec): a crouch must never brake. A stroke down is the crouch at once (gestures.js), so the SLASH is the
     // flick down that lifts straight off: a release under SET.RELEASE_DUCK s of duck, away from a kicker
-    if (CROUCH.ANYWHERE && input.release === 'down' && r.duckT < SET.RELEASE_DUCK && !zone && !r.wallRide && !input.slash) input = { ...input, slash: true };
-    if (input.slash && CHECK.ON && !zone && !r.wallRide) {
+    if (CROUCH.ANYWHERE && !CROUCH.UP_BRAKE && input.release === 'down' && r.duckT < SET.RELEASE_DUCK && !zone && !r.wallRide && !input.slash) input = { ...input, slash: true };
+    // coin (7 Dec, CROUCH.UP_BRAKE): down builds speed, up takes it off. A swipe up kept up (the old nose manual's
+    // drag) is the SLASH, skidding for as long as it is held (never under CHECK.FLOOR); a quick flick up still pops.
+    // Near a jump too, but not on a kicker's own ramp, a box top or toward a locking wall (where up pops)
+    const sbU = solidAt(r.x, r.z), onTopU = !!(sbU && r.y > snowAt(r.x, r.z) + 1e-3);
+    const brakeUp = CROUCH.ON && CROUCH.UP_BRAKE && CHECK.ON && input.pressDir === 'up' && !r.kickerRun && !r.wallRide && !r.wallAhead && !onTopU;
+    if (brakeUp && !r.braking) {
+      r.checkSide = Math.abs(input.steer || 0) > 0.05 ? Math.sign(input.steer) : (r.checkSide || 1);
+      emit({ type: 'slash', check: true, from: r.speed, brake: true });
+      r.checkT = CHECK.T; r.checkGov = CHECK.GOV_OFF; r.checkHeld = 0; r.burstT = 0;
+    } else if (brakeUp) { r.checkT = Math.max(r.checkT, dt * 1.5); r.checkGov = CHECK.GOV_OFF; }
+    r.braking = brakeUp;
+    if (brakeUp) input = { ...input, pressDir: null, butter: null };
+    if (brakeUp) { /* the held brake, above */ } else if (input.slash && CHECK.ON && !zone && !r.wallRide) {
       r.checkSide = Math.abs(input.steer || 0) > 0.05 ? Math.sign(input.steer) : (r.checkSide || 1);
       emit({ type: 'slash', check: true, from: r.speed });
       r.checkT = CHECK.T; r.checkGov = CHECK.GOV_OFF; r.checkHeld = 0; r.burstT = 0;
