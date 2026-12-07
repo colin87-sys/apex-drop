@@ -13,12 +13,12 @@ const S = (id) => STAMPS.find((s) => s.id === id);
 const at = (c, h, l, lh, fov = 0) => `at:${f1(c[0])},${h},${f1(c[1])},${f1(l[0])},${lh},${f1(l[1])}${fov ? ',' + fov : ''}`;
 /** a camera beside a stamp: `back` m before its first lip along its heading, `side` m to the side, looking at the point `ahead` m beyond it */
 const cam = (id, back, side, h, ahead = 6, lh = 0.8, fov = 62) => { const s = S(id), r = s.rot * DEG, fx = Math.sin(r), fz = Math.cos(r), lx = Math.cos(r), lz = -Math.sin(r), h0 = s.hits[0].c; return at([h0[0] - fx * back + lx * side, h0[1] - fz * back + lz * side], h, [h0[0] + fx * ahead, h0[1] + fz * ahead], lh, fov); };
-const WL = process.argv.find((a) => a.startsWith('--wl='))?.slice(5) || 'ST008', PI = process.argv.find((a) => a.startsWith('--pillow='))?.slice(9) || 'ST003', LG = process.argv.find((a) => a.startsWith('--ledge='))?.slice(9) || 'ST014';
+const WL = process.argv.find((a) => a.startsWith('--wl='))?.slice(5) || 'ST008', PI = process.argv.find((a) => a.startsWith('--pillow='))?.slice(9) || 'ST003', LG = process.argv.find((a) => a.startsWith('--ledge='))?.slice(8) || 'ST014';
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const errs = []; p.on('console', (m) => { if (m.type() === 'error' && !/vibrate/.test(m.text())) errs.push(m.text().slice(0, 300)); });
 p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
-const SH = [['1_windlip_' + WL, cam(WL, 16, 9, 4.2)], ['2_pillow_stack_' + PI, cam(PI, 14, 8, 4.0, 14, 0.5)], ['3_ledge_' + LG, cam(LG, 12, 10, 3.2, 8, 0.3)]];
+const SH = [['1_windlip_' + WL, cam(WL, 13, 9, 2.6, 4, 1.0, 60)], ['2_pillow_stack_' + PI, cam(PI, 10, 7, 2.6, 12, 0.6, 60)], ['3_ledge_' + LG, cam(LG, 12, 9, 2.8, 6, 0.2, 60)]];
 for (const [name, c] of SH) {
   await p.goto(`http://127.0.0.1:${port}/?map=glacier&hud=0&cam=${encodeURIComponent(c)}`);
   await p.waitForFunction(() => window.__shotReady || window.__ready, null, { timeout: 120000 }).catch(() => errs.push(name + ' not ready'));
