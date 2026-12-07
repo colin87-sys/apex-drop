@@ -65,9 +65,10 @@ test('N2: JJ_GLACIER_NAT=0 and JJ_GLACIER_BC=0 give the earlier ride bit for bit
   const run = (env, line) => JSON.parse(execFileSync(process.execPath, [new URL('../tools/glacier/ride-hash.mjs', import.meta.url).pathname, line], { env: { ...process.env, ...env }, maxBuffer: 1 << 24 }).toString());
   // recorded on the code before S4 (commit 5da2d3e)
   const want = { A: '6feaaee185d343d381e0ae400719e396e890183004e1e349731112b80dd3a513', Vnat0: 'de8305e32ae86a8b2ef1bdd1f5a86f2f5bc6419055c290294523d02d0c86f8ec', Vbc0: '451c5c746d7dea3dd0d82497ddd71861ee8ea53406d9fa812c74f2195be5dd97' };
-  assert.equal(run({ JJ_GLACIER_NAT: '0' }, 'A').hash, want.A);
+  const old = { JJ_GLACIER_BC_TREES: '0', JJ_GLACIER_GOV: '0' }; // the later switches (S5 glade, S6 governor) off too
+  assert.equal(run({ JJ_GLACIER_NAT: '0', ...old }, 'A').hash, want.A);
   assert.equal(run({ JJ_GLACIER_BC: '0' }, 'A').hash, want.A);
-  assert.equal(run({ JJ_GLACIER_NAT: '0' }, 'V').hash, want.Vnat0);
+  assert.equal(run({ JJ_GLACIER_NAT: '0', ...old }, 'V').hash, want.Vnat0);
   assert.equal(run({ JJ_GLACIER_BC: '0' }, 'V').hash, want.Vbc0);
   assert.notEqual(run({}, 'V').hash, want.Vnat0, 'with the natural layer on the bowl ride differs');
 });
