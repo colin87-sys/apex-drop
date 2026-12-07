@@ -2684,7 +2684,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.vy > 0 || r.airTop == null) r.airTop = r.airTime + Math.max(0, r.vy) / AIR.GRAVITY;
     // control review L1: a finger going down, or a grab let go, is a landing touch; inside the live ARM the first one
     // is the landing's, and it (and its tap at the lift) starts no shifty and no new grab
-    const touch = !!input.land || (r.prevHold && !input.hold);
+    // Throw and Hold: the left thumb lifting off a swiped or pressed grab lets it go, and is a landing touch as a grab let go is
+    const stickUp = !!input.stickUp && !!tricks.state.latched && !!tricks.state.latched.held;
+    const touch = !!input.land || (r.prevHold && !input.hold) || stickUp;
     r.prevHold = !!input.hold;
     if (LANDING.ON) {
       if (touch) { r.airTouches.push(r.time); r.lastAirTouch = r.time; }
@@ -2707,6 +2709,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
       }
     }
+    if (stickUp) tricks.release();
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.lean = RIDE.LEAN_MAX * r.steer * 0.5;
@@ -2746,6 +2749,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     airMagnet(dt);
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
+    if (input.wind) for (const ax of input.wind) tricks.wind(ax, airLeft()); // Throw and Hold: the winding thumb
     // air plan G1: a tap with a place latches that quarter's grab (from GRAB_FROM s after the take-off); near the top
     // of the air it is PEAKED
     if (input.grabTap && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) {
@@ -2754,8 +2758,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const at = r.time - r.lastAirTouch <= 0.4 ? r.airTime - (r.time - r.lastAirTouch) : r.airTime;
       const peaked = !!pk && !!pk.block && at >= pk.block[0] - 1e-9 && at <= pk.block[1] + 1e-9;
       if (BAR.RULES && pk && pk.T >= BAR.MIN_AIR && at > pk.cut + 1e-9 && !tricks.state.latches) {
-        // after the cut-off there is no time to show a grab: a jam (the landing tap is still there)
-        if (!r.grabJam) { r.grabJam = true; emit({ type: 'grab-jam' }); }
+        // after the cut-off there is no time to show a grab: a jam (the landing tap is still there); a thumb resting
+        // down for the landing (the left stick's press) is not one
+        if (input.grabTap.stick === 'press') { /* ignored: no grab, no jam */ } else if (!r.grabJam) { r.grabJam = true; emit({ type: 'grab-jam' }); }
       } else if ((!AIRFLOW.GRAB_STRICT || peaked) && tricks.grabLatch(input.grabTap, { peaked }) && peaked && BAR.RULES) addMeter(BAR.PERFECT_GRAB_METER);
     }
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
@@ -2856,6 +2861,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   r.step = (dt, input = {}) => {
     const ox = r.x, oy = r.y, oz = r.z, ev0 = r.events.length;
     r.time += dt;
+    tricks.state.throw = !!input.throwMode; // Throw and Hold (the autopilot passes none: the title ride is as before)
     r.burstT = Math.max(0, r.burstT - dt);
     r.stagger = Math.max(0, r.stagger - dt);
     if (input.boost) burst();

@@ -19,7 +19,7 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM } from '../config.js';
+import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM, paceMul } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
 import { riderState } from './riderAnim.js';
@@ -64,7 +64,9 @@ export function canGrow(rider, tr, airLeft) {
     const flip = tr.active === 'flip', rem = Math.max(0, tr.target - tr.progress), unit = flip ? 2 * Math.PI : Math.PI;
     const u = flip ? airLeft - desc : Math.min((a.endAt ?? rider.time) - rider.time, airLeft - desc);
     const most = flip ? tier.flips * 2 * Math.PI : Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * Math.PI;
-    const pace = flip ? (2 * Math.PI) / TRICK.HOLD_FLIP_TIME : tier.hold;
+    // (throw mode: the same pace multipliers the director sizes the trick with, so the tuck only shows what fits)
+    const pm = paceMul(st.throw);
+    const pace = flip ? ((2 * Math.PI) / TRICK.HOLD_FLIP_TIME) * pm.flip : tier.hold * pm.spin;
     return u > 0.05 && tr.target + unit <= most + 1e-6 && (rem + unit) / u <= pace;
   }
   const until = airLeft - TRICK.SPIN_END_EARLY, rem = Math.max(0, tr.target - tr.progress);

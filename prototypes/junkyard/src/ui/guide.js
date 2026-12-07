@@ -1,3 +1,4 @@
+import { CONTROLS } from '../config.js';
 // "How to trick" (controls fix): the gestures as they work, drawn with arrows. Three pages (trick depth stage 3):
 // IN THE AIR, ON A RAIL, ON THE SNOW; a tap goes to the next, the last tap closes. Opened from the pause menu, and
 // page 1 shown on its own for GUIDE_AUTO_MS the first time a player starts riding, without blocking the touch (it
@@ -85,6 +86,15 @@ function holdSvg() {
     + `<text class="k-dim" x="${x0 + W / 2}" y="12" text-anchor="middle">drag up: NOSE &middot; down: TAIL</text>`
     + `<text class="k-dim" x="${x0 + W / 2}" y="${y0 + H + 14}" text-anchor="middle">front hand above &middot; back hand below</text></svg>`;
 }
+/** Throw and Hold E4: the left thumb's stick, a cross round where it lands: swipe for NOSE, TAIL, MELON or MUTE. */
+function stickSvg() {
+  const t = (x, y, l, c = 'k-grab') => `<text class="${c}" x="${x}" y="${y}" text-anchor="middle">${l}</text>`;
+  return '<svg width="230" height="160" viewBox="0 0 230 160" style="color:#B6F01E">'
+    + `${ARROW(115, 66, 115, 30, '#B6F01E')}${ARROW(115, 94, 115, 130, '#B6F01E')}${ARROW(97, 80, 52, 80, '#B6F01E')}${ARROW(133, 80, 178, 80, '#B6F01E')}`
+    + `${t(115, 20, 'NOSE')}${t(115, 150, 'TAIL')}${t(30, 84, 'MELON')}${t(200, 84, 'MUTE')}`
+    + `<circle cx="115" cy="80" r="9" fill="rgba(255,255,255,0.18)" stroke="#fff" stroke-width="2.5"/>`
+    + `${t(115, 70, 'TAP: INDY', 'k-dim')}${t(115, 100, 'HOLD: STALEFISH', 'k-dim')}</svg>`;
+}
 function padSvg() {
   // the nine stances around the steering thumb
   const c = 56, x0 = 31, y0 = 8;
@@ -119,11 +129,24 @@ export function beatSvg(kind) {
     return `${open}<rect class="scr" x="8" y="14" width="94" height="82" rx="7"/><line class="cut" x1="8" y1="59" x2="102" y2="59"/><line class="cut" x1="55" y1="14" x2="55" y2="96"/>`
       + `<rect x="57" y="16" width="43" height="41" rx="5" fill="rgba(182,240,30,0.3)"/><text class="k-grab" x="78" y="31" text-anchor="middle">MUTE</text>${THUMB(78, 44)}</svg>`;
   }
+  if (kind === 'stick') {
+    // Throw and Hold: the left thumb swipes (left half of the screen), the right thumb throws
+    return `${open}<rect class="scr" x="8" y="14" width="94" height="82" rx="7"/><line class="cut" x1="43" y1="14" x2="43" y2="96"/>`
+      + `${ARROW(25, 70, 25, 28, '#B6F01E')}${THUMB(25, 72)}<text class="k-grab" x="25" y="24" text-anchor="middle">NOSE</text>`
+      + `${ARROW(72, 62, 94, 62, '#19D3F3')}${THUMB(66, 62)}</svg>`;
+  }
   // land (the timing circles): the LAND circle, its inner disc filling the ring in the gold band, tapped
   return `${open}<circle cx="55" cy="38" r="24" fill="rgba(27,31,59,0.28)"/><circle cx="55" cy="38" r="17.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="5"/>`
     + `<circle cx="55" cy="38" r="23" fill="none" stroke="#FFC83D" stroke-width="7"/><circle cx="55" cy="38" r="21" fill="rgba(255,255,255,0.6)" stroke="#fff" stroke-width="1.5"/>`
     + `<circle cx="55" cy="38" r="23" fill="none" stroke="#fff" stroke-width="2"/>${THUMB(55, 80)}</svg>`;
 }
+/** Throw and Hold: the same four beats, the grab's words and picture changed. */
+export const BEATS_THROW = [
+  ['pop', 'POP', 'tap at the lip, or swipe up'],
+  ['trick', 'TRICK', 'right thumb: flick once'],
+  ['stick', 'GRAB', 'left thumb: tap or swipe'],
+  ['land', 'LAND', 'tap when the circle fills the ring'],
+];
 export const BEATS = [
   ['pop', 'POP', 'tap at the lip, or swipe up'],
   ['trick', 'TRICK', 'flick once: spin or flip'],
@@ -170,6 +193,27 @@ export const PAGES = [
     ['STYLE', 'grab your spins, land PERFECT, link your manuals: up to +50%'],
   ] },
 ];
+/** Throw and Hold (the default scheme): the air pages say the new gestures; the rail and snow pages are shared. */
+export const PAGES_THROW = [
+  { tag: 'IN THE AIR', list: [
+    ['POP, TRICK, GRAB, LAND', 'one touch each, in that order'],
+    ['SWIPE UP AND SIDEWAYS', 'pop into a spin &middot; SLIDE DOWN TO LOAD, FLICK UP TO POP'],
+    ['FLICK (RIGHT THUMB)', 'spin: left or right &middot; flip: up or down'],
+    ['LEFT THUMB: TAP OR SWIPE', 'grab: TAP INDY, SWIPE NOSE, TAIL, MELON or MUTE, KEEP IT DOWN: STALEFISH; with the circle filling the ring: PERFECT GRAB'],
+    ['TAP WHEN THE CIRCLE FILLS THE RING', 'on the snow where you land: in the gold, STOMP (and the grab lets go) &middot; early or late: a jam, just no bonus'],
+    ['DOUBLE TAP', 'boost, when the bar is full'],
+  ] },
+  { tag: 'MORE IN THE AIR', list: [
+    ['FLICK', 'a spin or a flip, sized to the air'],
+    ['KEEP CIRCLING', '+180 for each half circle (a flip: each full circle), as far as the air fits'],
+    ['FLICK UP OR DOWN WHILE YOU SPIN', 'CORK (up) or RODEO (down)'],
+    ['FLICK THE OTHER WAY', 'stop at a 180'],
+    ['LEFT THUMB', 'the grabs: one an air, it stays on until you land'],
+    ['KEEP IT DOWN 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD, a tweaked MUTE a JAPAN)'],
+    ['KEEP THE CROUCH THUMB DOWN AND TAP WITH THE OTHER', 'a thumb that lifts at the lip loses the crouch'],
+  ] },
+  PAGES[2], PAGES[3],
+];
 const list = (p) => `<ul class="list">${p.list.map(([k, v]) => `<li><i>${k}</i> ${v}</li>`).join('')}</ul>`;
 
 /** True the first time on this device (and marks it seen); storage that is missing or throws counts as a first run. */
@@ -182,19 +226,20 @@ export function guideFirstRun(storage = globalThis.localStorage) {
 }
 
 export function createGuide(root, { onClose } = {}) {
+  const T = CONTROLS.THROW, PG = T ? PAGES_THROW : PAGES, BT = T ? BEATS_THROW : BEATS;
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
   const el = document.createElement('div');
   el.className = 'guide';
   el.innerHTML = `<div class="gp"><h2>HOW TO TRICK<small></small></h2>
-      <div class="page"><div class="row beats">${BEATS.map(([k, t, v]) => `<div class="cell"><b>${t}</b>${beatSvg(k)}${v}</div>`).join('')}</div>
-        <div class="row">${list(PAGES[0])}</div>
+      <div class="page"><div class="row beats">${BT.map(([k, t, v]) => `<div class="cell"><b>${t}</b>${beatSvg(k)}${v}</div>`).join('')}</div>
+        <div class="row">${list(PG[0])}</div>
         <div class="park"><i>IN THE PARK</i> fly through the <b class="k-r">RINGS</b> (gold glow: you're on line) &middot; hit anything <b class="k-o">ORANGE</b> &middot; skim the <b>TREES</b> &middot; ride the <b>GATES</b> &middot; smash the <b>PROPS</b> &middot; grab the gold <b class="k-g">NUTS</b></div></div>
       <div class="page"><div class="row">
-        <div class="cell"><b>FLICK</b>${flickSvg()}a trick each flick</div>
-        <div class="cell"><b>SECOND FINGER</b>${holdSvg()}touch where your hand goes</div>
-        <div class="cell">${list(PAGES[1])}</div></div></div>
+        <div class="cell"><b>${T ? 'RIGHT THUMB' : 'FLICK'}</b>${flickSvg()}${T ? 'flick, then keep circling' : 'a trick each flick'}</div>
+        <div class="cell"><b>${T ? 'LEFT THUMB' : 'SECOND FINGER'}</b>${T ? stickSvg() : holdSvg()}${T ? 'swipe from where it lands' : 'touch where your hand goes'}</div>
+        <div class="cell">${list(PG[1])}</div></div></div>
       <div class="page"><div class="row">
         <div class="cell"><b>STANCE PAD</b>${padSvg()}slide your thumb: pick the slide</div>
         <div class="cell">${list(PAGES[2])}</div></div></div>
@@ -208,8 +253,8 @@ export function createGuide(root, { onClose } = {}) {
   const setPage = (i, auto = false) => {
     page = i;
     pages.forEach((p, k) => p.classList.toggle('on', k === i));
-    tag.textContent = `${PAGES[i].tag}${auto ? '' : ` \u00b7 ${i + 1}/${PAGES.length}`}`;
-    foot.textContent = auto ? 'pause (top left) to see this again' : i + 1 < PAGES.length ? 'tap for the next page' : 'tap to close';
+    tag.textContent = `${PG[i].tag}${auto ? '' : ` \u00b7 ${i + 1}/${PG.length}`}`;
+    foot.textContent = auto ? 'pause (top left) to see this again' : i + 1 < PG.length ? 'tap for the next page' : 'tap to close';
   };
   const g = {
     el,
@@ -229,7 +274,7 @@ export function createGuide(root, { onClose } = {}) {
   el.addEventListener('pointerdown', (e) => {
     if (el.classList.contains('auto')) return;
     e.stopPropagation(); e.preventDefault();
-    if (page + 1 < PAGES.length) { setPage(page + 1); return; }
+    if (page + 1 < PG.length) { setPage(page + 1); return; }
     g.hide();
     onClose && onClose();
   });
