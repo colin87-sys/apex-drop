@@ -23,6 +23,9 @@ export const BUILT = B;
 export const PARAMS = {
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: PLAY,
+  // the medals: map 1's thresholds (config MEDALS) scaled to this run's length: the main line rides start to finish in 51 s with 15 airs and 2 grinds against map 1's 157 s, 60 airs and 11 grinds,
+  // so x 0.33 (GOLD 2.04M, SILVER 1.02M, BRONZE 408k -> 670k, 335k, 135k). No input earns none (the autopilot's plain ride scores 6k)
+  medals: [['GOLD', 670000], ['SILVER', 335000], ['BRONZE', 135000]],
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
 };
 

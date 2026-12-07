@@ -52,3 +52,12 @@ test('a bridge: a rider on the terrain beneath passes under; a rider dropped fro
   }
   assert.ok(tested >= 1, 'at least one bridge with 3 m of clearance');
 });
+
+test('the air predictor advances the roof reference along its arc (a hop up onto BR1 is predicted onto its top, and the caller\'s reference is kept)', async () => {
+  const { predictAir } = await import('../src/sim/predict.js');
+  const T = await import('../src/park/terrain.js');
+  const prev = T.setRoofRef(38.667 + 1);
+  const p = predictAir({ x: -278.878, y: 38.667, z: 252.622, vx: 0, vy: 9, vz: 8 }, { rails: false });
+  assert.ok(p.time < 0.2, `touchdown in ${p.time.toFixed(3)} s (the stepped rider meets the roof at 0.083 s)`);
+  assert.equal(T.setRoofRef(prev), 38.667 + 1);
+});
