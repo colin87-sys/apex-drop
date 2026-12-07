@@ -27,6 +27,7 @@ const CSS = `
 #mapmenu .sp { text-align: left; background: #2A3060; padding: 9px 10px; min-height: 46px; font: 800 14px/1.15 system-ui, sans-serif; border-left: 4px solid transparent; }
 #mapmenu .sp small { display: block; font: 600 10.5px/1.2 system-ui, sans-serif; color: #C9D2F0; }
 #mapmenu .sp.on { border-left-color: #FFC21A; background: #3A4180; }
+#mapmenu .sp.tog.on::after { content: none; }
 #mapmenu .sp.on::after { content: 'CURRENT'; display: block; margin-top: 2px; font: 800 9px/1 system-ui, sans-serif; letter-spacing: 1px; color: #FFC21A; }
 #mapmenu .sp.view { background: transparent; box-shadow: inset 0 0 0 2px #8E94B8; color: #C9D2F0; }
 #mapmenu .go { align-self: flex-start; font: 24px/1 "JJ Spray", system-ui, sans-serif; letter-spacing: 1px; color: #1B1F3B; background: var(--c); padding: 12px 18px 10px; transform: skewX(-8deg); box-shadow: 0 4px 0 rgba(0,0,0,0.35); }
@@ -48,7 +49,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  * onSpawn(id): drop in at a spawn of the current map; onMap(id): load another map; onClose(): BACK;
  * onMapView: optional, a drawn map of the current map's spawns (the Glacier's).
  */
-export function createMapMenu({ maps, current, spawns, onSpawn, onMap, onClose, onMapView = null }) {
+// toggle: optional { label, sub, get on, set on }: one switch drawn after the spawns (Frozen Wood's LINE ARROWS)
+export function createMapMenu({ maps, current, spawns, onSpawn, onMap, onClose, onMapView = null, toggle = null }) {
   let root = null, sel = current, spawnId = spawns[0]?.id;
 
   function render() {
@@ -57,7 +59,7 @@ export function createMapMenu({ maps, current, spawns, onSpawn, onMap, onClose, 
     root.innerHTML = `<div class="mm" style="--c:${m.accent}"><header><h2>MAPS</h2><button class="back">BACK</button></header>
       <div class="maps">${maps.map((q) => `<button class="card${q.id === sel ? ' sel' : ''}" data-map="${q.id}" style="--c:${q.accent}"><b>${esc(q.label)}</b>${q.blurb ? `<small>${esc(q.blurb)}</small>` : ''}${q.id === current ? '<em>HERE</em>' : ''}</button>`).join('')}</div>
       <div class="right">${here
-        ? `<h3>DROP IN AT <b>${esc(m.label)}</b></h3><div class="spawns">${spawns.map((s) => `<button class="sp${s.id === spawnId ? ' on' : ''}" data-sp="${s.id}">${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</button>`).join('')}${onMapView ? '<button class="sp view" data-view="1">SHOW ON MAP<small>the spawns drawn on the mountain</small></button>' : ''}</div>`
+        ? `<h3>DROP IN AT <b>${esc(m.label)}</b></h3><div class="spawns">${spawns.map((s) => `<button class="sp${s.id === spawnId ? ' on' : ''}" data-sp="${s.id}">${esc(s.name)}${s.sub ? `<small>${esc(s.sub)}</small>` : ''}</button>`).join('')}${onMapView ? '<button class="sp view" data-view="1">SHOW ON MAP<small>the spawns drawn on the mountain</small></button>' : ''}${toggle ? `<button class="sp tog${toggle.on ? ' on' : ''}" data-tog="1">${esc(toggle.label)}: ${toggle.on ? 'ON' : 'OFF'}${toggle.sub ? `<small>${esc(toggle.sub)}</small>` : ''}</button>` : ''}</div>`
         : `<h3>RIDE <b>${esc(m.label)}</b></h3><p class="note">${esc(m.blurb || '')}${m.blurb ? '. ' : ''}Loading a map takes a few seconds; then pick where to drop in.</p><button class="go" data-go="${m.id}">RIDE ${esc(m.label)} &#9656;</button>`}</div></div>`;
   }
 
@@ -77,6 +79,7 @@ export function createMapMenu({ maps, current, spawns, onSpawn, onMap, onClose, 
       if (b.classList.contains('back')) { close(); onClose && onClose(); return; }
       if (b.dataset.map) { sel = b.dataset.map; render(); return; }
       if (b.dataset.view) { close(); onMapView(); return; }
+      if (b.dataset.tog) { toggle.on = !toggle.on; render(); return; }
       if (b.dataset.sp) { spawnId = b.dataset.sp; close(); onSpawn && onSpawn(spawnId); return; }
       if (b.dataset.go) { b.classList.add('loading'); b.textContent = 'LOADING…'; onMap && onMap(b.dataset.go); }
     });

@@ -25,6 +25,7 @@ import { createPoseAnim } from './render/poseAnim/index.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { buildNaturalCues } from './render/naturalCue.js';
+import { buildFlowGuide, guideOn, GUIDE_KEY } from './render/flowGuide.js';
 import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
@@ -121,6 +122,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(wallZones.mesh);
   const naturalCues = buildNaturalCues(); // S4: the white-blue chevrons before every natural lip (Glacier only; one draw call)
   if (naturalCues) scene.add(naturalCues.mesh);
+  const flowGuide = buildFlowGuide(); // FLOW_r1: the line arrows on the snow (Frozen Wood only; one draw call; ?guide=0 or the map menu turns them off)
+  if (flowGuide) { flowGuide.mesh.visible = guideOn({ search: location.search, storage }); scene.add(flowGuide.mesh); }
   const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
@@ -196,6 +199,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     onMap: (id) => setMapAndReload(id),
     onClose: () => { if (game.paused) hud.showPause(true); },
     onMapView: spawnMap ? () => spawnMap.open(spawnId) : null,
+    toggle: flowGuide ? { label: 'LINE ARROWS', sub: 'arrows on the snow to the next feature',
+      get on() { return flowGuide.mesh.visible; },
+      set on(v) { flowGuide.mesh.visible = !!v; try { storage?.setItem(GUIDE_KEY, v ? '1' : '0'); } catch (e) { /* private mode */ } } } : null,
   });
   /** Pick a spawn: saved for this map, used by RESTART from now on, and the rider goes there now (the run starts if it had not). */
   function pickSpawn(id) {
@@ -745,6 +751,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
     if (naturalCues) naturalCues.update(rider, dt);
+    if (flowGuide && flowGuide.mesh.visible) flowGuide.update(rider, dt);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     if (sledView) sledView.update(rider, p);
