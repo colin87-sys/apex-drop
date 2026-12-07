@@ -247,11 +247,14 @@ export const AIR = {
   QP_LAND_TURN: 40 * DEG, // landing back in a quarter turns the travel this far toward the centre to ride out
   AUTO_LEVEL: 0.15,
   LAND_SNAP: 0.12,
-  SLOPPY_COST: 0.25, // speed *= 1 - SLOPPY_COST * e
+  SLOPPY_COST: 0.25, // speed *= 1 - SLOPPY_COST * e, on a SKETCHY landing only (feel pass L1)
   PERFECT_E: 0.08,
   PERFECT_EARLY: 0.1,
   PERFECT_SPEED: 1.05,
-  CLEAN_E: 0.35,
+  CLEAN_E: 0.5, // feel pass L1: CLEAN up to 45 degrees off straight (Shredders' straightAngleThreshold 45; was 0.35, 31.5 deg)
+  // feel pass S1: a landing that is neither cased nor SKETCHY gives back the speed of the take-off (the launch law's
+  // upward share is not lost); false: the landing keeps only the air's horizontal speed (before the pass)
+  LAND_KEEP: true,
   QP_MIN_UP: 5,
   QP_RETURN: 1.2,
   STEP_UP: 0.6, // a box edge met in the air this far above the feet is stepped up onto (not in the plan)

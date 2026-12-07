@@ -344,6 +344,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     landing: null, // the last air prediction
     predictIn: 0,
     takeoffFrom: null,
+    takeIn: 0, // feel pass S1: the speed into the last take-off (across the ground, or on the rail or wall), m/s
     stuckT: 0,
     magnetId: null, dispT: 0, dispX: 0, dispZ: 0, // the displacement guard (PARAMS.stuckDisplacement)
     wall: null, // { target, left, id } while turning along a wall
@@ -1027,6 +1028,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
+    r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
     r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
@@ -1167,7 +1169,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const cased = !inGarden(r.x, r.z) && upFace > LAUNCH.CASE_SLOPE * Math.PI / 180;
     const res = finishAir(cased);
     const { grade } = res;
-    const speed = hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1);
+    const speed = Math.max(hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1), keptSpeed(res));
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
     const solid = solidAt(r.x, r.z);
@@ -1211,7 +1213,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const hs = hyp(vx, vz);
     if (!on) {
       r.heading = Math.atan2(vx, vz);
-      r.speed = clamp(hs * k, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+      r.speed = clamp(Math.max(hs * k, keptSpeed(res)), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
       r.vy = groundVy(r);
     } else { wallMinSpeed(r.wallRide); r.speed = hyp(r.wallRide.va, r.wallRide.ws); }
     r.stats.landings++;
@@ -1261,15 +1263,20 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.landJudge = { at: r.time, until: r.time + LANDING.AFTER, W, jamUntil: r.time + BAR.LATE_JAM };
     return null;
   }
-  /** The landing's speed factor: the rotation's cost (none when a STOMP saved it), and the PERFECT or STOMP gain. */
-  const landSpeedK = (res) => (res.saved ? 1 : 1 - AIR.SLOPPY_COST * res.e) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1);
+  /** The landing's speed factor: the rotation's cost (feel pass L1: only on a SKETCHY landing; none when a STOMP saved
+   *  it), and the PERFECT or STOMP gain. */
+  const rotK = (grade, e, saved) => (saved || grade !== 'SKETCHY' ? 1 : 1 - AIR.SLOPPY_COST * e);
+  const landSpeedK = (res) => rotK(res.grade, res.e, res.saved) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1);
+  /** Feel pass S1: a landing that is neither cased nor SKETCHY gives back the speed of the take-off (x PERFECT_SPEED on
+   *  a PERFECT or a STOMP): the launch law's upward share is not lost. 0 (no floor) otherwise, or with AIR.LAND_KEEP off. */
+  const keptSpeed = (res) => (AIR.LAND_KEEP && !res.cased && res.grade !== 'SKETCHY' ? Math.min(r.takeIn, RIDE.SPEED_MAX) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1) : 0);
   /** The land event's extra fields: only with a touch, so a landing with none is the same event as before. */
   // (and trick depth 3.4: how long a grab overlapped a rotation, for the GRABBED style mark)
   const stompFields = (res) => ({ yawOff: res.yawOff || 0, ...(res.overlap ? { overlap: res.overlap } : {}), ...(res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {}) });
   /** After the land event: the stomp event (for the HUD), or the late window keeps what a late STOMP needs. */
   function afterLand(res, on) {
     if (res.stomp) { emit({ type: 'stomp', kind: res.stomp, grade: res.grade, saved: !!res.saved, on }); return; }
-    if (r.landJudge) Object.assign(r.landJudge, { grade: res.grade, cased: !!res.cased, e: res.e, tricks: res.tricks.length, on, k: landSpeedK(res) });
+    if (r.landJudge) Object.assign(r.landJudge, { grade: res.grade, cased: !!res.cased, e: res.e, tricks: res.tricks.length, on, k: landSpeedK(res), takeIn: r.takeIn });
   }
   /** A touch up to AFTER s after the touchdown: STOMPED, applied to the landing just made. */
   function lateStomp() {
@@ -1283,10 +1290,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.bumpChain();
     if (j.tricks && grade !== 'PERFECT') addMeter(BOOST.PERFECT_LAND);
     // the speed: as if the STOMP had been there at the touchdown
-    const k = (saved ? 1 : 1 - AIR.SLOPPY_COST * j.e) * AIR.PERFECT_SPEED;
+    const k = rotK(j.grade, j.e, saved) * AIR.PERFECT_SPEED;
     if (!r.wallRide && j.k > 0) {
       const lo = r.mode === MODE.GRIND ? GRIND.SPEED_MIN : RIDE.SPEED_MIN, hi = r.mode === MODE.GRIND ? GRIND.SPEED_MAX : RIDE.SPEED_MAX;
-      r.speed = clamp(r.speed * k / j.k, lo, hi);
+      // (feel pass S1: and, as a STOMP at the touchdown would, never under the take-off's speed x PERFECT_SPEED)
+      const keep = AIR.LAND_KEEP && !j.cased && grade !== 'SKETCHY' && r.mode !== MODE.GRIND ? Math.min(j.takeIn, RIDE.SPEED_MAX) * AIR.PERFECT_SPEED : 0;
+      r.speed = clamp(Math.max(r.speed * k / j.k, keep), lo, hi);
     }
     emit({ type: 'stomp', kind: 'STOMPED', late: true, grade, was: j.grade, saved, on: j.on });
   }

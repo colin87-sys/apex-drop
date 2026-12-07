@@ -110,7 +110,7 @@ const FACE = collect(
   { KICKERS: [
     kick('BFC2', 'BFS3', 'Road kicker', -24, 396, 'M', { L: 7, W: 8, H: 1.2, lip: 8 }),
     kick('BFC5', 'BFS3', 'Road kicker', 26, 396, 'L', { L: 12, W: 8, H: 3.0, lip: 18 }),
-    kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 10 }),
+    kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 10, v: 19.6 }), // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight)
   ] },
   { RAILS: [
     rail('BFC3', 'BFS3', 'Road rail', 'round', 'lime', [[-17, 381, 0.8], [-17, 394, 0.8]]),
@@ -194,7 +194,7 @@ const FACE = collect(
     kick('CRA7', 'CROSS', 'Crossroads kicker', -100, 494, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }),
     kick('CRA8', 'CROSS', 'Crossroads kicker', 128, 516, 'M', { L: 6, W: 7, H: 1.2, lip: 16 }),
     kick('CRA10', 'CROSS', 'Crossroads kicker', 138, 496, 'S', { L: 6, W: 6, H: 1.4, lip: 16 }),
-    kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M', { L: 6, W: 6, H: 1.8, lip: 28 }),
+    kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M', { L: 6, W: 6, H: 1.8, lip: 28, v: 14.5 }), // feel pass S1: v = the arrival speed before clean landings kept their speed (the governor holds the flight)
     kick('CRA13', 'CROSS', 'Crossroads table', -27, 524, 'TABLE'),
     kick('CRA15', 'CROSS', 'Crossroads table', -132, 514, 'TABLE', { L: 7, W: 8, H: 1.4, lip: 16, deck: 5 }), // C-031
   ] },
