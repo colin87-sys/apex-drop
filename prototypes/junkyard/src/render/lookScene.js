@@ -85,6 +85,17 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // a real map's own dressing: render/props/<map>.js
   const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders };
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
+  // 540 INDY's elevated snow (bodies, bridges, roofs, pillows): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
+  if (MAP_ID === 'indy540') {
+    const roofMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
+    for (const { name, geo } of (await import('./props/indy540.js')).buildIndySnowRoofs()) {
+      const m = new THREE.Mesh(geo, roofMat);
+      m.name = `snowroof:${name}`;
+      m.layers.enable(CAST_LAYER);
+      m.userData.far = true;
+      scene.add(m);
+    }
+  }
   const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
     if (!pb.parts.length) continue; // (a map with no tows or no Garden props has empty builders)
