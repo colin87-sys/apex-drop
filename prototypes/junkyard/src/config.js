@@ -979,6 +979,8 @@ export const CAMERA = {
     HIP: 0.9, LOOK_RAISE: -0.25, LOOK_AHEAD: 2.0, AIM_AIR: -0.9, AIM_HL: 0.08,
     CLEAR: 1.0, CLEAR_SOFT: 0.6, // m: lowest camera over the snow (was MIN_CLEARANCE 0.6), eased in over CLEAR_SOFT above it
     OFF_HL: 0.12, // s: the camera's offset from the rider eases with this (replaces the world follow and its lead)
+    YAW_INTO: 0, // rad: ride profile look-into-turn: the view yaws this far toward the turn at full steer (0: off)
+    YAW_INTO_HL: 0.15, // s, its smoothing
     YAW_HL: 0.07, // s: the view's yaw on the snow (the air keeps DIR_HALF_LIFE); plan 0.14, tuned to its 0.15 to 0.25 s lag (0.22 s)
     // distance follows the speed: RIDE.dist x (DIST_SLOW .. DIST_FAST) from DIST_SPEED_FROM to DIST_SPEED_TO m/s
     DIST_SPEED_FROM: 8, DIST_SPEED_TO: 30, DIST_SLOW: 0.85, DIST_FAST: 1.4, DIST_HL: 0.5,
@@ -1125,6 +1127,11 @@ export const RIDE_PROFILES = {
   // first slice: the player's steer survives the assists, the camera shows the turn, the board and legs follow the snow
   feel1: {
     RIDE: { ASSIST_HOLD_OFF: 0.8, ASSIST_EASE: 0.4, GUIDE_RATE: 0.2, MAGNET_RATE: 0.45, MAGNET_NEAR_TIME: 1.5 },
+    CAMERA: {
+      FLOW: { YAW_HL: 0.18, YAW_INTO: 12 * DEG, YAW_INTO_HL: 0.15 },
+      // portrait lens: +8 over 8 to 30 m/s (landscape keeps +8 over 12 to 22)
+      PORTRAIT: { FOV_SPEED_ADD: 8, FOV_SPEED_FROM: 8, FOV_SPEED_TO: 30 },
+    },
   },
 };
 RIDE.PROFILE = 'default';
@@ -1156,7 +1163,7 @@ export function setRideProfile(name) {
   const prof = RIDE_PROFILES[name];
   if (!prof || name === 'default') return () => {};
   const undo = [[RIDE, 'PROFILE', RIDE.PROFILE]];
-  applyProfile(prof, { RIDE }, undo);
+  applyProfile(prof, { RIDE, CAMERA }, undo);
   RIDE.PROFILE = name;
   return () => { for (const [d, k, v] of undo.reverse()) d[k] = v; };
 }

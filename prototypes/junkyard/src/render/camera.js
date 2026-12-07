@@ -13,7 +13,7 @@
 // spring ("sink") instead of a shake. The aim is smoothed as an offset from the rider, so a fast fall does not drag
 // the rider down the screen.
 import * as THREE from 'three';
-import { CAMERA, HITFX } from '../config.js';
+import { CAMERA, HITFX, RIDE as RIDE_T } from '../config.js';
 import { groundAt } from '../park/terrain.js';
 import { QUARTERS } from '../park/layout.js';
 import { quarterExtent } from '../park/footprints.js';
@@ -62,7 +62,7 @@ export function createChaseCamera(camera) {
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.into = 0; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
     onLand(drop = 0, { portrait = st.portrait } = {}) {
       const F = CAMERA.FLOW;
@@ -98,6 +98,11 @@ export function createChaseCamera(camera) {
       const yawT = travelYaw(r);
       const yawHL = flow && r.mode !== 'AIR' ? F.YAW_HL : CAMERA.DIR_HALF_LIFE;
       st.yaw = st.yaw === null ? yawT : wrap(st.yaw + wrap(yawT - st.yaw) * follow(yawHL, dt));
+      // ride profile look-into-turn: the view yaws up to YAW_INTO toward the turn on the snow, by the steer and the turn
+      // rate's speed share, smoothed (render only; 0 by default). From here on the view's yaw is st.yaw + st.into
+      const intoT = flow && F.YAW_INTO && r.mode === 'RIDE' ? F.YAW_INTO * clamp(r.steer || 0, -1, 1) * Math.min(1, clamp(RIDE_T.TURN_SPEED_REF / Math.max(1, r.speedNow || 0), RIDE_T.TURN_SCALE_MIN, RIDE_T.TURN_SCALE_MAX)) : 0;
+      if (flow) st.into = (st.into || 0) + (intoT - (st.into || 0)) * follow(F.YAW_INTO_HL, dt);
+      const yawV = flow ? st.yaw + (st.into || 0) : st.yaw;
       const air = r.mode === 'AIR' ? 1 : 0, rail = r.mode === 'GRIND' ? 1 : 0;
       st.blend += clamp(air - st.blend, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       st.rail += clamp(rail - st.rail, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
@@ -129,8 +134,8 @@ export function createChaseCamera(camera) {
       const open = r.x > 0 ? -1 : 1; // which way the centre lies, as a turn direction (+1 = to the right)
       const swingT = r.mode === 'GRIND' ? CAMERA.RAIL.swing * open * Math.sign(Math.cos(st.yaw) || 1) : 0;
       st.swing += (swingT - st.swing) * follow(0.3, dt);
-      const dx = Math.sin(st.yaw), dz = Math.cos(st.yaw);
-      const sx = Math.sin(st.yaw - st.swing), sz = Math.cos(st.yaw - st.swing);
+      const dx = Math.sin(yawV), dz = Math.cos(yawV);
+      const sx = Math.sin(yawV - st.swing), sz = Math.cos(yawV - st.swing);
       // in the air, "the feet" for framing is the rider itself; the camera height is above that
       const fx = r.x, fz = r.z, fy = r.y;
       // landing dip: down over LAND_DIP_TIME, back over twice that
@@ -280,9 +285,10 @@ export function createChaseCamera(camera) {
       // portrait: the lens is at least HFOV_MIN across (a tall screen otherwise shows a narrow strip of the park)
       let base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
       if (portrait && CAMERA.PORTRAIT.HFOV_MIN && camera.aspect > 0) base = Math.max(base, portraitFov(camera.aspect));
-      const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
+      const P = portrait ? CAMERA.PORTRAIT : CAMERA; // (the portrait lens may carry its own speed range: FOV_SPEED_FROM, FOV_SPEED_TO)
+      const fFrom = P.FOV_SPEED_FROM ?? CAMERA.FOV_SPEED_FROM, fTo = P.FOV_SPEED_TO ?? CAMERA.FOV_SPEED_TO;
+      const k = clamp((r.speedNow - fFrom) / (fTo - fFrom), 0, 1);
       st.burst = (st.burst || 0) + ((r.burstT > 0 ? 1 : 0) - (st.burst || 0)) * follow(0.15, dt);
-      const P = portrait ? CAMERA.PORTRAIT : CAMERA;
       // animation plan A1: narrower as the duck charges; the pop opens it over POP_FOV_T, then it settles
       st.popT += dt;
       const pk = st.popT < CAMERA.POP_FOV_T ? smooth(st.popT / CAMERA.POP_FOV_T) : Math.exp(-(st.popT - CAMERA.POP_FOV_T) / 0.4);
