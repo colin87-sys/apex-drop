@@ -4,7 +4,7 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB, CHECK, CONTROLS } from '../config.js';
+import { GESTURE, JIB, CHECK, CONTROLS, CROUCH } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
 /** Trick depth: the grab each of the eight cells of the hold's drag picks (the four diagonals past JIB.GRAB_DIAG_PX). */
@@ -164,7 +164,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   /** Air plan A1: a stroke down by the steering finger on plain snow, not steering hard, is a tail press. */
   // controls plan v3 (CHECK.ON): in the crouch zone a fast stroke down is the crouch at any steer; outside it, a SLASH
   const downPress = (f, dir) => JIB.DOWN_FLICK_PRESS && dir === 'down' && !f.holding && !inAir() && mode && mode() === 'RIDE'
-    && f === primary() && (CHECK.ON ? zoneNow() : Math.abs(steerOf(f)) <= JIB.SLASH_STEER);
+    && f === primary() && (CROUCH.ANYWHERE || (CHECK.ON ? zoneNow() : Math.abs(steerOf(f)) <= JIB.SLASH_STEER));
+  // (coin, 7 Dec: with CROUCH.ANYWHERE a stroke down is the crouch everywhere, at once; a flick down that lifts straight
+  // off is the SLASH, read by the rider from the quick release)
 
   function update(t) {
     const f = primary();
