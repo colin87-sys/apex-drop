@@ -1,2 +1,53 @@
-// FROZEN WOOD's own dressing (placeholder until C9).
-export function buildFrozenProps() { return { builders: {} }; }
+// FROZEN WOOD's own dressing, in the code-made flat colours of the other maps (PropBuilder); no game artwork, shapes from the spec's colliders only.
+// Terrain-class surfaces are drawn by the snow tiles. Here: the roof bodies, every solid (boxes, hulls, poles), the 7,379 trees (solid capsules: a trunk rod and
+// a flat cone crown) and the soft objects. One merged mesh per 160 m x 160 m cell (the 2-D cells), so a region out of view is culled whole and the far ones
+// are hidden past PROPS_FAR (the lookScene rule for every real map). NOT GPU-instanced: PropBuilder merges per cell; the tree capsules are merged, not instanced.
+import * as THREE from 'three';
+import { PropBuilder, lin } from './builder.js';
+import { ROOFS, SOLIDS3D, SOFTS } from '../../park/layout.js';
+import { BOX_FACES } from '../../park/layout/frozenwood/build.js';
+import { obbCorners } from '../../sim/convex.js';
+
+const COL = { snow: '#EAF0FA', box: '#8C93A3', solid: '#6a6f7a', over: '#2F6DB5', trunk: '#5b4636', crown: '#2f5a45', soft: '#F2A33A', net: '#F26B1D' };
+const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
+const CELL = 160;
+function geo(tri) {
+  const n = tri.length, pos = new Float32Array(n);
+  for (let i = 0; i < n; i += 3) { pos[i] = tri[i]; pos[i + 1] = tri[i + 1]; pos[i + 2] = -tri[i + 2]; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+const triOf = (verts, idx) => { const t = []; for (const i of idx) t.push(verts[i][0], verts[i][1], verts[i][2]); return t; };
+const solidTri = (o) => { const b = o.body; if (b?.shape === 'obb') return triOf(obbCorners(b), BOX_FACES); if (b?.shape === 'hull') return Array.from(b.tv); return null; };
+
+export function buildFrozenProps() {
+  const builders = {};
+  const pick = (x, z) => (builders[`fw:${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`] ||= new PropBuilder());
+  const draw = (tri, hex, o = {}) => { // split by the triangle's own cell so no merged mesh spans cells
+    const by = new Map();
+    for (let i = 0; i + 8 < tri.length; i += 9) {
+      const k = `${Math.floor((tri[i] + tri[i + 3] + tri[i + 6]) / 3 / CELL)}:${Math.floor((tri[i + 2] + tri[i + 5] + tri[i + 8]) / 3 / CELL)}`;
+      let a = by.get(k); if (!a) by.set(k, a = { x: (tri[i] + tri[i + 3] + tri[i + 6]) / 3, z: (tri[i + 2] + tri[i + 5] + tri[i + 8]) / 3, t: [] });
+      for (let j = 0; j < 9; j++) a.t.push(tri[i + j]);
+    }
+    for (const a of by.values()) pick(a.x, a.z).add(geo(a.t), m(hex, o));
+  };
+  for (const r of ROOFS) if (r.tri && r.solid) draw(Array.from(r.tri), COL.box, { cap: 0.4, ink: true });
+  for (const s of SOLIDS3D) {
+    if (s.extra?.ceil) continue; // a ceiling is the roof's own surface seen from below: collision only
+    const b = s.body;
+    if (b?.shape === 'capsule') {
+      const a = new THREE.Vector3(b.a[0], b.a[1], -b.a[2]), e = new THREE.Vector3(b.b[0], b.b[1], -b.b[2]);
+      if (s.name === 'Tree') {
+        const pb = pick(b.a[0], b.a[2]);
+        pb.rod(a, e, b.r, m(COL.trunk), 5);
+        const h = Math.max(b.a[1], b.b[1]), g = new THREE.ConeGeometry(b.r * 5 + 0.6, 4 + b.r * 6, 6); g.translate(b.a[0], h + 1, -b.a[2]);
+        pb.add(g, m(COL.crown));
+      } else pick(b.a[0], b.a[2]).rod(a, e, b.r, m(COL.solid, { ink: true }), 6);
+      continue;
+    }
+    const t = solidTri(s); if (t) draw(t, s.cls === 'overhead' ? COL.over : COL.solid, { cap: 0.3, ink: true });
+  }
+  for (const s of SOFTS) { const t = solidTri(s); if (t) draw(t, /net/.test(s.name) ? COL.net : COL.soft, { sway: 0.4 }); }
+  for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
+  return { builders };
+}
