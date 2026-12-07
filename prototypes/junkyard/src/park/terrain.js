@@ -455,7 +455,11 @@ function evalShape(o, px, pz) {
   if (px < o.x0 || px > o.x1) return 0;
   switch (o.kind) {
     case S_PROFILE: return profileAddAt(o.p, px, pz, baseAt(px, pz));
-    case S_MESH: return meshAddAt(o.m, px, pz, baseAt(px, pz));
+    case S_MESH: {
+      const base = baseAt(px, pz), add = meshAddAt(o.m, px, pz, base);
+      // a ground mesh that stands over another body (Frozen Wood: a ramp on a snow overhang, a spine through a box) is a roof for the rider beneath it: its top counts only up to the reference height
+      return o.m.refAware && add > 0 && base + add > ROOF_REF ? 0 : add;
+    }
     case S_PATCH: return patchAddAt(o.m, px, pz, baseAt(px, pz));
     case S_KICKER: return kickerAt(o, px, pz);
     case S_RAMP: return rampAt(o.f, px, pz);

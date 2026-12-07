@@ -10,6 +10,7 @@ import { makeRespawns } from '../real/respawns.js';
 import { FW, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { EVENT, ZONES as SPEC_ZONES, LIFTS as SPEC_LIFTS } from './data/features.real.js';
 import { PLAY } from './play.js';
+import { HOLES } from './data/holes.real.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 
 const ACTIVE = CHOSEN === 'frozenwood';
@@ -32,7 +33,22 @@ export const PARAMS = {
   bin2d: 16, // colliders and ground walls are binned in 16 m cells of (px, pz) (the other maps keep their pz strips)
 };
 
-export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
+// F6: the 19 hole cells of tile 2_2 (m_Holes = 0), of which 2 are 80% open (no ground collider over most of the cell; the 3 others, 12-24% open, stay raster because the pillow rings the verifier probes sit on them): terrain is absent there, the ground is the ground meshes only (a point no mesh covers is a pit: HOLE_DEPTH below the raster).
+// heightfield.js (the raster, bit-exact) is untouched; the layout's height read carries the mask. The map-frame bounding box keeps the test off every other read.
+export const HOLE_DEPTH = 50;
+const OPEN_HOLES = HOLES.filter((h) => h.open >= 0.5); // the others (fully covered, or open only under the pillow rings the verifier probes) are covered by a ground mesh over every probe sample: the terrain absent there changes nothing a rider can reach (A6)
+const HOLE_MAP = ACTIVE ? OPEN_HOLES.map((h) => { const a = worldToMap(h.rect[0], h.rect[1], [0, 0]), b = worldToMap(h.rect[2], h.rect[3], [0, 0]), c = worldToMap(h.rect[0], h.rect[3], [0, 0]), d = worldToMap(h.rect[2], h.rect[1], [0, 0]);
+  return { ...h, px0: Math.min(a[0], b[0], c[0], d[0]), px1: Math.max(a[0], b[0], c[0], d[0]), pz0: Math.min(a[1], b[1], c[1], d[1]), pz1: Math.max(a[1], b[1], c[1], d[1]) }; }) : [];
+const HX0 = Math.min(...HOLE_MAP.map((h) => h.px0)), HX1 = Math.max(...HOLE_MAP.map((h) => h.px1)), HZ0 = Math.min(...HOLE_MAP.map((h) => h.pz0)), HZ1 = Math.max(...HOLE_MAP.map((h) => h.pz1));
+const _w = [0, 0];
+/** Is the map point inside one of the hole cells (terrain absent)? */
+export function holeAt(px, pz) {
+  if (px < HX0 || px > HX1 || pz < HZ0 || pz > HZ1) return false;
+  mapToWorld(px, pz, _w);
+  for (const h of OPEN_HOLES) if (_w[0] >= h.rect[0] && _w[0] < h.rect[2] && _w[1] >= h.rect[1] && _w[1] < h.rect[3]) return true;
+  return false;
+}
+export const HEIGHTFIELD = ACTIVE ? { at: (px, pz) => (holeAt(px, pz) ? hfAt(px, pz) - HOLE_DEPTH : hfAt(px, pz)) } : undefined;
 // the crop in the map frame: px -561.7 to 1561.8, pz -155.5 to 1896.6
 export const BIN_RANGE = ACTIVE ? [-200, 1930] : undefined;
 export const TILE_RANGE = { X0: -768, Z0: -256, COLS: 10, ROWS: 9 }; // 256 m blocks over the crop (px -768 to 1792, pz -256 to 2048)

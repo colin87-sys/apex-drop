@@ -10,13 +10,14 @@
 import { FEATURES as SPEC, FRAME } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { makeMeshes } from '../real/meshes.js';
-import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
+import { makeMeshSurface, meshAddAt, meshTopAt } from '../../meshSurface.js';
 import { worldToMap, hfAt, HF } from '../../heightfield.js';
 import { makeObb, makeHull } from '../../../sim/convex.js';
 import { designSpeedOf } from './adapt.js';
 import { exitOf, makeRotOf } from '../real/lib.js';
 import { ceilingBodies } from '../real/ceilings.js';
 import { TAKEOFFS } from './data/takeoffs.real.js';
+import { COPING_EDGES } from './data/coping.real.js';
 
 const { instanceTriangles, instanceMesh } = makeMeshes({ MESHES, PATCHES: {} });
 const DEG = Math.PI / 180;
@@ -53,7 +54,7 @@ export function expandParts(parts) {
 // Shapes of a collider part, in the map frame
 // ---------------------------------------------------------------------------------------------------------
 const BOX_IDX = [0, 1, 3, 0, 3, 2, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 3, 7, 1, 7, 5];
-const tris9 = (verts, idx) => { const t = new Float32Array(idx.length * 3); for (let i = 0; i < idx.length; i++) { const v = verts[idx[i]]; t[i * 3] = v[0]; t[i * 3 + 1] = v[1]; t[i * 3 + 2] = v[2]; } return t; };
+const tris9 = (verts, idx) => { const t = new Float64Array(idx.length * 3); for (let i = 0; i < idx.length; i++) { const v = verts[idx[i]]; t[i * 3] = v[0]; t[i * 3 + 1] = v[1]; t[i * 3 + 2] = v[2]; } return t; };
 
 /** A BoxCollider through its matrix as an oriented box in the map frame (null `sheared` obb when the matrix shears: the caller then uses the hull of its 8 corners). */
 export function obbOfPart(p) {
@@ -89,10 +90,25 @@ function bodyOf(p) {
 }
 const surf = (id, tri) => makeMeshSurface({ id, tri, strict: true });
 const SPHERE_NU = 192, SPHERE_NV = 96;
+/** Unity's built-in Plane is a 10 x 10 grid of quads (121 vertices, 200 triangles); the spec stores its 4 corners. The quad of `t` (2 triangles, map frame) cut into the 10 x 10 grid it is. */
+function planeTriangles(t) {
+  const P = []; for (let i = 0; i < 18; i += 3) P.push([t[i], t[i + 1], t[i + 2]]);
+  const key = (p) => p.join(','), uniq = []; for (const p of P) if (!uniq.some((q) => key(q) === key(p))) uniq.push(p);
+  if (uniq.length !== 4) return t;
+  // corners in order around the quad: the vertex farthest from uniq[0] is opposite to it
+  let o = 1; for (let i = 2; i < 4; i++) if (hyp(uniq[i][0] - uniq[0][0], uniq[i][2] - uniq[0][2]) > hyp(uniq[o][0] - uniq[0][0], uniq[o][2] - uniq[0][2])) o = i;
+  const [a, b] = [1, 2, 3].filter((i) => i !== o), A = uniq[0], B = uniq[a], C = uniq[o], D = uniq[b], N = 10, out = new Float64Array(N * N * 18);
+  const at = (i, j) => { const u = i / N, v = j / N; return [0, 1, 2].map((k) => (1 - u) * ((1 - v) * A[k] + v * D[k]) + u * ((1 - v) * B[k] + v * C[k])); };
+  let m = 0;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1)]; for (const v of q) { out[m++] = v[0]; out[m++] = v[1]; out[m++] = v[2]; } }
+  return out;
+}
 export function topTriangles(p) {
-  // a ground mesh (a take-off, a transition) keeps Float64 triangles: the take-off lip is read off its near-flat run, where 6e-5 m of Float32 rounding moves the launch point by centimetres
-  if (p.shape === 'mesh') return p.role === 'ground' ? instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9)) : instanceTriangles(p.mesh, p.matrix);
-  if (p.shape === 'hull') return instanceTriangles(p.hull, p.matrix);
+  // the tops keep Float64 triangles (map frame): the take-off lip is read off a near-flat run, where 6e-5 m of Float32 rounding moves the launch point by centimetres, and a point on the
+  // edge of a 0.1 m wide rail top is inside or outside by that much (G2). The engine reads them as numbers; nothing needs Float32.
+  if (p.shape === 'mesh' && MESHES[p.mesh].nv === 4 && MESHES[p.mesh].nt === 2) return planeTriangles(instanceTriangles(p.mesh, p.matrix, new Float64Array(18)));
+  if (p.shape === 'mesh') return instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9));
+  if (p.shape === 'hull') return instanceTriangles(p.hull, p.matrix, new Float64Array(MESHES[p.hull].nt * 9));
   if (p.shape === 'box') return tris9(boxCorners(p), BOX_IDX);
   if (p.shape === 'capsule') return null;
   const s = p.sphere, c = toMap(...s.world_center), R = s.world_radius, pts = [];
@@ -194,11 +210,51 @@ export function makeZoneAt(ZONES) {
   };
 }
 
+/** The lowest triangle plane over (x, z) of a triangle list (NaN: none). Only for the few pillows asked below. */
+function underAt(t, x, z) {
+  let lo = NaN;
+  for (let i = 0; i + 8 < t.length; i += 9) {
+    const ax = t[i], ay = t[i + 1], az = t[i + 2], bx = t[i + 3], by = t[i + 4], bz = t[i + 5], cx = t[i + 6], cy = t[i + 7], cz = t[i + 8], d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+    if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+    const y = l1 * ay + l2 * by + l3 * cy; if (!(y >= lo)) lo = y;
+  }
+  return lo;
+}
+/** F3: which ground meshes are roofs for a rider beneath them. A mesh that overlaps another record's roof (or solid top) in plan, 4 or more samples of 0.5 m, at more than 0.5 m of height apart; and a pillow whose underside stands 1 m or more over the terrain for 1 m2. */
+export function markStacked(grounds, roofs) {
+  for (const s of grounds) {
+    if (/^WATER/.test(s.id)) continue; // the lake is ground
+    const rid = s.id, hit = (o) => o.x0 <= s.x1 && o.x1 >= s.x0 && o.z0 <= s.z1 && o.z1 >= s.z0;
+    // the bodies it may stand over: other records' roofs; for a pillow also the other ground pillows (a pillow pushed into another's overhang)
+    const near = roofs.filter((r) => r.id.split('.')[0] !== rid && hit(r.surface));
+    if (/^PILLOW/.test(rid)) for (const o of grounds) if (o !== s && /^PILLOW/.test(o.id) && hit(o)) near.push({ id: o.id, surface: o });
+    let n = 0;
+    if (near.length) for (let x = s.x0; x <= s.x1; x += 0.5) for (let z = s.z0; z <= s.z1; z += 0.5) {
+      const g = meshTopAt(s, x, z); if (!(g > -1e8)) continue;
+      for (const r of near) { const t = meshTopAt(r.surface, x, z); if (t > -1e8 && Math.abs(t - g) > 0.5) { n++; break; } }
+    }
+    if (n >= 4) s.refAware = true;
+    if (/^PILLOW/.test(rid) && !s.refAware) {
+      let cav = 0;
+      for (let x = s.x0; x <= s.x1; x += 0.25) for (let z = s.z0; z <= s.z1; z += 0.25) { const u = underAt(s.tri, x, z); if (u - hfAt(x, z) >= 1.0) cav++; }
+      if (cav * 0.0625 >= 1.0) s.refAware = true;
+    }
+  }
+}
+
 export function build() {
   const M = []; // manifest
   const row = (r, o) => M.push({ id: r.id, cls: r.cls, kind: r.kind || null, zone: r.zone, grade: r.grade, specGrade: r.spec_grade || r.grade, approx: approxOf(r), reason: r.reason || '', status: 'built', as: null, ref: null, notes: '', ...o });
   const KICKERS = [], MESH_SURFACES = [], ROOFS = [], SOLIDS3D = [], SOFTS = [], RAILS = [], FLAGS = [], PROPS = [], MARKERS = [], COPING = [], PENDING = [];
   const cnt = (o, k) => { o[k] = (o[k] || 0) + 1; };
+  const addSolid = (r, p, id, cls) => {
+    const b = bodyOf(p), name = `${r.id} ${r.scene_name}`;
+    if (b.sphere) SOLIDS3D.push({ id, name, cls, shape: 'sphere', c: b.sphere.c, r: b.sphere.r, extra: { group: r.id } });
+    else if (b.capsule) SOLIDS3D.push({ id, name, cls, body: { shape: 'capsule', a: b.capsule.a, b: b.capsule.b, r: b.capsule.r }, extra: { group: r.id } });
+    else SOLIDS3D.push({ id, name, cls, body: b.body, extra: { group: r.id } });
+  };
 
   for (const r of SPEC) {
     if (r.cls === 'MOLD') { row(r, { status: 'not built', notes: 'baked into the heightmap; position only' }); continue; }
@@ -215,16 +271,23 @@ export function build() {
       continue;
     }
     const used = {}, usedAs = (k) => cnt(used, k);
+    let noTrimesh = false; // a non-convex solid mesh (a hotel, a chairlift station, the snowcat hull): its walls are carried by the record's hulls and boxes, not by the triangle mesh (E7 is not built)
     let surface = null;
     parts.forEach((p, i) => {
       const id = `${r.id}.${i}`;
-      if (p.role === 'buried') { usedAs('buried (not built)'); return; }
-      if (p.role === 'ground') {
+      // the lake: the one "buried" collider that is not (the plane at y 119.2 stands above the terrain over 170,000 m2 of lake bed: every vertex is under the terrain, the plane is not)
+      const role = r.cls === 'WATER' ? 'ground' : p.role;
+      if (role === 'buried') { usedAs('buried (not built)'); return; }
+      if (role === 'ground') {
         const s = surf(r.id, topTriangles(p)); MESH_SURFACES.push(s); surface = surface || s; usedAs('ground mesh'); return;
       }
       if (p.role === 'roof') {
         const tri = topTriangles(p); if (!tri) return;
-        ROOFS.push(mkRoof(i ? id : r.id, tri, !SNOW_CLS.has(r.cls))); usedAs('roof top'); return;
+        const solidRoof = !SNOW_CLS.has(r.cls);
+        ROOFS.push(mkRoof(i ? id : r.id, tri, solidRoof)); usedAs('roof top');
+        // a roof that is a building's (a box, a hull) is a solid too: its walls (F2); a snow roof (a bridge, a pillow, an overhang) has none
+        if (solidRoof && !p.is_trigger && (p.shape === 'box' || p.shape === 'hull')) { addSolid(r, p, `${id}.wall`, 'solid'); usedAs('roof walls'); }
+        return;
       }
       if (p.role === 'soft') {
         if (p.shape === 'mesh') return;
@@ -238,11 +301,8 @@ export function build() {
       // solid and overhead: the body (E4); a rideable record's boxes, hulls, spheres and meshes also have a top (E6)
       const cls = p.role === 'overhead' ? 'overhead' : 'solid';
       if (r.rideable && p.shape !== 'capsule' && !p.is_trigger) { const tri = topTriangles(p); if (tri) ROOFS.push(mkRoof(id, tri, true)); }
-      if (p.shape === 'mesh') { usedAs(r.rideable ? 'roof mesh top (DERIVED: no trimesh solid, the record\'s hulls and boxes carry the walls)' : 'mesh not built (the record\'s hulls and boxes carry the walls)'); return; }
-      const b = bodyOf(p);
-      if (b.sphere) SOLIDS3D.push({ id, name: `${r.id} ${r.scene_name}`, cls, shape: 'sphere', c: b.sphere.c, r: b.sphere.r, extra: { group: r.id } });
-      else if (b.capsule) SOLIDS3D.push({ id, name: `${r.id} ${r.scene_name}`, cls, body: { shape: 'capsule', a: b.capsule.a, b: b.capsule.b, r: b.capsule.r }, extra: { group: r.id } });
-      else SOLIDS3D.push({ id, name: `${r.id} ${r.scene_name}`, cls, body: b.body, extra: { group: r.id } });
+      if (p.shape === 'mesh') { noTrimesh = true; usedAs(r.rideable ? 'roof mesh top (DERIVED: no trimesh solid, the record\'s hulls and boxes carry the walls)' : 'mesh not built (DERIVED: no trimesh solid, the record\'s hulls and boxes carry the walls)'); return; }
+      addSolid(r, p, id, cls);
       usedAs(`${cls} ${p.shape}`);
     });
     if (TAKEOFF_CLS.has(r.cls) && r.takeoff && r.takeoff.launch_point_map && surface) {
@@ -251,10 +311,17 @@ export function build() {
     }
     if (r.cls === 'LIFT') MARKERS.push({ id: r.id, name: r.scene_name, kind: 'lift', px: r.map[0], pz: r.map[1], py: r.map[2], rot: rotOf(r.heading_deg ?? 0) });
     if (r.cls === 'PROP' || r.cls === 'GATE') PROPS.push({ id: r.id, kind: r.cls === 'GATE' ? 'arch' : 'prop', name: r.scene_name, px: r.map[0], pz: r.map[1], py: r.map[2], rot: r.rot_deg ?? 0 });
-    row(r, { as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') || 'nothing', ref: r.id, notes: r.reason && r.grade !== 'EXACT' ? r.reason : '' });
+    // a record whose triangle-mesh solid is not built is not 1:1: DERIVED, and the manifest says so (the plan's fallback for E7)
+    const derive = noTrimesh && r.grade === 'EXACT' ? { grade: 'DERIVED', approx: true, reason: 'its non-convex collider mesh is built as a top only (no triangle-mesh solid, E7 not built); the walls are the record\'s convex hulls and boxes' } : {};
+    row(r, { as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') || 'nothing', ref: r.id, notes: derive.reason || (r.reason && r.grade !== 'EXACT' ? r.reason : ''), ...derive });
   }
-  // ceilings (E6): a roof's underside is a wall for a rider beneath it
-  SOLIDS3D.push(...ceilingBodies(ROOFS));
+  // the pipe's coping: its two live WorldEdge lip lines (exact lines; the walls are the pipe's roof meshes)
+  for (const e of COPING_EDGES) { const a = toMap(...e.start), b = toMap(...e.end); COPING.push({ id: e.id, a: [a[0], a[2], a[1]], b: [b[0], b[2], b[1]] }); }
+  const pipe = M.find((m) => m.cls === 'PIPE'); if (pipe) pipe.notes = `${COPING.length} coping lines (the WorldEdge lip lines, exact)`;
+  // a ground mesh that stands over another record's body, or a pillow with a cavity under it, is a roof for a rider beneath (terrain.js: the top counts up to the reference height)
+  markStacked(MESH_SURFACES, ROOFS);
+  // ceilings (E6): a roof's underside is a wall for a rider beneath it; the rider under it may stand on a ramp (grounds), and a long triangle is sampled over its area
+  SOLIDS3D.push(...ceilingBodies([...ROOFS, ...MESH_SURFACES.filter((s) => s.refAware && /^PILLOW/.test(s.id)).map((s) => ({ id: s.id, tri: s.tri, solid: false }))], { grounds: MESH_SURFACES, samples: 6 }));
   // SOLIDS3D capsule bodies carry their own shape field
   return { KICKERS, MESH_SURFACES, ROOFS, SOLIDS3D, SOFTS, RAILS, PROPS, MARKERS, FLAGS, STAMP_LINES: [], DECALS: [], COPING, MANIFEST: M, VISUALS: [] };
 }

@@ -181,6 +181,9 @@ meshes, tv, tt = {}, 0, 0
 for k in sorted(keys):
     vv = Z['mesh/' + k + '/v']; ff = Z['mesh/' + k + '/f']
     assert vv.dtype == np.float32 and vv.ndim == 2 and vv.shape[1] == 3 and ff.shape[1] == 3
+    if k.endswith('#cooked'):  # PhysX hull polygons are not planar to a few centimetres: a fan of one polygon cuts the hull; the hull of the cooked vertices is the shape (FROZEN WOOD F2/F4)
+        from scipy.spatial import ConvexHull
+        ff = ConvexHull(vv.astype(np.float64)).simplices.astype(np.int32)
     wide = int(ff.max()) > 65535
     ff = ff.astype(np.uint32 if wide else np.uint16)
     vb, vs = pack(vv); fb, fs = pack(ff)
