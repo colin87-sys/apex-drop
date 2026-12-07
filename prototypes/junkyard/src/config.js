@@ -1580,8 +1580,10 @@ export const POSEANIM = {
 };
 
 // Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.
+// The game's speeds are mapped into ours through gravity, as the Glacier's design speeds are (layout/real/adapt.js: GRAVITY 15 ours vs 10 real, SPEED_FACTOR sqrt(1.5))
+const SLED_REAL_V = Math.sqrt(15 / 10);
 export const SLED = {
-  START_MAX_SPEED: 16.667, // m/s; real MAX_RIDER_SPEED_TO_START (confirmed)
+  START_MAX_SPEED: 16.667 * SLED_REAL_V, // m/s (20.4); real MAX_RIDER_SPEED_TO_START 16.667 (confirmed), mapped
   FLAT_MAX_DOWN: 8,        // degrees: mean slope along the heading over the next 20 m no steeper downhill than this (ours)
   CLEAR_AHEAD: 15, CLEAR_CONE: 30, // m, degrees either side: no rail entry, kicker foot, solid, tree, pole or fence in it (ours)
   CLEAR_ROUND: 6,          // m all round (ours)
@@ -1590,7 +1592,7 @@ export const SLED = {
   INTRO_TIME: 0.75,        // s for the sled to pass the rider (video: 1.75 to about 2.5 s)
   GRAB_TIME: 0.5,          // s; real GrabAnimationTime (confirmed)
   ROPE: 7, ROPE_MIN: 5, ROPE_MAX: 9, // m (video estimate; real values not extracted)
-  SPEED: 22, SPEED_MIN: 16, SPEED_MAX: 25, // m/s: normal, thumb held down; 25 = real RiderMaxSpeed (confirmed), 22 and 16 are guesses
+  SPEED: 22, SPEED_MIN: 16, SPEED_MAX: 25 * SLED_REAL_V, // m/s: normal, thumb held down, cap (30.6); 25 = real RiderMaxSpeed (confirmed), mapped; 22 and 16 are our own (fitted in our units, not mapped)
   ACCEL: 6,                // m/s^2 (guess: at speed about 2 s after the grab, as in the video)
   RIDER_INERTIA: 0.33,     // s, rider speed follows the sled's (real RiderInertia, confirmed value, meaning assumed)
   LATERAL: 2.0, LATERAL_RATE: 2.0, // m swing either side (real LateralFreedom, confirmed), m/s
