@@ -53,7 +53,10 @@ test('P2: kicker take-off speeds within 2 m/s of the pack simulation', () => {
 
 const NEIGHBOURS = B.builtRecords().filter((r) => r.line === 'petrov' && r.role !== 'line' && r.takeoff && /COL/.test(r.takeoff.source));
 // (and the optional branch's kicker 2127, which kicks into LONG_Triple_Pipes 2464: its flight meets the pipes, PLAN 7.3)
-const BLOCK_HOUSE = new Set(['PETROV-go2147', 'PETROV-go2184', 'PETROV-go2177', 'PETROV-go3112', 'PETROV-go2127']);
+const BLOCK_HOUSE = new Set(['PETROV-go2147', 'PETROV-go2184', 'PETROV-go2177', 'PETROV-go3112', 'PETROV-go2127',
+  // (the step 17 fill-in: 2195 stands on a roof, its lip 10 m above the snow; 2160 and 2080 stand in a row behind 2191 and 2186, so the run up the
+  // axis from the snow meets those first)
+  'PETROV-go2195', 'PETROV-go2160', 'PETROV-go2080']);
 test('N1: neighbour kickers land clean; on the snow at 8 and 11 m/s within 2 m of Shredders\' flight', () => {
   assert.ok(NEIGHBOURS.length >= 3);
   for (const r of NEIGHBOURS) {
