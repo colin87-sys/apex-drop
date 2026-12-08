@@ -156,6 +156,35 @@ def check(rid, part, V, M, W):
     return dict(id=rid, part=part, n=len(V), max_m=float(d), ok=bool(d < 1e-3))
 
 
+# scenery (not in the plan's census, found by the picture check): rocks, pillars, flags, eagles, frames, houses, billboards within the line's 40 m core.
+# Drawn from their own baked world meshes (LOD0 only: no LOD1, Simplification or impostor copies), no collision (reported: the pack gives their colliders as
+# boxes and hulls; none stands on the ridden line).
+SCENERY = re.compile(r'Rock|Pillar|Flags|Eagle|Frame_|House|Helipad|billboard|Floor_0')
+LOD_DUP = re.compile(r'LOD[1-9]|Simplification|Impostor', re.I)
+
+
+def peak_scenery(R, O, core=40.0):
+    path = packs.peak()['path']
+    out = []
+    for go, q in sorted(R.pall.items()):
+        if q.get('active_in_hierarchy') in (False, 'False') or not SCENERY.search(q['prefab_name']): continue
+        p = json.loads(q['pos']) if isinstance(q['pos'], str) else q['pos']
+        if np.hypot(path[:, 0] - p[0], path[:, 2] - p[2]).min() > core: continue
+        wobj = R.world_obj(go)
+        if not wobj: continue
+        parts = []
+        # a child whose mesh is a lower LOD (its mesh name says Simplification, LOD1, Impostor) is a duplicate of the LOD0 body
+        ch = q['children'] if isinstance(q['children'], list) else __import__('ast').literal_eval(q['children'])
+        dup = {re.sub(r'[^A-Za-z0-9]+', '_', c['name']) for c in ch if LOD_DUP.search(c.get('mesh_name') or '') or LOD_DUP.search(c['name'])}
+        for g, (V, F) in meshio.read_obj(wobj).items():
+            if SKIP_VIS.search(g) or LOD_DUP.search(g) or g.split('__go')[0] in dup or not len(F): continue
+            parts.append(dict(role='visual', shape='mesh', mesh=O.mesh('pkw:' + g, V, F), matrix=np.eye(4).reshape(-1).tolist()))
+        if parts:
+            wm = json.loads(q['wm']) if isinstance(q['wm'], str) else q['wm']
+            out.append(dict(src=f'go{go}', name=q['name'], kind='scenery', wm=wm, parts=parts))
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ Maple Acres
 class Maple:
     def __init__(self):
@@ -280,6 +309,9 @@ def main(outdir):
             rec = R.record(key, O)
             rec.update(id=f'{LINE_ID[line]}-{src}', line=line, role=role, order=order, step=step)
             recs.append(move_record(rec, B_all[line], base))
+    for rec in peak_scenery(readers['peak'], O):
+        rec.update(id=f'PEAK-{rec["src"]}', line='peak', role='scenery', order=None, step=3)
+        recs.append(move_record(rec, B_all['peak'], base))
     spec = dict(version=1, map='threelines', scale=SCALE, frame=dict(origin_xz=[0, 0], u_pz=[0, 1], r_px=[1, 0], bearing_deg=0, y0=-base * SCALE),
                 composite=meta, records=recs)
     json.dump(spec, open(f'{outdir}/threelines_spec.json', 'w'))

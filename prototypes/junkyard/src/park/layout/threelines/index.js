@@ -26,6 +26,8 @@ export const PARAMS = {
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
+  // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
+  govLipTarget: true,
   meshRoofs: true, roofStep: 1.0,
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
   railNearest: true,

@@ -1,0 +1,66 @@
+// THREE LINES, PLAN 9.4: the ride checks (a helper for tests/threeLinesRide.test.mjs and the PR tables). Needs process.env.JJ_MAP = 'threelines'.
+//   takeoffRide(id, vReal)  the passive autopilot rides the kicker's own line into it, the kicker's design speed set to vReal (real m/s): the run-in governor
+//                           brings the rider to it as it does at the pack speed. Records the take-off, the flight and the landing, then 3 s of riding away.
+//   reference(k, vReal)     the pack's flight model (Shredders: g = 10, horizontal drag 0.01914 v^2, no lift) from the pack's launch point and angle over
+//                           the built ground: ballistic_landing_game recomputed at any speed (tests/threeLinesFlight.test.mjs holds it to the pack's table).
+import * as L from '../../src/park/layout.js';
+import { createRider, GOV_ZONES } from '../../src/sim/rider.js';
+import { createAutopilot } from '../../src/sim/autopilot.js';
+import { groundAt } from '../../src/park/terrain.js';
+import { ADAPT } from '../../src/park/layout/threelines/adapt.js';
+import { PARAMS } from '../../src/park/layout/threelines/index.js';
+
+const DT = 1 / 120, DEG = Math.PI / 180;
+const arc = (pts) => { const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return s; };
+
+/** Shredders' flight: real speed v, g 10, drag k v^2 on the horizontal, from the kicker's launch point along its heading; horizontal distance to touchdown on the built ground. */
+export function reference(k, vReal, g = 10) {
+  const r = k.rot * DEG, sx = Math.sin(r), sz = Math.cos(r), th = k.lip * DEG;
+  let vh = vReal * Math.cos(th), vy = vReal * Math.sin(th), d = 0, y = k.lipY, t = 0;
+  const dt = 1 / 1000;
+  while (t < 10) {
+    vh /= 1 + PARAMS.airDrag * vh * dt;
+    const nvy = vy - g * dt; y += (vy + nvy) * 0.5 * dt; vy = nvy; d += vh * dt; t += dt;
+    if (d > 0.3 && y <= groundAt(k.c[0] + sx * d, k.c[1] + sz * d)) return { dist: d, air: t };
+  }
+  return null;
+}
+
+export function takeoffRide(id, vReal, { before = 28, side = 0, passive = false } = {}) {
+  const k = L.KICKERS.find((q) => q.id === id);
+  const gz = GOV_ZONES.find((g) => g.id === id);
+  const keep = [k.v, gz.v];
+  k.v = gz.v = vReal * ADAPT.SPEED_FACTOR;
+  try {
+    const pts = L.LINES[k.line], S = arc(pts);
+    let bi = 0, bd = 1e9; pts.forEach((p, i) => { const d = Math.hypot(p[0] - k.c[0], p[1] - k.c[1]); if (d < bd) { bd = d; bi = i; } });
+    let si = bi; while (si > 0 && S[bi] - S[si] < before) si--;
+    const p1 = pts[si + 1], h = Math.atan2(p1[0] - pts[si][0], p1[1] - pts[si][1]);
+    // side: metres to the right of the line (PLAN 9.4 safety: a rider who misses by 1.5 m), ridden straight with no input when passive
+    const p0 = [pts[si][0] + Math.cos(h) * side, pts[si][1] - Math.sin(h) * side];
+    const r = createRider({ spawn: { x: p0[0], z: p0[1], y: groundAt(p0[0], p0[1]), heading: passive ? k.rot * DEG : h } });
+    r.speed = k.v;
+    const ap = createAutopilot({ line: k.line });
+    let t = 0, seen = 0, took = null, land = null, after = null, prev = null;
+    while (t < 20) {
+      prev = { x: r.x, y: r.y, z: r.z, speed: r.speedNow };
+      r.step(DT, passive ? { steer: 0 } : ap.input(r)); t += DT;
+      for (; seen < r.events.length; seen++) {
+        const e = r.events[seen];
+        if (e.type === 'takeoff' && !took) took = { from: e.from, x: prev.x, y: prev.y, z: prev.z, v: Math.hypot(r.vx, r.vy, r.vz), vReal: Math.hypot(r.vx, r.vy, r.vz) / ADAPT.SPEED_FACTOR, t };
+        if (e.type === 'land' && took && !land) land = { x: e.x, z: e.z, grade: e.grade, air: e.airTime, airReal: e.airTime * ADAPT.SPEED_FACTOR, t, surface: r.surface ?? null };
+        if (e.type === 'respawn') after = after || { respawn: e.reason };
+      }
+      if (land && t > land.t + (passive ? 6 : 3)) break;
+    }
+    const out = { id, vReal, end: { mode: r.mode, speedReal: r.speedNow / ADAPT.SPEED_FACTOR, y: r.y, ground: groundAt(r.x, r.z), respawned: r.events.some((e) => e.type === 'respawn') }, took: took && took.from === id ? took : took ? { wrong: took.from } : null, land };
+    if (took && land) {
+      const sx = Math.sin(k.rot * DEG), sz = Math.cos(k.rot * DEG);
+      out.dist = (land.x - k.c[0]) * sx + (land.z - k.c[1]) * sz; // from the launch point, along the heading, as the pack measures
+      out.ref = reference(k, took.vReal);
+      out.refDesign = reference(k, vReal);
+      out.rideAway = { mode: r.mode, speedReal: r.speedNow / ADAPT.SPEED_FACTOR, respawn: after?.respawn || null };
+    }
+    return out;
+  } finally { k.v = keep[0]; gz.v = keep[1]; }
+}

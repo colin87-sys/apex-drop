@@ -373,6 +373,9 @@ export function launchShape(x, z, v, vyGround, heading = null) {
 const ROOF_HEAD = PARAMS?.meshRoofs ? COLLIDE.BODY_LEN + COLLIDE.BODY_R : 1.7; // m: feet to the top of the head. 2.0 on a map with roofs (the body capsule's own reach, REVIEW_C 6.4 D); 1.7 on the others (they have no roofs)
 const HAS_CEIL = !!PARAMS?.meshRoofs;
 const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's surface is on it, not under it
+// PARAMS.govLipTarget (Three Lines: the packs' take-off speeds are speeds AT THE LIP): the run-in governor's target below a lip is the speed that climbs to it,
+// as PARAMS.play.gov.lipTarget (540 INDY) does, without the rest of a play layer. False elsewhere
+const LIP_TARGET = !!PARAMS?.govLipTarget;
 const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
@@ -2347,7 +2350,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // S6: PARAMS.play.gov { brake: false, cap }: the run-in governor still pushes a slow rider up to the design speed but does not slow a fast one, up to cap x the design speed; above that it eases down to the cap
       const G = PLAY?.gov;
       // 540 INDY (PARAMS.play.gov.lipTarget): the design speed is the speed AT THE LIP; below the lip the target is the speed that climbs to it (v^2 + 2 SLOPE_ACCEL dy), so a tall ramp out of a dip is not left short
-      const dyLip = G?.lipTarget && gov.lipY != null ? gov.lipY - r.y : 0;
+      const dyLip = (G?.lipTarget || LIP_TARGET) && gov.lipY != null ? gov.lipY - r.y : 0;
       const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * RIDE.SLOPE_ACCEL * dyLip) : gov.v;
       const target = G && !G.brake && !gov.oneSided && !burst && s > gv ? (s > gv * G.cap ? gv * G.cap : s) : gv;
       a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gv - s) : target - s);

@@ -12,6 +12,7 @@ const arg = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.inde
 const out = process.argv[2] || 'shots', port = arg('--port', '5199'), set = arg('--set', 'hub');
 fs.mkdirSync(out, { recursive: true });
 const SH = cams(L, set);
+fs.writeFileSync(`${out}/cams.json`, JSON.stringify(SH.map(({ name, eye, look, fov }) => ({ name, eye, look, fov }))));
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const errs = []; p.on('console', (m) => { if (m.type() === 'error' && !/vibrate/.test(m.text())) errs.push(m.text().slice(0, 300)); });

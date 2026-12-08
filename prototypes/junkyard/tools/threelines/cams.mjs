@@ -1,9 +1,10 @@
 // THREE LINES: the fixed camera poses of PLAN 9.3, shared by the prototype stills (shots.mjs) and the original renders (render_original.py reads cams.json).
 // A pose: eye [px, py, pz], look [px, py, pz], fov (degrees, vertical), in the map frame. Pure.
 import { hfAt } from '../../src/park/heightfield.js';
+import { groundAt } from '../../src/park/terrain.js';
 const f1 = (v) => +v.toFixed(2);
-// the game's free camera (render/shotCams.js) takes heights above the snow: cam=at:px,h,pz,lookPx,lookH,lookPz,fov
-export const camStr = (e, l, fov) => `at:${f1(e[0])},${f1(e[1] - hfAt(e[0], e[2]))},${f1(e[2])},${f1(l[0])},${f1(l[1] - hfAt(l[0], l[2]))},${f1(l[2])},${fov}`;
+// the game's free camera (render/shotCams.js) takes heights above the BUILT ground (groundAt: the snow or a feature's top): cam=at:px,h,pz,lookPx,lookH,lookPz,fov
+export const camStr = (e, l, fov) => `at:${f1(e[0])},${f1(e[1] - groundAt(e[0], e[2]))},${f1(e[2])},${f1(l[0])},${f1(l[1] - groundAt(l[0], l[2]))},${f1(l[2])},${fov}`;
 export function cams(L, set) {
   const out = [];
   const add = (name, e, l, fov = 70) => out.push({ name, eye: e, look: l, fov, cam: camStr(e, l, fov) });

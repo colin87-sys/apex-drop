@@ -15,7 +15,7 @@ import { exitOf, makeRotOf } from '../real/lib.js';
 import { ourSpeed, TL } from './adapt.js';
 
 /** The last plan step built (PLAN 8). 1: the bare map (no features). */
-export const BUILT_STEP = 1;
+export const BUILT_STEP = 3;
 const { instanceTriangles } = makeMeshes({ MESHES, PATCHES: {} });
 const DEG = Math.PI / 180;
 const Y0 = FRAME.y0;
@@ -24,7 +24,7 @@ const tmp = [0, 0];
 /** A spec-world point as a map point [px, py, pz]. */
 export const toMap = (x, y, z) => { worldToMap(x, z, tmp); return [tmp[0], y - Y0, tmp[1]]; };
 const hyp = Math.hypot;
-const tri64 = (p) => instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9));
+export const tri64 = (p) => instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9));
 export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step);
 
 /** Along the heading from c: how far the surface stands above the snow (s > 0 ahead, s < 0 behind), to its first gap. */
