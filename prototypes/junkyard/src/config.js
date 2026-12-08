@@ -64,6 +64,7 @@ export const CROUCH = {
   ANY_THUMB: true, // E: the crouch comes from whichever finger strokes down (one crouch at a time: the first owns it), and a finger kept down from the air is reset at touchdown
   NO_RIDE_HOLD: true, // E: a finger on the snow never turns into a 'hold' (it blocked the next duck and made a stroke down the SLASH)
   CANCEL_LIFT: true, // F: the system taking the touch (pointercancel, lost capture) off a crouched finger is the lift: it pops
+  SECTORS: true, // G (the earlier duck-and-hop thread's finding): on plain snow, out of no crouch, a stroke up counts to +-32 degrees off vertical, down to +-26 (more would make a low steering thumb a duck), left or right to +-25 (a thumb aiming straight drifts 14 degrees)
   BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
   BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops

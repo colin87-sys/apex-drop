@@ -71,6 +71,17 @@ export function flickDirection(dx, dy, diag = GESTURE.DIAG_SECTOR) {
   return DIRS[(Math.round(deg / 90) % 4) * 2];
 }
 
+/** CROUCH.SECTORS: plain snow's wider straight directions (up and down +-32 degrees, left and right +-25); the rest are the diagonals. */
+export function flickDirectionSnow(dx, dy) {
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  const near = (c, w) => Math.abs(((deg - c + 540) % 360) - 180) <= w;
+  if (near(90, 26)) return 'down';
+  if (near(270, 32)) return 'up';
+  if (near(0, 25)) return 'right';
+  if (near(180, 25)) return 'left';
+  return flickDirection(dx, dy);
+}
+
 /**
  * createRecognizer({ inAir }) -> recognizer
  *   down(id, x, y, t) / move(id, x, y, t) / up(id, x, y, t) / cancel(id)
@@ -97,8 +108,10 @@ export function flickDirection(dx, dy, diag = GESTURE.DIAG_SECTOR) {
  * fast (inside FLICK_FAST_MS_*) fires at once, a slower one only if the finger lifts or carries on to
  * JIB.FLICK_CONFIRM_PX within JIB.FLICK_CONFIRM_MS; a finger that stops short is a stance or press drag, not a flick.
  */
-export function createRecognizer({ inAir = () => false, mode = null, screen = null, kickerRun = null, crouchZone = null } = {}) {
+export function createRecognizer({ inAir = () => false, mode = null, screen = null, kickerRun = null, crouchZone = null, wallNear = null } = {}) {
   const zoneNow = () => !!(crouchZone ? crouchZone() : kickerRun && kickerRun());
+  // CROUCH.SECTORS: plain snow only: not a kicker's run, not on or just before a locking wall (where a diagonal up pops into a spin)
+  const snowWide = (f) => CROUCH.SECTORS && !inAir() && mode && mode() === 'RIDE' && !zoneNow() && !(wallNear && wallNear()) && f.pressDir !== 'down';
   const fingers = new Map(); // id -> finger
   const events = [];
   // Throw and Hold (PLAN-popular-tricks C): with CONTROLS.THROW and a screen the right 60% throws and the left 40% holds
@@ -250,7 +263,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
     const airThrow = throwOn() && f.side === 'throw' && inAir();
-    const dir = flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
+    const dir = !airThrow && snowWide(f) ? flickDirectionSnow(dx, dy) : flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
     // rule E: one crouch at a time: a second finger's stroke down while another is crouched is ignored (it is no slash)
     if (CROUCH.ANY_THUMB && dir === 'down' && !inAir() && mode && mode() === 'RIDE' && crouchedOther(f)) { f.armed = false; f.samples = [[t, f.x, f.y]]; return; }
     if (downPress(f, dir)) {
@@ -380,7 +393,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       if (o && Math.hypot(x - o[1], y - o[2]) >= (upOut ? Math.min(px, CROUCH.STROKE_UP_PX) : px)) {
         // trick depth: the confirm gate (a slower stroke that stops short is a stance or press drag)
         let gated = false, cross = 0;
-        const pdir = flickDirection(x - o[1], y - o[2]);
+        const pdir = !air && m === 'RIDE' && snowWide(f) ? flickDirectionSnow(x - o[1], y - o[2]) : flickDirection(x - o[1], y - o[2]);
         // Throw and Hold C6: the hold thumb on a rail or wall ride flicks only straight up (pop) or down (switch up); a
         // sideways stroke is a lean, it never fires and never resets the anchor
         if (rail && throwOn() && f.side === 'hold' && pdir !== 'up' && pdir !== 'down') { /* a lean, not a flick */ } else {
@@ -486,8 +499,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
  * Bind a recognizer to the page. Returns { recognizer, keys, detach }.
  * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds, S presses.
  */
-export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, crouchZone = null, now = () => performance.now(), eventTime = true } = {}) {
-  const rec = createRecognizer({ inAir, mode, kickerRun, crouchZone, screen: () => ({ w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }) });
+export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, crouchZone = null, wallNear = null, now = () => performance.now(), eventTime = true } = {}) {
+  const rec = createRecognizer({ inAir, mode, kickerRun, crouchZone, wallNear, screen: () => ({ w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }) });
   // time each sample by when the touch happened, not when a busy main thread got round to it (tools that drive the
   // frames pass their own clock and eventTime: false, so every sample is timed by that clock)
   const stamp = (e) => (eventTime && e.timeStamp > 0 && Math.abs(e.timeStamp - now()) < 5000 ? e.timeStamp : now());

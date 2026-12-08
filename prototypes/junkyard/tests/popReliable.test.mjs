@@ -120,3 +120,14 @@ test('rule E: a thumb resting still while the other thumb taps and flicks causes
   const o = run(s, { dur: 1200 });
   assert.equal(o.ducked, false);
 });
+
+// the wider up and down sectors on plain snow (CROUCH.SECTORS)
+import { flickDirectionSnow, flickDirection } from '../src/input/gestures.js';
+test('plain snow reads a thumb aiming straight up or down to 32 / 26 degrees off vertical; diagonals stay diagonals', () => {
+  const at = (deg, len = 60) => [Math.cos((deg * Math.PI) / 180) * len, Math.sin((deg * Math.PI) / 180) * len];
+  assert.equal(flickDirectionSnow(...at(-90 + 30)), 'up'); // 30 degrees off vertical (the old sector ended at 17.5)
+  assert.equal(flickDirection(...at(-90 + 30)), 'up-right');
+  assert.equal(flickDirectionSnow(...at(90 + 24)), 'down');
+  assert.equal(flickDirectionSnow(...at(90 + 40)), 'down-left', 'a low steering thumb is still a diagonal');
+  assert.equal(flickDirectionSnow(...at(-45)), 'up-right');
+});
