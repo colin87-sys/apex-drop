@@ -373,6 +373,7 @@ export function launchShape(x, z, v, vyGround, heading = null) {
 const ROOF_HEAD = PARAMS?.meshRoofs ? COLLIDE.BODY_LEN + COLLIDE.BODY_R : 1.7; // m: feet to the top of the head. 2.0 on a map with roofs (the body capsule's own reach, REVIEW_C 6.4 D); 1.7 on the others (they have no roofs)
 const HAS_CEIL = !!PARAMS?.meshRoofs;
 const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's surface is on it, not under it
+const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
 const _gp = { d: 0, nx: 0, nz: 0 };
@@ -2983,6 +2984,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
     { const k = hs / (hyp(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
+    // PARAMS.airDrag (Three Lines, PLAN 6.3): horizontal air drag dv/dt = -k v^2 (k per metre, so no gravity scaling), solved exactly over the step;
+    // nothing on the vertical. Null on every other map
+    if (AIR_DRAG) { const f = 1 / (1 + AIR_DRAG * hs * dt); r.vx *= f; r.vz *= f; }
     const nvy = r.vy - AIR.GRAVITY * dt;
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;

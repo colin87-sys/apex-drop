@@ -23,6 +23,9 @@ export const VISUALS = B.VISUALS;
 export const PARAMS = {
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: PLAY,
+  // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
+  // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
+  airDrag: 0.01914,
   meshRoofs: true, roofStep: 1.0,
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
   railNearest: true,

@@ -1,0 +1,49 @@
+{
+ "launch_xyz": [
+  58.20831249999998,
+  287.30916041018133,
+  -186.34562499999993
+ ],
+ "forward_xz": [
+  -0.597948,
+  -0.801535
+ ],
+ "angle_deg": 44.56,
+ "v_real": 17.097,
+ "flights": {
+  "v8": {
+   "speed_mps": 8.0,
+   "distance_m": 8.5,
+   "drop_m": 4.0,
+   "air_time_s": 1.62
+  },
+  "v12": {
+   "speed_mps": 12.0,
+   "distance_m": 14.4,
+   "drop_m": 2.4,
+   "air_time_s": 1.93
+  },
+  "v16": {
+   "speed_mps": 16.0,
+   "distance_m": 26.2,
+   "drop_m": 11.1,
+   "air_time_s": 2.99
+  },
+  "v20": {
+   "speed_mps": 20.0,
+   "distance_m": 38.8,
+   "drop_m": 25.1,
+   "air_time_s": 4.05
+  },
+  "v_sim": {
+   "speed_mps": 17.1,
+   "distance_m": 30.0,
+   "drop_m": 15.6,
+   "air_time_s": 3.33
+  }
+ },
+ "sim": {
+  "air_distance_m": 29.833,
+  "note": "pack jumps.json go3331 sim: the recorded run (PLAN 2.1 row 2)"
+ }
+}

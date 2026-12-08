@@ -80,6 +80,7 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
  */
 // E6 (a map with roofs, PARAMS.meshRoofs): the rider reads a roof's top as ground only up to its feet plus a step, the reference set each step from its height then;
 // the predicted path advances that reference the same way, step by step, and gives the caller's back at the end (null: a map with no roofs, nothing to do)
+const AIR_DRAG = PARAMS?.airDrag || 0; // Three Lines only (PLAN 6.3)
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null;
 export function predictAir(s, opts = {}) {
   if (ROOF_STEP === null) return predictPath(s, opts);
@@ -91,6 +92,7 @@ function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravit
   let t = 0, maxAbove = 0, hit = null;
   while (t < maxTime) {
     if (ROOF_STEP !== null) setRoofRef(y + ROOF_STEP);
+    if (AIR_DRAG) { const f = 1 / (1 + AIR_DRAG * Math.hypot(vx, vz) * dt); vx *= f; vz *= f; } // PARAMS.airDrag, as stepAir
     const nx = x + vx * dt, nz = z + vz * dt;
     const nvy = vy - gravity * dt;
     const ny = y + (vy + nvy) * 0.5 * dt;
