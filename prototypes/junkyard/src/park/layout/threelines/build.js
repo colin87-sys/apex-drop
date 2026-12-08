@@ -8,6 +8,7 @@
 // Only records of a plan step up to BUILT_STEP are built (PLAN 8: one PR per row). Pure: no three.js, no DOM.
 import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
+import { SCENERY } from './data/scenery.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
@@ -106,4 +107,30 @@ export function build(step = BUILT_STEP) {
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }
   return { KICKERS, MESH_SURFACES, ROOFS, RAILS, VISUALS, MANIFEST, SOLIDS3D: [], SOFTS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [] };
+}
+
+/** The rideable scenery (data/scenery.js, the scenes' own colliders beside each line: the owner's playtest found rails, pipes and buildings that could not
+ *  be ridden). Rails: neighbour rails (a tap hops on), unless one already built from a pack runs within 0.5 m of it. Solids: box and mesh colliders,
+ *  ridden on top and walls at the sides (drawn by the dressing, not again). Posts: tree trunks, lift poles and pillars. */
+export function addScenery(B) {
+  const segD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return hyp(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u, p[2] - (a[2] + (b[2] - a[2]) * u)); };
+  const nearBuilt = (q) => B.RAILS.some((r) => q.pts.every((p) => { for (let i = 1; i < r.pts.length; i++) if (segD(p, r.pts[i - 1], r.pts[i]) < 0.5) return true; return false; }));
+  const rails = [], posts = [];
+  for (const q of SCENERY.rails) {
+    if (nearBuilt(q)) continue;
+    // a rail at a kicker's lip (within 8 m of the launch point and 1.5 m of its height: the coping or a kick-to-rail of a feature the packs built
+    // without it) would take the kicker's flight: left out
+    if (B.KICKERS.some((k) => q.pts.some((p) => hyp(p[0] - k.c[0], p[1] - k.c[1]) < 8 && Math.abs(p[2] - k.lipY) < 1.5))) continue;
+    const pts = q.pts;
+    rails.push({
+      id: q.id, name: `${q.id} ${q.name}`, shape: 'round', colour: 'orange', d: 2 * q.r, r: q.r, rs: pts.map(() => q.r), path: 'linear', ref: 'abs', street: true, zone: q.line.toUpperCase(),
+      alt: true, kind: 'rail', approx: false, grade: 'EXACT', src: q.id, noProps: false, pts, exit: exitOf(pts), len: q.len, flatTop: 0, gaps: [], segments: pts.length - 1,
+      line: q.line, role: 'scenery', order: 0, meshDrawn: q.drawn, scenery: true,
+    });
+  }
+  if (!(typeof process !== "undefined" && process.env?.TL_NO_SC_RAILS)) B.RAILS.push(...rails);
+  const env = (k) => typeof process !== 'undefined' && process.env?.[k];
+  if (!env('TL_NO_SC_SOLIDS')) for (const q of SCENERY.solids) { const tri = Float64Array.from(q.tri); B.ROOFS.push({ id: q.id, surface: makeMeshSurface({ id: q.id, tri, strict: true }), solid: true, tri, scenery: true }); }
+  if (!env('TL_NO_SC_POSTS')) for (const q of SCENERY.posts) posts.push({ ...q });
+  return { rails: rails.length, solids: SCENERY.solids.length, posts };
 }

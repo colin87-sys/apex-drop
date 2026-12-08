@@ -109,7 +109,7 @@ export function makeGuidance(L) {
     const pts = L.LINES[k], P = k.toUpperCase() + '-';
     const opts = [
       ...L.KICKERS.filter((q) => String(q.id).startsWith(P) && q.role !== 'line').map((q) => { const r = q.rot * DEG, u = [Math.sin(r), Math.cos(r)]; return { id: q.id, end: [q.c[0] - u[0] * q.L, q.c[1] - u[1] * q.L], u }; }),
-      ...L.RAILS.filter((q) => String(q.id).startsWith(P) && q.alt && !String(q.id).includes('.')).filter((q) => !L.hAt || q.pts[0][2] - L.hAt(q.pts[0][0], q.pts[0][1]) < 2.5)
+      ...L.RAILS.filter((q) => String(q.id).startsWith(P) && q.alt && !q.scenery && !String(q.id).includes('.')).filter((q) => !L.hAt || q.pts[0][2] - L.hAt(q.pts[0][0], q.pts[0][1]) < 2.5)
         .map((q) => { const a = q.pts[0], b = q.pts[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { id: q.id, end: [a[0], a[1]], u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }; }),
     ];
     for (const o of opts) {

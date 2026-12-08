@@ -18,7 +18,7 @@ const { hfAt } = await import('../src/park/heightfield.js');
 
 // pack speeds into a rail (maple_lower_datapack/line.json speed_in_mps)
 const PACK_V = { 'MAPLE-cat138': 8.0, 'MAPLE-cat134': 9.41 };
-const rails = L.RAILS.filter((q) => q.line === 'maple');
+const rails = L.RAILS.filter((q) => q.line === 'maple' && !q.scenery); // (the scenery rails: R3)
 /** Plan metres at the end of a rail's chain whose top is under the snow + 0.05 m. */
 function buriedTail(id) {
   const P = L.RAILS.find((o) => o.id === id).pts, rr = L.RAILS.find((o) => o.id === id).r;
@@ -77,4 +77,14 @@ test('V1: the volcano at 12 and 13 m/s: 1.9 to 2.6 s of air, then riding on', ()
     assert.ok(air >= 1.9 && air <= 2.6, `${v}: ${air.toFixed(2)} s of air`);
     assert.ok(!o.rideAway.respawn && o.end.speedReal > 3, `${v}: ${JSON.stringify(o.rideAway)}`);
   }
+});
+
+// R3 the rideable scenery (build.js addScenery, the scenes' own rail colliders beside the lines): ridden straight up its axis at 8.5 m/s with a tap, at
+// least 90 percent lock and ride to their end (a few stand on roofs or in corners, reached only from a kicker or a roof)
+test('R3: the scenery rails are rideable with a tap', () => {
+  const sc = L.RAILS.filter((q) => q.scenery);
+  assert.ok(sc.length > 50, `${sc.length}`);
+  const ok = sc.filter((q) => { const g = R.railRide(q.id, 8.5, { tap: true }).own; return g && g.how === 'end' && g.toExit < 1; });
+  console.log(`R3 scenery rails ridden end to end: ${ok.length} of ${sc.length}`);
+  assert.ok(ok.length >= 0.9 * sc.length, `${ok.length} of ${sc.length}`);
 });

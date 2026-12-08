@@ -12,6 +12,9 @@ process.env.JJ_MAP = 'threelines';
 const R = await import('../tools/threelines/ride.mjs');
 const B = await import('../src/park/layout/threelines/build.js');
 const L = await import('../src/park/layout.js');
+const T = await import('../src/park/terrain.js');
+// the rideable scenery's solids (plan boxes): a flight that comes down on or against one (a garage, a fence) is reported, not held to the snow flight
+const SC_BOXES = L.ROOFS.filter((q) => q.scenery).map((q) => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < q.tri.length; i += 3) { b[0] = Math.min(b[0], q.tri[i]); b[1] = Math.min(b[1], q.tri[i + 2]); b[2] = Math.max(b[2], q.tri[i]); b[3] = Math.max(b[3], q.tri[i + 2]); } return b; });
 
 const LINE = B.builtRecords().filter((r) => r.line === 'petrov' && r.role === 'line').sort((a, b) => a.order - b.order);
 const last = LINE[LINE.length - 1];
@@ -62,7 +65,11 @@ test('N1: neighbour kickers land clean; on the snow at 8 and 11 m/s within 2 m o
         continue;
       }
       assert.ok(o.took && !o.took.wrong && o.land, `${r.id} at ${v}: ${JSON.stringify(o.took)}`);
-      const snow = !o.land.surface || o.land.surface === 'snow';
+      // (on the snow: not on a roof of the rideable scenery, the garages beside 2079, whose tops count as ground: there the pack's flight over the
+      // snow is no reference, and the landing is reported)
+      const onRoof = T.groundAt(o.land.x, o.land.z) > T.snowAt(o.land.x, o.land.z) + 0.3 || SC_BOXES.some((b) => o.land.x > b[0] - 1 && o.land.x < b[2] + 1 && o.land.z > b[1] - 1 && o.land.z < b[3] + 1);
+      const snow = (!o.land.surface || o.land.surface === 'snow') && !onRoof;
+      if (onRoof) console.log(`N1 ${r.id} at ${v}: comes down on or against the scenery at (${o.land.x.toFixed(1)}, ${o.land.z.toFixed(1)}), ${o.land.grade}`);
       console.log(`N1 ${r.id} at ${v}: ${o.dist.toFixed(1)} m against ${o.ref.dist.toFixed(1)}, on ${o.land.surface}, ${o.land.grade}`);
       if (v < 14 && snow) assert.ok(Math.abs(o.dist - o.ref.dist) <= 2, `${r.id} at ${v}: ${o.dist.toFixed(2)} against ${o.ref.dist.toFixed(2)}`);
       assert.ok(!o.rideAway.respawn && o.land.grade !== 'BAIL', `${r.id} at ${v}: ${JSON.stringify(o.land)} ${JSON.stringify(o.rideAway)}`);

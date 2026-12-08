@@ -3,7 +3,7 @@
 // frozenwood/index.js does). Only the chosen map builds. Plan: /mnt/project-files/three-lines/PLAN.md.
 import { MAP_ID as CHOSEN } from '../../map.js';
 import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
-import { build, rotOf, BUILT_STEP } from './build.js';
+import { addScenery, build, rotOf, BUILT_STEP } from './build.js';
 import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from '../real/respawns.js';
 import { ADAPT, LIMIT_KEYS, ourSpeed, GRAVITY } from './adapt.js';
@@ -74,6 +74,8 @@ const smoothAt = (px, pz) => {
   return h;
 };
 export const HEIGHTFIELD = ACTIVE ? { at: smoothAt } : undefined;
+// the rideable scenery (build.js addScenery: the scenes' own rails, solids and posts beside each line)
+const SC = ACTIVE ? addScenery(B) : null;
 // the composite in the map frame (px = x, pz = z): BOUNDS = [x0, z0, x1, z1]
 export const BIN_RANGE = ACTIVE ? [BOUNDS[1] - 20, BOUNDS[3] + 20] : undefined;
 const T0X = Math.floor(BOUNDS[0] / 256) * 256, T0Z = Math.floor(BOUNDS[1] / 256) * 256;
@@ -249,7 +251,7 @@ export const RAILS = B.RAILS;
 const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
 export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [] };
 // the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
-export const OBSTACLES = [];
+export const OBSTACLES = SC ? SC.posts.slice() : [];
 if (ACTIVE) {
   const post = (id, name, x, z) => { const y = hfAt(x, z); OBSTACLES.push({ id, name, x0: x - 0.12, x1: x + 0.12, z0: z - 0.12, z1: z + 0.12, y0: y - 0.5, y1: y + 5.4 }); };
   const S0 = GUIDANCE.HUB_SIGN, n = S0.panels.length, half = (n * S0.w) / 2 + 0.3, rx = Math.cos(S0.heading), rz = -Math.sin(S0.heading); // (rx, rz): to the rider's right

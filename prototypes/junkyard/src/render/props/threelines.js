@@ -32,7 +32,7 @@ export function buildThreeLinesProps() {
     }
     for (const a of by.values()) pick(a.x, a.z).add(geo(a.t), m(hex, o));
   };
-  for (const r of ROOFS) if (r.tri) draw(Array.from(r.tri), COL.roof, { cap: 0.4, ink: true });
+  for (const r of ROOFS) if (r.tri && !r.scenery) draw(Array.from(r.tri), COL.roof, { cap: 0.4, ink: true });
   for (const v of VISUALS) draw(Array.from(v.tri), COL.visual, { cap: 0.3, ink: true });
   // the route guidance (layout/threelines/guide.js): the piste markers, the arches' and the sign's frames (the faces are textured, buildGuideFaces)
   const G = GUIDANCE, V = (x, y, z) => new THREE.Vector3(x, y, -z), steel = m('#3b4150', { cap: 0, ink: true });
