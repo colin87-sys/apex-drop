@@ -4,11 +4,11 @@
 // nothing: the same input always gives the same graph. No map names.
 import { DEG, wrap, resample, sampleAt, nearestS, lateral, r2 } from './geom.js';
 
-/** keepOut list [{ id, a, b, r, centre }] -> fn(x, z, exceptId) the distance to the nearest keep-out (negative inside). */
+/** keepOut list [{ id, a, b, r, centre } or { id, bbox, r }] -> fn(x, z, exceptId) the distance to the nearest keep-out (negative inside). */
 export function makeKeepOut(list) {
   const cell = 48, grid = new Map(), key = (i, j) => i * 100003 + j;
   const ext = (q) => q.centre ? Math.max(q.r, 1) : q.r + Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]);
-  const items = list.map((q) => ({ ...q, box: [Math.min(q.a[0], q.b[0]) - q.r, Math.min(q.a[1], q.b[1]) - q.r, Math.max(q.a[0], q.b[0]) + q.r, Math.max(q.a[1], q.b[1]) + q.r] }));
+  const items = list.map((q) => q.bbox ? { ...q, box: [q.bbox[0] - q.r, q.bbox[1] - q.r, q.bbox[2] + q.r, q.bbox[3] + q.r] } : { ...q, box: [Math.min(q.a[0], q.b[0]) - q.r, Math.min(q.a[1], q.b[1]) - q.r, Math.max(q.a[0], q.b[0]) + q.r, Math.max(q.a[1], q.b[1]) + q.r] });
   for (const q of items) { const b = q.box; for (let i = Math.floor(b[0] / cell); i <= Math.floor(b[2] / cell); i++) for (let j = Math.floor(b[1] / cell); j <= Math.floor(b[3] / cell); j++) { const k = key(i, j); (grid.get(k) || grid.set(k, []).get(k)).push(q); } }
   void ext;
   return (px, pz, except = null) => {
@@ -16,7 +16,7 @@ export function makeKeepOut(list) {
     // a feature's keep-out can be large (a roof's centre-radius): look it up by the cell and its neighbours
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get(key(Math.floor(px / cell) + i, Math.floor(pz / cell) + j)) || []) {
       if (seen.has(q) || (except && q.id === except)) continue; seen.add(q);
-      const d = q.centre ? Math.hypot(px - (q.a[0] + q.b[0]) / 2, pz - (q.a[1] + q.b[1]) / 2) - q.r : segD(px, pz, q.a, q.b) - q.r;
+      const d = q.bbox ? Math.hypot(Math.max(q.bbox[0] - px, 0, px - q.bbox[2]), Math.max(q.bbox[1] - pz, 0, pz - q.bbox[3])) - q.r : q.centre ? Math.hypot(px - (q.a[0] + q.b[0]) / 2, pz - (q.a[1] + q.b[1]) / 2) - q.r : segD(px, pz, q.a, q.b) - q.r;
       if (d < m) m = d;
     }
     return m;

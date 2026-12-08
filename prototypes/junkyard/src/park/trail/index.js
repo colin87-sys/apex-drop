@@ -11,6 +11,7 @@
 import { trailParams } from './params.js';
 import { buildGraph, graphJSON, makeKeepOut, makeOnSolid } from './graph.js';
 import { addGround } from './ground.js';
+import { addMarkers } from './markers.js';
 
 export { trailParams, graphJSON, makeKeepOut, makeOnSolid };
 export function makeTrail(input, over = {}) {
@@ -22,5 +23,6 @@ export function makeTrail(input, over = {}) {
   for (const k of Object.keys(graph.lines)) lines[k] = { key: k, hex: graph.lines[k].hex, name: graph.lines[k].name };
   const T = { P, graph, input, keepOut, onSolid, lines };
   addGround(T);
+  addMarkers(T);
   return T;
 }

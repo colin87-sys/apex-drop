@@ -15,7 +15,7 @@ export const TRAIL_DEFAULTS = {
   fence: { start: 12, end: 8, length: 45, pole: 1.2, span: 4, boardEvery: 15, after: 8 },
   ret: { rejoinMin: 25, rejoinMax: 40, banner: 3 },
   fork: { before: 18, arrive: 6, maxWays: 3, groupWithin: 15, sign: 12, reachMin: 0.6, optMin: 2.5, optMax: 25 },
-  sight: { range: 60, cone: 60, eye: 1.6 },
+  sight: { addAhead: [20, 25, 30, 15, 35, 12, 40, 45, 50, 10, 55], offsets: [7, 9, 11, 5, 13], range: 60, cone: 60, eye: 1.6 },
   census: { letGo: 6, steer: 0.3, leaveDist: 15, mergeWithin: 45 },
 };
 export const trailParams = (over = {}) => {

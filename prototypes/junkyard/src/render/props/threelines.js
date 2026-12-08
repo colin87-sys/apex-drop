@@ -9,7 +9,7 @@ import { snowAt } from '../../park/terrain.js';
 import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
 import { getTrail } from '../../park/layout/threelines/trail.js';
 import { trailOn } from '../../park/trail/params.js';
-import { drawTrail } from './trail.js';
+import { drawTrail, drawMarkers } from './trail.js';
 
 const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
 const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
@@ -39,7 +39,7 @@ export function buildThreeLinesProps() {
   for (const v of VISUALS) draw(Array.from(v.tri), COL.visual, { cap: 0.3, ink: true });
   // the route guidance (layout/threelines/guide.js): the piste markers, the arches' and the sign's frames (the faces are textured, buildGuideFaces)
   const G = GUIDANCE, V = (x, y, z) => new THREE.Vector3(x, y, -z), steel = m('#3b4150', { cap: 0, ink: true });
-  for (const f of G.ROUTE_FLAGS) {
+  for (const f of trailOn() ? [] : G.ROUTE_FLAGS) { // (the trail's gates replace the old 30 m flags)
     const y = snowAt(f.px, f.pz), pb = pick(f.px, f.pz);
     pb.rod(V(f.px, y - 0.3, f.pz), V(f.px, y + 2.3, f.pz), 0.045, m(f.hex, { ink: false }), 5);
     pb.rod(V(f.px, y + 1.6, f.pz), V(f.px, y + 2.3, f.pz), 0.06, m('#1b1f3b', { ink: false }), 5);
@@ -50,7 +50,7 @@ export function buildThreeLinesProps() {
     pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
   }
   // the trail (src/park/trail, ?trail=0 hides it): drawn only, merged into these same cell builders
-  if (trailOn()) drawTrail((line) => (builders[`trail:${line}`] ||= new PropBuilder()), getTrail());
+  if (trailOn()) { const tp = (line) => (builders[`trail:${line}`] ||= new PropBuilder()), tr = getTrail(); drawTrail(tp, tr); drawMarkers(tp, tr); }
   const frame = (c, heading, half, y0, y1, hex) => {
     const rx = Math.cos(heading), rz = -Math.sin(heading), y = snowAt(c[0], c[1]), pb = pick(c[0], c[1]);
     for (const s of [-1, 1]) {

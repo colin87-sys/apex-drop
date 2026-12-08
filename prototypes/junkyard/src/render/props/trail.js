@@ -58,6 +58,39 @@ function bar(out, a, b, w, lift) {
   strip(out, pts, lift);
 }
 
+const NAVY = '#1b1f3b';
+/** A square pole (r half-width) from the snow to h m, 8 triangles; (x, z) in the map frame. */
+function pole(out, x, z, h, r = 0.05) {
+  const y0 = snowAt(x, z) - 0.2, y1 = snowAt(x, z) + h;
+  const c = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+  for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; for (const p of [[a, y0], [b, y0], [b, y1], [a, y0], [b, y1], [a, y1]]) out.push(p[0][0], p[1], -p[0][1]); }
+}
+/** A cloth (a polygon of [along-the-out-direction, height-up] points, both faces) hung from the pole at (x, z), reaching toward (ox, oz). */
+function cloth(out, x, z, ox, oz, pts) {
+  const y = snowAt(x, z), P = pts.map(([o, h]) => [x + ox * o, y + h, z + oz * o]);
+  for (let i = 1; i + 1 < P.length; i++) for (const t of [[P[0], P[i], P[i + 1]], [P[0], P[i + 1], P[i]]]) for (const p of t) out.push(p[0], p[1], -p[2]);
+}
+
+/** Draws the markers: banners, rail flags, option banners and route gates. */
+export function drawMarkers(pick, T) {
+  const C = collector(pick);
+  for (const [k, pc] of Object.entries(T.pieces)) {
+    for (const b of pc.banners || []) {
+      pole(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.h);
+      const u = [Math.sin(b.heading), Math.cos(b.heading)], out = [u[1] * b.side, -u[0] * b.side]; // outward: away from the lane
+      const h = b.h;
+      if (b.kind === 'flag') cloth(C.at(k, b.x, b.z, b.hex, { sway: 0.7 }).pos, b.x, b.z, out[0], out[1], [[0, h], [0.9, h - 0.25], [0, h - 0.6]]);
+      else cloth(C.at(k, b.x, b.z, b.hex, { sway: 0.7 }).pos, b.x, b.z, out[0], out[1], [[0, h], [0.7, h * 0.96], [1.0, h * 0.72], [0.55, h * 0.5], [0, h * 0.4]]);
+    }
+    for (const g of pc.gates || []) {
+      pole(C.at(k, g.x, g.z, NAVY).pos, g.x, g.z, 2.3, 0.045);
+      const q = T.graph.lines[k].R, i = Math.min(q.n - 1, Math.round(g.s)), out = [q.tz[i] * g.side, -q.tx[i] * g.side];
+      cloth(C.at(k, g.x, g.z, g.hex, { sway: 0.7 }).pos, g.x, g.z, -out[0], -out[1], [[0, 2.25], [0.9, 2.0], [0, 1.7]]); // (the cloth points toward the line)
+    }
+  }
+  C.flush();
+}
+
 /** Draws the ground pieces (lane, paint, lip and landing lines). pick(line): the trail's PropBuilder of that line. */
 export function drawTrail(pick, T) {
   const C = collector(pick);

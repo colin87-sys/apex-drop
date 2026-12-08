@@ -20,7 +20,7 @@ export function trailInput() {
     const foot = [k.c[0] - u[0] * k.L, k.c[1] - u[1] * k.L];
     const land = CENSUS.landings?.[k.id] || [k.c[0] + u[0] * Math.max(12, k.after + 6), k.c[1] + u[1] * Math.max(12, k.after + 6)];
     features.push({ id: k.id, line, kind: 'kicker', role: k.role === 'line' ? 'line' : 'option', entry: foot, lip: k.c, exit: land, land, heading: r, width: k.W || 6, reach: k.role === 'line' ? 1 : (REACH[k.id] ?? 0) });
-    keepOut.push({ id: k.id, a: [k.c[0] - u[0] * (k.L + 4), k.c[1] - u[1] * (k.L + 4)], b: [k.c[0] + u[0] * ((k.after || 0) + 4), k.c[1] + u[1] * ((k.after || 0) + 4)], r: Math.max(4, (k.W || 6) / 2 + 2) });
+    keepOut.push({ id: k.id, a: [k.c[0] - u[0] * (k.L + 14), k.c[1] - u[1] * (k.L + 14)], b: [k.c[0] + u[0] * ((k.after || 0) + 4), k.c[1] + u[1] * ((k.after || 0) + 4)], r: Math.max(4, (k.W || 6) / 2 + 2) });
   }
   for (const q of RAILS) {
     const line = q.line; if (!NAMES.includes(line)) continue;
@@ -37,7 +37,7 @@ export function trailInput() {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i + 2 < f.tri.length; i += 3) { const x = f.tri[i], z = f.tri[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     solids.push({ id: String(f.id), bbox: [x0, z0, x1, z1], tri: f.tri });
-    keepOut.push({ id: String(f.id), a: [x0, z0], b: [x1, z1], r: 3 + Math.hypot(x1 - x0, z1 - z0) / 2, centre: true });
+    keepOut.push({ id: String(f.id), bbox: [x0, z0, x1, z1], r: 3 });
   }
   for (const g of LIFT_GATES) keepOut.push({ id: g.id, a: g.at, b: g.at, r: (g.r || 10) + 6 });
   return {
