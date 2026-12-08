@@ -1622,7 +1622,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (kind === 'perfect') r.speed = clamp(r.speed * GRIND.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.speed = clamp(r.speed * th, RIDE.SPEED_MIN, RIDE.SPEED_MAX); // horizontal part of the rail speed
     // feel pass S2: leaving a park rail cleanly (its end or a pop) gives back the speed at the lock; street rails keep braking
-    if (GRIND.KEEP && !q.rail.street && g.vIn) r.speed = clamp(Math.max(r.speed, Math.min(g.vIn, GRIND.SPEED_MAX)), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    if (GRIND.KEEP && !q.rail.street && q.rail.keep !== false && g.vIn) r.speed = clamp(Math.max(r.speed, Math.min(g.vIn, GRIND.SPEED_MAX)), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     let next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null; // (`let`: the Glacier's transferNext may set it)
     let target = null, aimVy = NaN, nextEs = 0;
     // S6 (RA7, Glacier only: PLAY.capture.transfer): a pop at the end of a rail with no gapTo aims at the rail ahead. Frozen Wood's aimed transfer (PARAMS.railTransfer, XFER) is the block below; each is gated on its own flag
@@ -1860,9 +1860,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const between = !ph && nL && nR && Math.abs(minL - minR) < GRIND.HOP_ON_BETWEEN;
     let pick = -1;
     for (let ci = 0; !between && ci < cands.length; ci++) {
-      if (!ph) { if (cands[ci].hop) { pick = ci; break; } continue; }
       // play assist (choose): the best entry by score (lateral offset with the steering intent, heading error, reach, height), not the nearest to the line
-      if (PLAY.choose) {
+      if (PLAY?.choose) {
         const c = cands[ci];
         c.score = entryScore(PLAY.choose, c, r.steer);
         if (PRED) { // D19: the path's closest approach to the rail's first railLen m from this entry decides, the D18 score is the tie-break; the entry chosen last step keeps a margin
@@ -2101,6 +2100,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     w.ws = Math.abs(w.ws) <= fr ? 0 : w.ws - Math.sign(w.ws) * fr;
     // a berm's end taper takes the speed up its face the way its lip does, so the rider leaves along its axis
     if (q.berm && w.ws > 0 && w.v > q.pz1) w.ws *= Math.exp(-dt / PIPE.BERM_TAU);
+    // a berm sets the rider back down its face turned down the gully, not mirrored off it: on the way down, the
+    // speed across is held to BERM_EXIT of the motion's angle from the axis (the rest turns into speed along it),
+    // so a steep entry no longer throws the rider back across the gully at the same steep angle
+    if (q.berm && w.ws < 0) {
+      // (and always down the gully: a rider who rode up it square, or turning uphill, comes back down its fall line)
+      if (w.va * g.V[1] < 0) w.va = -w.va;
+      const S = hyp(w.va, w.ws), cap = S * Math.sin(PIPE.BERM_EXIT);
+      if (-w.ws > cap) { w.ws = -cap; w.va = (w.va < 0 ? -1 : 1) * S * Math.cos(PIPE.BERM_EXIT); }
+    }
     // along the axis: the lane's speed rule (no floor pull), capped at VA_MAX
     const dir = w.va < 0 ? -1 : 1;
     const acc = RIDE.SLOPE_ACCEL * Math.sin(w.a) * dir - RIDE.FRICTION / 2 - RIDE.DRAG * w.va * w.va;
@@ -2883,7 +2891,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
         const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
-        if (!PARAMS?.railNearest) { if (pull(q, true)) break; continue; }
+        if (PLAY && !PARAMS?.railNearest) { if (pull(q, true)) break; continue; } // (map 1, no play layer: the nearest wins too)
         if (n.d < bd) { bd = n.d; bq = q; }
       }
       if (bq) pull(bq, true);

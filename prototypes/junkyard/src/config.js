@@ -293,6 +293,7 @@ export const PIPE = {
   CARVE: 0.8, // rad/s per unit of steer: turns the speed between along the pipe and up the wall
   AIR_MIN: 3,
   BERM_TAU: 0.12, // s: a berm's lip (q.berm) takes the speed up its face over this, with no launch
+  BERM_EXIT: 35 * DEG, // the most a berm sets the rider back down across its axis (no mirror throw across the gully)
   LOCK: true, // the lock-on (tests turn it off to ride a wall on its energy alone)
   LOCK_MIN: 20 * DEG, // entry angle (from the wall's axis) that locks a wall
   LOCK_MIN_H: 3, // m: quarters this high or more lock (banks never)
