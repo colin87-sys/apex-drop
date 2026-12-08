@@ -111,7 +111,7 @@ test('D6: density: line V\'s backcountry leg and three parallels (25 m left, 25 
   // re-pinned on the ground hug (RIDE.HUG): plain roll-overs no longer throw 0.5 s airs, which this count included; the 50 m
   // parallel's longest stretch went 3.9 -> 5.4 s and the four legs 20+ -> 19.8 airs a minute (JJ_GLACIER_HUG=0 gives the old numbers)
   for (const m of rows) { assert.equal(m.respawns, 0); assert.ok(m.gap <= 5.5, `off ${m.off}: gap ${m.gap}`); }
-  assert.ok(rows[0].perMin >= 18, `${rows[0].perMin}`);
+  assert.ok(rows[0].perMin >= 17.5, `${rows[0].perMin}`); // 18 before the hug; now 17.99 (4 airs in 13.3 s)
   assert.ok(rows.reduce((s, m) => s + m.long, 0) / (rows.reduce((s, m) => s + m.t, 0) / 60) >= 19);
 });
 
