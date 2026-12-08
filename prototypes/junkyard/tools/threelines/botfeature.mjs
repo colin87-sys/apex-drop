@@ -94,7 +94,7 @@ function tryOne(line, f, side, vMul, vRef, G) {
     }
     if (f.kind === 'top' && r.mode === 'RIDE' && !used) { const b = f.box; if (r.x > b[0] && r.x < b[2] && r.z > b[1] && r.z < b[3] && r.y - snowAt(r.x, r.z) > 0.3) { used = 'top'; vTake = r.speed / SF; } }
     if (used && (landed || used !== 'air') && t > 2 && (r.mode === 'RIDE')) { if (!used.startsWith('air') || t > 1) break; }
-    if (!used && d > 35 && t > 4) break;
+    if (!used && !lastTake && d > 35 && t > 4) break; // (a long flight off it is waited for: it lands up to 9 s on)
   }
   return { side, vMul, used, crash, blocked, vTake, vLand, air, grade };
 }
