@@ -44,8 +44,9 @@ const res = {}; let fail = false;
 for (const line of lines) {
   const off = await ride(line, false), on = await ride(line, true), n = Math.min(off.S.length, on.S.length);
   const dc = on.S.map((q) => q.xc), tr = on.S.map((q) => q.xt);
+  const top = (r) => r.S.map((q, i) => ({ i, ms: +q.ms.toFixed(0), x: q.x | 0, z: q.z | 0, t: +q.t.toFixed(1) })).sort((a, b) => b.ms - a.ms).slice(0, 3);
   const ms = (r) => ({ p50: +pct(r.S.map((s) => s.ms), 0.5).toFixed(1), p95: +pct(r.S.map((s) => s.ms), 0.95).toFixed(1), max: +Math.max(...r.S.map((s) => s.ms)).toFixed(1) });
-  const R = { samples: n, offMs: ms(off), onMs: ms(on), extraDrawCallsMax: Math.max(...dc), extraDrawCallsMedian: pct(dc, 0.5), extraDrawCallsP95: pct(dc, 0.95), extraTrisMax: Math.max(...tr), extraTrisMedian: pct(tr, 0.5), extraTrisP95: pct(tr, 0.95), endOffNote: 'the on ride runs 2 extra frames per sample, so its end point is not comparable; the path identity is T-trail-1', endOff: [off.S.at(-1).x | 0, off.S.at(-1).z | 0], endOn: [on.S.at(-1).x | 0, on.S.at(-1).z | 0], errors: [...off.errs, ...on.errs].slice(0, 3) };
+  const R = { slowestOff: top(off), slowestOn: top(on), samples: n, offMs: ms(off), onMs: ms(on), extraDrawCallsMax: Math.max(...dc), extraDrawCallsMedian: pct(dc, 0.5), extraDrawCallsP95: pct(dc, 0.95), extraTrisMax: Math.max(...tr), extraTrisMedian: pct(tr, 0.5), extraTrisP95: pct(tr, 0.95), endOffNote: 'the on ride runs 2 extra frames per sample, so its end point is not comparable; the path identity is T-trail-1', endOff: [off.S.at(-1).x | 0, off.S.at(-1).z | 0], endOn: [on.S.at(-1).x | 0, on.S.at(-1).z | 0], errors: [...off.errs, ...on.errs].slice(0, 3) };
   R.pass = R.onMs.max <= 50 && R.extraDrawCallsP95 <= 4 && R.extraTrisP95 <= 12000 && R.onMs.p95 <= R.offMs.p95 * 1.5 + 4 && !R.errors.length;
   if (!R.pass) fail = true; res[line] = R; console.log(line, JSON.stringify(R));
 }

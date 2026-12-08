@@ -169,7 +169,7 @@ test('PR4 rule 2: from every 10 m of plain ground (clear of a feature) a tall ma
     }
   }
   // KNOWN GAPS reported in the PR (crests that hide every gate, the garden): held at what is measured so a regression shows
-  assert.ok(blind.length <= 7, `${blind.length} blind checkpoints: ${blind.join(' ')}`);
+  assert.ok(blind.length <= 4, `${blind.length} blind checkpoints: ${blind.join(' ')}`);
   console.log('blind checkpoints:', blind.join(' ') || 'none');
 });
 test('PR4 rule 2: from every place a drifting rider ends up in the census a marker is in view', () => {

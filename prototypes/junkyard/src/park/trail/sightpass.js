@@ -23,15 +23,15 @@ export function addSightMarkers(T) {
       if (visibleMarkers(T, sp.x, sp.z, sp.h, { line: k }).length) continue;
       let done = false;
       // first a gate (2.3 m) ahead; where the ground hides every gate (a crest), a tall beacon banner (4.5 m, the line's paler colour) that shows over it
-      for (const min of P.banner.clearances) for (const tall of [false, true, 'mast']) for (const dl of P.sight.addAhead) {
+      for (const min of [...P.banner.clearances, 0.6]) for (const tall of [false, true, 'mast', 'tower']) for (const dl of P.sight.addAhead) {
         if (done) break;
-        const s2 = sp.s + dl; if (s2 > g.len - 6 || !g.ground.some(([a, b]) => s2 >= a + 3 && s2 <= b - 3)) continue;
-        const q = sampleAt(g.R, s2), nx = q.tz, nz = -q.tx, h = tall === 'mast' ? P.banner.mast : tall ? P.banner.line : 2.3;
+        const s2 = sp.s + dl; if (s2 > g.len - 6 || (!tall && !g.ground.some(([a, b]) => s2 >= a + 3 && s2 <= b - 3))) continue; // (a gate stands on plain ground; a tall marker stands off the line and may stand beside a deck or a ramp)
+        const q = sampleAt(g.R, s2), nx = q.tz, nz = -q.tx, h = tall === 'tower' ? P.banner.tower : tall === 'mast' ? P.banner.mast : tall ? P.banner.line : 2.3;
         for (const sd of [-1, 1]) for (const off of P.sight.offsets) {
           if (done) break;
           const x = q.x + nx * off * sd, z = q.z + nz * off * sd;
           if (!clear(k, x, z, null, min) || !inCone(sp, x, z) || !seen(T, sp.x, sp.z, { x, z, h })) continue;
-          if (tall) pc.banners.push({ id: `${tall === 'mast' ? 'mast' : 'beacon'}@${r2(s2)}`, kind: 'beacon', x: r2(x), z: r2(z), h, side: -sd, heading: r2(q.h), hex: pale(g.hex), line: false });
+          if (tall) pc.banners.push({ id: `${tall === 'tower' ? 'tower' : tall === 'mast' ? 'mast' : 'beacon'}@${r2(s2)}`, kind: 'beacon', x: r2(x), z: r2(z), h, side: -sd, heading: r2(q.h), hex: pale(g.hex), line: false });
           else pc.gates.push({ x: r2(x), z: r2(z), side: sd, s: r2(s2), hex: g.hex, sight: true });
           done = true;
         }
