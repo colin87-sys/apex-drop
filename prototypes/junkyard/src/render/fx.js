@@ -198,6 +198,7 @@ const RAIL_ZONE_LEN = 3.5;
 function railZoneList(rails) {
   const out = [];
   for (const q of rails) {
+    if (q.spans && !q.spans.length) continue; // a rail buried along its whole length (spans = []) has no free end to mark
     const ex = q.rail.exit;
     if (!ex) out.push({ q, end: 'end', base: 1 });
     else if (ex === 'both') out.push({ q, end: 'end', base: 0.5 }, { q, end: 'start', base: 0.5 }); // a flat rail is entered from either end: both zones dimmed until the rider is on it
