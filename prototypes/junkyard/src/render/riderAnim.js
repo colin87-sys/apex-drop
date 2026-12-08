@@ -1262,7 +1262,7 @@ function qnlerpTo(a, b, w) {
 // rotate a bone about a body-space axis (by angle), keeping its children attached
 const _pw = [0, 0, 0], _pq = [0, 0, 0, 1], _r = [0, 0, 0, 1], _a = [0, 0, 0, 1], _b = [0, 0, 0, 1], _c = [0, 0, 0, 1];
 const PARENT = { torso: 'hips', head: 'chest', chest: 'torso', hips: 'root', armL: 'chest', armR: 'chest' };
-function rotateBody(pose, bone, ax, ay, az, angle) {
+export function rotateBody(pose, bone, ax, ay, az, angle) {
   riderWorld(pose, PARENT[bone], _pw, _pq);
   qaxis(ax, ay, az, angle, _r);
   // local' = parent^-1 * R * parent * local

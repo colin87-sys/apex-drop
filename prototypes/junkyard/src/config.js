@@ -106,13 +106,22 @@ export const RIDE = {
   GUIDE_STEER_MAX: 0.15,
   GUIDE_RANGE: 25, // m: lines further than this do not guide
   GUIDE_AHEAD: 1.2, // s: the point on the line this far ahead
+  // ride profile: after a real ground steer by the player (|steer| over GUIDE_STEER_MAX on snow, never on rails, in the
+  // air or on the pipe) the line guide and the feature magnet stay off for ASSIST_HOLD_OFF s, then ease back in over
+  // ASSIST_EASE s. 0 (default): no hold-off. Only a player's input arms it, not the autopilot's (input.player)
+  ASSIST_HOLD_OFF: 0,
+  ASSIST_EASE: 0.4,
+  ASSIST_HOLD_PER_S: 0, // > 0: the hold-off is at most this many times the steer's own length (a tap holds less than a swipe)
   TURN_RATE: 2.4, // rad/s at steer 1
   TURN_SPEED_REF: 12, // turn rate * clamp(REF / s, MIN, MAX)
   TURN_SCALE_MIN: 0.35, // was 0.6: at 30 m/s the old floor gave a turn the camera could not follow
   TURN_SCALE_MAX: 1.3,
   STEER_FOLLOW: 10, // steer follows the finger at this rate per second
   LEAN_MAX: 32 * DEG, // r.lean: the tracks, the spray and the sound (the figure's roll is CARVE's, src/render/carveLean.js)
-  MAGNET_RATE: 0.7, // rad/s
+  MAGNET_RATE: 0.7, // rad/s: the snow magnet's pull toward a feature that is still some way off
+  MAGNET_RATE_NEAR: 0.7, // rad/s: the same pull on a kicker's own run-in, and within MAGNET_NEAR_TIME of a feature
+  MAGNET_NEAR_TIME: 0, // s of travel to the feature: under it the pull is MAGNET_RATE_NEAR (0: always MAGNET_RATE)
+  MAGNET_RATE_PIPE: 0.7, // rad/s: the half-pipe floor assist (its own constant: the ride profiles leave it alone)
   MAGNET_STEER_MAX: 0.15,
   MAGNET_RANGE: 28, // m, or MAGNET_TIME seconds of travel when that is further
   MAGNET_TIME: 2.0,
@@ -1052,6 +1061,8 @@ export const CAMERA = {
     HIP: 0.9, LOOK_RAISE: -0.25, LOOK_AHEAD: 2.0, AIM_AIR: -0.9, AIM_HL: 0.08,
     CLEAR: 1.0, CLEAR_SOFT: 0.6, // m: lowest camera over the snow (was MIN_CLEARANCE 0.6), eased in over CLEAR_SOFT above it
     OFF_HL: 0.12, // s: the camera's offset from the rider eases with this (replaces the world follow and its lead)
+    YAW_INTO: 0, // rad: ride profile look-into-turn: the view yaws this far toward the turn at full steer (0: off)
+    YAW_INTO_HL: 0.15, // s, its smoothing
     YAW_HL: 0.07, // s: the view's yaw on the snow (the air keeps DIR_HALF_LIFE); plan 0.14, tuned to its 0.15 to 0.25 s lag (0.22 s)
     // carve framing (camera keeps up): the smoothed yaw may trail the travel by at most YAW_LAG_MAX; past YAW_LAG_SOFT
     // of that it catches up faster (its half-life shrinks toward YAW_HL x YAW_CATCH), so the limit is met without a
@@ -1197,12 +1208,49 @@ export const FEEL_PROFILES = {
 };
 FEEL.PROFILE = 'calm';
 
-/** Switch the feel profile in place (the blocks are shared objects). Returns a function that undoes it. */
-export function setFeelProfile(name) {
-  const prof = FEEL_PROFILES[name];
-  if (!prof) return () => {};
-  const blocks = { CAMERA, FEEL };
-  const undo = [[FEEL, 'PROFILE', FEEL.PROFILE]];
+// ---- Ride profiles (riding-feel plan, Step 0 and the first slice): ?ride=feel1. Separate from the feel profile
+// (?feel=): own name field, own table. The default lists nothing, so without the flag nothing changes.
+// GROUNDFEEL: render only. FOLLOW: the board pitches and banks to the snow under it (S1); ABSORB: the legs and the
+// camera soak up rollers (S2). Both off by default.
+export const GROUNDFEEL = {
+  FOLLOW: {
+    ON: false,
+    AHEAD: 0.6, SIDE: 0.3, // m: the ground is sampled this far ahead and behind, and either side, of the board
+    T: 0.09, // s, the critically damped follower's 80% time
+    BOARD: 1, TORSO: 0.35, // the share of the snow's pitch and bank the board and the torso take
+    OFF_T: 0.15, // s, the weight's own ease in and out
+    AFTER_LAND: 0.4, // s after a landing before it comes in
+  },
+  ABSORB: {
+    ON: false,
+    VY_T: 0.10, // s, the vertical acceleration's smoothing
+    LOAD: [0.2, 2.5], // clamp of the load proxy a_n / g
+    HIP_K: 0.06, HIP: [-0.08, 0.05], // m: hip = clamp(-HIP_K (load - 1), ...): crouch up to 8 cm, extend 5 cm
+    HIP_T: 0.12, // s, the hip follower
+    CAM_SHARE: 0.3, // the share of it the camera height takes
+    AFTER_LAND: 0.4, // s after a landing it stays off (the landing sequence owns the body)
+  },
+};
+
+export const RIDE_PROFILES = {
+  default: {},
+  // first slice: the player's steer survives the assists, the camera shows the turn, the board and legs follow the snow
+  feel1: {
+    // (ASSIST_HOLD_PER_S 2: a fixed 0.8 s sent a 250 ms tap ~28 m to the next line at 20 m/s and 150 ms only 4 m; scaled,
+    // 150 to 250 ms hold the next lane, ~4 m, and a 400 ms swipe still crosses: PLAN step 1's "3 to 6 m after 250 ms")
+    RIDE: { ASSIST_HOLD_OFF: 0.8, ASSIST_HOLD_PER_S: 2, ASSIST_EASE: 0.4, GUIDE_RATE: 0.2, MAGNET_RATE: 0.45, MAGNET_NEAR_TIME: 1.5 },
+    CAMERA: {
+      FLOW: { YAW_HL: 0.18, YAW_INTO: 12 * DEG, YAW_INTO_HL: 0.15 },
+      // portrait lens: +8 over 8 to 30 m/s (landscape keeps +8 over 12 to 22)
+      PORTRAIT: { FOV_SPEED_ADD: 8, FOV_SPEED_FROM: 8, FOV_SPEED_TO: 30 },
+    },
+    GROUNDFEEL: { FOLLOW: { ON: true }, ABSORB: { ON: true } },
+  },
+};
+RIDE.PROFILE = 'default';
+
+/** Walk `prof` ({ BLOCK: { key: value } }) into the shared config blocks in place; returns the undo list. */
+function applyProfile(prof, blocks, undo) {
   const walk = (dst, src) => {
     for (const [k, v] of Object.entries(src)) {
       if (v && typeof v === 'object' && !Array.isArray(v) && dst[k] && typeof dst[k] === 'object') walk(dst[k], v);
@@ -1210,7 +1258,26 @@ export function setFeelProfile(name) {
     }
   };
   for (const [b, vals] of Object.entries(prof)) walk(blocks[b], vals);
+  return undo;
+}
+
+/** Switch the feel profile in place (the blocks are shared objects). Returns a function that undoes it. */
+export function setFeelProfile(name) {
+  const prof = FEEL_PROFILES[name];
+  if (!prof) return () => {};
+  const undo = [[FEEL, 'PROFILE', FEEL.PROFILE]];
+  applyProfile(prof, { CAMERA, FEEL }, undo);
   FEEL.PROFILE = name;
+  return () => { for (const [d, k, v] of undo.reverse()) d[k] = v; };
+}
+
+/** Switch the ride profile in place (?ride=feel1), the same way; its name is RIDE.PROFILE. Returns the undo. */
+export function setRideProfile(name) {
+  const prof = RIDE_PROFILES[name];
+  if (!prof || name === 'default') return () => {};
+  const undo = [[RIDE, 'PROFILE', RIDE.PROFILE]];
+  applyProfile(prof, { RIDE, CAMERA, GROUNDFEEL }, undo);
+  RIDE.PROFILE = name;
   return () => { for (const [d, k, v] of undo.reverse()) d[k] = v; };
 }
 

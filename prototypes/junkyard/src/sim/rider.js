@@ -460,6 +460,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     pump: { side: 0, at: -1e9, pulse: 0, landAt: -1e9 }, // fun pass 1b: the last stroke's side and time, the pulse left
     wallRide: null, // riding a contour wall (FABLE-REVIEW 2a): see stepWall
     wallZone: false, // inside a wall's perfect band (pipe plan P1: the last PIPE.PERFECT_ARC m or PERFECT_TIME s before its lip)
+    assistIdle: Infinity, // s since the player's last real ground steer (ride profile hold-off: RIDE.ASSIST_HOLD_OFF)
+    assistSteer: 0, // s: that steer's length (RIDE.ASSIST_HOLD_PER_S)
     steerAt: -Infinity, // pipe plan P5: the last time the finger steered (a steer of PIPE.ASSIST_STEER or more)
     exitFrom: null, // pipe plan P5: the pipe wall an exit left over (for OVER THE WALL on the landing)
     wallPre: null, // pipe plan P1: the time of a pop made on the floor just before a locking wall, kept for its lip
@@ -605,7 +607,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** The line magnet. Returns true when it acted (the line guide then stays off). */
   const diffDir = (e) => wrap(e.dir - r.heading);
-  function magnet(dt) {
+  function magnet(dt, ak = 1) {
     r.magnetId = null; // (which entry acted: for tools and tests)
     let best = 0, found = false, bd = Math.max(RIDE.MAGNET_RANGE, RIDE.MAGNET_TIME * r.speed); // (a number, never null: no boxing)
     let pIdx = -1, pRail = false; // D19: the entry chosen by the predicted path, whether it is a rail
@@ -615,7 +617,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (e.tf) { // a turned kicker: on its run in its own frame, heading within 90 degrees of its own
         toLocal(e.tf.fr, r.x, r.z, _mg);
         if (_mg[1] >= e.tf.v0 && _mg[1] <= e.tf.v1 && Math.abs(_mg[0] - e.tf.u0) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
-          r.heading = wrap(r.heading + clamp(wrap(e.dir - r.heading), -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+          r.heading = wrap(r.heading + clamp(wrap(e.dir - r.heading), -RIDE.MAGNET_RATE_NEAR * dt, RIDE.MAGNET_RATE_NEAR * dt));
           r.magnetId = e.id;
           return true;
         }
@@ -623,11 +625,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       }
       if (r.z >= e.z && r.z <= e.z1 && Math.abs(r.x - e.x) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
         const diff = wrap(e.dir - r.heading);
-        r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+        r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE_NEAR * dt, RIDE.MAGNET_RATE_NEAR * dt));
         r.magnetId = e.id;
         return true;
       }
     }
+    if (ak <= 0) { r.predM = -1; r.predRamp = 0; return false; } // held off after the player's steer: only a feature's own run-in (above) still lines up
     const range0 = bd; let scBest = Infinity, latBest = Infinity, hdBest = Infinity; // turned kickers (the Glacier's only; map 1 has none): the smallest lateral offset wins, then the smallest heading error, then the nearest ahead
     for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
       const e = MAGNET_ENTRIES[i];
@@ -672,7 +675,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       best = diff; bd = d; found = true; r.magnetId = e.id;
     }
     if (found) {
-      let rate = RIDE.MAGNET_RATE;
+      // far from the feature the slower MAGNET_RATE; within MAGNET_NEAR_TIME s of it (ride profile) the full run-in pull
+      let rate = RIDE.MAGNET_NEAR_TIME > 0 && bd <= RIDE.MAGNET_NEAR_TIME * Math.max(r.speed, 1) ? RIDE.MAGNET_RATE_NEAR : RIDE.MAGNET_RATE;
+      rate *= ak;
       if (PRED && pRail) { r.predRamp = Math.min(1, r.predRamp + dt / PRED.ramp); rate += (PRED.turnRate - rate) * smooth(r.predRamp); } // D19: the assist's turn rate eases in, never above what a player turns
       else r.predRamp = 0;
       r.predM = PRED ? pIdx : -1;
@@ -683,14 +688,28 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** The line guide: ease the heading toward a point GUIDE_AHEAD seconds ahead on the nearest line. */
-  function lineGuide(dt) {
+  function lineGuide(dt, ak = 1) {
     const n = nearestLine(r.x, r.z);
     if (!n) return;
     const p = linePoint(n.line, n.s + RIDE.GUIDE_AHEAD * r.speed);
     const dx = p[0] - r.x, dz = p[1] - r.z;
     if (dx * dx + dz * dz < 1) return;
     const diff = wrap(Math.atan2(dx, dz) - r.heading);
-    r.heading = wrap(r.heading + clamp(diff, -RIDE.GUIDE_RATE * dt, RIDE.GUIDE_RATE * dt));
+    r.heading = wrap(r.heading + clamp(diff, -RIDE.GUIDE_RATE * ak * dt, RIDE.GUIDE_RATE * ak * dt));
+  }
+
+  /** Ride profile hold-off: 1 normally; 0 for ASSIST_HOLD_OFF s after the player's last real ground steer (or, with
+   *  ASSIST_HOLD_PER_S, that many times the steer's own length when shorter), then back to 1 over ASSIST_EASE s. Only a
+   *  player's input arms it (input.player), never on the pipe's floor. A no-op at 0 s. */
+  function assistWeight(dt, input, floor) {
+    if (!(RIDE.ASSIST_HOLD_OFF > 0)) return 1;
+    if (input.player && !floor && Math.abs(input.steer || 0) >= RIDE.GUIDE_STEER_MAX) {
+      if (r.assistIdle > 0) r.assistSteer = 0; // a new steer: its length counts from here
+      r.assistSteer += dt; r.assistIdle = 0;
+    } else r.assistIdle += dt;
+    const hold = RIDE.ASSIST_HOLD_PER_S > 0 ? Math.min(RIDE.ASSIST_HOLD_OFF, RIDE.ASSIST_HOLD_PER_S * r.assistSteer) : RIDE.ASSIST_HOLD_OFF;
+    const k = clamp((r.assistIdle - hold) / RIDE.ASSIST_EASE, 0, 1);
+    return k * k * (3 - 2 * k);
   }
 
   /** Fall-line turn: the heading drifts toward the fall line on a side slope (banks, gully walls, hips). */
@@ -2687,13 +2706,14 @@ export function createRider({ spawn = SPAWN } = {}) {
       const scale = clamp(RIDE.TURN_SPEED_REF / Math.max(1, r.speed), RIDE.TURN_SCALE_MIN, RIDE.TURN_SCALE_MAX);
       r.heading = wrap(r.heading + st * RIDE.TURN_RATE * scale * (r.pressTurn || 1) * dt);
       const floor = pipeFloorAt(r.x, r.z);
-      const magnetOn = !floor && Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX && magnet(dt);
+      const ak = assistWeight(dt, input, floor);
+      const magnetOn = !floor && Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX && magnet(dt, ak);
       // the pipe floor (FABLE-REVIEW 2a): with the finger still, ease toward ASSIST_ANGLE to the wall ahead
       if (floor) pipeAssist(dt, floor);
       // the Scrap Garden keeps today's steering: no fall-line turn and no line guide there
       else if (!garden) {
         fallTurn(dt);
-        if (!magnetOn && Math.abs(r.steer) < RIDE.GUIDE_STEER_MAX && PARAMS?.lineGuide !== false) lineGuide(dt);
+        if (!magnetOn && Math.abs(r.steer) < RIDE.GUIDE_STEER_MAX && PARAMS?.lineGuide !== false) lineGuide(dt, ak);
       }
     }
     r.lean = RIDE.LEAN_MAX * r.steer;
@@ -2798,7 +2818,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     let want = side * PIPE.ASSIST_ANGLE;
     // on the roll-in: into its wall first, aimed at the middle of its face
     if (ri && r.z < floor.z0 && r.pipeLast !== ri.id && r.z < ri.aim[1]) want = clamp(Math.atan2(ri.aim[0] - r.x, ri.aim[1] - r.z), -PIPE.ASSIST_ANGLE, PIPE.ASSIST_ANGLE);
-    r.heading = wrap(r.heading + clamp(wrap(want - r.heading), -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+    r.heading = wrap(r.heading + clamp(wrap(want - r.heading), -RIDE.MAGNET_RATE_PIPE * dt, RIDE.MAGNET_RATE_PIPE * dt));
   }
 
   /** Distance to the lip when the rider is on the approach of a take-off (a turned kicker's own frame, inside its width, within 26 m of its foot, heading within `ang` of its own), else -1. */
