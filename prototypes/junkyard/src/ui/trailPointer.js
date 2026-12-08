@@ -21,7 +21,7 @@ export function createTrailPointer(root) {
       el.style.transform = `translate(${x}px,${y}px)`;
       arrow.setAttribute('transform', `rotate(${(a * 180) / Math.PI})`);
       path.setAttribute('fill', s.hex);
-      label.textContent = `${Math.round(s.toNext)} m`;
+      label.textContent = `${s.kind === 'kicker' ? 'JUMP ' : s.kind === 'rail' ? 'RAIL ' : s.kind === 'finish' ? 'FINISH ' : ''}${Math.round(s.toNext)} m`;
     },
     hide() { shown = false; el.style.display = 'none'; el.style.opacity = '0'; },
   };

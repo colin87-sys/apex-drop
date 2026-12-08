@@ -4,12 +4,12 @@
 // this only points, it never steers.
 import { nearestS, sampleAt } from './geom.js';
 
-export const POINTER_DEFAULTS = { off: 20, back: 16, hold: 1.5, hubR: 40, period: 0.25 };
+export const POINTER_DEFAULTS = { off: 20, back: 16, hold: 1.5, hubR: 40, period: 0.25, afterLanding: 5, misalign: 0.6, alignHold: 1, lookAhead: 45 };
 
 export function createPointer(T, over = {}) {
   const P = { ...POINTER_DEFAULTS, ...(T.P.pointer || {}), ...over };
   const lines = Object.entries(T.graph.lines);
-  const st = { show: false, offFor: 0, line: null, s: 0, dist: 0, bearing: 0, toNext: 0, hex: '#ffffff', since: 0 };
+  const st = { show: false, why: '', sinceLand: 99, misFor: 0, prevMode: 'RIDE', kind: '',  offFor: 0, line: null, s: 0, dist: 0, bearing: 0, toNext: 0, hex: '#ffffff', since: 0 };
   let acc = P.period;
   const nearest = (x, z) => {
     let best = null;
@@ -20,21 +20,31 @@ export function createPointer(T, over = {}) {
     P, state: st,
     /** rider: { x, z, mode ('RIDE' on the ground), railed? }; dt in seconds (call every frame; the search runs 4 times a second). Returns the state. */
     update(dt, rider) {
+      // (a landing starts a window: for `afterLanding` s the arrow shows whichever way the rider faces; later it shows only while the rider faces away from the trail's way on, or is far off it)
+      if (rider.mode === 'AIR' || rider.mode === 'RAIL') st.sinceLand = -1; else if (st.prevMode !== 'RIDE' && rider.mode === 'RIDE') st.sinceLand = 0; else if (st.sinceLand >= 0) st.sinceLand += dt;
+      st.prevMode = rider.mode === 'RAIL' ? 'RAIL' : rider.mode;
       acc += dt;
-      if (rider.mode !== 'RIDE' || rider.paused) { st.show = false; st.offFor = 0; acc = P.period; return st; } // (in the air, on a rail, paused: nothing, and the clock restarts)
+      if (rider.mode !== 'RIDE' || rider.paused) { st.show = false; st.offFor = 0; st.misFor = 0; acc = P.period; return st; } // (in the air, on a rail, paused: nothing, and the clock restarts)
       if (acc < P.period) return st;
       const step = acc; acc = 0;
       const n = nearest(rider.x, rider.z);
       const hub = lines.some(([, g]) => Math.hypot(rider.x - g.R.x[0], rider.z - g.R.z[0]) < P.hubR);
-      if (hub || !n || n.d <= (st.show ? P.back : P.off)) { st.show = false; st.offFor = 0; return st; }
-      st.offFor += step;
-      if (st.offFor >= P.hold) {
-        const g = n.g, next = g.features.find((f) => f.sEntry > n.s + 4), tx = next ? next.entry[0] : g.R.x[g.R.n - 1], tz = next ? next.entry[1] : g.R.z[g.R.n - 1];
-        st.show = true; st.line = n.k; st.s = n.s; st.dist = n.d; st.hex = g.hex;
-        st.toNext = Math.hypot(tx - rider.x, tz - rider.z); st.bearing = Math.atan2(tx - rider.x, tz - rider.z); // (a heading: 0 = +z, clockwise)
-        st.next = next ? next.id : 'finish';
-        void sampleAt;
-      }
+      if (hub || !n) { st.show = false; st.offFor = 0; st.misFor = 0; return st; }
+      const g = n.g, next = g.features.find((f) => f.sEntry > n.s + 4);
+      // the way on: the next feature's foot, or a point `lookAhead` m further along the line when that is nearer (so a bend is followed, not cut across)
+      const sA = Math.min(g.len, n.s + P.lookAhead), pa = sampleAt(g.R, sA);
+      let tx = next ? next.entry[0] : g.R.x[g.R.n - 1], tz = next ? next.entry[1] : g.R.z[g.R.n - 1], viaLine = false;
+      if (!next || next.sEntry > sA + 6) { tx = pa.x; tz = pa.z; viaLine = true; }
+      const bearing = Math.atan2(tx - rider.x, tz - rider.z), diff = Math.abs(Math.atan2(Math.sin(bearing - (rider.heading ?? bearing)), Math.cos(bearing - (rider.heading ?? bearing))));
+      const far = n.d > (st.show && st.why === 'off' ? P.back : P.off);
+      st.offFor = far ? st.offFor + step : 0;
+      st.misFor = diff > P.misalign && rider.heading != null ? st.misFor + step : 0;
+      const landed = st.sinceLand >= 0 && st.sinceLand < P.afterLanding;
+      const why = st.offFor >= P.hold ? 'off' : landed ? 'landing' : st.misFor >= P.alignHold ? 'turn' : '';
+      if (!why) { st.show = false; return st; }
+      st.show = true; st.why = why; st.line = n.k; st.s = n.s; st.dist = n.d; st.hex = g.hex; st.bearing = bearing; st.viaLine = viaLine;
+      st.toNext = next ? Math.hypot(next.entry[0] - rider.x, next.entry[1] - rider.z) : Math.hypot(tx - rider.x, tz - rider.z);
+      st.next = next ? next.id : 'finish'; st.kind = next ? next.kind : 'finish';
       return st;
     },
     reset() { st.show = false; st.offFor = 0; acc = P.period; },

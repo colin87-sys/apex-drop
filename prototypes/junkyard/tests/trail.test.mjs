@@ -260,3 +260,14 @@ test('PR6 pointer: reads nothing it could write (no rider field is assigned)', (
   const rider = Object.freeze({ x: 0, z: 0, mode: 'RIDE' });
   assert.doesNotThrow(() => createPointer(T).update(1, rider));
 });
+test('PR6 pointer: after a landing it shows for 5 s on the trail, and later only while the rider faces away from the way on', () => {
+  const g = T.graph.lines.maple, i = Math.floor(g.R.n / 2), x0 = g.R.x[i], z0 = g.R.z[i];
+  const toward = Math.atan2(g.R.x[i + 40] - x0, g.R.z[i + 40] - z0);
+  const p = createPointer(T), run = (rider, secs) => { for (let t = 0; t < secs * 60; t++) p.update(1 / 60, rider); return p.state; };
+  run({ x: x0, z: z0, mode: 'AIR', heading: toward }, 1);
+  assert.equal(run({ x: x0, z: z0, mode: 'RIDE', heading: toward }, 1).show, true, 'just landed: shown');
+  assert.equal(p.state.why, 'landing');
+  assert.equal(run({ x: x0, z: z0, mode: 'RIDE', heading: toward }, 6).show, false, 'facing the way on, 7 s later: hidden');
+  const s = run({ x: x0, z: z0, mode: 'RIDE', heading: toward + 2.2 }, 2);
+  assert.equal(s.show, true, 'facing away: shown'); assert.equal(s.why, 'turn');
+});

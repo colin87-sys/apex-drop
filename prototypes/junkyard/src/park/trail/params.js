@@ -5,7 +5,7 @@ export const TRAIL_DEFAULTS = {
   landingRun: 8,        // plain snow resumes this far after a kicker's landing point
   bendDeg: 20, bendWindow: 40, // a bend: the heading changes this much within this many metres
   lane: { step: 4, width: 7, feather: 1.5, narrowOver: 20, minWidth: 4 },
-  paint: { width: 0.7, dash: 2, period: 4, lead: 6 },       // lead: no dash within this of a stretch's ends
+  paint: { width: 1.1, dash: 2, period: 4, lead: 6 },       // lead: no dash within this of a stretch's ends
   lip: { bar: 0.5, over: 0.3 },                              // the take-off bar: thickness; how far it runs past the ramp's edges
   landing: { width: 8, length: 8, line: 0.35 },              // the open landing box
   banner: { clearances: [3, 2, 1.2], line: 4.5, option: 3, out: 1.5, railFlag: 2.3 }, // heights and the distance outside a ramp's edge
