@@ -17,7 +17,8 @@ test('T1: core cells are the source samples plus the block shift, bit for bit, w
   const S = H.samples(), HF = H.HF, I0 = Math.round(HF.x0 / HF.spacing), J0 = Math.round(HF.z0 / HF.spacing);
   for (const [line, rows] of Object.entries(FX.samples)) {
     assert.ok(rows.length >= 300, line);
-    for (const [I, J, v] of rows) assert.equal(S[(J - J0) * HF.nx + (I - I0)], v, `${line} ${I},${J}`);
+    // HF.shift: every sample raised when the map was widened to the whole of Peak Park (tools/threelines/peak_whole_terrain.py), HF.y0 with it
+    for (const [I, J, v] of rows) assert.equal(S[(J - J0) * HF.nx + (I - I0)], v + (HF.shift || 0), `${line} ${I},${J}`);
   }
   // the diagonal: Petrov (a quarter turn) reads b, Peak Park (a half turn) and Maple Acres a. Checked through hfAt off the diagonal of a cell.
   for (const [line, rows] of Object.entries(FX.samples)) for (const [I, J, , d] of rows.slice(0, 40)) {

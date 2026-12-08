@@ -35,8 +35,13 @@ export function cams(L, set) {
   }
   // the visual pass's vistas (Peak Park against Shredders' Steam shots, steam_13 and steam_8): 25 m over the line, looking 150 m down it: --set vista_<line>
   if (set.startsWith('vista_')) {
-    const line = set.slice(6), pts = L.LINES[line], S = [0]; for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const line = set.slice(6), pts = L.LINES[line.replace(/_low$/, '')], S = [0]; for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
     const at = (d) => { const i = S.findIndex((v) => v >= d); return pts[i < 0 ? pts.length - 1 : i]; };
+    // --set vista_<line>_low: the same past the strip (Peak Park's MID and BOTTOM, the whole park)
+    const low = line.endsWith('_low'), ln = low ? line.slice(0, -4) : line;
+    if (low) { const P2 = L.LINES[ln], S2 = [0]; for (let i = 1; i < P2.length; i++) S2.push(S2[i - 1] + Math.hypot(P2[i][0] - P2[i - 1][0], P2[i][1] - P2[i - 1][1])); const at2 = (d) => { const i = S2.findIndex((v) => v >= d); return P2[i < 0 ? P2.length - 1 : i]; };
+      for (const d of [1050, 1250, 1450, 1650, 1850, 2050]) { const e = at2(d), l = at2(d + 150), ye = groundAt(e[0], e[1]), yl = groundAt(l[0], l[1]); add(`vista_${ln}_${d}`, [e[0], ye + 25, e[1]], [l[0], yl, l[1]], 65); }
+      return out; }
     for (const d of [80, 320, 560, 780]) { const e = at(d), l = at(d + 150), ye = groundAt(e[0], e[1]), yl = groundAt(l[0], l[1]); add(`vista_${line}_${d}`, [e[0], ye + 25, e[1]], [l[0], yl, l[1]], 65); }
     return out;
   }
