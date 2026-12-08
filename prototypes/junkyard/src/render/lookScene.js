@@ -53,6 +53,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // sky
   scene.add(buildSkyDome());
   for (const m of buildMountains()) scene.add(m);
+  if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -85,10 +86,11 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // a real map's own dressing: render/props/<map>.js
   const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders, frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenProps().builders, threelines: async () => { const t = (await import('./props/threelines.js')).buildThreeLinesProps(); for (const o of t.extras || []) scene.add(o); return t.builders; } };
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
-  // 540 INDY's elevated snow (bodies, bridges, roofs, pillows): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
-  if (MAP_ID === 'indy540') {
+  // a real map's elevated snow (540 INDY: bodies, bridges, roofs, pillows; Frozen Wood: the snow bridges): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
+  const SNOW_ROOFS = { indy540: async () => (await import('./props/indy540.js')).buildIndySnowRoofs(), frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenSnowRoofs() };
+  if (SNOW_ROOFS[MAP_ID]) {
     const roofMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
-    for (const { name, geo } of (await import('./props/indy540.js')).buildIndySnowRoofs()) {
+    for (const { name, geo } of await SNOW_ROOFS[MAP_ID]()) {
       const m = new THREE.Mesh(geo, roofMat);
       m.name = `snowroof:${name}`;
       m.layers.enable(CAST_LAYER);
@@ -105,7 +107,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     props.layers.enable(CAST_LAYER);
     // every region is hidden past LIGHT.PROPS_FAR (the mountain's zones since step 6; the Scrap Garden's terraces and
     // tows since the budget pass: from the Three Sisters they were 57,000 triangles drawn 1.3 km away in the fog)
-    props.userData.far = true;
+    props.userData.far = !key.startsWith('fwfar:'); // (Frozen Wood's buildings and towers are few and large: drawn at any range)
     scene.add(props);
     if (ink) {
       const hull = new THREE.Mesh(ink, inkMat);
@@ -113,6 +115,13 @@ export async function buildLookScene(scene, renderer, camera, cam) {
       scene.add(hull);
     }
     if (pb.decals) decalSets.push([key, pb.decals]); // fidelity pass: graffiti pieces on the mountain's concrete
+  }
+
+  // Frozen Wood's lettering (signs, flags, nets, gates, tent valances, the blimp, the helipad, the tags): one atlas drawn at run time with Anton, one mesh
+  if (MAP_ID === 'frozenwood') {
+    const signs = await (await import('./props/frozenwoodSigns.js')).buildSignLayer(renderer, (await import('../park/terrain.js')).groundAt);
+    scene.add(signs);
+    scene.userData.signAtlas = signs.userData.atlas;
   }
 
   // JAM on the uphill face of D1 follows its ribs: a copy of the wall's ribbed surface 4 mm proud of it,

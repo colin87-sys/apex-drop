@@ -2,6 +2,7 @@
 // the frame, the three guide lines, the spawns and the lift gates, as ONE deflated JSON blob (features.b64.txt, 222373 bytes of JSON); decoded once at load.
 import '../../../realmap.js'; // (the blobs are fetched there, with a top-level await: a data module must run after it)
 import { inflateZlib } from '../../../inflate.js';
+import '../../../blobsReady.js';
 import { blob } from '../../../blob.js';
 const Z = blob('tl.features', new URL('./features.b64.txt', import.meta.url));
 const bin = atob(Z), zz = new Uint8Array(bin.length);

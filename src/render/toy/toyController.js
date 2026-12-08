@@ -7,9 +7,11 @@ import { getColourway } from '../../meta/customization.js';
 export { toyRidersEnabled };
 
 export class ToyRiderController {
-  constructor(rig, { outfit } = {}) {
+  constructor(rig, { outfit, loadPart = loadToyPart } = {}) {
     this.rig = rig;
+    this._loadPart = loadPart;
     this.ready = false;
+    this.failed = false;
     this.rider = null;
     this._token = 0;
     this.joints = {
@@ -27,6 +29,9 @@ export class ToyRiderController {
       this._procedural.push(o);
     });
     this._savedPositions = Object.fromEntries(Object.entries(this.joints).map(([k, j]) => [k, j.position.clone()]));
+    // Hide the procedural body now, not when the .glb parts arrive: otherwise the old rider shows for a moment
+    // (lobby, first run) before the toy rider replaces it. It comes back only if the toy parts fail to load.
+    this._setProceduralVisible(false);
     if (outfit) this.setOutfit(outfit);
   }
 
@@ -35,18 +40,33 @@ export class ToyRiderController {
     const files = toyPartsForOutfit(outfit);
     try {
       // a missing themed piece falls back to the base piece for that slot
-      const parts = await Promise.all(files.map((f, i) => loadToyPart(f).catch(() => loadToyPart(toyBasePart(i)))));
+      const parts = await Promise.all(files.map((f, i) => this._loadPart(f).catch(() => this._loadPart(toyBasePart(i)))));
       if (token !== this._token) return false;
       const cw = outfit?.colourway ? getColourway(outfit.colourway) : null;
       this.rider?.dispose();
       this.rider = buildToyRider(parts, { joints: this.joints, root: this.rig.bodyGroup, colourway: cw, key: files.join('|') });
-      for (const m of this._procedural) m.visible = false;
+      this._setProceduralVisible(false);
+      this.failed = false;
       this.ready = true;
       return true;
     } catch (err) {
       console.warn('toy rider failed to load', err);
+      // keep a toy rider that is already showing; with none, fall back to the procedural rider
+      if (token === this._token && !this.rider) {
+        this.failed = true;
+        this._setProceduralVisible(true);
+      }
       return false;
     }
+  }
+
+  /** True while the toy rider owns the body: loaded, or still loading (so nothing else should show). */
+  get active() {
+    return !this.failed;
+  }
+
+  _setProceduralVisible(v) {
+    for (const m of this._procedural) m.visible = v;
   }
 
   setExpression(name) {
@@ -58,7 +78,7 @@ export class ToyRiderController {
     this.rider?.dispose();
     this.rider = null;
     this.ready = false;
-    for (const m of this._procedural) m.visible = true;
+    this._setProceduralVisible(true);
     for (const [k, p] of Object.entries(this._savedPositions)) this.joints[k].position.copy(p);
   }
 }

@@ -3,6 +3,7 @@
 // deflated binary: header (meshes, instances, palette), palette (rgb), meshes (float32 xyz, uint16/uint32 faces), instances (mesh, colour, 3x4 matrix).
 import '../../../realmap.js';
 import { inflateZlib } from '../../../inflate.js';
+import '../../../blobsReady.js';
 import { blob } from '../../../blob.js';
 import { META } from './dress.meta.js';
 
