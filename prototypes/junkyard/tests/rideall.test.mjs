@@ -19,10 +19,8 @@ const QUARTER_EXIT = 'sim: a quarter or bank sends the rider back at RIDE.SPEED_
 const KNOWN = [
   // flat landings (1.2 s or more of air onto less than 12 degrees) that no move of up to 20 m along or 8 m across fixes
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
-  ['BFB6', 'flat-landing', 'layout: 1.8 s onto 8 degrees; turned to rot -12 it lands on the face but its next hit is 5.7 s away (flow.test)'],
   // (BCM5 and BCM6 cleared in round 2 N4: ridden from their own line, the Glade, they land on the face)
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
-  ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
   ['CRA14', 'flat-landing', 'layout: the bell (was a hoop: N2) off CRA4 needs a pop, and the popped air lands on the flat'],
   // slow out
   // lane themes L2: BTA4's slow-out and BTB1's landing on BTA5 stopped once blockRight became Scaffold Alley (the

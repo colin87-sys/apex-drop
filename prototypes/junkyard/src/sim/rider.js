@@ -22,6 +22,7 @@ import { groundAt, groundTopAt, HAS_ROOFS, setRoofRef, snowAt, slopeAlong, shape
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
+import { landingSlopes, placeOn, assistStep, fallAt } from './landAssist.js';
 import { createTricks, grabOf, peakWindow } from './tricks.js';
 import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
@@ -391,6 +392,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     switch: false,
     time: 0,
     airTime: 0,
+    assistV: 0, // the landing assist: the horizontal speed this air eases toward (m/s), 0 off (landAssist.js)
     landing: null, // the last air prediction
     predictIn: 0,
     takeoffFrom: null,
@@ -1137,7 +1139,38 @@ export function createRider({ spawn = SPAWN } = {}) {
   const _ce = [0, 0, false, 0];
 
   // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
-  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
+  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true, assist: assistNow() });
+  /** The landing assist's target speed now: off on an air aimed at a rail (a kicker's flight trued onto one). */
+  const assistNow = () => (r.assistV > 0 && !r.air.target ? r.assistV : 0);
+  const _slopes = [];
+  /** The landing assist (landAssist.js): an air off a kicker (no rail aim) that would come down past the end of its
+   *  landing slope eases its horizontal speed toward the one that lands it AIR.ASSIST.MARGIN short of that end. Past
+   *  the last slope (the run-out, the next feature) it trims at most MAX_CUT; short of a further slope it trims only
+   *  when that lands it back on the nearer one. Sets r.assistV (0: the free flight lands on a slope, short of the
+   *  first, or there is none). */
+  function planAssist() {
+    const A = AIR.ASSIST;
+    r.assistV = 0;
+    const k = A && A.ON && SHAPED_KINDS.has(r.takeoffKind) ? KICKER_BY_ID[r.takeoffFrom] : null;
+    if (!k || k.zone === 'garden' || r.air.target || r.mode !== MODE.AIR) return;
+    const hs = hyp(r.vx, r.vz);
+    if (hs < 1) return;
+    const sx = r.vx / hs, sz = r.vz / hs;
+    const n = landingSlopes(k, r.x, r.z, Math.atan2(r.vx, r.vz), _slopes);
+    if (!n) return;
+    const along = (p) => (p.x - r.x) * sx + (p.z - r.z) * sz;
+    const free = predictAir(r, { rails: null, colliders: false });
+    if (!Number.isFinite(free.time) || free.surface !== 'snow') return;
+    const fd = along(free), at = placeOn(_slopes, n, fd, A.TOL, kickerAt(free.x, free.z) ? -90 : fallAt(r.x, r.z, fd, sx, sz)); // (on a kicker: an overshoot)
+    if (at.where !== 'OVER') return;
+    const s = _slopes[at.i], aim = Math.max(s.start, s.end - Math.min(A.MARGIN, A.MARGIN_SHARE * (s.end - s.start)));
+    // the target speed: bisection on the flight as it will be flown (the same easing in the prediction)
+    let lo = hs * (1 - A.MAX_CUT), hi = hs;
+    const dist = (v) => along(predictAir(r, { rails: null, colliders: false, assist: v }));
+    if (dist(lo) > aim) { if (at.i === n - 1) r.assistV = lo; return; } // too far to bring back: trim the most only past the last slope
+    for (let i = 0; i < 14; i++) { const m = 0.5 * (lo + hi); if (dist(m) > aim) hi = m; else lo = m; }
+    r.assistV = 0.5 * (lo + hi);
+  }
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
@@ -1197,6 +1230,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.railEta = -1;
     r.predictIn = 0;
     kickRailAim();
+    r.assistV = 0;
+    planAssist(); // the landing assist (after the rail aim: a flight trued onto a rail is not trimmed)
     r.landing = predict();
     r.landingAt = r.time;
     // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
@@ -2971,6 +3006,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const hs0 = hyp(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
       r.vx *= f; r.vz *= f;
       if (r.air.kick) { r.air.target = null; r.air.kick = false; kickRailAim(); } // (the late pop re-aims at the rail ahead)
+      planAssist(); // (and the landing assist plans the higher air again)
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
       addMeter(BOOST.PER_PERFECT_POP);
       input = { ...input, pop: false, tap: false };
@@ -3003,6 +3039,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
     { const k = hs / (hyp(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
+    // the landing assist: the horizontal speed eases toward the speed that keeps the touchdown on the landing
+    { const v = assistNow(); if (v > 0 && hs > v) { const k = assistStep(hs, v, dt) / hs; r.vx *= k; r.vz *= k; } }
     const nvy = r.vy - AIR.GRAVITY * dt;
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;
