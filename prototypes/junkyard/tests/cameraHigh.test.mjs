@@ -63,3 +63,19 @@ test('portrait: the horizon is in the upper half, the rider on screen, the camer
   assert.ok(worstRider < 0.95, `rider off screen ${worstRider}`);
   assert.ok(low > 0.3, `camera under the snow ${low}`);
 });
+
+test('glacier only: on another map (high: false) the option changes nothing', () => {
+  const a = [], b = [];
+  const once = (on, out) => {
+    CAMERA.HIGH.ON = on;
+    try {
+      const r = gardenRider(), ap = createAutopilot({ line: LAP.centre, railPops: true, tricks: true });
+      const cam = new THREE.PerspectiveCamera(60, 390 / 844, 0.1, 1000), chase = createChaseCamera(cam, { high: false });
+      chase.reset(view(r));
+      for (let t = 0; t < 15; t += DT) { r.step(DT, ap.input(r)); chase.update(view(r), DT, { portrait: true }); out.push(cam.position.toArray().concat(cam.quaternion.toArray())); }
+    } finally { CAMERA.HIGH.ON = false; }
+  };
+  once(false, a); once(true, b);
+  assert.deepEqual(a, b);
+  assert.deepEqual(CAMERA.HIGH.MAPS, ['glacier']);
+});

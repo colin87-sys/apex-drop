@@ -1042,7 +1042,7 @@ export const CAMERA = {
     FOV_HL: 0.5, // s: the lens eases slower (was 0.3)
     PORTRAIT: { PITCH_K_RIDE: 0.7, PITCH_MIN: -32 * DEG, PITCH_MAX: 10 * DEG, PITCH_K_AIR: 0.45, PITCH_MIN_AIR: -26 * DEG, PITCH_MAX_AIR: 8 * DEG, LOOK_RAISE: 0, AIM_AIR: -0.7, AIR_CLOSE: 0.6, SINK: 1.3 },
   },
-  // The high chase camera (a test option for the maps in MAPS, off by default: the pause panel's CAM button, ?chasecam=high|std, kept in
+  // The high chase camera (a test option for the maps in MAPS, off by default: the pause panel's HIGH CAM button, ?chasecam=high|std, kept in
   // localStorage). Flow camera only, off on rails. The camera sits DIST_K x further back and RISE m higher, and the view
   // is pitched so the level line (the horizon) sits HORIZON of the half screen height above centre (0.33 = the top
   // third line), so the far mountains and the sky show; when that would put the rider's hips more than RIDER_LOW of
