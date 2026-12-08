@@ -73,7 +73,7 @@ export function createBackdrop({ groundAt, rect, comp = COMP }) {
     const dl = qx - rect.x0, dr = rect.x1 - qx, dt = qz - rect.z0, db = rect.z1 - qz, m = Math.min(dl, dr, dt, db);
     let x = qx, z = qz;
     if (m === dt) z = rect.z0; else if (m === dr) x = rect.x1; else if (m === db) z = rect.z1; else x = rect.x0;
-    let best = 1e30, y = 0;
+    let y = 0;
     // perimeter index directly
     const step = 32, w = rect.x1 - rect.x0, h = rect.z1 - rect.z0, nx = Math.ceil(w / step), nz = Math.ceil(h / step);
     let t; // the perimeter coordinate in sample units, interpolated (a staircase here would show as rock facets)
@@ -83,7 +83,6 @@ export function createBackdrop({ groundAt, rect, comp = COMP }) {
     else t = 2 * nx + nz + (rect.z1 - z) / step;
     const n = PER.length; t = ((t % n) + n) % n;
     const i0 = Math.floor(t), f = t - i0;
-    void best;
     y = PER[i0 % n].y + (PER[(i0 + 1) % n].y - PER[i0 % n].y) * f;
     return y;
   };
