@@ -82,3 +82,79 @@ export function plantGlade(L, natural, stamped = []) {
   }
   return out;
 }
+
+/** Review pass 2 (glacier look): stands of frosted firs and birches BESIDE the run lines, where the chase camera sees them (15 to 45 m out, both
+ *  sides), not only far outside the play region where it never looks. Kept off every run line by `lineClear` m, off every feature, pole, mesh
+ *  surface, lift station and natural-hit strip by the glade's own rules, and `edge` m inside the playable region. All `solid` (trunk capsules in
+ *  colliders.js, like the glade): coin chose collision for trees the rider can reach. Deterministic (seeded). */
+export const LINESIDE = { every: 32, off: [14, 34], clump: [6, 12], r: 8, lineClear: 13, edge: 8, spacing: 3.6, max: 400, birch: 0.25, scale: [1.4, 2.0], pz: [40, 1700] };
+export function plantLineside(L, natural, stamped = [], avoid = []) {
+  const main = L.LINES.main;
+  if (!main) return [];
+  const allLines = Object.values(L.LINES);
+  const shapes = keepOuts({ KICKERS: L.KICKERS, RAILS: L.RAILS, LINES: {}, kickerSpan: L.kickerSpan });
+  for (const p of L.POLES || []) shapes.push({ type: 'circle', cx: p.px, cz: p.pz, r: 0, m: 8, b: [p.px - 8, p.px + 8, p.pz - 8, p.pz + 8] });
+  for (const m of L.MESH_SURFACES || []) shapes.push({ type: 'rect', cx: (m.x0 + m.x1) / 2, cz: (m.z0 + m.z1) / 2, hx: (m.x1 - m.x0) / 2, hz: (m.z1 - m.z0) / 2, cos: 1, sin: 0, m: SCATTER.FOOT_CLEAR + 4, b: [m.x0 - 10, m.x1 + 10, m.z0 - 10, m.z1 + 10] });
+  for (const s of (L.LIFT && L.LIFT.stations) || []) shapes.push({ type: 'circle', cx: s.px, cz: s.pz, r: 0, m: 20, b: [s.px - 20, s.px + 20, s.pz - 20, s.pz + 20] });
+  const nstrips = [...strips(natural), ...strips(stamped, GLADE.stampStrip)], out = [], reg = [0, 0], S = LINESIDE;
+  // every run-line and rail segment in a 32 m grid, so a candidate tests only the segments near it (the plain loop over every line cost ~0.5 s)
+  const G = new Map(), GC = 32, segs = [];
+  const addPoly = (pts, extra) => { for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], extra]); };
+  for (const ln of allLines) addPoly(ln, 0);
+  for (const rl of L.RAILS) addPoly(rl.pts, 1); // a rail keeps trees 12 m off: lineClear - 1 + 1 m of its own
+  segs.forEach((g, n) => {
+    const pad = S.lineClear + 2, i0 = Math.floor((Math.min(g[0], g[2]) - pad) / GC), i1 = Math.floor((Math.max(g[0], g[2]) + pad) / GC);
+    const j0 = Math.floor((Math.min(g[1], g[3]) - pad) / GC), j1 = Math.floor((Math.max(g[1], g[3]) + pad) / GC);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 100003 + j; (G.get(k) || G.set(k, []).get(k)).push(n); }
+  });
+  const nearSeg = (px, pz) => {
+    const ids = G.get(Math.floor(px / GC) * 100003 + Math.floor(pz / GC)); if (!ids) return Infinity;
+    let best = Infinity;
+    for (const n of ids) {
+      const [ax, az, bx, bz, rail] = segs[n], vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2)), d = Math.hypot(px - ax - vx * t, pz - az - vz * t) + (rail ? 1 : 0);
+      if (d < best) best = d;
+    }
+    return best;
+  };
+  const free = (px, pz) => {
+    if (pz < S.pz[0] || pz > S.pz[1]) return false;
+    regionAt(pz, reg);
+    if (px < reg[0] + S.edge || px > reg[1] - S.edge) return false;
+    if (nearSeg(px, pz) < S.lineClear) return false; // every run line (13 m) and every rail (12 m: rails are entered with +1 m below)
+    for (const s of shapes) if (px > s.b[0] - 10 && px < s.b[1] + 10 && pz > s.b[2] - 10 && pz < s.b[3] + 10 && dist(s, px, pz) < s.m + 2) return false;
+    for (const s of nstrips) if (stripDist(s, px, pz) < s.m) return false;
+    // every kicker's run-in and flight corridor (25 m before its centre to 60 m after, 12 m either side) and every rail by 12 m: the trees never sit
+    // where a jump lands or a kicker feeds a rail
+    for (const k of L.KICKERS) {
+      const dx = px - k.c[0], dz = pz - k.c[1]; if (Math.abs(dx) > 80 || Math.abs(dz) > 80) continue;
+      const a = (k.rot * Math.PI) / 180, v = dx * Math.sin(a) + dz * Math.cos(a), u = dx * Math.cos(a) - dz * Math.sin(a);
+      if (v > -25 && v < 60 && Math.abs(u) < (k.W || 6) / 2 + 12) return false;
+    }
+    for (const t of avoid) if (Math.abs(t.pz - pz) < S.spacing && Math.hypot(t.px - px, t.pz - pz) < S.spacing) return false;
+    for (const t of out) if (Math.abs(t.pz - pz) < S.spacing && Math.hypot(t.px - px, t.pz - pz) < S.spacing) return false;
+    return true;
+  };
+  const r = rng(hash('GLACIER-LINESIDE'));
+  // walk the main line; every `every` m a stand on one side (alternating, with a chance of both)
+  let acc = 0, side = 1;
+  for (let i = 0; i + 1 < main.length && out.length < S.max; i++) {
+    const [ax, az] = main[i], [bx, bz] = main[i + 1], seg = Math.hypot(bx - ax, bz - az) || 1;
+    acc += seg;
+    if (acc < S.every) continue;
+    acc = 0; side = -side;
+    const tx = (bx - ax) / seg, tz = (bz - az) / seg; // travel; right of travel is (tz, -tx)... use both signs
+    for (const sd of r() < 0.3 ? [side, -side] : [side]) {
+      const off = S.off[0] + r() * (S.off[1] - S.off[0]), cx = bx + tz * off * sd, cz = bz - tx * off * sd;
+      const want = S.clump[0] + Math.floor(r() * (S.clump[1] - S.clump[0] + 1)), birchy = r() < 0.3;
+      for (let k = 0, n = 0; n < want && k < want * 10 && out.length < S.max; k++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * S.r, px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
+        if (!free(px, pz)) continue;
+        const kind = r() < (birchy ? 0.6 : S.birch * 0.5) ? 'birch' : 'fir';
+        out.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind, scale: +(S.scale[0] + r() * (S.scale[1] - S.scale[0])).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'LINESIDE', solid: true, approx: true });
+        n++;
+      }
+    }
+  }
+  return out;
+}
