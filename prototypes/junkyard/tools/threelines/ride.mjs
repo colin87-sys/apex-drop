@@ -31,11 +31,21 @@ export function takeoffRide(id, vReal, opts = {}) {
   let o = null;
   for (const before of opts.before ? [opts.before] : [28, 22, 17]) {
     o = takeoffRide1(id, vReal, { ...opts, before });
-    if (o.took && o.took.from === id) return o;
+    if (!(o.took && o.took.from === id)) continue;
+    // the start speed is corrected (up to 3 times) until the take-off is within 0.3 m/s of the set speed: the run-in governor only pushes on a tall
+    // kicker, and a short run from a start on the slope may not bring the rider up to it
+    let v0 = vReal;
+    for (let i = 0; i < 3 && Math.abs(o.took.vReal - vReal) > 0.3; i++) {
+      v0 += vReal - o.took.vReal;
+      const o2 = takeoffRide1(id, vReal, { ...opts, before, v0 });
+      if (!(o2.took && o2.took.from === id)) break;
+      o = o2;
+    }
+    return o;
   }
   return o;
 }
-function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop = false, after: afterT = 3 } = {}) {
+function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop = false, after: afterT = 3, v0 = vReal } = {}) {
   const k = L.KICKERS.find((q) => q.id === id);
   const gz = GOV_ZONES.find((g) => g.id === id);
   const keep = [k.v, gz.v];
@@ -48,7 +58,7 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
     // side: metres to the right of the line (PLAN 9.4 safety: a rider who misses by 1.5 m), ridden straight with no input when passive
     const p0 = [pts[si][0] + Math.cos(h) * side, pts[si][1] - Math.sin(h) * side];
     const r = createRider({ spawn: { x: p0[0], z: p0[1], y: groundAt(p0[0], p0[1]), heading: passive ? k.rot * DEG : h } });
-    r.speed = k.v;
+    r.speed = v0 * ADAPT.SPEED_FACTOR;
     // pop: a tap within 2 m of the launch point (PLAN 2.1: the fallen tree is reached with a tap)
     let popped = false;
     const ap = createAutopilot({ line: k.line, pops: pop ? (q) => { if (!popped && q.mode === 'RIDE' && Math.hypot(q.x - k.c[0], q.z - k.c[1]) < 2) { popped = true; return true; } return false; } : undefined });
@@ -61,7 +71,7 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
         // the first take-off from this kicker (a terrain hop on the way, from null, is not it; another kicker first is reported)
         if (e.type === 'takeoff' && !took && e.from && e.from !== id) { took = { wrong: e.from }; }
         if (e.type === 'takeoff' && !took && e.from === id) took = { from: e.from, x: prev.x, y: prev.y, z: prev.z, v: Math.hypot(r.vx, r.vy, r.vz), vReal: Math.hypot(r.vx, r.vy, r.vz) / ADAPT.SPEED_FACTOR, t };
-        if (e.type === 'land' && took && !land) land = { x: e.x, z: e.z, grade: e.grade, air: e.airTime, airReal: e.airTime * ADAPT.SPEED_FACTOR, t, surface: r.surface ?? null };
+        if (e.type === 'land' && took && !land) land = { x: e.x, z: e.z, grade: e.grade, air: e.airTime, airReal: e.airTime * ADAPT.SPEED_FACTOR, t, surface: e.surface ?? null, rail: e.rail ? e.surface : null };
         if (e.type === 'respawn') after = after || { respawn: e.reason };
         if (e.type === 'grind') grinds.push({ rail: e.rail, t, vReal: r.speedNow / ADAPT.SPEED_FACTOR });
         if (e.type === 'grind-end' && grinds.length) Object.assign(grinds[grinds.length - 1], { tEnd: t, vEndReal: r.speedNow / ADAPT.SPEED_FACTOR, endEvt: e.reason ?? e.why ?? null, x: r.x, z: r.z });

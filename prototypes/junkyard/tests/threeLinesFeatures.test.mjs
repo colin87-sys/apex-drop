@@ -51,6 +51,9 @@ test('G2: line take-offs at the pack speed and plus and minus 2 m/s fly the pack
       // the run-in governor brings the rider to the lip within 2 m/s of the set speed (a short run from a start on the slope); the flight is held to the
       // pack's model at the speed it actually took off with (the pack's own tables move by 10 m between 18 and 20 m/s where the landing changes)
       assert.ok(Math.abs(o.took.vReal - v) < 2, `${tag}: took off at ${o.took.vReal.toFixed(2)}`);
+      // a flight that lands on one of the line's own rails (Jump Takeoff 03 Small (1) at 20 m/s comes down on the fallen tree, as the ghost does at 19) is
+      // that rail's ride, not a snow landing the model can be held to
+      if (o.land.rail) { assert.ok(recs.some((q) => q.role === 'line' && L.RAILS.some((x) => x.id === o.land.rail && x.src === q.src)), `${tag}: landed on ${o.land.rail}`); continue; }
       assert.ok(Math.abs(o.dist - o.ref.dist) < 3, `${tag}: distance ${o.dist.toFixed(2)} against ${o.ref.dist.toFixed(2)}`);
       assert.ok(Math.abs(o.land.airReal - o.ref.air) < 0.3, `${tag}: air ${o.land.airReal.toFixed(2)} against ${o.ref.air.toFixed(2)}`);
       assert.ok(!o.end.respawned && o.end.speedReal > 3, `${tag}: rides away ${JSON.stringify(o.end)}`);

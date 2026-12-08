@@ -376,6 +376,10 @@ const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's su
 // PARAMS.govLipTarget (Three Lines: the packs' take-off speeds are speeds AT THE LIP): the run-in governor's target below a lip is the speed that climbs to it,
 // as PARAMS.play.gov.lipTarget (540 INDY) does, without the rest of a play layer. False elsewhere
 const LIP_TARGET = !!PARAMS?.govLipTarget;
+// PARAMS.hopOnLineOnly (Three Lines): the automatic hop-on takes only the line's own rails; a neighbour rail beside the line (alt) is ridden from the
+// air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
+const HOP_ALT_TAP = PARAMS?.hopOnLineOnly ? new Set(RAILS.filter((q) => q.alt).map((q) => q.id)) : null;
+const SHRED_GROUND = PARAMS?.ground || null; // Three Lines: Shredders' ground law (accel() below); null elsewhere
 const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
@@ -1790,6 +1794,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      if (HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id)) continue; // PARAMS.hopOnLineOnly: a neighbour rail is not hopped onto by itself
       const ov = PLAY?.features?.[q.id]?.hop || null;
       const sideMax = (ov?.side ?? ph?.side ?? GRIND.HOP_ON_SIDE) * (loose && ph ? ph.looseK : 1);
       const angMax = ov?.angle ?? (cap ? (loose ? cap.angleTap : cap.angle) : ph?.angle ?? GRIND.HOP_ON_ANGLE);
@@ -2342,7 +2347,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
     // S4: open backcountry snow (no placed feature within PARAMS.play.natural.clear m) is faster: its drag is scaled
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
-    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
+    let a = SHRED_GROUND
+      // PARAMS.ground (Three Lines): Shredders' own ground law (physics/FRICTION_DRAG_RECOVERED.md), in our gravity: g sin - mu g cos (x (1 + edge |steer|)
+      // when carving: the edge friction) - k v^2, mu and k unscaled (k is per metre); its floor is the map's own (a push from a near stop only)
+      ? SHRED_GROUND.g * (Math.sin(slope) - SHRED_GROUND.mu * surf.F * (1 + SHRED_GROUND.edge * Math.abs(r.steer)) * Math.cos(slope)) - SHRED_GROUND.k * surf.D * s * s
+        + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, SHRED_GROUND.floor + (burst ? BOOST.FLOOR_ADD : 0) - s)
+      : RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
     if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE; a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > gov.v && !gov.oneSided ? gov.v - s : 0); }

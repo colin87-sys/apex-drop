@@ -6,7 +6,7 @@ import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
 import { build, rotOf, BUILT_STEP } from './build.js';
 import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from '../real/respawns.js';
-import { ADAPT, LIMIT_KEYS, ourSpeed } from './adapt.js';
+import { ADAPT, LIMIT_KEYS, ourSpeed, GRAVITY } from './adapt.js';
 import { LINES as GUIDES, SPAWNS as SPEC_SPAWNS, LIFT_GATES as SPEC_GATES, PAD_R, BOUNDS, BLOCKS } from './data/features.real.js';
 import { PLAY } from './play.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
@@ -28,6 +28,13 @@ export const PARAMS = {
   airDrag: 0.01914,
   // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
   govLipTarget: true,
+  // the passive rider passing a neighbour rail (Peak Park's garden rails beside Jump Takeoff 03 (5)) is not hopped onto it: only the line's rails are
+  hopOnLineOnly: true,
+  // Shredders' ground law (PLAN 6.2; physics/FRICTION_DRAG_RECOVERED.md): a = g sin - mu g cos - k v^2, mu 0.012 (x up to 5 on a hard edge), k 0.004786 per
+  // metre, in our gravity (speeds x 1.225, so terminal speeds are the pack's: 12.5 m/s real on 5 degrees, 18.4 on 10, 22.7 on 15). The engine's model
+  // tops out near 13 m/s on 10 degrees, so the Peak Park line ran 5 to 10 m/s under the pack between jumps. floor: only a push from a near stop (a flat
+  // hub start, Petrov's flat finish), 3 m/s real, not the engine's 9.8. This map only
+  ground: { g: GRAVITY.OURS, mu: 0.012, k: 0.004786, edge: 4, floor: 3 * ADAPT.SPEED_FACTOR },
   meshRoofs: true, roofStep: 1.0,
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
   railNearest: true,
