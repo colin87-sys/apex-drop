@@ -1,0 +1,95 @@
+// Ride every feature (tests/rideall.mjs): each of the park's usable features, line features and alternatives alike,
+// ridden on its own approach at the line's speed with the autopilot, as the player would take it from the line. A
+// ride fails on a problem a player would call broken: never reached, another feature in the way, a crash or a
+// respawn, no take-off, a long air onto flat snow, a landing on a rail or a box, too slow out, or dead space after
+// it. Known problems are listed below with their reason; anything new fails.
+//
+// The full matrix (three arrival speeds, 1.5 m either side of the line, a pop in the gold zone, at the lip and a beat
+// early: about 4,200 rides) is tools/ride-all.mjs; the real-touch taps in the built game are tools/ride-touch.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { rideAll } from '../tools/ride-all.mjs';
+import { features } from './rideall.mjs';
+
+// [id, cause, why it is kept for now]. `sim` is for the prototype's simulation (rider.js and its constants), `layout`
+// for a layout change that needs a design call (no small move fixes it without breaking the field around it).
+const QUARTER_EXIT = 'sim: a quarter or bank sends the rider back at RIDE.SPEED_MIN (6 m/s); FABLE-REVIEW 2a';
+// (feel pass S1, clean landings keep their speed: BTQ2, PLA21 and FKR1 slow-out, CTK7a, GDA6, BFM4 and PLA12 dead-after,
+// TRK5 no-approach and BFB3 crash-after no longer happen and came off the list)
+const KNOWN = [
+  // flat landings (1.2 s or more of air onto less than 12 degrees) that no move of up to 20 m along or 8 m across fixes
+  // without breaking the field around it (dense, flow, conflict and the size-variety rules)
+  // (BCM5 and BCM6 cleared in round 2 N4: ridden from their own line, the Glade, they land on the face)
+  ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
+  ['CRA14', 'flat-landing', 'layout: the bell (was a hoop: N2) off CRA4 needs a pop, and the popped air lands on the flat'],
+  // slow out
+  // lane themes L2: BTA4's slow-out and BTB1's landing on BTA5 stopped once blockRight became Scaffold Alley (the
+  // features' approach speeds are sampled from the lines' rides)
+  ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT], // (BTQ2 off the list: feel pass S1)
+  ['BTB3', 'slow-out', QUARTER_EXIT],
+  ['CTR7', 'slow-out', 'layout: 32 km/h off the end of the long court rail'],
+  // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
+  ['WRB8', 'dead-after', 'layout: 5.02 s to WRM4 (marginal)'],
+  ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
+  // not reached, crashes, landings on a rail
+  ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
+  // (TRR3 and TRK6 no-approach came off the list in feel pass Y: the Trough's side line troughLeft rides the left deck line)
+  // (collisions stage C9: the Shelf's slab sides now answer with the law, no look-ahead turn: the harness's straight way
+  // reaches the quarter, through the slabs, where the turn used to steer it off: no-approach before)
+  ['YDQ2', 'crash', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter; the harness\'s straight way crosses the Shelf\'s slabs YDD3b, c and e'],
+  ['YDQ2', 'slow-out', 'harness: as above, the hits on the slabs on its way leave it slow at the quarter'],
+  // (stage C9: YDWR1's crash-after and air-crash no longer happen since YDD3e's side answers with the law)
+  // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Backcountry rebuilt as the Glade and the Gut
+  ['BFF6', 'crash', 'harness: started from the courts line, the straight way to the Spur drift crosses the top of the Glade\'s forest; a player reaches it from the Spine, 4 m beside it'],
+  ['BCC3', 'dead-after', 'layout: the Couloir lip BCC2 that followed the Snow fence came out in N4; the creek gap of N5 (pz 464) is its next hit'],
+  ['BCQ2', 'dead-after', 'layout: the Gut bank\'s next hits are the Gut\'s slalom gates (flow hits, not features) and the cabin BCH1 at 7 s'],
+  ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
+  ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
+  ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
+  // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
+  // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
+  ['CTA2', 'crash', 'harness (N3) and stage C3: the fallback start is the main line at pz 267, 300 m above it, and that route meets BF-CHALET4 and TREE@69,423'],
+  ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
+  ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
+  ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],
+  ['YDWR1', 'slow-out', 'physics audit L4: as above'],
+  ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): the transfer rails take the line points these starts used
+  ['CTR1', 'crash-after', 'harness (N3): the gas main CTR9 now fills the courts bench at pz 504 to 518, where its start was; from higher up the courts line meets CTK0 and CTR9 first, so the start falls back to the main line at pz 343'],
+  ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
+  ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
+  ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],
+];
+// causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
+// limit is 4 s; flow.test.mjs checks it with the best of several starts), and the Garden's scripted features
+const REPORT_ONLY = new Set(['dead-marginal', 'garden-scripted']);
+
+const ROWS = await rideAll({ nominal: true });
+
+test('ride every feature: every one is ridden at the line\'s speed from its line', () => {
+  const ids = new Set(features().map((f) => f.id));
+  assert.equal(ROWS.length, ids.size);
+  const notReached = ROWS.filter((r) => !r.reached && !r.problems.some((p) => p.cause === 'garden-scripted' || KNOWN.some(([id, c]) => id === r.id && c === p.cause)));
+  assert.deepEqual(notReached.map((r) => `${r.id}: ${r.problems.map((p) => p.what).join('; ')}`), []);
+});
+
+test('ride every feature: no new problem at the line\'s speed on the approach\'s centre', () => {
+  const bad = [];
+  const seen = new Set();
+  for (const r of ROWS) {
+    for (const p of r.problems) {
+      if (REPORT_ONLY.has(p.cause)) continue;
+      const k = KNOWN.find(([id, cause]) => id === r.id && cause === p.cause);
+      if (k) { seen.add(`${r.id}|${p.cause}`); continue; }
+      bad.push(`${r.id} (${r.kind}${r.alt ? ', alt' : ''}): ${p.cause}: ${p.what}`);
+    }
+  }
+  const marginal = ROWS.filter((r) => r.problems.some((p) => p.cause === 'dead-marginal'));
+  console.log(`known problems: ${seen.size}; 4 to 5 s to the next hit: ${marginal.map((r) => r.id).join(', ')}`);
+  assert.deepEqual(bad, []);
+});
+
+test('ride every feature: every known problem still happens (fixed ones come off the list)', () => {
+  const gone = KNOWN.filter(([id, cause]) => !ROWS.some((r) => r.id === id && r.problems.some((p) => p.cause === cause)));
+  assert.deepEqual(gone.map(([id, cause]) => `${id} ${cause}`), []);
+});

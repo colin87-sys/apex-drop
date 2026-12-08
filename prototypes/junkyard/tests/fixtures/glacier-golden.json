@@ -1,0 +1,53 @@
+{
+ "points": 20000,
+ "terrainHash": "737678c599e9821f2da6a508ef21ed875f1076a7e485669c8bed59016eff0184",
+ "sample": [
+  -60.72708522373125,
+  -60.72708522373125,
+  99,
+  -469.5629929236803,
+  11.462210959202693
+ ],
+ "lists": {
+  "RAILS": "c144d81ae822e3b14458edd2734d85c79400ded511576f57af0f7f33b5a76e23",
+  "KICKERS": "499066dd8998d5f8d99525d0a04b705d50c03ef5bd8d6c2e6c044020298d9bb8",
+  "COLLIDERS": "dc1d5286162898489b9080a5a0712f77bf44392385bc2e57b078525bc3e53759",
+  "MANIFEST": "0baa473792cbd0fa3ddfea504e42347adac35d0aca2ef61d06e21dc1eef012bf"
+ },
+ "counts": {
+  "RAILS": 80,
+  "KICKERS": 131,
+  "COLLIDERS": 1269,
+  "MANIFEST": 461
+ },
+ "fall": {
+  "time": 112.38333333336884,
+  "x": -30,
+  "y": 29.727162983205858,
+  "z": -112,
+  "minSpeed": 6.060897949220842,
+  "maxSpeed": 28.323234731152326,
+  "nan": false,
+  "elapsed": 112.38333333336884,
+  "landings": 5,
+  "takeoffs": 5,
+  "respawns": 0,
+  "stats": {
+   "pumps": 0,
+   "bursts": 0,
+   "respawns": 0,
+   "laps": 0,
+   "takeoffs": 30,
+   "landings": 30,
+   "minSpeed": 6.060897949220842,
+   "invalid": 0,
+   "walls": 1,
+   "hops": 9,
+   "grinds": 2,
+   "gaps": 0,
+   "bonks": 0,
+   "tows": 0,
+   "lifts": 1
+  }
+ }
+}
