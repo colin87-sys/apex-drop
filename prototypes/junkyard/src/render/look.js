@@ -51,7 +51,7 @@ const GLACIER_LOOK = {
 const YARD_LOOK = {
   v1: false,
   palette: {
-    snowSun: '#DEDBE8', snowAway: '#A3B2DC', snowShadow: '#7189C2',
+    snowSun: '#D8D5E3', snowAway: '#A0AFDA', snowShadow: '#7189C2',
     skyTop: '#4268BC', skyMid: '#6585CC', skyHorizon: '#A9B6DE', haze: '#BEC6E6', sun: '#FFF6EE', cloudShade: '#A2AED2',
     mountainRock: '#3E4254', firGreen: '#2A3A36',
   },
@@ -59,7 +59,7 @@ const YARD_LOOK = {
   rock: { colour: '#5C5F6E', shade: '#363B50', slope: [0.34, 0.42], notBuilt: true, patch: true },
   // the zones' grades keep their own tints as offsets from DEFAULT_GRADE around these (zoneLook.js lookAt), so the shade stays this deep everywhere
   zoneBase: { snowShadow: '#7189C2', snowAway: '#A3B2DC' },
-  sky: { cirrus: 0.0, mass: 0.35, bankScale: 2.4, glow: 0.4 },
+  sky: { cirrus: 0.0, mass: 0.35, bankScale: 2.9, bankElev: 1.7, glow: 0.4 },
   backdrop: {
     snowShadow: '#4C60A0', snowAway: '#8394C8', rock: '#2B2E3A',
     seed: 20261208,
@@ -83,6 +83,7 @@ const YARD_LOOK = {
   },
   camera: { FAR: 16000 },
   haze: { len: 5200, scale: 1500, base: -900, max: 0.92, col: '#B4BEE0', sunCol: '#E2E2F0' },
+  edgeTrees: true, // render/yardScenery.js: render-only stands outside the hard edges
   tshadowRange: [-320, -60, 320, 2400], // the terrain shadow's bake rect (map 1 has no FIELD_RANGE)
   snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.4, tiltSmall: 0.22, fade: 120 }, pack: '#BCD8EC', packMix: 0.1, sparkleFade: 60 },
 };

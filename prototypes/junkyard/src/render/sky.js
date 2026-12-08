@@ -205,7 +205,7 @@ function buildCloudBanks() {
     const ang = i < 8 ? (i / 7 - 0.5) * 2.4 + (r() - 0.5) * 0.15 : Math.PI * (0.55 + (i - 8) * 0.3) + r() * 0.2;
     const far = i < 8;
     const w = (far ? 700 + r() * 500 : 450 + r() * 300) * DIST / 3500 * (SKY.bankScale || 1), h = w * 0.38; // bankScale (look.js sky): review pass 2, big banks behind the ranges as in the clip // angular size of a 700 to 1600 m bank at 3.5 km
-    const elev = THREE.MathUtils.degToRad(far ? 1 + r() * 7 : r() * 3);
+    const elev = THREE.MathUtils.degToRad((far ? 1 + r() * 7 : r() * 3) * (SKY.bankElev || 1)); // bankElev (look.js sky): the Yard lifts its banks higher above the ridges
     const g = new THREE.PlaneGeometry(w, h);
     const v = i % 4, uv = g.getAttribute('uv');
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (v % 2) * 0.5 + uv.getX(k) * 0.5, (1 - Math.floor(v / 2) * 0.5 - 0.5) + uv.getY(k) * 0.5);
