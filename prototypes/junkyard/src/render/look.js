@@ -24,25 +24,28 @@ const REAL_LOOK_V1 = {
 const GLACIER_LOOK = {
   v1: false,
   palette: {
-    snowSun: '#DCD9E6', snowAway: '#98A9D8', snowShadow: '#6E86BE', // lit snow just under white, away faces and shade carry the form
-    skyTop: '#6D88C2', skyMid: '#8799CB', skyHorizon: '#A5B0D5', haze: '#B5BEE2', sun: '#FFF0F1', cloudShade: '#9AA7CC',
+    // visual pass 3: the clip's lit snow measures #E8E5ED to #F8F6FB and its shade a clean light blue, so the lit snow goes near white and the shade lighter
+    snowSun: '#F3F1F8', snowAway: '#B3BEE4', snowShadow: '#8597CC', // lit snow just under white, away faces and shade carry the form
+    skyTop: '#4F7FD0', skyMid: '#7E9DD7', skyHorizon: '#C4CCEA', haze: '#C9D0EC', sun: '#FFF6F2', cloudShade: '#B4BEDE',
     mountainRock: '#42465A', firGreen: '#24352F',
   },
   // the sun: about 10 degrees to the RIGHT of downhill (negative = right), as in the clip, where it is ahead of a rider going downhill (glacier-look/00-baseline/README.md)
   light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: -10 * DEG, SUN_COLOUR: '#FFF0F1', FOG_DENSITY: 0.0009 },
   rock: { colour: '#5A5D6E', shade: '#3A3F55', slope: [0.30, 0.38] }, // a crisper edge: dark rock where the slope is over about 46 degrees
   // the zone grade takes the profile's shade colours, so zoneLook.js stops paling the shadows (it copies the grade into the uniforms every frame)
-  zoneGrade: { snowShadow: '#6E86BE', snowAway: '#98A9D8', fog: 0.0006 },
+  zoneGrade: { snowShadow: '#8597CC', snowAway: '#B3BEE4', fog: 0.0006 },
   // depth haze (PLAN.md PR 3, shaderLib.js GLSL_HAZE): replaces three's FogExp2 for the glacier. len: m for 63% haze on a thick (valley) path; scale: m of
   // height over which the air thins; base: the valley floor's height (world y); max: the most haze any pixel gets. The colour is the sky's horizon colour.
-  sky: { cirrus: 0.14, mass: 0.55, bankScale: 2.0 }, // review pass 2: soft cloud masses rather than streaky brush strokes
+  sky: { cirrus: 0.14, mass: 0.55, bankScale: 2.0, midEnd: 0.22, massEdge: [0.18, 0.5] }, // visual pass 3: the clip's sky is clear blue a few degrees up, with white cloud masses that have edges // review pass 2: soft cloud masses rather than streaky brush strokes
   // the far ranges' own face colours (backdrop/build.js): deeper shade and rock than the near snow, so the ridges keep their edge against the sky
-  backdrop: { snowShadow: '#4A5E9E', snowAway: '#7F92C6', rock: '#2A2D38' },
+  backdrop: { snowShadow: '#6A7EBC', snowAway: '#A2B0DC', rock: '#2A2D38' }, // visual pass 3: lighter snow faces (the clip's ranges read white), rock kept dark
+  // visual pass 3: the clip's firs near the runs are loaded with snow (white tiers, dark green underneath), not dark cones; far cards a frosted grey-green
+  trees: { firCap: 0.2, firCard: '#4F6068' },
   camera: { FAR: 16000 }, // the backdrop's far range stands 14 km out (the other maps keep 5,000)
-  haze: { len: 5200, scale: 1500, base: -800, max: 0.92, col: '#A5B0D5', sunCol: '#D6D8EC' },
+  haze: { len: 5200, scale: 1500, base: -800, max: 0.92, col: '#BAC4E6', sunCol: '#E8E9F6' },
   // the snow surface (PLAN.md PR 7, snow.js): corduroy only on built park snow at half contrast with a wobbling spacing; wind/track mottling on open snow
   // (two scales, m, as a tilt of the shading normal, gone by `fade` m; off on tier low); built features mixed `packMix` toward ice blue; sparkle fades out by `sparkleFade` m (medium, high)
-  snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.4, tiltSmall: 0.22, fade: 120 }, pack: '#B7D7EC', packMix: 0.12, sparkleFade: 60 },
+  snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.4, tiltSmall: 0.22, fade: 120 }, pack: '#B7D7EC', packMix: 0.12, sparkleFade: 60, against: 0.15 }, // against: how much the snow toward the sun dims to lavender (map 1: 0.45); the clip keeps it bright
 };
 // per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has none.
 // `?look=v1` puts the glacier back to the old look whole (for comparison stills).

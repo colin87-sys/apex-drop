@@ -32,7 +32,7 @@ export function buildSkyDome({ cirrus = true } = {}) {
       uHorizon: { value: new THREE.Color(PALETTE.skyHorizon) },
       uHaze: { value: new THREE.Color(SKY && LOOK.haze ? LOOK.haze.col : PALETTE.haze) }, // the glacier: the same colour as the depth haze, so far ground meets the sky without a line
       uSun: { value: new THREE.Color(PALETTE.sun) },
-      ...(SKY ? { uGlow: { value: SKY.glow }, uGlowCol: { value: new THREE.Color(SKY.glowCol) }, uHazeBand: { value: SKY.haze }, uCirrusMap: { value: cirrus ? sharedCirrus() : null }, uCirrusAmt: { value: cirrus ? SKY.cirrus : 0 }, uMassAmt: { value: cirrus ? SKY.mass : 0 }, uTime: SHARED.uTime } : {}),
+      ...(SKY ? { uGlow: { value: SKY.glow }, uGlowCol: { value: new THREE.Color(SKY.glowCol) }, uHazeBand: { value: SKY.haze }, uCirrusMap: { value: cirrus ? sharedCirrus() : null }, uCirrusAmt: { value: cirrus ? SKY.cirrus : 0 }, uMassAmt: { value: cirrus ? SKY.mass : 0 }, uSkyShape: { value: new THREE.Vector3(SKY.midEnd ?? 0.42, ...(SKY.massEdge || [0, 1])) }, uTime: SHARED.uTime } : {}),
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -44,13 +44,14 @@ export function buildSkyDome({ cirrus = true } = {}) {
     fragmentShader: SKY ? /* glsl */ `
       uniform vec3 uSunDir, uTop, uMid, uHorizon, uHaze, uSun, uGlowCol;
       uniform float uGlow, uHazeBand, uCirrusAmt, uMassAmt, uTime;
+      uniform vec3 uSkyShape; // x: elevation where the mid blue is reached; y, z: the cloud mass's soft edge (look.js sky.midEnd, massEdge)
       uniform sampler2D uCirrusMap;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
         float e = d.y;
         vec3 col = mix(uHaze, uHorizon, smoothstep(-0.05, 0.03, e));
-        col = mix(col, uMid, smoothstep(0.03, 0.42, e));
+        col = mix(col, uMid, smoothstep(0.03, uSkyShape.x, e));
         col = mix(col, uTop, smoothstep(0.35, 1.0, e));
         float c = dot(d, uSunDir);
         // the wide white bloom round the sun: a forward-scattering lobe (Henyey-Greenstein, g = 0.74), 1 at the sun
@@ -61,7 +62,7 @@ export function buildSkyDome({ cirrus = true } = {}) {
         if (uCirrusAmt > 0.0 && fade > 0.0) {
           vec2 uv = d.xz / (e + 0.15) * vec2(0.22, 0.34) + vec2(uTime * 0.0016, 0.0);
           vec2 t = texture2D(uCirrusMap, uv).rg;
-          col = mix(col, uGlowCol, t.g * uMassAmt * fade);
+          col = mix(col, uGlowCol, smoothstep(uSkyShape.y, uSkyShape.z, t.g) * uMassAmt * fade);
           col = mix(col, vec3(1.0), t.r * uCirrusAmt * fade);
         }
         col = mix(col, uGlowCol, clamp(uGlow * hg, 0.0, 0.9));

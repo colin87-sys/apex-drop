@@ -262,7 +262,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: (SN && tier !== 'low' ? SN.sparkleFade : LIGHT.SPARKLE_FADE).toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: (LIGHT.GROOM_CONTRAST * (SN ? SN.cordContrast : 1)).toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
-      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1), ...(tier === 'high' ? { MOT_FINE: 1 } : {}) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3), AGAINST: (SN.against ?? 0.45).toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1), ...(tier === 'high' ? { MOT_FINE: 1 } : {}) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -363,7 +363,11 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         // look), looking away it stays white; this gives the white run its form against white features
         vec3 toCam = normalize(vWorld - cameraPosition);
         float against = smoothstep(0.1, 0.85, dot(normalize(vec3(toCam.x, 0.0, toCam.z)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))));
+        #ifdef AGAINST
+        tone *= 1.0 - AGAINST * against;
+        #else
         tone *= 1.0 - 0.45 * against;
+        #endif
         // very fine, cool micro-variation so the white has some tooth and glints can read on it
         float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
         // powder: softer, lumpier tooth (wind ripples at a few metres) on top of the grain

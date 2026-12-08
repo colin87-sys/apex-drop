@@ -57,11 +57,11 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
     // vertex grid
     const V = new Float32Array((L.nR + 1) * nS * 3);
     for (let k = 0; k <= L.nR; k++) for (let i = 0; i < nS; i++) { const [px, pz] = offsetPoint(rect, R[k], i / nS), o = (k * nS + i) * 3; V[o] = px; V[o + 2] = pz; V[o + 1] = B.heightAt(px, pz) - (k === 0 ? 0.5 : 0); }
-    const tris = L.nR * nS * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9);
+    const tris = L.nR * nS * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), rcol = new Float32Array(tris * 9), ramt = new Float32Array(tris * 3);
     // Review pass 2: one colour per VERTEX, from a normal smoothed over the neighbouring grid points, with soft ramps between the tones. Shading each
     // triangle on its own with hard lit / away / rock thresholds drew a checkerboard of light and dark triangles on every slope; now the faces keep
     // their faceted silhouette but the tones run along the ridges: snow on the shoulders, dark rock ribs on the steep faces and the convex crests.
-    const nV = (L.nR + 1) * nS, VC = new Float32Array(nV * 3);
+    const nV = (L.nR + 1) * nS, VC = new Float32Array(nV * 3), RC = new Float32Array(nV * 3), RA = new Float32Array(nV);
     const P = (k, i) => (clamp(k, 0, L.nR) * nS + ((i % nS) + nS) % nS) * 3;
     const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
     const mix3 = (x, y, t) => [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
@@ -87,11 +87,14 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
       if (inShadow) rgb = mix3(C.snowShadow, C.snowAway, smooth(-0.3, 0.3, ndl) * 0.3);
       // rock: shade to a lighter lit face
       const rk = mix3(C.rock.map((v) => v * 0.7), C.rock.map((v) => v * 1.35), lit);
-      rgb = mix3(rgb, rk, rockAmt);
-      if (B.region(px, pz) === 'lake') rgb = C.lake.slice();
+      // visual pass 3: the rock is no longer blended into the vertex colour (that smeared grey across whole triangles); its tone and amount go to
+      // their own attributes and the shader cuts a crisp edge between snow and rock
+      RC[o] = rk[0] * jitter; RC[o + 1] = rk[1] * jitter; RC[o + 2] = rk[2] * jitter; RA[o / 3] = rockAmt;
+      if (B.region(px, pz) === 'lake') { rgb = C.lake.slice(); RA[o / 3] = 0; }
       else if (outD > B.comp.forest.minOut && rockAmt < 0.5 && B.forestAt(px, py, pz, slope, jf, true)) {
         const fo = mix3(C.forestShade, C.forest, lit).map((v) => v * (0.9 + 0.2 * jf));
         rgb = mix3(fo, C.snowSun, 0.12 * lit); // a dusting of snow on the lit side
+        RA[o / 3] = 0;
       }
       VC[o] = rgb[0] * jitter; VC[o + 1] = rgb[1] * jitter; VC[o + 2] = rgb[2] * jitter;
     }
@@ -101,12 +104,14 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
       // world = (px, y, -pz)
       pos.set([V[a], V[a + 1], -V[a + 2], V[b], V[b + 1], -V[b + 2], V[c], V[c + 1], -V[c + 2]], o);
       col.set([VC[a], VC[a + 1], VC[a + 2], VC[b], VC[b + 1], VC[b + 2], VC[c], VC[c + 1], VC[c + 2]], o);
+      rcol.set([RC[a], RC[a + 1], RC[a + 2], RC[b], RC[b + 1], RC[b + 2], RC[c], RC[c + 1], RC[c + 2]], o);
+      ramt.set([RA[a / 3], RA[b / 3], RA[c / 3]], o / 3);
     };
     for (let k = 0; k < L.nR; k++) for (let i = 0; i < nS; i++) {
       const i1 = (i + 1) % nS, a = (k * nS + i) * 3, b = (k * nS + i1) * 3, c = ((k + 1) * nS + i1) * 3, d = ((k + 1) * nS + i) * 3;
       emit(a, d, b); emit(b, d, c);
     }
-    out.push({ name: L.name, pos, col, tris });
+    out.push({ name: L.name, pos, col, rcol, ramt, tris });
   }
   return { layers: out };
 }

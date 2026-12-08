@@ -21,6 +21,7 @@ import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
 import { CAST_LAYER } from './shadows.js';
 import { OBJECT_TREES } from './props/objects.js';
+import { LOOK } from './look.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -218,9 +219,9 @@ export function buildTrees() {
   // birch puffs are all frost: every face takes the snow palette (the trunk has no cap and stays dark)
   const birchMesh = make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
   withLod(birchMesh, birchGeometry(true), birches, cardGeometry(3.6, 8.4, -0.3, '#E9E8F3'));
-  const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: 0.42, name: 'Fir' }), 'firs');
+  const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: LOOK?.trees?.firCap ?? 0.42, name: 'Fir' }), 'firs');
   firMesh.layers.enable(CAST_LAYER);
-  withLod(firMesh, firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, PALETTE.firGreen));
+  withLod(firMesh, firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
   // tall bare birches: three skeletons; the branches carry frost on their upper faces
   const bareMat = createJunkMaterial({ capThreshold: 0.35, name: 'Bare birch' });
   for (let v = 0; v < 3; v++) {

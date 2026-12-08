@@ -33,14 +33,20 @@ export function buildBackdrop({ tier = 'medium' } = {}) {
     name: 'Backdrop', vertexColors: true, side: THREE.DoubleSide, fog: false,
     uniforms: withShared(),
     vertexShader: /* glsl */ `
-      varying vec3 vWorld; varying vec3 vCol;
-      void main() { vWorld = position; vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      attribute vec3 rockCol; attribute float rockAmt;
+      varying vec3 vWorld; varying vec3 vCol; varying vec3 vRockCol; varying float vRockAmt;
+      void main() { vWorld = position; vCol = color; vRockCol = rockCol; vRockAmt = rockAmt; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir;
       ${GLSL_HAZE}
-      varying vec3 vWorld; varying vec3 vCol;
+      varying vec3 vWorld; varying vec3 vCol; varying vec3 vRockCol; varying float vRockAmt;
       void main() {
-        gl_FragColor = vec4(jjHaze(vCol, vWorld), 1.0);
+        // a crisp snow line: the interpolated rock amount is cut at a narrow band (wider far away, so it does not shimmer), broken by a cheap
+        // world-space ripple so the edge does not follow the triangle edges
+        float rip = sin(vWorld.x * 0.013 + vWorld.y * 0.021) * sin(vWorld.z * 0.011 - vWorld.y * 0.017) * 0.12;
+        float aa = max(fwidth(vRockAmt) * 1.5, 0.03);
+        float rk = smoothstep(0.42 - aa, 0.42 + aa, vRockAmt + rip);
+        gl_FragColor = vec4(jjHaze(mix(vCol, vRockCol, rk), vWorld), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -50,6 +56,8 @@ export function buildBackdrop({ tier = 'medium' } = {}) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(L.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(L.col, 3));
+    g.setAttribute('rockCol', new THREE.BufferAttribute(L.rcol, 3));
+    g.setAttribute('rockAmt', new THREE.BufferAttribute(L.ramt, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(-128, -300, -1500), 20000);
     const m = new THREE.Mesh(g, mat);
     m.name = `backdrop-${L.name}`; m.renderOrder = -8; m.frustumCulled = false; m.matrixAutoUpdate = false;
