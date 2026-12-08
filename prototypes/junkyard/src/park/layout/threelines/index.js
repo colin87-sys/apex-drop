@@ -26,8 +26,12 @@ export const PARAMS = {
   wallFootOnSnow: true,
   // a tap with a rail ahead hops onto it on a kicker's or spine's run too (sim/rider.js autoHopOn)
   tapRailOnRun: true,
+  // a tap in the air picks a neighbour rail ahead (sim/rider.js): a rider launched by a hump short of a wall's pipe taps to grind it
+  tapRailInAir: true,
+  // a pipe or coping that sits on a wall or panel (Petrov's WallRAILs and R8 pipes, Peak's thin bar on Panel 03: the rail's top a few cm over the body's
+  // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
-  magnetTurnMax: 60 * DEG, play: PLAY,
+  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,

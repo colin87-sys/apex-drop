@@ -109,6 +109,9 @@ export function build(step = BUILT_STEP) {
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }
   for (const q of RAILS) trimInKicker(q, KICKERS);
+  // the same pipe twice (Petrov's R8 Pipe 2886 is WallRAIL 2881's own pipe, to the millimetre): one rail; the later is its double, drawn but not a rail
+  const same = (a, b) => a.pts.length === b.pts.length && a.pts.every((p, i) => hyp(p[0] - b.pts[i][0], p[1] - b.pts[i][1], p[2] - b.pts[i][2]) < 0.05);
+  for (let i = RAILS.length - 1; i > 0; i--) if (RAILS[i].role !== 'line' && RAILS.slice(0, i).some((o) => same(o, RAILS[i]))) { const m = MANIFEST.find((x) => RAILS[i].id === x.id || RAILS[i].id.startsWith(x.id + '.')); if (m) m.as += ' (its pipe the same as another rail)'; RAILS.splice(i, 1); }
   return { KICKERS, MESH_SURFACES, ROOFS, RAILS, VISUALS, MANIFEST, SOLIDS3D: [], SOFTS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [] };
 }
 
@@ -223,6 +226,8 @@ export function addScenery(B) {
   for (const q of SCENERY.rails) {
     if (nearBuilt(q)) continue;
     { const m = q.pts[Math.floor(q.pts.length / 2)]; if (foreign(q.line, m[0], m[1])) continue; }
+    // the same pipe twice in the scene (Petrov's R8 Pipe 2886 is WallRAIL 2881's own collider again): one rail
+    if (rails.some((o) => q.pts.every((p) => { for (let i = 1; i < o.pts.length; i++) if (segD(p, o.pts[i - 1], o.pts[i]) < 0.5) return true; return false; }))) continue;
     // under our snow, or over 6 m above it (the chairlift's cable colliders, named Rail in the scene): no rider ever meets it
     { const h = q.pts.reduce((m, p) => m + p[2] - hfAt(p[0], p[1]), 0) / q.pts.length; if (h < -0.5 || h > 6) continue; }
     // under our snow (the scene's terrain lies lower there than our smoothed snow): no rider ever meets it
