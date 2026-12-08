@@ -42,11 +42,26 @@ lines, spawns, gates = {}, [], []
 for P, B in zip(P_all, B_all):
     p = B.pts(P['path'])  # composite world, y relative to the hub (block shift without the base)
     p[:, 1] = p[:, 1] - B.dy + B.units * SCALE
+    # PLAN 4.2 / 7.3: Petrov's line ends on the flat after 4192. The pack's path turns hard right 10 m after 4192's exit (the S-bend toward 2179), which a
+    # rider off the stair rail's end does not ride: the guide leaves 4192 straight on along its rail for 30 m, and the lift gate stands 25 m past the rail's
+    # end, where the rider comes down on the flat. The terrain and its core (s to 690) are unchanged
+    if P['id'] == 'petrov':
+        rr = next(r for r in spec['records'] if r['id'] == 'PETROV-go4192')
+        cs = sorted((q for q in rr['parts'] if q['role'] == 'rail' and q['chain'] == 1), key=lambda q: q['segment_index'])
+        a, b = np.array(cs[0]['capsule']['a']), np.array(cs[-1]['capsule']['b'])
+        if a[1] < b[1]: a, b = b, a  # ridden downhill: b is the low end
+        u = (b - a)[[0, 2]]; u /= np.linalg.norm(u)
+        i = int(np.argmin(np.hypot(p[:, 0] - b[0], p[:, 2] - b[2])))
+        ext = np.array([[b[0] + u[0] * d, np.nan, b[2] + u[1] * d] for d in range(2, 31)])
+        ext[:, 1] = p[i, 1]
+        p = np.r_[p[: i + 1], ext]
+        gate_at = (b[0] + u[0] * 25, b[2] + u[1] * 25)
     pts = [[round(float(q[0]), 2), round(float(q[2]), 2), round(float(q[1]), 2)] for q in p[::2]]
     lines[P['id']] = dict(pts=[[0.0, 0.0, 0.0]] + pts, name=P['name'])
     h0 = float(np.degrees(np.arctan2(p[8, 0] - p[0, 0], p[8, 2] - p[0, 2])))
     spawns.append(dict(label=P['name'], line=P['id'], x=round(float(p[0, 0]), 3), z=round(float(p[0, 2]), 3), heading_deg=round(h0, 2)))
     e = p[-1]; e2 = p[-12]
+    if P['id'] == 'petrov': e = np.array([gate_at[0], 0, gate_at[1]])
     gates.append(dict(id=f'LG-{P["id"]}', name=f'{P["name"]} lift', line=P['id'], at=[round(float(e[0]), 3), round(float(e[2]), 3)], r=8.0,
                       heading_deg=round(float(np.degrees(np.arctan2(e[0] - e2[0], e[2] - e2[2]))), 2)))
 mp = next(s for s in spawns if s['line'] == 'maple')

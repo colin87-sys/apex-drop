@@ -47,7 +47,8 @@ SELECT = {
         (15, 'go1792', 'line', 7), (15, 'go2200', 'line', 8), (15, 'go625', 'neighbour', None), (15, 'go2203', 'optional', None), (15, 'go2090', 'line', 10), (15, 'go627', 'neighbour', None), (15, 'go397', 'neighbour', None), (15, 'go254', 'line', 12), (15, 'go1741', 'line', 13),
         (16, 'go2147', 'neighbour', None), (16, 'go2184', 'neighbour', None), (16, 'go2177', 'neighbour', None), (16, 'go3112', 'neighbour', None),
         (16, 'go2169', 'line', 14), (16, 'go1151', 'line', 15), (16, 'go2121', 'line', 16), (16, 'go1611', 'line', 17), (16, 'go2118', 'line', 18), (16, 'go4192', 'line', 19),
-        (17, 'go2179', 'optional', 20),
+        # PLAN 4.2, 7.3: the line ends on the flat after 4192; kicker 2179 (112 m on, past the S-bend) and the branch 2127 with LONG_Triple_Pipes 2464 are options
+        (17, 'go2179', 'optional', None), (17, 'go2127', 'optional', None), (17, 'go2464', 'optional', None),
     ],
 }
 LINE_ID = {'peak': 'PEAK', 'maple': 'MAPLE', 'petrov': 'PETROV'}
@@ -362,7 +363,9 @@ class Petrov:
                 elif c['type'] == 'MeshRenderer' and c.get('enabled') and not SKIP_VIS.search(e['name']) and not LOD_DUP.search(e['name']):
                     if c.get('world_mesh'):
                         z = np.load(f'{self.X}/{c["world_mesh"]}.npz')
-                        parts.append(dict(role='visual', shape='mesh', mesh=O.mesh('pvs:' + c['world_mesh'], z['v'], z['f']), matrix=np.eye(4).reshape(-1).tolist(), src_go=e['go']))
+                        # LONG_Triple_Pipes' Cyl colliders point into another asset file this extract does not read: its pipes body stands in for them, as the
+                        # pack does for 2466 (solid, the rail capsule on top)
+                        parts.append(dict(role='roof' if e['name'] == 'pipes_models' else 'visual', shape='mesh', mesh=O.mesh('pvs:' + c['world_mesh'], z['v'], z['f']), matrix=np.eye(4).reshape(-1).tolist(), src_go=e['go']))
                     else:
                         mf = [x for x in e['comps'] if x['type'] == 'MeshFilter' and x.get('mesh')]
                         if mf and not mf[0]['mesh'][1].startswith('Combined Mesh') and not LOD_DUP.search(mf[0]['mesh'][1]):

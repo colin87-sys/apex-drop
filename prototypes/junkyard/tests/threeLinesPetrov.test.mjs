@@ -15,7 +15,7 @@ const L = await import('../src/park/layout.js');
 
 const LINE = B.builtRecords().filter((r) => r.line === 'petrov' && r.role === 'line').sort((a, b) => a.order - b.order);
 const last = LINE[LINE.length - 1];
-const run = R.lineRide('petrov', { maxT: 120, until: last.id });
+const run = R.lineRide('petrov', { maxT: 120 });
 // met: a take-off or a rail at the feature; a stairs or wallride with neither, when the rider comes within 3 m of its footprint ('pass'), which may
 // come up to 1 s before the kicker in front of it (Row B's kickers stand at the top of their stairs)
 const first = (id) => run.events.find((e) => e.id === id && e.type !== 'pass' || e.id && e.id.split('.')[0] === id && e.type === 'rail') || run.events.find((e) => e.id === id);
@@ -32,12 +32,23 @@ test('P1: from the Petrov start, every built line feature in order, no respawn',
   for (let i = 1; i < rows.length; i++) assert.ok(rows[i].t > rows[i - 1].t - (rows[i].how === 'pass' ? 1 : 0), `${rows[i].id} before ${rows[i - 1].id}`);
 });
 
+// PLAN 9.4, Petrov whole line (PR 17): the pack simulation reaches the end of 4192 in 54 to 60 s from rest (an upper bound: slower is acceptable, a stall
+// is not); the line ends on the flat after it and the lift gate brings the rider back to the hub
+test('P3: the whole line from rest: 4192 left within 60 s, the lift gate reached', () => {
+  if (!rows.some((q) => q.id === 'PETROV-go4192')) return;
+  const end = run.events.filter((e) => e.type === 'rail' && String(e.id).startsWith('PETROV-go4192')).pop();
+  console.log('Petrov whole line: 4192 at', end?.t.toFixed(2), 's, lift', run.lift?.t.toFixed(2), 's');
+  assert.ok(end && end.t <= 60, JSON.stringify(end));
+  assert.ok(run.lift && !run.lift.by, JSON.stringify(run.lift));
+});
+
 test('P2: kicker take-off speeds within 2 m/s of the pack simulation', () => {
   for (const q of rows) if (q.vPack != null && /Kick/.test(q.name)) assert.ok(Math.abs(q.v - q.vPack) <= 2, JSON.stringify(q));
 });
 
 const NEIGHBOURS = B.builtRecords().filter((r) => r.line === 'petrov' && r.role !== 'line' && r.takeoff && /COL/.test(r.takeoff.source));
-const BLOCK_HOUSE = new Set(['PETROV-go2147', 'PETROV-go2184', 'PETROV-go2177', 'PETROV-go3112']);
+// (and the optional branch's kicker 2127, which kicks into LONG_Triple_Pipes 2464: its flight meets the pipes, PLAN 7.3)
+const BLOCK_HOUSE = new Set(['PETROV-go2147', 'PETROV-go2184', 'PETROV-go2177', 'PETROV-go3112', 'PETROV-go2127']);
 test('N1: neighbour kickers land clean; on the snow at 8 and 11 m/s within 2 m of Shredders\' flight', () => {
   assert.ok(NEIGHBOURS.length >= 3);
   for (const r of NEIGHBOURS) {
@@ -45,7 +56,7 @@ test('N1: neighbour kickers land clean; on the snow at 8 and 11 m/s within 2 m o
     for (const v of [8, 11, 14]) {
       const o = R.takeoffRide(r.id, v, { onAxis: true, before: Math.min(28, k.L + 8) });
       if (BLOCK_HOUSE.has(r.id)) {
-        console.log(`N1 block house ${r.id} at ${v}: ` + (o.took?.wrong ? `the run up its axis from the snow meets ${o.took.wrong} first (it stands on a roof)` : o.land ? `lands ${o.dist.toFixed(1)} m on (${o.land.x.toFixed(1)}, ${o.land.z.toFixed(1)}) on ${o.land.surface}, ${o.land.grade}${o.rideAway?.respawn ? ', then respawns: ' + o.rideAway.respawn : ''}` : 'no take-off'));
+        console.log(`N1 reported ${r.id} at ${v}: ` + (o.took?.wrong ? `the run up its axis from the snow meets ${o.took.wrong} first (it stands on a roof)` : o.land ? `lands ${o.dist.toFixed(1)} m on (${o.land.x.toFixed(1)}, ${o.land.z.toFixed(1)}) on ${o.land.surface}, ${o.land.grade}${o.rideAway?.respawn ? ', then respawns: ' + o.rideAway.respawn : ''}` : 'no take-off'));
         continue;
       }
       assert.ok(o.took && !o.took.wrong && o.land, `${r.id} at ${v}: ${JSON.stringify(o.took)}`);
