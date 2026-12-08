@@ -3,7 +3,7 @@
 // with no tone mapping, so the plan's palette shows as written.
 import * as THREE from 'three';
 import { PALETTE, LIGHT, PAINT } from '../config.js';
-import { rockUniforms } from './look.js'; // (first: it edits PALETTE and LIGHT for a map with a look profile before the uniforms below read them)
+import { rockUniforms, LOOK } from './look.js'; // (first: it edits PALETTE and LIGHT for a map with a look profile before the uniforms below read them)
 
 /** Bonk wobble slots (builder.js WOBBLE_IDS: the park's eight, then the world objects'). */
 export const WOBBLE_SLOTS = 48;
@@ -47,8 +47,39 @@ export const SHARED = {
   uStripe: { value: new THREE.Vector2(0, 0) },
   // look plan L3: the props' saturation (junk.js): the world is pale and quiet, the rider is the saturated thing
   uPropSat: { value: 0.8 },
+  // PR 6: the baked terrain shadow (terrainShadow.js): r = metres of shadow ceiling over the ground, 0..16; rect = origin px, origin pz, 1 / width, 1 / depth (park axes)
+  uTShadow: { value: null },
+  uTShadowRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  // depth haze (look.js `haze`): inert on a map without it (the materials only call jjHaze under JJ_HAZE)
+  uHazeCol: { value: C(LOOK?.haze?.col || '#ffffff') },
+  uHazeSunCol: { value: C(LOOK?.haze?.sunCol || '#ffffff') },
+  uHazeLen: { value: LOOK?.haze?.len || 4000 },
+  uHazeBase: { value: LOOK?.haze?.base ?? -800 },
+  uHazeScale: { value: LOOK?.haze?.scale || 1500 },
+  uHazeMax: { value: LOOK?.haze?.max ?? 0.92 },
   ...rockUniforms(), // slope-keyed rock (look.js): inert on a map without a look profile
 };
+
+/** The Glacier's aerial perspective (PLAN.md PR 3): near snow stays crisp, each further layer is paler and bluer; thicker low in the valley and
+ *  warmer-white toward the sun. One exp and one pow per fragment. Used by snow, props and the backdrop under JJ_HAZE; the other fog materials get
+ *  the same distance falloff from the fog_fragment chunk below (no height or sun term: they are all near the camera). */
+export const GLSL_HAZE = /* glsl */ `
+uniform vec3 uHazeCol, uHazeSunCol;
+uniform float uHazeLen, uHazeBase, uHazeScale, uHazeMax;
+vec3 jjHaze(vec3 col, vec3 world) {
+  vec3 v = world - cameraPosition; float d = max(length(v), 0.001);
+  float hMid = 0.5 * (world.y + cameraPosition.y);
+  float thick = exp(-max(hMid - uHazeBase, 0.0) / uHazeScale);
+  float f = min(uHazeMax, 1.0 - exp(-d * thick / uHazeLen));
+  float toSun = pow(max(dot(v / d, uSunDir), 0.0), 8.0);
+  return mix(col, mix(uHazeCol, uHazeSunCol, toSun), f);
+}`;
+// the glacier: every other fog material (effects, rider, outlines, flurry) falls off with the same exponential (first power) instead of three's squared one
+if (LOOK?.haze) THREE.ShaderChunk.fog_fragment = /* glsl */ `
+#ifdef USE_FOG
+  float fogFactor = min(${(LOOK.haze.max).toFixed(3)}, 1.0 - exp(-fogDepthHaze()));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+#endif`.replace('fogDepthHaze()', 'fogDensity * vFogDepth');
 
 /** Vertex motion for props: wind sway and bonk wobble (needs the move attribute; absent = no motion). */
 export const GLSL_MOVE = /* glsl */ `
@@ -147,6 +178,19 @@ float jjShadow(vec3 world, vec3 n, vec3 sunDir) {
 #endif
 }
 `;
+
+/** The terrain's own cast shadow (PLAN.md PR 6): 1 lit, 0 shadow. One bilinear read; world-fixed, so it never swims. */
+export const GLSL_TSHADOW = /* glsl */ `
+uniform sampler2D uTShadow;
+uniform vec4 uTShadowRect;
+float jjTerrainShadow(vec3 world) {
+  vec2 uv = vec2((world.x - uTShadowRect.x) * uTShadowRect.z, (-world.z - uTShadowRect.y) * uTShadowRect.w);
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+  float m = texture2D(uTShadow, uv).r * ${16.0.toFixed(1)};
+  float lit = 1.0 - smoothstep(0.06, 0.16 + 0.06 * m, m);          // a longer throw gets a softer edge
+  float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  return mix(1.0, lit, smoothstep(0.0, 0.01, e));                  // gone at the texture's border
+}`;
 
 /** Merge the shared uniforms with a material's own (the shared ones are referenced, not copied). */
 export function withShared(own = {}) {
