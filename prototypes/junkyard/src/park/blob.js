@@ -4,15 +4,20 @@
 // In Node (tests, tools) a file not preloaded is read from disk on the spot, so a data module imports the same whatever the map id.
 export const BLOBS = {};
 const nodeFs = () => globalThis.process?.getBuiltinModule?.('node:fs') || null;
-export async function loadBlobs(files) {
-  await Promise.all(Object.entries(files).map(async ([key, url]) => {
+const PENDING = {};
+// One shared fetch per key. Every module that reads a blob imports blobsReady.js first (which awaits the chosen map's files): on the Vite dev server sibling data modules evaluate in parallel
+// with realmap.js, so relying on realmap.js's own await alone threw "blob ... was not preloaded".
+export function loadBlob(key, url) {
+  if (BLOBS[key] !== undefined) return Promise.resolve(BLOBS[key]);
+  return (PENDING[key] ||= (async () => {
     const fs = nodeFs();
-    if (fs && url.protocol === 'file:') { BLOBS[key] = fs.readFileSync(url, 'utf8'); return; }
+    if (fs && url.protocol === 'file:') return (BLOBS[key] = fs.readFileSync(url, 'utf8'));
     const r = await fetch(url);
     if (!r.ok) throw new Error(`blob ${key}: ${r.status}`);
-    BLOBS[key] = await r.text();
-  }));
+    return (BLOBS[key] = await r.text());
+  })());
 }
+export async function loadBlobs(files) { await Promise.all(Object.entries(files).map(([key, url]) => loadBlob(key, url))); }
 export function blob(key, url) {
   if (BLOBS[key] !== undefined) return BLOBS[key];
   const fs = nodeFs();

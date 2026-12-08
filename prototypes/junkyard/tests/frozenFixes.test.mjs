@@ -24,10 +24,10 @@ test('F2: the non-convex building meshes are not graded EXACT while no triangle 
   assert.ok(rows.length >= 3, 'the records without their mesh solid are listed');
 });
 
-test('F3: a ground mesh over another record\'s roof is a roof for the rider beneath it; the KINGS_UP spawn stays under the overhang at its data y', () => {
+test('F3: a ground mesh over another record\'s roof is a roof for the rider beneath it; the KINGS_UP zone centre stays under the overhang at its data y', () => {
   const stacked = B.MESH_SURFACES.filter((s) => s.refAware).map((s) => s.id);
   for (const id of ['AJ-KINGS_UP-04', 'AJ-KINGS_UP-06', 'SPINE-VILLAGE_PARK-01', 'PILLOW-MIDPEAK_ROCKS-02', 'PILLOW-MIDPEAK_ROCKS-10']) assert.ok(stacked.includes(id), id);
-  const k = FW.SPAWNS.find((s) => s.label === 'KINGS_UP');
+  const k = FW.ZONE_CENTRES.find((s) => s.label === 'KINGS_UP');
   const prev = T.setRoofRef(k.y + 1.0), g = T.groundAt(k.x, k.z); T.setRoofRef(prev);
   assert.ok(Math.abs(g - k.y) <= 0.05, `the spawn stands at its data y (${g} vs ${k.y})`);
   assert.ok(T.groundTopAt(k.x, k.z) > k.y + 3, 'the overhang is over it');

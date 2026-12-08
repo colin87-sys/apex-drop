@@ -28,15 +28,25 @@ test('162 rails, 166 take-off records, the lists are filled', () => {
   assert.equal(L.RAILS.length, 162); assert.equal(L.KICKERS.length, 166);
   assert.ok(L.MESH_SURFACES.length > 150); assert.ok(L.ROOFS.length > 200); assert.ok(L.SOFTS.length > 1000); assert.equal(L.SOLIDS3D.filter((s) => s.name === 'Tree').length, 7379);
 });
-test('the default spawn stands on the terrain (0.01 m); 19 spawns (default, 4 lift tops, 14 zones) are on the terrain; 4 lift gates return a rider to a lift top', () => {
-  assert.equal(L.SPAWNS.length, 19);
-  const s = L.PARK.SPAWN; assert.ok(Math.abs(H.hfAt(L.SPAWNS[0].x, L.SPAWNS[0].z) - (-1.986)) < 0.01);
-  for (const p of L.SPAWNS) assert.ok(Math.abs(H.hfAt(p.x, p.z) - p.y) < 0.02, `${p.label} ${H.hfAt(p.x, p.z)} vs ${p.y}`); // the raster; a built deck over a spawn (CHALETS, KINGS_UP: groundAt 4-5 m higher) is a structure above the rider
+test('FLOW_r1: 15 spawns (11 line starts, the Cosy Park line first and default, then 4 lift tops) stand on the terrain; each line start is up its line and heads at its first feature; 4 lift gates return a rider to a lift top', () => {
+  assert.equal(L.SPAWNS.length, 15);
+  assert.equal(L.SPAWNS[0].label, 'default'); assert.equal(L.SPAWNS[0].line, 'cosy');
+  assert.equal(L.PARK.SPAWN.px, L.SPAWNS[0].x); assert.equal(L.PARK.SPAWN.pz, L.SPAWNS[0].z);
+  assert.equal(L.SPAWNS.filter((p) => /^LIFT/.test(p.label)).length, 4);
+  for (const p of L.SPAWNS) assert.ok(Math.abs(H.hfAt(p.x, p.z) - p.y) < 0.02, `${p.label} ${H.hfAt(p.x, p.z)} vs ${p.y}`);
+  for (const p of L.SPAWNS.filter((q) => q.line)) {
+    const l = L.FLOW.find((f) => f.id === p.line), a = l.pts[0], d = Math.hypot(a[0] - p.x, a[1] - p.z);
+    assert.ok(d >= 14 && d <= 41, `${p.label}: ${d} m from its first feature`);
+    const bear = Math.atan2(a[0] - p.x, a[1] - p.z), off = Math.abs(((bear - p.heading + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+    assert.ok(off < 0.01, `${p.label} heads at its first feature (${off})`);
+    assert.ok(l.ids.length >= 8, `${p.label}: ${l.ids.length} features`);
+  }
+  assert.ok(!L.SPAWNS.some((p) => /MIDLINE|^MIDPEAK$/.test(p.label)), 'no start where there is no park');
   assert.equal(L.LIFT_GATES.length, 4);
   for (const g of L.LIFT_GATES) assert.ok(g.to && Number.isFinite(g.to.x));
 });
-test('zones: the polygon rule names a zone for every spawn, OUT outside', () => {
-  const names = new Set(L.SPAWNS.slice(5).map((p) => Z.zoneNameAt(p.x, p.z))); assert.ok(names.size >= 8, [...names].join());
+test('zones: the polygon rule names a zone for every line start, OUT outside', () => {
+  const names = new Set(L.SPAWNS.filter((p) => p.line).map((p) => Z.zoneNameAt(p.x, p.z))); assert.ok(names.size >= 7, [...names].join());
   assert.equal(Z.zoneNameAt(-500, 1800) === null || typeof Z.zoneNameAt(-500, 1800) === 'string', true);
 });
 test('collidersNear holds under 24 candidates at 2,000 random rider positions inside the crop (the 2-D cells)', () => {
