@@ -47,7 +47,19 @@ export function trailMapSVG(T, census, line, { pieces = false, width = 1600 } = 
     if (r.dist > T.P.census.leaveDist) o.push(`<circle cx="${X(r.end[0])}" cy="${Z(r.end[1])}" r="4" fill="${col}"/>`);
     void f;
   }
-  if (pieces && T.draw) T.draw(o, { X, Z, poly, sc }, line);
+  if (pieces) {
+    const pc = T.pieces[line], hex = G.hex, W = (m) => (m * sc).toFixed(1);
+    for (const l of pc.lane || []) o.push(`<polyline points="${poly(l.pts)}" fill="none" stroke="#9db3cc" stroke-opacity="0.35" stroke-width="${W(T.P.lane.width)}" stroke-linecap="butt"/>`);
+    const seg = (a, b, col, w) => o.push(`<line x1="${X(a[0])}" y1="${Z(a[1])}" x2="${X(b[0])}" y2="${Z(b[1])}" stroke="${col}" stroke-width="${w}"/>`);
+    for (let i = 0; i < (pc.dashes || []).length; i += 4) seg([pc.dashes[i], pc.dashes[i + 1]], [pc.dashes[i + 2], pc.dashes[i + 3]], hex, 2);
+    for (const b of pc.bars || []) seg(b.a, b.b, hex, 2.5);
+    for (const c of pc.chevrons || []) seg(c.a, c.b, hex, 2);
+    for (const g of pc.gates || []) o.push(`<circle cx="${X(g.x)}" cy="${Z(g.z)}" r="2.2" fill="${hex}" stroke="#1b1f3b" stroke-width="0.6"/>`);
+    for (const b of pc.banners || []) o.push(`<rect x="${+X(b.x) - 3.5}" y="${+Z(b.z) - 3.5}" width="7" height="7" fill="${b.hex}" stroke="#1b1f3b" stroke-width="1.2"/>`);
+    for (const b of pc.boards || []) o.push(`<polygon points="${+X(b.x) - 3},${+Z(b.z) + 3} ${+X(b.x) + 3},${+Z(b.z) + 3} ${X(b.x)},${+Z(b.z) - 4}" fill="#ffd24a" stroke="#1b1f3b" stroke-width="0.8"/>`);
+    for (const f of pc.fences || []) { const pp = f.posts.filter(Boolean); o.push(`<polyline points="${poly(pp)}" fill="none" stroke="#1b1f3b" stroke-width="2" stroke-dasharray="3 2"/>`); }
+    for (const r of pc.returns || []) for (let i = 0; i < r.dashes.length; i += 4) seg([r.dashes[i], r.dashes[i + 1]], [r.dashes[i + 2], r.dashes[i + 3]], '#b58bd0', 1.6);
+  }
   const s = G.len;
   o.push(`<text x="10" y="${H - 28}" font-size="14" fill="#1b1f3b" font-weight="700">${G.name} (${line}) ${s} m. Navy: ramp, flight, rail or deck. Dots: where a rider who lets go for ${T.P.census.letGo} s ends over ${T.P.census.leaveDist} m off (red: no steer, orange: 30% right, purple: 30% left)</text></svg>`);
   return o.join('\n');

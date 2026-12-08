@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { lin } from './builder.js';
 import { snowAt } from '../../park/terrain.js';
+import { pale } from '../../park/trail/geom.js';
 
 const LOOK = {
   laneCore: '#dfe5ee', laneEdge: '#f4f7fc', // the groomed lane: snow about 4 percent darker, a lighter feather
@@ -71,10 +72,39 @@ function cloth(out, x, z, ox, oz, pts) {
   for (let i = 1; i + 1 < P.length; i++) for (const t of [[P[0], P[i], P[i + 1]], [P[0], P[i + 1], P[i]]]) for (const p of t) out.push(p[0], p[1], -p[2]);
 }
 
+/** A flat shape standing in the vertical plane across the rider's travel `heading` at (x, z): pts are [u (to the rider's right), v (up from the snow)], `off` toward the rider. */
+function panel(out, x, z, heading, pts, off = 0, both = false) {
+  const r = [Math.cos(heading), -Math.sin(heading)], n = [-Math.sin(heading), -Math.cos(heading)], y = snowAt(x, z);
+  const P = pts.map(([u, v]) => [x + r[0] * u + n[0] * off, y + v, z + r[1] * u + n[1] * off]);
+  for (let i = 1; i + 1 < P.length; i++) { for (const p of [P[0], P[i], P[i + 1]]) out.push(p[0], p[1], -p[2]); if (both) for (const p of [P[0], P[i + 1], P[i]]) out.push(p[0], p[1], -p[2]); }
+}
+/** An arrow board: a post, a navy board across the travel and an arrow on it toward `dir` (+1 the rider's right, -1 left). */
+function board(C, k, b, hex) {
+  pole(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.h - 0.8, 0.045);
+  const y0 = b.h - 0.8;
+  panel(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.heading, [[-0.6, y0], [0.6, y0], [0.6, y0 + 0.8], [-0.6, y0 + 0.8]], 0.0, true);
+  const d = b.dir, a = y0 + 0.4;
+  panel(C.at(k, b.x, b.z, '#ffd24a').pos, b.x, b.z, b.heading, [[0.4 * d, a], [0.0, a + 0.28], [0.0, a - 0.28]], 0.03);
+  panel(C.at(k, b.x, b.z, '#ffd24a').pos, b.x, b.z, b.heading, [[-0.4 * d, a - 0.09], [0.02 * d, a - 0.09], [0.02 * d, a + 0.09], [-0.4 * d, a + 0.09]], 0.03);
+  void hex;
+}
+
 /** Draws the markers: banners, rail flags, option banners and route gates. */
 export function drawMarkers(pick, T) {
   const C = collector(pick);
   for (const [k, pc] of Object.entries(T.pieces)) {
+    for (const c of pc.chevrons || []) bar(C.at(k, c.a[0], c.a[1], T.graph.lines[k].hex).pos, c.a, c.b, c.w, LOOK.lift.bar);
+    for (const b of pc.boards || []) board(C, k, b, T.graph.lines[k].hex);
+    for (const f of pc.fences || []) {
+      const rope = C.at(k, f.posts.find(Boolean)[0], f.posts.find(Boolean)[1], '#f2f2f2').pos;
+      f.posts.forEach((p, i) => {
+        if (!p) return;
+        pole(C.at(k, p[0], p[1], NAVY).pos, p[0], p[1], T.P.fence.pole, 0.04);
+        const q = f.posts[i + 1]; if (!q) return;
+        for (const hh of [0.55, 1.05]) { const A = [p[0], snowAt(p[0], p[1]) + hh, p[1]], B = [q[0], snowAt(q[0], q[1]) + hh, q[1]]; for (const t of [[A, B, [B[0], B[1] - 0.05, B[2]]], [A, [B[0], B[1] - 0.05, B[2]], [A[0], A[1] - 0.05, A[2]]]]) for (const v of t) { rope.push(v[0], v[1], -v[2]); } for (const t of [[A, [B[0], B[1] - 0.05, B[2]], B], [A, [A[0], A[1] - 0.05, A[2]], [B[0], B[1] - 0.05, B[2]]]]) for (const v of t) rope.push(v[0], v[1], -v[2]); }
+      });
+    }
+    for (const r of pc.returns || []) for (let i = 0; i < r.dashes.length; i += 4) bar(C.at(k, r.dashes[i], r.dashes[i + 1], pale(T.graph.lines[k].hex)).pos, [r.dashes[i], r.dashes[i + 1]], [r.dashes[i + 2], r.dashes[i + 3]], 0.45, LOOK.lift.paint);
     for (const b of pc.banners || []) {
       pole(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.h);
       const u = [Math.sin(b.heading), Math.cos(b.heading)], out = [u[1] * b.side, -u[0] * b.side]; // outward: away from the lane

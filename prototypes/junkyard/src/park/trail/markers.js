@@ -5,13 +5,20 @@
 import { sampleAt, pale, pointGrid, r2, DEG } from './geom.js';
 import { visibleMarkers, seen } from './sight.js';
 
-export function addMarkers(T) {
-  const { P, graph, keepOut, onSolid } = T;
+/** The placement test every marker uses: clear(line, x, z, exceptFeatureId, minClearance, minFromOwnPath). */
+export function makeClear(T) {
+  const { graph, keepOut, onSolid } = T;
   const guides = Object.fromEntries(Object.entries(graph.lines).map(([k, g]) => [k, pointGrid(Array.from({ length: Math.floor(g.R.n / 2) }, (_, i) => [g.R.x[i * 2], g.R.z[i * 2]]), 32)]));
   const otherGuide = (k, x, z) => { let m = 96; for (const [o, f] of Object.entries(guides)) if (o !== k) m = Math.min(m, f(x, z, 96)); return m; };
   // (ownMin: no marker stands on its own line's path: 1.4 m off it at a feature's own banners, 4 m for an option's banner, a beacon or a gate)
   const lands = Object.values(graph.lines).flatMap((g) => g.features.filter((f) => f.kind === 'kicker' && f.land).map((f) => f.land)); // (a landing box is 8 m square: nothing stands in it)
   const clear = (k, x, z, except, min = 3, ownMin = 4) => keepOut(x, z, except) >= min && !(onSolid && onSolid(x, z)) && otherGuide(k, x, z) > 12 && guides[k](x, z, 12) >= ownMin && lands.every((l) => Math.hypot(x - l[0], z - l[1]) > 6.2);
+  return clear;
+}
+
+export function addMarkers(T) {
+  const { P, graph } = T;
+  const clear = makeClear(T);
   for (const [k, g] of Object.entries(graph.lines)) {
     const pc = T.pieces[k]; pc.banners = []; pc.gates = [];
     const hex = g.hex, soft = pale(hex);
@@ -53,36 +60,4 @@ export function addMarkers(T) {
       s += bendAt(s) || afterLanding(s) ? P.gate.bend : P.gate.straight;
     }
   }
-  // ---- the sight rule: from every 10 m of plain ground and from every landing, a tall marker of the way ahead is in view; where none is, a gate is added ahead ----
-  const half = (P.sight.cone / 2) * DEG, inCone = (sp, x, z) => { const dx = x - sp.x, dz = z - sp.z, d = Math.hypot(dx, dz) || 1; return d <= P.sight.range && Math.acos(Math.max(-1, Math.min(1, (dx * Math.sin(sp.h) + dz * Math.cos(sp.h)) / d))) <= half; };
-  for (const [k, g] of Object.entries(graph.lines)) {
-    const pc = T.pieces[k];
-    const spots = [];
-    for (let s = 30; s < g.len - 10; s += 10) if (g.ground.some(([a, b]) => s >= a + 2 && s <= b - 2)) { const q = sampleAt(g.R, s); spots.push({ s, x: q.x, z: q.z, h: q.h }); }
-    for (const f of g.features) if (f.kind === 'kicker' && f.land) { const q = sampleAt(g.R, f.sExit + 4); spots.push({ s: f.sExit + 4, x: f.land[0], z: f.land[1], h: q.h, landing: true }); }
-    // a feature with no banner of its own (a crowded cluster): the way to it is shown from 25 m before its foot
-    for (const f of g.features) if (!pc.banners.some((b) => b.id === f.id) && !g.features.some((o) => o !== f && f.sEntry >= o.sEntry && f.sEntry <= o.sExit)) { const s0 = Math.max(30, f.sEntry - 25), q = sampleAt(g.R, s0); spots.push({ s: s0, x: q.x, z: q.z, h: q.h, feature: f.id }); }
-    spots.sort((a, b) => a.s - b.s);
-    for (const sp of spots) {
-      T._markers = null;
-      if (visibleMarkers(T, sp.x, sp.z, sp.h, { line: k }).length) continue;
-      let done = false;
-      // first a gate (2.3 m) ahead; where the ground hides every gate (a crest), a tall beacon banner (4.5 m, the line's paler colour) that shows over it
-      for (const min of P.banner.clearances) for (const tall of [false, true]) for (const dl of P.sight.addAhead) {
-        if (done) break;
-        const s2 = sp.s + dl; if (s2 > g.len - 6 || !g.ground.some(([a, b]) => s2 >= a + 3 && s2 <= b - 3)) continue;
-        const q = sampleAt(g.R, s2), nx = q.tz, nz = -q.tx, h = tall ? P.banner.line : 2.3;
-        for (const sd of [-1, 1]) for (const off of P.sight.offsets) {
-          if (done) break;
-          const x = q.x + nx * off * sd, z = q.z + nz * off * sd;
-          if (!clear(k, x, z, null, min) || !inCone(sp, x, z) || !seen(T, sp.x, sp.z, { x, z, h })) continue;
-          if (tall) pc.banners.push({ id: `beacon@${r2(s2)}`, kind: 'beacon', x: r2(x), z: r2(z), h, side: -sd, heading: r2(q.h), hex: pale(g.hex), line: false });
-          else pc.gates.push({ x: r2(x), z: r2(z), side: sd, s: r2(s2), hex: g.hex, sight: true });
-          done = true;
-        }
-      }
-    }
-    pc.gates.sort((a, b) => a.s - b.s || a.side - b.side);
-  }
-  T._markers = null;
 }

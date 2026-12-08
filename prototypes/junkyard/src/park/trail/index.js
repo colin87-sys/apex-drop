@@ -6,12 +6,15 @@
 //          features: [{ id, line, kind: 'kicker'|'rail', role: 'line'|'option', entry: [x, z] (a ramp's foot / a rail's first point), lip: [x, z]|null,
 //                       exit: [x, z] (the landing point / a rail's last point), land: [x, z]|null, heading (rad), width, reach (0..1) }],
 //          keepOut: [{ id, a: [x, z], b: [x, z], r, centre? }]  every feature's footprint (a marker keeps 3 m off every one but its own),
+//          census: the ridden census (tools/trail/census.mjs): { landings: { featureId: [x, z] }, zones: { line: [{ features, side, sFeature, ends: [{ end, heading, dist }] }] } },
 //          solids: [{ id, bbox, tri }]  decks, stairs and roofs (the lane and paint stop over them),
 //          hAt(x, z) the snow height, bounds: [x0, z0, x1, z1], census: { landings, zones } (the ridden census: tools/trail/census.mjs) }
 import { trailParams } from './params.js';
 import { buildGraph, graphJSON, makeKeepOut, makeOnSolid } from './graph.js';
 import { addGround } from './ground.js';
 import { addMarkers } from './markers.js';
+import { addLeave } from './leave.js';
+import { addSightMarkers } from './sightpass.js';
 
 export { trailParams, graphJSON, makeKeepOut, makeOnSolid };
 export function makeTrail(input, over = {}) {
@@ -24,5 +27,7 @@ export function makeTrail(input, over = {}) {
   const T = { P, graph, input, keepOut, onSolid, lines };
   addGround(T);
   addMarkers(T);
+  addLeave(T);
+  addSightMarkers(T);
   return T;
 }
