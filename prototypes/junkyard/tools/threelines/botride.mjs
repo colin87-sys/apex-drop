@@ -128,7 +128,7 @@ function run(line, prof, feats, G, boxes, maxT = 150) {
       }
     }
     // a player pops off a rail's end (the gold end zone), as they would to reach the next rail
-    if (r.mode === 'GRIND' && r.railZone && prof.endPop && !r._endPopped) { inp.pop = true; r._endPopped = true; }
+    if (r.mode === 'GRIND' && r.railZone && (prof.endPop || r.grind?.q?.gapTo) && !r._endPopped) { inp.pop = true; r._endPopped = true; }
     if (r.mode !== 'GRIND') r._endPopped = false;
     r.step(DT, inp); t += DT;
     const v = r.mode === 'RIDE' || r.mode === 'GRIND' ? (r.speedNow ?? r.speed) / SF : Math.hypot(r.vx, r.vz) / SF;
@@ -181,6 +181,7 @@ for (const line of LINESEL.length ? LINESEL : ['peak', 'maple', 'petrov']) {
   // nominal: perfect thumb, no lag, to get the reference speed by s
   const nom = run(line, { sd: 0, lag: 0, speedMul: 1, brake: 0, seed: 1 }, lineF, G, boxes);
   const refTr = nom.trace;
+  if (process.env.BOT_TRACE) fs.writeFileSync(process.env.BOT_TRACE + "." + line + ".json", JSON.stringify(nom));
   const ref = (s) => { let best = null, bd = 1e9; for (const q of refTr) { const d = Math.abs(q[1] - s); if (d < bd) { bd = d; best = q[2] * SF; } } return best; };
   const profs = [];
   const SDS = [0.8, 1.6, 2.5], SPEEDS = [[1, 0], [1, 0.8], [1.2, 0]];
