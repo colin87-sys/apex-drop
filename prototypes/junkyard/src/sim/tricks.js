@@ -461,7 +461,7 @@ export function createTricks(r, emit) {
      */
     takeoff(set = null, opts = {}) {
       st.active = null; st.list = []; st.completedAt = null; st.flickHold = false; st.airChain = 0; st.queue = [];
-      st.yaw = st.pitch = st.tilt = 0; st.snap = null; st.air0 = 0; st.flickAt = -1e9;
+      st.yaw = st.pitch = st.tilt = 0; st.snap = null; st.air0 = 0; st.flickAt = -1e9; st.qGoal = null;
       st.switchAtTakeoff = !!r.switch;
       st.set = set; st.from = opts.from || null;
       st.alley = opts.alley || 0; // pipe plan P2: the yaw sign that turns up the pipe first off a wall's lip (0: none)
@@ -583,8 +583,26 @@ export function createTricks(r, emit) {
       return cancelled;
     },
     /** Advance the air: rotation, holds, grabs and the auto level. */
+    /**
+     * Rails 2 (a hop onto a rail): a swipe turns the board a quarter, `sign` -1 (left) or +1 (right). More swipes add quarters, one the other way turns back at once (from
+     * where the board is). The board's yaw eases to its goal at QUARTER_RATE, so the view shows it and the rail lock reads it. Never refused, never a SHIFTY.
+     */
+    quarter(sign) {
+      if (st.qGoal === null || st.qGoal === undefined) st.qGoal = st.yaw;
+      st.qGoal += sign * PI / 2;
+      emit({ type: 'quarter-turn', dir: sign < 0 ? 'left' : 'right', goal: st.qGoal });
+      return st.qGoal;
+    },
+    /** The quarters still to turn (radians, signed), 0 when none. */
+    quarterLeft() { return st.qGoal === null || st.qGoal === undefined ? 0 : st.qGoal - st.yaw; },
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
       const a = st.active;
+      if (st.qGoal !== null && st.qGoal !== undefined) {
+        // (paced to finish 0.05 s before the lock, between QUARTER_RATE_MIN and QUARTER_RATE_MAX rad/s; what does not fit finishes on the rail)
+        const d = st.qGoal - st.yaw, need = Math.abs(d) / Math.max(0.05, left - 0.05);
+        const rate = clamp(Math.max(need, 8.7), 8.7, 12.6);
+        st.yaw += clamp(d, -rate * dt, rate * dt);
+      }
       // air plan G1: a latched grab is a hold of its own grab, and the hold after a flick (it goes bigger)
       const finger = hold;
       if (st.latched) { hold = true; grab = st.latched.grab; if (!TRICK.FILL) st.flickHold = true; }
@@ -760,7 +778,7 @@ export function createTricks(r, emit) {
       const finished = turned.filter((t) => t.done).length;
       const absorbed = turned.length - finished;
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
-      st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null;
+      st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null; st.qGoal = null;
       st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null; st.latched = null; st.closingPeaked = false;
       // yawOff: the board's yaw to its travel at touch-down, radians, signed: plus is turned LEFT (the pose animator's landLeft / landRight)
       return { e, yawOff: -yawRes, endedEarly, switched, tricks, finished, absorbed, onSide, overlap: st.grabOverlap || 0 };

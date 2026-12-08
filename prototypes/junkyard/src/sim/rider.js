@@ -25,7 +25,8 @@ import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { landingSlopes, placeOn, assistStep, fallAt } from './landAssist.js';
 import { createTricks, grabOf, peakWindow } from './tricks.js';
-import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
+import { createJib, stanceCell, leanOf, columnOf, BASE_STANCE } from './jib.js';
+import { railEntry } from './railEntry.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
@@ -1137,9 +1138,17 @@ export function createRider({ spawn = SPAWN } = {}) {
   };
   const predict = () => {
     const p = predictAir(r, { rails: railsOpts(), colliders: true, assist: assistNow() });
-    if (RAILS2.ON && p.rail && !r.air.target && !r.air.off) {
-      const q = p.rail.q, n = nearestOnRail(q, p.x, p.z, _rn);
-      r.air.target = q.id; r.air.committed = true; r.air.miss = n.d; r.air.ang = 0; r.air.loose = false;
+    if (RAILS2.ON && p.rail && !r.air.off) {
+      const q = p.rail.q;
+      if (!r.air.target) {
+        const n = nearestOnRail(q, p.x, p.z, _rn);
+        r.air.target = q.id; r.air.committed = true; r.air.miss = n.d; r.air.ang = 0; r.air.loose = false;
+      }
+      // the rail's signed sideways miss before the pull, in the travel frame (+ on the side the heading turns toward as it grows): what the entry rule reads for the contact
+      if (q.id === r.air.target && r.air.missS === undefined) {
+        const n = nearestOnRail(q, p.x, p.z, _rn), c = railAt(q, n.s, _ra), h = Math.atan2(r.vx, r.vz);
+        r.air.missS = (c.x - p.x) * Math.cos(h) - (c.z - p.z) * Math.sin(h);
+      }
     }
     return p;
   };
@@ -1538,11 +1547,22 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (jib.ground) jib.groundEnd('rail');
     // trick depth: the stance the finger holds at the lock is the stance landed in (a wall ride has none)
     const inp = r.input || {}, wall = q.shape === 'wall';
-    const lockStance = wall ? '5050' : stanceCell(leanOf(inp.steer || 0, 0, !!inp.pressDir), inp.pressDir || null);
+    let lockStance = wall ? '5050' : stanceCell(leanOf(inp.steer || 0, 0, !!inp.pressDir), inp.pressDir || null);
     let onSpin = null;
     const hs = r.mode === MODE.AIR ? hyp(r.vx, r.vz) : r.speed;
     const fromAir = r.mode === MODE.AIR;
+    const preVx = r.vx, preVy = r.vy, preVz = r.vz, yawNow = RAILS2.ON && r.mode === MODE.AIR ? tricks.view().yaw : 0, yawAtLock = yawNow + (RAILS2.ON && r.mode === MODE.AIR ? tricks.quarterLeft() : 0); // (the turn the board is still making goes on on the rail: the entry reads where it is going)
     const preX = r.x, preZ = r.z; // (the position before the lock: the event's `miss` of an unaimed lock is its plan distance to the rail)
+    let entry = null;
+    if (RAILS2.ON && !wall) {
+      // rails 2: the flight picks the stance. The board's yaw from the take-off to the lock (a spin or the hop's quarters) is settled to the nearest quarter, the rail meets the part of the board
+      // the sideways miss and the board's angle say, and a straight-on drop or hop sets nose or tail (railEntry)
+      const hLock = Math.atan2(a.tx * dir, a.tz * dir), th = hyp(a.tx, a.tz) || 1;
+      const travel = fromAir ? Math.atan2(preVx, preVz) : r.heading;
+      const slope = Math.atan(-a.ty * dir / th), path = fromAir ? Math.atan2(-preVy, Math.max(0.1, hs)) : slope;
+      entry = railEntry({ travel, rail: hLock, spin: yawAtLock, miss: fromAir && r.air.target === q.id ? (r.air.missS || 0) : 0, descent: path - slope });
+      if (entry) { lockStance = entry.stance; entry.lag = yawNow - yawAtLock; }
+    }
     const air = r.airTime;
     // D19: the rider's state at the lock (air path: position, heading, speed) is blended onto the rail over PRED.blend (stepRail), not snapped to it
     const bl = PRED && fromAir && !wall && hs > 0.5 ? { t: 0, ap: 0, k: 1, ox: r.x - a.x, oy: r.y - a.y, oz: r.z - a.z, h: Math.atan2(r.vx, r.vz), dh: 0, sp: hs, dsp: 0 } : null;
@@ -1568,7 +1588,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.lockBlend = bl; r.x += bl.ox; r.y += bl.oy; r.z += bl.oz; r.heading = wrap(r.heading + bl.dh); r.speed += bl.dsp;
     } else r.lockBlend = null;
     emit({ type: 'grind', rail: q.id, shape: q.shape, material: q.material, how, dir, speed: r.speed, miss: fromAir && r.air.target === q.id && r.air.miss !== undefined ? r.air.miss : hyp(preX - a.x, preZ - a.z), ang: fromAir && r.air.ang !== undefined ? r.air.ang : 0, loose: !!(fromAir && r.air.loose) });
-    r.grind.style = jib.railStart({ wall, steer: inp.steer || 0, pressDir: inp.pressDir || null, on: onSpin });
+    if (entry) {
+      emit({ type: 'rail-entry', rail: q.id, quarter: entry.quarter, contact: entry.contact, stance: entry.stance, name: entry.name, off: entry.off, spin: yawAtLock });
+      if (fromAir && Math.abs(yawAtLock) > 0.4 && !onSpin) onSpin = { side: yawAtLock < 0 ? 'left' : 'right' }; // (a quarter or more turned on: the spin ON multiplier)
+    }
+    r.grind.style = jib.railStart({ wall, steer: inp.steer || 0, pressDir: inp.pressDir || null, on: onSpin, entry });
+    if (entry) r.grind.style = BASE_STANCE[r.grind.style] || r.grind.style;
     const gp = r.gapFrom && GAP_BY_RAIL[r.gapFrom];
     if (gp && gp.to === q.id) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     r.airTime = 0; r.landing = null; r.hoop = null; r.gapFrom = null;
@@ -1754,7 +1779,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // trick depth stage 1: the stance pad (lean x press), switch-ups, the wall ride's redirect (src/sim/jib.js). The
     // stance never changes the rail's speed
     const act = jib.railStep(dt, input, { left: left / Math.max(1, r.speed) });
-    if (jib.rail) g.style = jib.rail.stance;
+    if (jib.rail) g.style = BASE_STANCE[jib.rail.stance] || jib.rail.stance;
     r.lean = g.style === '5050' ? RIDE.LEAN_MAX * 0.3 * r.steer : 0;
     if (act && act.switched) r.switch = !r.switch;
     if (act && act.pop) { leaveRail(g.zone ? 'perfect' : 'pop', act.side); return; }
@@ -3070,6 +3095,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     // tricks: re-predict on a gesture so the sizing uses the freshest air time
     if (input.flick || input.pop || input.tap) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     airMagnet(dt);
+    // rails 2: on a hop onto a rail (no kicker under the take-off) the right thumb's swipe left or right is a quarter turn toward the rail, never a half-turn spin
+    if (RAILS2.ON && r.air.target && !r.air.off && !r.air.kick && !KICKER_BY_ID[r.takeoffFrom] && (input.flick === 'left' || input.flick === 'right')) {
+      tricks.quarter(input.flick === 'left' ? -1 : 1);
+      input = { ...input, flick: null, wind: null };
+    }
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
     if (input.wind) for (const ax of input.wind) tricks.wind(ax, airLeft()); // Throw and Hold: the winding thumb

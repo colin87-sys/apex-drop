@@ -482,7 +482,7 @@ export const JIB = {
   SETTLE: 0.12, // s a wanted stance must stay wanted before it takes
   LOCK_GRACE: 0.12, // s after a lock in which the wanted stance takes at once
   COUNT_AFTER: 0.25, // s a stance must be held to count
-  STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
+  STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7, sw5050: 1.0, swnosepress: 1.3, swtailpress: 1.3 },
   FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
   HALF_TIME: 1.5, // s at half, then nothing
   SWITCH_UP_TIME: simTime(0.36), // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
@@ -1732,5 +1732,8 @@ export const RAILS2 = {
   LOCK_ABOVE: 0.55, LOCK_BELOW: 0.7, // m: the lock window's height for a committed rail
   SPEED_KEEP: 0.7, // the speed along the rail is never under this share of the arrival speed
   MIN_LEFT: 0.5, // m of rail needed ahead of the lock point
+  TURN_TIME: 0.18, // s a quarter turn on the rail takes (the 180 switch-up is two of them in 0.36 s)
+  TURN_ACCEL: 120, // rad/s2: how fast the turn speeds up and stops, so chained and reversed turns keep a continuous speed
+  TURNS_COUNTED: 2, // turns that count toward the rail multiplier on one rail
 };
 export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }
