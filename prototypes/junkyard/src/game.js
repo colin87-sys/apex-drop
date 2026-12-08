@@ -48,6 +48,7 @@ import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
 import { createHaptics } from './ui/haptics.js';
 import { createZoneLook } from './render/zoneLook.js';
+import { LOOK } from './render/look.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { toLocal, toWorldFrame } from './park/footprints.js';
@@ -237,7 +238,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     b.addEventListener('click', (e) => { e.stopPropagation(); trailMap.open(spawnId); });
     btns.insertBefore(b, btns.children[1] || null);
   }
-  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
+  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') || !!LOOK?.haze });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
