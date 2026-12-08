@@ -56,6 +56,11 @@ export const CROUCH = {
   // thumb leaves it. Each rule has its switch (all on; ?pop=old turns them off for a side by side on the phone)
   TOUCH_TIME: true, // B: the shortest crouch whose lift pops is judged in touch time (the lift's own ms), not in simulation steps
   RELEASE_MS: 60, // ms of crouch (touch time) a lift needs to pop (a shorter graze still does nothing); the charge scales from zero, so a quick duck is a small pop
+  LATCH: true, // C: a crouch ends quietly only by a slow slide back to within JIB.PRESS_RELEASE_PX of its start; a fast roll back up stays latched, so the lift after it pops
+  SLOW_RETURN_MS: 150, // ms a thumb must have been without a fast stroke up before it re-enters that zone for the return to count as slow
+  STROKE_UP: true, // D: a quick stroke up out of a crouch pops at once (no crossing the anchor, no 96 px), and the held thumb cannot brake for BRAKE_GRACE ms after
+  STROKE_UP_PX: 24, // px of stroke up, inside GESTURE.FLICK_MS, that pops out of a crouch
+  BRAKE_GRACE: 300, // ms after a crouch ends before a thumb held up may start the swipe-up brake
   BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
   BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops

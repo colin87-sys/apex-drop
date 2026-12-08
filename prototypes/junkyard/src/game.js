@@ -119,7 +119,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
-  if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
+  if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
   const anim = createPoseAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)

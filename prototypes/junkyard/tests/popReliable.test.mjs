@@ -68,17 +68,17 @@ row('row 5: a pop thumb kept down through the air and the landing ducks again an
   assert.ok(run(s2, { dur: t + 900 }).pops.length >= 2, 'a second pop at the lift');
 }, 'PR 5 (any thumb ducks)');
 
-row('row 6: ducks, swipes up 30 to 70 px and keeps the thumb on the glass: it pops at the swipe, not 0.5 s later', () => {
+test('row 6: ducks, swipes up 30 to 70 px and keeps the thumb on the glass: it pops at the swipe, not 0.5 s later', () => {
   for (const U of [30, 50, 70]) {
     const s = [[200, 'down', 1, X, Y], ...stroke(1, X, Y, X, Y + 90, 200, 280), ...stroke(1, X, Y + 90, X, Y + 90 - U, 680, 760), [1260, 'up', 1, X, Y + 90 - U]];
     const o = run(s, { dur: 1500 });
     assert.ok(o.pops.length > 0 && o.pops[0].t < 1000, `${U} px: first pop at ${o.pops[0]?.t} ms`);
   }
-}, 'PR 4 (latched crouch, stroke up)');
+});
 
-row('row 7: a shallow duck (45 px), the thumb relaxes 30 px back up, pauses 50 ms and lifts: it pops', () => {
+test('row 7: a shallow duck (45 px), the thumb relaxes 30 px back up, pauses 50 ms and lifts: it pops', () => {
   assert.ok(duck({ depth: 45, hold: 400, roll: 30, rollMs: 30, pause: 50 }).pops.length > 0);
-}, 'PR 4 (latched crouch, stroke up)');
+});
 
 // the missed-input log (src/input/inputlog.js, ?inputlog=1): a verdict and a reason for every crouch, and no effect on play
 test('the missed-input log names the reason for each drop and calls a clean duck a pop', () => {
@@ -88,7 +88,7 @@ test('the missed-input log names the reason for each drop and calls a clean duck
   assert.deepEqual(v(kickerDuck(kickers[0], 300, { log: true })), ['DROPPED airborne']);
   assert.deepEqual(v(duck({ hold: 400, pre: [[50, 'down', 9, 80, 650]], log: true })), ['DROPPED not-oldest-finger']);
   assert.deepEqual(v(duck({ hold: 400, end: 'cancel', log: true })), ['DROPPED cancelled']);
-  assert.deepEqual(v(duck({ depth: 45, hold: 400, roll: 30, pause: 50, log: true })), ['DROPPED anchor-return']);
+  assert.deepEqual(v(duck({ depth: 45, hold: 400, roll: 40, rollMs: 600, pause: 300, log: true })), ['stood-up'], 'a slow slide back stands up quietly');
 });
 test('the log changes nothing: the same pops, slashes and take-offs with it on and off', () => {
   const sig = (o) => JSON.stringify([o.pops, o.slash, o.takeoffs, o.ducked]);

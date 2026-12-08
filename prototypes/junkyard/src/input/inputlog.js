@@ -71,6 +71,7 @@ export function createInputLog({ storage = null, now = () => 0 } = {}) {
       const o = L.open;
       if (how === 'cancel') o.reasons.push({ code: 'cancelled' });
       if (how === 'silent') o.reasons.push({ code: 'anchor-return' });
+      if (how === 'stood') o.verdict = o.verdict || 'stood-up'; // the slow slide back: no pop wanted
       o.lifted = t;
       L.open = null; L.closing = o;
     },
@@ -89,7 +90,7 @@ export function createInputLog({ storage = null, now = () => 0 } = {}) {
         ...(dropped ? { reasons: o.reasons, samples: (L.samples.get(o.id) || []).slice() } : {}) };
       L.verdicts.push(entry);
       while (L.verdicts.length > KEEP) L.verdicts.shift();
-      if (dropped) L.counts.dropped++; else L.counts.pop++;
+      if (dropped) L.counts.dropped++; else if (verdict === 'stood-up') L.counts.stood = (L.counts.stood || 0) + 1; else L.counts.pop++;
       const info = why.info ? `, ${why.info}` : '';
       L.last = { text: dropped ? `MISSED POP: ${why.code}${info}` : verdict.toUpperCase(), at: now(), bad: dropped };
       if (storage) { try { storage.setItem(KEY, JSON.stringify(L.verdicts)); } catch { /* storage full */ } }
