@@ -35,7 +35,7 @@ const GLACIER_LOOK = {
   zoneGrade: { snowShadow: '#6E86BE', snowAway: '#98A9D8', fog: 0.0006 },
   // depth haze (PLAN.md PR 3, shaderLib.js GLSL_HAZE): replaces three's FogExp2 for the glacier. len: m for 63% haze on a thick (valley) path; scale: m of
   // height over which the air thins; base: the valley floor's height (world y); max: the most haze any pixel gets. The colour is the sky's horizon colour.
-  sky: { cirrus: 0.5, mass: 0.34 },
+  sky: { cirrus: 0.14, mass: 0.55, bankScale: 2.0 }, // review pass 2: soft cloud masses rather than streaky brush strokes
   // the far ranges' own face colours (backdrop/build.js): deeper shade and rock than the near snow, so the ridges keep their edge against the sky
   backdrop: { snowShadow: '#4A5E9E', snowAway: '#7F92C6', rock: '#2A2D38' },
   camera: { FAR: 16000 }, // the backdrop's far range stands 14 km out (the other maps keep 5,000)
