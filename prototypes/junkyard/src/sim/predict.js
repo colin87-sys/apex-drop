@@ -70,7 +70,8 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const a = railAt(q, n.s, _a);
     const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
     const c = (vx * a.tx + vz * a.tz) / (th * hs);
-    const cl = PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
+    // (a rail's own targetAngle: the wider window it is caught in when aimed at, as Three Lines' Maple 136 off 138's end, about 80 degrees round)
+    const cl = isT && q.rail?.targetAngle ? Math.cos(q.rail.targetAngle) : PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
     if (!dir) continue;
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
@@ -94,6 +95,7 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
  */
 // E6 (a map with roofs, PARAMS.meshRoofs): the rider reads a roof's top as ground only up to its feet plus a step, the reference set each step from its height then;
 // the predicted path advances that reference the same way, step by step, and gives the caller's back at the end (null: a map with no roofs, nothing to do)
+const AIR_DRAG = PARAMS?.airDrag || 0; // Three Lines only (PLAN 6.3)
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null;
 export function predictAir(s, opts = {}) {
   if (ROOF_STEP === null) return predictPath(s, opts);
@@ -107,6 +109,7 @@ function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravit
     // the landing assist (landAssist.js): the horizontal speed eases toward `assist` as the rider's does
     if (assist > 0) { const hs = Math.hypot(vx, vz); if (hs > assist) { const k = assistStep(hs, assist, dt) / hs; vx *= k; vz *= k; } }
     if (ROOF_STEP !== null) setRoofRef(y + ROOF_STEP);
+    if (AIR_DRAG) { const f = 1 / (1 + AIR_DRAG * Math.hypot(vx, vz) * dt); vx *= f; vz *= f; } // PARAMS.airDrag, as stepAir
     const nx = x + vx * dt, nz = z + vz * dt;
     const nvy = vy - gravity * dt;
     const ny = y + (vy + nvy) * 0.5 * dt;

@@ -11,7 +11,7 @@ const store = (init) => {
 test('M1: nothing given resolves to junkyard', () => {
   assert.equal(resolveMap({}), 'junkyard');
   assert.equal(resolveMap(), 'junkyard');
-  assert.deepEqual(MAPS, ['junkyard', 'glacier', 'indy540', 'frozenwood']);
+  assert.deepEqual(MAPS, ['junkyard', 'glacier', 'indy540', 'frozenwood', 'threelines']);
 });
 test('M2: env wins over everything', () => {
   assert.equal(resolveMap({ env: 'glacier', workerName: 'jj-map:junkyard', search: '?map=junkyard', storage: store('junkyard') }), 'glacier');
@@ -90,10 +90,10 @@ test('M8: indy540 resolves from env, worker name, ?map=, #map-indy540 and storag
   assert.equal(resolveMap({ hash: '#indy540' }), 'indy540');
   assert.equal(resolveMap({ storage: store('indy540') }), 'indy540');
 });
-test('M8: the chip cycles junkyard > glacier > indy540 > frozenwood > junkyard and labels read 540 INDY', () => {
-  assert.equal(NEXT_MAP('junkyard'), 'glacier'); assert.equal(NEXT_MAP('glacier'), 'indy540'); assert.equal(NEXT_MAP('indy540'), 'frozenwood'); assert.equal(NEXT_MAP('frozenwood'), 'junkyard');
+test('M8: the chip cycles junkyard > glacier > indy540 > frozenwood > threelines > junkyard and labels read 540 INDY', () => {
+  assert.equal(NEXT_MAP('junkyard'), 'glacier'); assert.equal(NEXT_MAP('glacier'), 'indy540'); assert.equal(NEXT_MAP('indy540'), 'frozenwood'); assert.equal(NEXT_MAP('frozenwood'), 'threelines'); assert.equal(NEXT_MAP('threelines'), 'junkyard');
   assert.equal(OTHER_MAP, NEXT_MAP);
-  assert.deepEqual(MAP_LABEL, { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD' });
+  assert.deepEqual(MAP_LABEL, { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD', threelines: 'THREE LINES' });
   assert.equal(labelOf('indy540'), '540 INDY');
 });
 test('M8: a 540 best is stored in save.maps.indy540 and leaves the others unchanged', () => {

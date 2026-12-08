@@ -13,7 +13,7 @@
 // E4 (540 INDY): 'obb' { c, ax, half } (an oriented box) and 'hull' { planes, tv, n } (a convex hull), see sim/convex.js; a sphere is a capsule with a = b.
 import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES, SOLIDS3D, SOFTS, PARAMS } from './layout.js';
 import { makePoly, polyQuery, planPolygon, obbCorners } from '../sim/convex.js';
-import { groundAt, poleSpan } from './terrain.js';
+import { groundAt, poleSpan, spanGroundAt } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
 import { SKINS } from './layout/identity.js';
@@ -246,13 +246,17 @@ export function collidersNear(x, z) {
 // are hopped or ridden by the existing rules, and overhead objects are passed under.
 const WALL_FOOT = 0.6, WALL_MIN = 1.0, FENCE_HALF = 0.3, ROCK_WALL_MIN = 0.45;
 export const GROUND_WALLS = [];
+// (a map param, wallFootOnSnow: the foot is tested against the snow and plain roofs under the body's corners and centre, the highest of them, not the
+// ground at its centre: on THREE LINES a building's own top is a solid roof, so the ground at its centre is its roof and no side was ever a wall)
+const footGround = (a, pick) => pick(...[[a.x0, a.z0], [a.x1, a.z0], [a.x0, a.z1], [a.x1, a.z1], [(a.x0 + a.x1) / 2, (a.z0 + a.z1) / 2]].map(([x, z]) => spanGroundAt(x, z)));
 for (const c of out) {
   // (collisions stage C4: a thin post standing on the snow, a sign's or a tent's, is a POLE on the snow too: `post`)
   const post = c.cls === 'thin' && c.shape === 'capsule' && c.thick === 'pole' && hyp(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
   if (c.cls !== 'solid' && !post) continue;
   if (c.shape === 'obb' || c.shape === 'hull') { // E4: an oriented solid standing on the snow is a wall with a plan polygon and no top (its top is a roof, E6)
-    const a3 = c.aabb3, gy = g((a3.x0 + a3.x1) / 2, (a3.z0 + a3.z1) / 2);
-    if (a3.y0 > gy + WALL_FOOT || a3.y1 - Math.max(a3.y0, gy) < (c.name === 'Rock' ? ROCK_WALL_MIN : WALL_MIN)) continue;
+    const a3 = c.aabb3, gy = PARAMS?.wallFootOnSnow ? footGround(a3, Math.max) : g((a3.x0 + a3.x1) / 2, (a3.z0 + a3.z1) / 2);
+    const gh = PARAMS?.wallFootOnSnow ? footGround(a3, Math.min) : gy; // (on a slope: as tall as it stands above the lowest snow under it)
+    if (a3.y0 > gy + WALL_FOOT || a3.y1 - Math.max(a3.y0, gh) < (c.name === 'Rock' ? ROCK_WALL_MIN : WALL_MIN)) continue;
     const verts = c.shape === 'obb' ? obbCorners(c) : c.verts, poly = planPolygon(verts.map((v) => [v[0], v[2]]));
     if (poly.length < 3) continue;
     GROUND_WALLS.push({ id: c.id, kind: 'poly', px0: a3.x0, px1: a3.x1, pz0: a3.z0, pz1: a3.z1, y0: a3.y0, y1: a3.y1, thick: c.thick, mat: c.mat, poly: makePoly(poly) });

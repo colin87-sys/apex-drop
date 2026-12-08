@@ -378,6 +378,22 @@ export function launchShape(x, z, v, vyGround, heading = null) {
 const ROOF_HEAD = PARAMS?.meshRoofs ? COLLIDE.BODY_LEN + COLLIDE.BODY_R : 1.7; // m: feet to the top of the head. 2.0 on a map with roofs (the body capsule's own reach, REVIEW_C 6.4 D); 1.7 on the others (they have no roofs)
 const HAS_CEIL = !!PARAMS?.meshRoofs;
 const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's surface is on it, not under it
+// PARAMS.govLipTarget (Three Lines: the packs' take-off speeds are speeds AT THE LIP): the run-in governor's target below a lip is the speed that climbs to it,
+// as PARAMS.play.gov.lipTarget (540 INDY) does, without the rest of a play layer. False elsewhere
+const LIP_TARGET = !!PARAMS?.govLipTarget;
+const TERRAIN_GLUE = PARAMS?.terrainGlue || null; // { time, height }: per map, the glue for a hop off the snow (not off a kicker)
+// PARAMS.hopOnLineOnly (Three Lines): the automatic hop-on takes only the line's own rails; a neighbour rail beside the line (alt) is ridden from the
+// air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
+const HOP_ALT_TAP = PARAMS?.hopOnLineOnly ? new Set(RAILS.filter((q) => q.alt).map((q) => q.id)) : null;
+const SHRED_GROUND = PARAMS?.ground || null;
+// PARAMS.railLaw (Three Lines): the rail speed follows Shredders' law, a = g (sin - mu cos) - k v^2 (rail mu 0.04, the ground's drag), in place of the
+// engine's SLOPE_ACCEL * sin - FRICTION; GRIND.SPEED_MIN still floors it. Null elsewhere
+const RAIL_LAW = PARAMS?.railLaw || null;
+// PARAMS.govPushOnly (Three Lines): the run-in governor pushes a slow rider up to the design speed and never brakes a faster one (Shredders has no
+// governor: with its own ground law the natural speed is the pack's). False elsewhere
+const GOV_PUSH_ONLY = !!PARAMS?.govPushOnly;
+const LAND_TANGENT = PARAMS?.landTangent || null; // Three Lines: a landing keeps the speed along the ground (land() below); null elsewhere // Three Lines: Shredders' ground law (accel() below); null elsewhere
+const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
 const _gp = { d: 0, nx: 0, nz: 0 };
@@ -386,7 +402,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     mode: MODE.RIDE,
     x: spawn.x, y: groundTopAt(spawn.x, spawn.z), z: spawn.z,
     heading: spawn.heading || 0,
-    speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
+    // a spawn may carry its own start speed (Three Lines' Petrov start: the pack rides it from rest, 17 m before its first kicker); others as before
+    speed: Number.isFinite(spawn.speed) ? spawn.speed : inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
     steer: 0, // the smoothed steer actually applied (-1..1), before assists
     lean: 0, // radians, LEAN_MAX * steer: the tracks, the spray and the sound read it; the figure's roll is the render's (carveLean.js)
@@ -396,6 +413,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     switch: false,
     time: 0,
     airTime: 0,
+    grabWait: null, // a grab asked for before AIRFLOW.GRAB_FROM s of air, waiting for it
     assistV: 0, // the landing assist: the horizontal speed this air eases toward (m/s), 0 off (landAssist.js)
     landing: null, // the last air prediction
     predictIn: 0,
@@ -530,7 +548,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   // ---- park v2, step 4: the finish arch and the lift (only a white wipe back to the summit until step 9) ----
   function finishAndLift() {
-    if (!r.run.finished && ((r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) || (FINISH.zone && hyp(r.x - FINISH.zone.x, r.z - FINISH.zone.z) <= FINISH.zone.r))) {
+    if (!r.run.finished && ((r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) || (FINISH.zone && hyp(r.x - FINISH.zone.x, r.z - FINISH.zone.z) <= FINISH.zone.r) || (FINISH.zones && FINISH.zones.some((q) => hyp(r.x - q.x, r.z - q.z) <= q.r)))) {
       r.run.finished = true;
       emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns });
     }
@@ -1151,10 +1169,11 @@ export function createRider({ spawn = SPAWN } = {}) {
    *  the last slope (the run-out, the next feature) it trims at most MAX_CUT; short of a further slope it trims only
    *  when that lands it back on the nearer one. Sets r.assistV (0: the free flight lands on a slope, short of the
    *  first, or there is none). */
+  // PARAMS.landAssist false (Three Lines): the flights are held to the pack's own flight model (pack_sim), so the engine's trim is off
   function planAssist() {
     const A = AIR.ASSIST;
     r.assistV = 0;
-    const k = A && A.ON && SHAPED_KINDS.has(r.takeoffKind) ? KICKER_BY_ID[r.takeoffFrom] : null;
+    const k = A && A.ON && PARAMS?.landAssist !== false && SHAPED_KINDS.has(r.takeoffKind) ? KICKER_BY_ID[r.takeoffFrom] : null;
     if (!k || k.zone === 'garden' || r.air.target || r.mode !== MODE.AIR) return;
     const hs = hyp(r.vx, r.vz);
     if (hs < 1) return;
@@ -1176,6 +1195,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
+    r.grabWait = null;
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
     r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
@@ -1214,11 +1234,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.takeoffKind = kind; // active-reload plan A4: no timing bar off a pipe push-off or wall hop
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
+    r.air.popped = !!pop; // (PARAMS.hopOnLineOnly: a neighbour rail is taken off a kicker only with a pop)
     r.bonked.clear();
     r.popAt = null;
     // a lip take-off off a mountain kicker with no pop: a tap just after it still pops (physics audit, RIDE-TEST.md 2, 6)
     const lk = kind === 'lip' && !pop ? KICKER_BY_ID[r.takeoffFrom] : null;
-    r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
+    r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk, duck: r.duckT > 0 } : null; // (duck: the rider was crouched for the pop)
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
     r.hoop = ringFrom(r.takeoffFrom, perfect); // the ring this take-off arms (sim/objects.js; a GOLD ring only on a PERFECT POP), or null
@@ -1322,7 +1343,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     const cased = !inGarden(r.x, r.z) && upFace > LAUNCH.CASE_SLOPE * Math.PI / 180;
     const res = finishAir(cased);
     const { grade } = res;
-    const speed = Math.max(hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1), keptSpeed(res));
+    let speed = Math.max(hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1), keptSpeed(res));
+    // PARAMS.landTangent (Three Lines): Shredders' landing keeps the velocity's component along the ground (inelastic in the normal, friction mu x the
+    // normal impulse): on a steep landing the fall becomes speed down the slope, as the pack's simulation does (Peak Park's drop-in: 24.3 m/s in,
+    // 22.8 out). The engine's rule keeps the horizontal speed or the take-off speed. Off elsewhere
+    if (LAND_TANGENT && !cased) {
+      const a = slopeAlong(r.x, r.z, r.heading, 0.5), vt = hs * Math.cos(a) - r.vy * Math.sin(a), vn = Math.abs(hs * Math.sin(a) + r.vy * Math.cos(a));
+      speed = Math.max(speed, (vt - LAND_TANGENT.mu * vn) * landSpeedK(res));
+    }
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
     const solid = solidAt(r.x, r.z);
@@ -1745,7 +1773,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     const a = railAt(q, g.s, _ra);
     const down = -a.ty * g.dir; // sin of the rail's downhill slope along the travel
-    r.speed = clamp(r.speed + (GRIND.SLOPE_ACCEL * down - (q.friction ?? GRIND.FRICTION)) * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
+    const acc = RAIL_LAW ? RAIL_LAW.g * (down - RAIL_LAW.mu * Math.sqrt(Math.max(0, 1 - down * down))) - RAIL_LAW.k * r.speed * r.speed
+      : GRIND.SLOPE_ACCEL * down - (q.friction ?? GRIND.FRICTION);
+    r.speed = clamp(r.speed + acc * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
     const bl = r.lockBlend;
     if (bl) { bl.t += dt; bl.k = 1 - smooth(bl.t / PRED.blend); const d = bl.dsp * bl.k; r.speed += d - bl.ap; bl.ap = d; } // D19: the speed eases to the rail's over the blend
     const left = g.dir > 0 ? q.length - g.s : g.s;
@@ -1830,7 +1860,13 @@ export function createRider({ spawn = SPAWN } = {}) {
    *  Play assist (PARAMS.play.hop): the far end of a rail is an entry too (ridden the other way), the window widens (side, angle, range), a tap (`loose`)
    *  widens it again, per-rail `assist.hop` overrides apply, and the entry nearest the heading line wins (not the first in the list). */
   function autoHopOn(loose = false) {
-    if (kickerAt(r.x, r.z)) return false; // on a kicker's run-up the kicker launches the rider
+    // on a kicker's run-up the kicker launches the rider (PARAMS.tapRailOnRun: a tap with a rail just ahead still hops onto it, a rail mounted over a
+    // spine or kicker run: Maple's Street 02 (4) over the spine take-off 118)
+    const onRun = kickerAt(r.x, r.z);
+    if (onRun && !(loose && PARAMS?.tapRailOnRun)) return false;
+    // (only a rail that starts before the lip: a rail past the lip is the kicker's kick-to-rail, met off the lip)
+    const kRun = onRun ? KICKER_BY_ID[onRun] : null, kh = kRun ? (kRun.rot || 0) * Math.PI / 180 : 0;
+    const lipCap = kRun ? (kRun.c[0] - r.x) * Math.sin(kh) + (kRun.c[1] - r.z) * Math.cos(kh) - 0.5 : Infinity;
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
     // handrail and a side ledge) takes neither, unless one is much nearer (step 12)
@@ -1843,6 +1879,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      if (HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id)) continue; // PARAMS.hopOnLineOnly: a neighbour rail is not hopped onto by itself
       const ov = PLAY?.features?.[q.id]?.hop || null;
       const sideMax = (ov?.side ?? ph?.side ?? GRIND.HOP_ON_SIDE) * (loose && ph ? ph.looseK : 1);
       const angMax = ov?.angle ?? (cap ? (loose ? cap.angleTap : cap.angle) : ph?.angle ?? GRIND.HOP_ON_ANGLE);
@@ -1855,7 +1892,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const ox = a.x - r.x, oz = a.z - r.z;
         const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
         // (rails starting up to 2 m beyond the range count for the lane test only)
-        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5) continue;
+        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5 || ahead > lipCap) continue;
         const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
         if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
         const th = hyp(tx, tz) || 1;
@@ -1946,6 +1983,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (let qi = 0; qi < into.length; qi++) {
       const q = into[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      if (HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id)) continue; // PARAMS.hopOnLineOnly: nor ridden into
       const n = nearestOnRail(q, r.x + dx * 0.5, r.z + dz * 0.5, _rn);
       const dh = n.y - r.y;
       if (n.d > GRIND.RIDE_INTO_SIDE || dh < 0.1 || dh > RIDE.BOX_HOP_MAX) continue;
@@ -2398,7 +2436,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's own ramp: there the crouch only
     // loads the pop). In a run-in governor the tuck is let past the design speed up to CROUCH.GOV_CAP x it (below)
     const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun;
-    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
+    let a = SHRED_GROUND
+      // PARAMS.ground (Three Lines): Shredders' own ground law (physics/FRICTION_DRAG_RECOVERED.md), in our gravity: g sin - mu g cos (x (1 + edge |steer|)
+      // when carving: the edge friction) - k v^2, mu and k unscaled (k is per metre); its floor is the map's own (a push from a near stop only). The tuck
+      // scales its v^2 drag and adds its push as on the other maps
+      ? SHRED_GROUND.g * (Math.sin(slope) - SHRED_GROUND.mu * surf.F * (1 + SHRED_GROUND.edge * Math.abs(r.steer)) * Math.cos(slope)) - SHRED_GROUND.k * surf.D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
+        + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, SHRED_GROUND.floor + (burst ? BOOST.FLOOR_ADD : 0) - s)
+      : RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
     if (gov && r.checkGov > 0) { const lo = gov.v * CHECK.GOV_SHARE; a += (gov.gain ?? RIDE.GOV) * (s < lo ? lo - s : s > gov.v && !gov.oneSided ? gov.v - s : 0); }
@@ -2406,12 +2450,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       // S6: PARAMS.play.gov { brake: false, cap }: the run-in governor still pushes a slow rider up to the design speed but does not slow a fast one, up to cap x the design speed; above that it eases down to the cap
       const G = PLAY?.gov;
       // 540 INDY (PARAMS.play.gov.lipTarget): the design speed is the speed AT THE LIP; below the lip the target is the speed that climbs to it (v^2 + 2 SLOPE_ACCEL dy), so a tall ramp out of a dip is not left short
-      const dyLip = G?.lipTarget && gov.lipY != null ? gov.lipY - r.y : 0;
-      const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * RIDE.SLOPE_ACCEL * dyLip) : gov.v;
+      const dyLip = (G?.lipTarget || LIP_TARGET) && gov.lipY != null ? gov.lipY - r.y : 0;
+      const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * (SHRED_GROUND ? SHRED_GROUND.g : RIDE.SLOPE_ACCEL) * dyLip) : gov.v; // (the climb at the map's own slope gravity)
       // (a tuck: the governor still pushes a slow rider up, and lets a tucked one run up to CROUCH.GOV_CAP x the design speed)
       const capT = Math.max(tuck ? CROUCH.GOV_CAP : 1, G && !G.brake ? G.cap : 1);
       const target = (tuck || (G && !G.brake)) && !gov.oneSided && !burst && s > gv ? (s > gv * capT ? gv * capT : s) : gv;
-      a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gv - s) : target - s);
+      a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst || GOV_PUSH_ONLY ? Math.max(0, gv - s) : target - s);
     }
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
@@ -2602,7 +2646,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.wallPre !== null && r.time - r.wallPre > PIPE.PRE_BUFFER + 0.1) r.wallPre = null;
     // (a pop already kept for the lip ignores more presses: one pop per take-off)
     if (input.pop && !r.popAt) {
-      if (PLAY?.hop?.tapHops && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it
+      if ((PLAY?.hop?.tapHops || HOP_ALT_TAP) && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it (PARAMS.hopOnLineOnly: how a neighbour rail is taken)
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
       // S4: no gold zone: a natural hit's lip ahead makes this a natural pop (its upward speed by size; no speed gain, no meter)
@@ -2741,7 +2785,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const nat = NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near);
       // ground hug: plain snow keeps the board down over a roll-over whose flight stays within the legs' reach
       const hug = RIDE.HUG?.ON && HUG_MAP && !garden && !nat && !k && p.maxAbove < RIDE.HUG.GAP && yb - g1 < RIDE.HUG.STEP && !takeoffIdAt(ox, oz) && !takeoffIdAt(nx, nz);
-      if ((!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) || nat) && !hug && !sameRun) {
+      // PARAMS.terrainGlue (Three Lines): off the kickers, a longer, higher hop is glued too (the real terrain's creases and step edges are not launches)
+      const gT = !k && TERRAIN_GLUE ? TERRAIN_GLUE.time : RIDE.GLUE_TIME, gH = !k && TERRAIN_GLUE ? TERRAIN_GLUE.height : RIDE.GLUE_HEIGHT;
+      if ((!(p.time < gT && p.maxAbove < gH) || nat) && !hug && !sameRun) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
@@ -2859,6 +2905,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     let best = null, bd = Infinity;
     for (const q of railsNear(px, pz, _rc)) {
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      if (C.chosen && HOP_ALT_TAP && HOP_ALT_TAP.has(q.id) && !r.air.popped && r.air.target !== q.id) continue; // (chosen: a neighbour rail only when popped for or aimed at, as railLock)
       const n = nearestOnRail(q, px, pz, _rcn);
       if (n.d > C.side) continue;
       const dy = r.y - n.y;
@@ -2876,12 +2923,15 @@ export function createRider({ spawn = SPAWN } = {}) {
   function kickRailAim() {
     if (!KICK_RAIL || r.air.target || r.air.off || !KICKER_BY_ID[r.takeoffFrom]) return;
     const K = KICK_RAIL, hs = hyp(r.vx, r.vz) || 1, ux = r.vx / hs, uz = r.vz / hs, g = AIR.GRAVITY;
+    // PARAMS.hopOnLineOnly: with no pop, a neighbour rail ahead is not the kicker's target (Petrov's kicker 2129 points along WallRAIL 2881)
+    const altOk = (id) => !HOP_ALT_TAP || r.air.popped || !HOP_ALT_TAP.has(id);
     const nat = predictAir(r, { rails: { ...r.air }, colliders: false });
-    if (nat.rail) { r.air.target = nat.rail.q.id; r.air.kick = true; return; } // the flight meets a rail already: it is the target (its wider window holds it)
+    if (nat.rail && altOk(nat.rail.q.id)) { r.air.target = nat.rail.q.id; r.air.kick = true; return; } // the flight meets a rail already: it is the target (its wider window holds it)
     const reach = Math.min(K.reach, (Number.isFinite(nat.time) ? hs * nat.time : K.reach) + K.past), cosA = Math.cos(K.angle);
     let best = null, bs = Infinity;
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
+      if (!altOk(q.id)) continue;
       if (r.x < q.x0 - reach || r.x > q.x1 + reach || r.z < q.z0 - reach || r.z > q.z1 + reach) continue;
       const ents = railEntries(q, true);
       for (let ei = 0; ei < ents.length; ei++) {
@@ -3048,12 +3098,18 @@ export function createRider({ spawn = SPAWN } = {}) {
         const T = (vUp + Math.sqrt(vUp * vUp + 2 * ge * lw.drop)) / ge, inward = PIPE.REENTRY / T;
         r.vx += lw.N[0] * (lw.inward - inward); r.vz += lw.N[1] * (lw.inward - inward);
       }
+      r.air.popped = true; // (a late pop is a pop: hopOnLineOnly's neighbour rails take it)
       emit({ type: 'pop', perfect: false, zone: null, wall: lw.id, late: true });
       if (tricks.state.set) tricks.state.set.wallPop = true; // pipe plan P2: a late pop is still the pop point
       input = { ...input, pop: false, tap: false, grabTap: null };
       r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
     }
-    if ((input.pop || input.tap || input.grabTap) && !input.flick && r.latePop && r.time - r.latePop.t <= latePopWin) {
+    // a swipe up just off an unpopped lip, out of a crouch, is the pop it was meant to be, not a backflip (coin, 8 Dec: down, up, right off
+    // the lip turned into a backflip with no pop, and the spin waited behind it); a diagonal one pops into that spin
+    // (only out of a crouch: the crouch says the swipe up was the pop; with none it is still a flip off the lip)
+    const lateUp = !!(input.flick && input.flick.startsWith('up') && r.latePop && r.latePop.duck && r.time - r.latePop.t <= latePopWin);
+    if (lateUp) input = { ...input, flick: input.flick === 'up' ? null : input.flick === 'up-left' ? 'left' : 'right' };
+    if ((lateUp || ((input.pop || input.tap || input.grabTap) && !input.flick)) && r.latePop && r.time - r.latePop.t <= latePopWin) {
       input = { ...input, grabTap: null };
       const k = r.latePop.k;
       r.latePop = null;
@@ -3062,6 +3118,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.vx *= f; r.vz *= f;
       if (r.air.kick) { r.air.target = null; r.air.kick = false; kickRailAim(); } // (the late pop re-aims at the rail ahead)
       planAssist(); // (and the landing assist plans the higher air again)
+      r.air.popped = true; // (a late pop is a pop: hopOnLineOnly's neighbour rails take it)
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
       addMeter(BOOST.PER_PERFECT_POP);
       input = { ...input, pop: false, tap: false };
@@ -3075,6 +3132,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.wind) for (const ax of input.wind) tricks.wind(ax, airLeft()); // Throw and Hold: the winding thumb
     // air plan G1: a tap with a place latches that quarter's grab (from GRAB_FROM s after the take-off); near the top
     // of the air it is PEAKED
+    // a grab asked for in the first GRAB_FROM s waits for it, not dropped (coin, 8 Dec: a grab swiped straight off the lip
+    // did nothing); a newer one replaces it
+    if (input.grabTap && r.airTime < AIRFLOW.GRAB_FROM - 1e-9) { r.grabWait = input.grabTap; input = { ...input, grabTap: null }; }
+    else if (!input.grabTap && r.grabWait && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) { input = { ...input, grabTap: r.grabWait }; r.grabWait = null; }
+    else if (input.grabTap) r.grabWait = null;
     if (input.grabTap && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) {
       const pk = peakOf();
       // active-reload plan R2: judged at the finger's down (the tap lifts ~60 ms later); PERFECT GRAB in the lime block
@@ -3094,6 +3156,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
     { const k = hs / (hyp(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
+    // PARAMS.airDrag (Three Lines, PLAN 6.3): horizontal air drag dv/dt = -k v^2 (k per metre, so no gravity scaling), solved exactly over the step;
+    // nothing on the vertical. Null on every other map
+    if (AIR_DRAG) { const f = 1 / (1 + AIR_DRAG * hs * dt); r.vx *= f; r.vz *= f; }
     // the landing assist: the horizontal speed eases toward the speed that keeps the touchdown on the landing
     { const v = assistNow(); if (v > 0 && hs > v) { const k = assistStep(hs, v, dt) / hs; r.vx *= k; r.vz *= k; } }
     const nvy = r.vy - AIR.GRAVITY * dt;
@@ -3157,6 +3222,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // physics audit C.4: the body against the park's colliders (taps, slides, wire taps, close calls, smacks)
     if (input.pop || input.tap) {
       r.tapAt = r.time;
+      // PARAMS.tapRailInAir: a tap in the air picks the neighbour rail ahead (its line within reach of the flight), as a pop for it would (hopOnLineOnly)
+      if (PARAMS?.tapRailInAir && HOP_ALT_TAP && !r.air.popped && !r.air.target) for (const ahead of [0.6, 1.5, 2.5, 3.5]) { const ck = railCatch({ below: 0.8, side: 1, ahead, angle: 30 * Math.PI / 180 }); if (ck) { r.air.target = ck.q.id; r.air.loose = true; break; } }
       const bt = jib.tap(r.time); // a tap just after a bonk taps it (W8); else remembered for a wall bonk (W5)
       if (bt && bt.type === 'bonk-tap') { emit({ type: 'bonk-tapped' }); tricks.touched(); }
     }
@@ -3166,7 +3233,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (PLAY?.railCatch && r.vy <= 0 && !r.air.off) { const ck = railCatch(PLAY.railCatch); if (ck) { startGrind(ck.q, ck.s, ck.dir, 'air'); return; } }
     if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, RAILS2.ON ? railsOpts() : { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
-    if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
+    // PARAMS.hopOnLineOnly: a neighbour rail the flight passes is locked onto only when it was chosen (a pop off the lip, or a tap's hop-on aimed at it)
+    const altSkip = lk && HOP_ALT_TAP && HOP_ALT_TAP.has(lk.q.id) && !r.air.popped && r.air.target !== lk.q.id;
+    if (lk && !altSkip) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
     if (r.predictIn <= 0) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     // control review L1: the ring's own touchdown, predicted every step near the end (it never sizes a trick)

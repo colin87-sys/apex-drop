@@ -1,0 +1,158 @@
+// THREE LINES' own dressing, in the code-made flat colours of the other real maps (PropBuilder): the roof bodies (stairs, decks, platforms) and the drawn-only
+// meshes (rail bodies, molders) of the built records, each the pack's real mesh through its matrix. Ride meshes (take-offs, pads) are drawn by the snow tiles;
+// rails by the shared rail props. One merged mesh per 160 m x 160 m cell, culled whole (the lookScene rule for every real map).
+import * as THREE from 'three';
+import { PropBuilder, lin } from './builder.js';
+import { ROOFS } from '../../park/layout.js';
+import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
+import { snowAt } from '../../park/terrain.js';
+import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
+
+const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
+const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
+const CELL = 160;
+const m2 = (hex) => ({ colour: lin(hex), rust: 0, chip: 0.05, cap: 0, ink: false });
+function geo(tri) {
+  const n = tri.length, pos = new Float32Array(n);
+  // the built surfaces' triangles are wound for the collision frame: with z flipped they face inward (Peak Park's rocks: 0 of 918 outward), so the
+  // ink shell drew over them (navy rocks and stairs). Each triangle's second and third corners are swapped back
+  for (let i = 0; i < n; i += 9) for (let j = 0; j < 9; j += 3) { const s = j === 3 ? 6 : j === 6 ? 3 : 0; pos[i + j] = tri[i + s]; pos[i + j + 1] = tri[i + s + 1]; pos[i + j + 2] = -tri[i + s + 2]; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
+
+export function buildThreeLinesProps() {
+  const builders = {};
+  const pick = (x, z) => (builders[`tl:${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`] ||= new PropBuilder());
+  const draw = (tri, hex, o = {}) => {
+    const by = new Map();
+    for (let i = 0; i + 8 < tri.length; i += 9) {
+      const cx = (tri[i] + tri[i + 3] + tri[i + 6]) / 3, cz = (tri[i + 2] + tri[i + 5] + tri[i + 8]) / 3, k = `${Math.floor(cx / CELL)}:${Math.floor(cz / CELL)}`;
+      let a = by.get(k); if (!a) by.set(k, a = { x: cx, z: cz, t: [] });
+      for (let j = 0; j < 9; j++) a.t.push(tri[i + j]);
+    }
+    for (const a of by.values()) pick(a.x, a.z).add(geo(a.t), m(hex, o));
+  };
+  for (const r of ROOFS) if (r.tri && !r.scenery) draw(Array.from(r.tri), COL.roof, { cap: 0.4, ink: true });
+  for (const v of VISUALS) draw(Array.from(v.tri), COL.visual, { cap: 0.3, ink: true });
+  // the route guidance (layout/threelines/guide.js): the piste markers, the arches' and the sign's frames (the faces are textured, buildGuideFaces)
+  const G = GUIDANCE, V = (x, y, z) => new THREE.Vector3(x, y, -z), steel = m('#3b4150', { cap: 0, ink: true });
+  for (const f of G.ROUTE_FLAGS) {
+    const y = snowAt(f.px, f.pz), pb = pick(f.px, f.pz);
+    pb.rod(V(f.px, y - 0.3, f.pz), V(f.px, y + 2.3, f.pz), 0.045, m(f.hex, { ink: false }), 5);
+    pb.rod(V(f.px, y + 1.6, f.pz), V(f.px, y + 2.3, f.pz), 0.06, m('#1b1f3b', { ink: false }), 5);
+    const g = new THREE.BufferGeometry().setFromPoints([V(0, 2.25, 0), V(0.9, 2.0, 0), V(0, 1.7, 0)]);
+    g.translate(f.px, y, -f.pz); g.computeVertexNormals();
+    pb.add(g, m(f.hex, { ink: false, sway: 0.7 }));
+    const g2 = g.clone(); g2.index = null; const a = g2.getAttribute('position'); [a.array[3], a.array[6]] = [a.array[6], a.array[3]]; [a.array[4], a.array[7]] = [a.array[7], a.array[4]]; [a.array[5], a.array[8]] = [a.array[8], a.array[5]]; g2.computeVertexNormals();
+    pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
+  }
+  const frame = (c, heading, half, y0, y1, hex) => {
+    const rx = Math.cos(heading), rz = -Math.sin(heading), y = snowAt(c[0], c[1]), pb = pick(c[0], c[1]);
+    for (const s of [-1, 1]) {
+      const px = c[0] + rx * half * s, pz = c[1] + rz * half * s, gy = snowAt(px, pz);
+      pb.rod(V(px, gy - 0.5, pz), V(px, y + y1 + 0.3, pz), 0.12, steel, 8);
+      pb.rod(V(px, gy - 0.05, pz), V(px, gy + 0.9, pz), 0.16, m(hex, { cap: 0 }), 8);
+    }
+    pb.rod(V(c[0] - rx * half, y + y1 + 0.15, c[1] - rz * half), V(c[0] + rx * half, y + y1 + 0.15, c[1] + rz * half), 0.08, steel, 6);
+  };
+  if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, (S.panels.length * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); }
+  for (const a of G.EXIT_ARCHES) frame(a.c, a.heading, a.span / 2, 3.6, 5.0, a.hex);
+  for (const a of G.FINISH_ARCHES || []) frame(a.c, a.heading, a.span / 2, 4.2, 6.0, a.hex);
+  // the real scene dressing (data/dress.js: trees, fences, buildings, lift, flags from the game's scenes), one mesh per instance in its material's colour
+  const D = dressData(), hex = (c) => '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  // guide.js's maples: the dressing's tree templates (bark and leaves) at each spot, turned and scaled (a Unity-frame 3x4, as the dressing's own)
+  // guide.js's maples: a low-poly maple (a trunk and three crown clumps, about 70 triangles) in the bark and leaf colours of the game's own Maple_17m
+  // of that colour (the dressing's templates); the real trees beside the line keep their real meshes
+  // crowns as the screenshots show them: wide, round and full (five clumps on a short trunk), the top clumps lit a shade lighter than the lower ones
+  const clump = new THREE.IcosahedronGeometry(1, 1);
+  const lighter = (h, k) => { const c = new THREE.Color(h); c.lerp(new THREE.Color('#FFF2C0'), k); return '#' + c.getHexString(); };
+  for (const t of G.MAPLES) {
+    const T = DRESS_META.templates[t.kind]; if (!T) continue;
+    const bark = hex(D.palette[T.parts[0][1]]), leaf = hex(D.palette[T.parts[T.parts.length - 1][1]]);
+    const H = 15 * t.scale, y = snowAt(t.px, t.pz), pb = pick(t.px, t.pz);
+    pb.rod(V(t.px, y - 0.3, t.pz), V(t.px, y + H * 0.5, t.pz), 0.16 * t.scale + 0.1, m2(bark), 5, 0.08);
+    for (const [ox, oy, oz, r, lit] of [[0, 0.68, 0, 0.27, 0.18], [0.2, 0.52, 0.08, 0.22, 0], [-0.17, 0.55, -0.12, 0.22, 0], [0.04, 0.5, -0.22, 0.2, 0], [-0.06, 0.48, 0.2, 0.2, 0.08]]) {
+      const a = t.rot, X = t.px + (ox * Math.cos(a) - oz * Math.sin(a)) * H, Z = t.pz + (ox * Math.sin(a) + oz * Math.cos(a)) * H;
+      const g = clump.clone(); g.scale(r * H, r * H * 0.85, r * H); g.rotateY(a); g.translate(X, y + oy * H, -Z);
+      pb.add(g, m2(lit ? lighter(leaf, lit) : leaf));
+    }
+  }
+  for (const it of D.inst) {
+    const { v, f } = D.meshes[it.mesh], m = it.m, n = f.length, pos = new Float32Array(n * 3);
+    let cx = 0, cz = 0;
+    for (let i = 0; i < n; i++) {
+      const j = f[i] * 3, x = v[j], y = v[j + 1], z = v[j + 2];
+      const X = m[0] * x + m[1] * y + m[2] * z + m[3], Y = m[4] * x + m[5] * y + m[6] * z + m[7], Zm = m[8] * x + m[9] * y + m[10] * z + m[11];
+      pos[i * 3] = X; pos[i * 3 + 1] = Y; pos[i * 3 + 2] = -Zm; cx += X; cz += Zm;
+    }
+    // (Unity's clockwise front faces come out counter-clockwise with z flipped, as three.js wants: no re-winding)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+    pick(cx / n, cz / n).add(g, m2(hex(it.colour)));
+  }
+  for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
+  return { builders, extras: buildGuideFaces() };
+}
+
+// ---- the sign faces: a canvas per panel (the line's colour, its name, its kind and an arrow on the line's bearing), drawn both sides ----
+function face(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function arrow(ctx, cx, cy, s, ang, ink) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.fillStyle = ink;
+  ctx.beginPath(); ctx.moveTo(-0.16 * s, 0.5 * s); ctx.lineTo(0.16 * s, 0.5 * s); ctx.lineTo(0.16 * s, -0.05 * s); ctx.lineTo(0.42 * s, -0.05 * s); ctx.lineTo(0, -0.55 * s); ctx.lineTo(-0.42 * s, -0.05 * s); ctx.lineTo(-0.16 * s, -0.05 * s); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function fitText(ctx, text, x, y, maxW, size, weight = 900) {
+  let sz = size; ctx.font = `${weight} ${sz}px "JJ Spray", Impact, system-ui, sans-serif`;
+  const w = ctx.measureText(text).width; if (w > maxW) { sz *= maxW / w; ctx.font = `${weight} ${sz}px "JJ Spray", Impact, system-ui, sans-serif`; }
+  ctx.fillText(text, x, y);
+}
+function buildGuideFaces() {
+  const G = GUIDANCE, out = [], ink = '#1b1f3b';
+  const plane = (tex, w, h, c, y, heading, along = 0) => {
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false, fog: true });
+    const g = new THREE.PlaneGeometry(w, h), mesh = new THREE.Mesh(g, mat);
+    const rx = Math.cos(heading), rz = -Math.sin(heading);
+    mesh.position.set(c[0] + rx * along, y, -(c[1] + rz * along));
+    mesh.rotation.y = -heading; // (the plane's front, +z, faces the rider coming along the heading; its +x is the rider's right)
+    mesh.name = 'tl:guide-face'; mesh.userData.far = true;
+    out.push(mesh);
+  };
+  if (G.HUB_SIGN) {
+    const S = G.HUB_SIGN, n = S.panels.length, y = snowAt(S.c[0], S.c[1]);
+    S.panels.forEach((p, i) => {
+      const tex = face(512, 320, (ctx, w, h) => {
+        ctx.fillStyle = p.hex; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = ink; ctx.lineWidth = 14; ctx.strokeRect(7, 7, w - 14, h - 14);
+        ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        fitText(ctx, p.name, w / 2, h * 0.24, w * 0.86, 96);
+        fitText(ctx, p.kind, w / 2, h * 0.47, w * 0.7, 48, 700);
+        arrow(ctx, w / 2, h * 0.76, 110, p.arrow, ink);
+      });
+      plane(tex, S.w - 0.1, (S.w - 0.1) * 320 / 512, S.c, y + (S.y0 + S.y1) / 2, S.heading, (i - (n - 1) / 2) * S.w);
+    });
+  }
+  for (const a of G.EXIT_ARCHES) {
+    const tex = face(1024, 160, (ctx, w, h) => {
+      ctx.fillStyle = a.hex; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = ink; ctx.fillRect(0, 0, w, 12); ctx.fillRect(0, h - 12, w, 12);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      fitText(ctx, `${a.name}  \u00b7  ${a.kind}`, w / 2, h / 2 + 4, w * 0.9, 104);
+    });
+    plane(tex, a.span - 0.4, (a.span - 0.4) * 160 / 1024 * 1.3, a.c, snowAt(a.c[0], a.c[1]) + 4.3, a.heading);
+  }
+  for (const a of G.FINISH_ARCHES || []) {
+    const tex = face(1024, 200, (ctx, w, h) => {
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) { ctx.fillStyle = (i % 2) ? '#FFFFFF' : ink; ctx.fillRect(i * w / 16, 0, w / 16, 22); ctx.fillRect(((i + 1) % 16) * w / 16, h - 22, w / 16, 22); }
+      ctx.fillStyle = a.hex; ctx.fillRect(0, 22, w, h - 44);
+      ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      fitText(ctx, `FINISH  \u00b7  ${a.name}`, w / 2, h / 2 + 4, w * 0.9, 110);
+    });
+    plane(tex, a.span - 0.4, (a.span - 0.4) * 200 / 1024 * 1.2, a.c, snowAt(a.c[0], a.c[1]) + 5.0, a.heading);
+  }
+  return out;
+}

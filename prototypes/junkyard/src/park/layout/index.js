@@ -3,7 +3,7 @@
 // Only the chosen map's module is loaded (dynamic import: each real map's data is its own chunk, so a player on another map never downloads it).
 import { MAP_ID as CHOSEN } from '../map.js';
 
-const LOAD = { junkyard: () => import('./junkyard.js'), glacier: () => import('./glacier/index.js'), indy540: () => import('./indy540/index.js'), frozenwood: () => import('./frozenwood/index.js') };
+const LOAD = { junkyard: () => import('./junkyard.js'), glacier: () => import('./glacier/index.js'), indy540: () => import('./indy540/index.js'), frozenwood: () => import('./frozenwood/index.js'), threelines: () => import('./threelines/index.js') };
 const M = await (LOAD[CHOSEN] || LOAD.junkyard)();
 export const BONKS = M.BONKS;
 export const BOXES = M.BOXES;

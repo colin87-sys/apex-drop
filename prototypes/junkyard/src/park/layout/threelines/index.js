@@ -1,0 +1,324 @@
+// THREE LINES (map 5): one hub, three real Shredders lines (Peak Park top line, Maple Acres Lower Area middle lane, Petrov Village top to Row B), each moved
+// as one rigid block (tools/threelines). The assembler: exports every name layout/junkyard.js exports, with this map's data in the same shapes (as
+// frozenwood/index.js does). Only the chosen map builds. Plan: /mnt/project-files/three-lines/PLAN.md.
+import { MAP_ID as CHOSEN } from '../../map.js';
+import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
+import { addScenery, build, rotOf, BUILT_STEP } from './build.js';
+import { ZONE_IDENTITY as ZI } from './identity.js';
+import { makeRespawns } from '../real/respawns.js';
+import { ADAPT, LIMIT_KEYS, ourSpeed, GRAVITY } from './adapt.js';
+import { LINES as GUIDES, SPAWNS as SPEC_SPAWNS, LIFT_GATES as SPEC_GATES, PAD_R, BOUNDS, BLOCKS } from './data/features.real.js';
+import { PLAY } from './play.js';
+import { makeGuidance, HUB_SPAWN } from './guide.js';
+import { mulberry32, SLOPE_KNOTS } from '../garden.js';
+
+const ACTIVE = CHOSEN === 'threelines';
+const DEG = Math.PI / 180;
+export const MAP_ID = 'threelines';
+export { ADAPT, rotOf, mulberry32, SLOPE_KNOTS, BUILT_STEP, ourSpeed, PAD_R, BLOCKS };
+
+const EMPTY = { KICKERS: [], MESH_SURFACES: [], ROOFS: [], SOLIDS3D: [], SOFTS: [], RAILS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [], MANIFEST: [], VISUALS: [] };
+const B = ACTIVE ? build() : EMPTY;
+export const BUILT = B;
+export const VISUALS = B.VISUALS;
+export const PARAMS = {
+  // a solid's sides are walls when its foot is on the snow under it (park/colliders.js): the scenes' buildings are ridden on top and bounced off at the side
+  wallFootOnSnow: true,
+  // a tap with a rail ahead hops onto it on a kicker's or spine's run too (sim/rider.js autoHopOn)
+  tapRailOnRun: true,
+  // a tap in the air picks a neighbour rail ahead (sim/rider.js): a rider launched by a hump short of a wall's pipe taps to grind it
+  tapRailInAir: true,
+  // a pipe or coping that sits on a wall or panel (Petrov's WallRAILs and R8 pipes, Peak's thin bar on Panel 03: the rail's top a few cm over the body's
+  // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
+  turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
+  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true } },
+  // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
+  // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
+  airDrag: 0.01914,
+  landAssist: false, // the flights are held to the packs' own flight model (G2); the engine's landing trim (landAssist.js) would cut them short
+  // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
+  // creases, step edges and knuckles), Maple 15, Peak 9. Off the kickers a hop under 0.5 s and 0.6 m is ridden over (glued), as Shredders' board holds the snow
+  terrainGlue: { time: 0.5, height: 0.6 },
+  // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
+  govLipTarget: true,
+  govPushOnly: true,
+  // the passive rider passing a neighbour rail (Peak Park's garden rails beside Jump Takeoff 03 (5)) is not hopped onto it: only the line's rails are
+  hopOnLineOnly: true,
+  // Shredders' landing: the speed along the ground is kept (normal lost, friction mu x the normal impulse); the engine kept only the horizontal or the
+  // take-off speed, so every steep Peak Park landing cost 4 to 8 m/s
+  landTangent: { mu: 0.012 },
+  // Shredders' ground law (PLAN 6.2; physics/FRICTION_DRAG_RECOVERED.md): a = g sin - mu g cos - k v^2, mu 0.012 (x up to 5 on a hard edge), k 0.004786 per
+  // metre, in our gravity (speeds x 1.225, so terminal speeds are the pack's: 12.5 m/s real on 5 degrees, 18.4 on 10, 22.7 on 15). The engine's model
+  // tops out near 13 m/s on 10 degrees, so the Peak Park line ran 5 to 10 m/s under the pack between jumps. floor: only a push from a near stop (a flat
+  // hub start, Petrov's flat finish), 3 m/s real, not the engine's 9.8. This map only
+  ground: { g: GRAVITY.OURS, mu: 0.012, k: 0.004786, edge: 4, floor: 3 * ADAPT.SPEED_FACTOR },
+  railLaw: { g: GRAVITY.OURS, mu: 0.04, k: 0.004786 }, // Shredders' rail: mu 0.04 (the pack's method; wood rides like metal, PLAN 7.6), the ground's v^2 drag
+  meshRoofs: true, roofStep: 1.0,
+  rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
+  railNearest: true,
+  railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1, aimed: true, aimReach: 3.0, aimAbove: 1.6, arrive: 40 * DEG, vyMin: 0.8, vyMax: 7, steerMin: 0.3, sideMin: 0.1, autoTurn: 15 * DEG },
+  kickRail: { reach: 30, past: 3, side: 1.0, angle: 25 * DEG, into: 1.0, up: 3.0, down: 7.0 },
+  bin2d: 16,
+};
+
+// ---- terrain smoothing (owner's yes, 2026-12-08): Petrov's deck after kicker 2200 ends in a 25 degree roll-over 13 m past the lip. A rider landing
+// 2200 rolls off it at 15 m/s and flies 11 m, past kicker 2090 (and 2203), and cannot turn in the air: the playtest audit hit 2090 from 2 of 5
+// approaches. Left of WallSlider 625 (which keeps the real deck and its own flat-down-flat), the deck edge is eased into the slope below by a cubic
+// from the deck at s0 to the real snow at s1 (s along 2200's axis, l to its right), so the rider lands, rolls down and turns into 2090's run-in. ----
+const SMOOTH = [{ c: [214.56, 175.99], rot: 43.85 * DEG, s0: 5, s1: 31, l0: -6.5, l1: 0.3, feather: 1.0 }];
+const smoothAt = (px, pz) => {
+  const raw = hfAt(px, pz);
+  let h = raw;
+  for (const q of SMOOTH) {
+    const sa = Math.sin(q.rot), ca = Math.cos(q.rot), dx = px - q.c[0], dz = pz - q.c[1], s = dx * sa + dz * ca, l = dx * ca - dz * sa;
+    if (s < q.s0 || s > q.s1 + q.feather || l < q.l0 - q.feather || l > q.l1 + q.feather) continue;
+    const at = (ss) => hfAt(q.c[0] + sa * ss + ca * l, q.c[1] + ca * ss - sa * l);
+    const h0 = at(q.s0), h1 = at(q.s1), m1 = (at(q.s1 + 1) - at(q.s1 - 1)) / 2, D = q.s1 - q.s0, t = Math.min(1, (s - q.s0) / D);
+    const want = s > q.s1 ? raw : (2 * t ** 3 - 3 * t * t + 1) * h0 + (-2 * t ** 3 + 3 * t * t) * h1 + (t ** 3 - t * t) * D * m1;
+    const sm = (e) => (e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e));
+    const w = Math.min(sm((l - (q.l0 - q.feather)) / q.feather), sm(((q.l1 + q.feather) - l) / q.feather), s > q.s1 ? 0 : 1);
+    h = raw + (want - raw) * w;
+  }
+  return h;
+};
+export const HEIGHTFIELD = ACTIVE ? { at: smoothAt } : undefined;
+// the rideable scenery (build.js addScenery: the scenes' own rails, solids and posts beside each line)
+const SC = ACTIVE ? addScenery(B) : null;
+// the composite in the map frame (px = x, pz = z): BOUNDS = [x0, z0, x1, z1]
+export const BIN_RANGE = ACTIVE ? [BOUNDS[1] - 20, BOUNDS[3] + 20] : undefined;
+const T0X = Math.floor(BOUNDS[0] / 256) * 256, T0Z = Math.floor(BOUNDS[1] / 256) * 256;
+export const TILE_RANGE = { X0: T0X, Z0: T0Z, COLS: Math.ceil((BOUNDS[2] - T0X) / 256), ROWS: Math.ceil((BOUNDS[3] - T0Z) / 256) };
+export const FIELD_RANGE = [BOUNDS[0], BOUNDS[1], BOUNDS[2], BOUNDS[3]];
+export const PROFILES = [];
+export const MESH_SURFACES = B.MESH_SURFACES;
+export const PATCH_SURFACES = [];
+export const ROOFS = B.ROOFS, SOLIDS3D = B.SOLIDS3D, SOFTS = B.SOFTS;
+export const RAIL_LEGS = [], RAIL_BODIES = [];
+export const COPING = B.COPING;
+export const kickerSpan = (k) => ({ z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after });
+
+export const GARDEN = { DZ: 0, DY: -200, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
+const HUB = SPEC_SPAWNS[0];
+// the hub start (guide.js): on the pad's west side facing east, the three exits fanned out ahead (Maple Acres left, Petrov ahead, Peak Park right)
+const START = { px: HUB_SPAWN.x, pz: HUB_SPAWN.z, heading: HUB_SPAWN.heading };
+export const PARK = { PZ_MIN: BOUNDS[1], PZ_MAX: BOUNDS[3], SPAWN: START, GARDEN_SPAWN: START, LENGTH: BOUNDS[3] - BOUNDS[1], DROP: 330 };
+const FLAT = [[-1000, 0], [4000, 0]];
+export const MAIN_KNOTS = FLAT, RIDGE_KNOTS = [], TROUGH_KNOTS = [];
+export const LANES = { main: FLAT, ridge: FLAT, trough: FLAT };
+export const LANE_WEIGHTS = { ridge: { inner: 12, outer: 46 }, trough: { full: -45, none: -25 } };
+export const SHOULDER = 3;
+export const REAR = { FROM: -60, SLOPE: 30, LENGTH: 150, ROUND: 10 };
+export { LIMIT_KEYS };
+export const GROUND = {
+  VALLEY: [[0, 0]], EDGE_INSIDE: 6, EDGE_K: 0, BANK_TAU: 10, FLANK: [[0, 0]], FLANK_TAU: 90, FLANK_EASE: 8,
+  NOISE: [{ amp: 0, wavelength: 14 }, { amp: 0, wavelength: 4 }], NOISE_CLEAR: 3, ROLL: { amp: 0, wavelength: 55, from: 10, to: 30 }, SHAPE_SIDE_FALL: 1.5,
+};
+export const TERRAFORM = [];
+export const PAD_RIM = 2;
+export const SURFACES = [];
+
+/** The shortest path of an arc, a straight and an arc (radius R; Dubins' CSC words) from p0 on heading h0 to p1 on heading h1 (headings: 0 = +z,
+ *  clockwise to +x), sampled every metre (p1 itself left out). A large turn into a kicker's run-in (Maple Acres' volcano is met 112 degrees off the lane):
+ *  a rider at line speed needs 15 to 19 m of radius. */
+function arcLineArc(p0, h0, p1, h1, R) {
+  const dir = (h) => [Math.sin(h), Math.cos(h)];
+  // a left turn decreases the heading; its centre is R to the left: (x, z) + R * dir(h - 90 deg)
+  const ctr = (p, h, side) => { const d = dir(h + side * Math.PI / 2); return [p[0] + R * d[0], p[1] + R * d[1]]; }; // side -1 left, +1 right
+  let best = null;
+  for (const s0 of [-1, 1]) for (const s1 of [-1, 1]) {
+    const c0 = ctr(p0, h0, s0), c1 = ctr(p1, h1, s1), dx = c1[0] - c0[0], dz = c1[1] - c0[1], D = Math.hypot(dx, dz);
+    let th; // heading of the straight
+    if (s0 === s1) th = Math.atan2(dx, dz);
+    else { if (D < 2 * R) continue; th = Math.atan2(dx, dz) - s0 * Math.asin(2 * R / D) * -1; }
+    // tangent points: on circle 0 where the travel heading is th; on circle 1 likewise
+    const t0 = [c0[0] - R * dir(th + s0 * Math.PI / 2)[0], c0[1] - R * dir(th + s0 * Math.PI / 2)[1]];
+    const t1 = [c1[0] - R * dir(th + s1 * Math.PI / 2)[0], c1[1] - R * dir(th + s1 * Math.PI / 2)[1]];
+    const sweep = (a, b, side) => { let d = (b - a) * side; d = ((d % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return d; }; // turned angle >= 0
+    const a0 = sweep(h0, th, s0), a1 = sweep(th, h1, s1), L = R * a0 + Math.hypot(t1[0] - t0[0], t1[1] - t0[1]) + R * a1;
+    // the straight must run along th from t0 to t1 (not backwards)
+    if ((t1[0] - t0[0]) * Math.sin(th) + (t1[1] - t0[1]) * Math.cos(th) < -1e-6) continue;
+    if (!best || L < best.L) best = { L, s0, s1, a0, a1, th, t0, t1 };
+  }
+  if (!best) return null;
+  const pts = [], { s0, s1, a0, a1, th, t0, t1 } = best;
+  const arc = (p, h, side, ang) => { for (let u = 1; u * 1 <= R * ang; u++) { const a = u / R, hh = h + side * a, c = ctr(p, h, side), d = dir(hh + side * Math.PI / 2); pts.push([c[0] - R * d[0], c[1] - R * d[1]]); } };
+  arc(p0, h0, s0, a0);
+  const ls = Math.hypot(t1[0] - t0[0], t1[1] - t0[1]); for (let u = 1; u < ls; u++) pts.push([t0[0] + Math.sin(th) * u, t0[1] + Math.cos(th) * u]);
+  arc(t1, th, s1, a1);
+  return pts;
+}
+/** A smooth lead-in (cubic Hermite, 1 m steps) from the guide `len` m before index i0 (never before `lock`) to p1, leaving along the guide and arriving
+ *  along (ux, uz): { ib, lead } (the guide is kept up to ib). */
+function leadIn(out, i0, p1, ux, uz, len, lock) {
+  let ib = i0, acc = 0; while (ib > lock && acc < len) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+  const p0 = out[ib], q0 = out[Math.min(ib + 1, out.length - 1)], tl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]) || 1;
+  const D = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), m0 = [(q0[0] - p0[0]) / tl * D, (q0[1] - p0[1]) / tl * D], m1 = [ux * D, uz * D];
+  const lead = [], n = Math.max(2, Math.round(D));
+  for (let j = 1; j < n; j++) {
+    const t = j / n, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
+    lead.push([h00 * p0[0] + h10 * m0[0] + h01 * p1[0] + h11 * m1[0], h00 * p0[1] + h10 * m0[1] + h01 * p1[1] + h11 * m1[1]]);
+  }
+  return { ib, lead };
+}
+// ---- the three guide lines (map coordinates), each from the hub centre over its rim to its lift gate ----
+// The guide lines are the packs' ridden paths. Through each built LINE kicker the guide runs on the kicker's own axis, from 8 m before its foot to 10 m past
+// the launch point: the ghost rode the kicker, while a path that crosses a wide kicker at an angle (Peak Park's Jump Takeoff 02 Small (2), 14 degrees off
+// its axis) sends a rider who follows it a metre or two off into the kicker's side wall
+function onKickers(name, pts) {
+  const ks = B.KICKERS.filter((k) => k.line === name && k.role === 'line');
+  if (!ks.length) return pts;
+  let out = pts;
+  for (const k of ks) {
+    const r = k.rot * Math.PI / 180, sx = Math.sin(r), sz = Math.cos(r), a = -(k.L + 8), b = 10;
+    const ax = k.c[0] + sx * a, az = k.c[1] + sz * a, bx = k.c[0] + sx * b, bz = k.c[1] + sz * b; // (b: 10 m past the launch, the autopilot's look-ahead, so it does not turn on the ramp)
+    // the guide points nearest the two ends; the stretch between them is replaced by the axis (1 m steps)
+    const near = (x, z) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+    const [i0, d0] = near(ax, az), [i1, d1] = near(bx, bz);
+    if (i1 <= i0 || d0 > 12 || d1 > 8) continue; // (a kicker the guide does not run through is left alone; the run-in may start up to 12 m off it)
+    const axis = []; for (let t = a; t <= b + 1e-9; t += 1) axis.push([k.c[0] + sx * t, k.c[1] + sz * t]);
+    // a run-in met more than 30 degrees off its axis (Maple Acres' volcano, ridden on heading 290 from a lane that comes down north-east) gets the
+    // smooth 35 m lead-in of the rails below; the others (every Peak Park kicker) are joined as before
+    const q0 = out[Math.max(0, i0 - 1)], q1 = out[Math.min(out.length - 1, i0 + 1)], gh = Math.atan2(q1[0] - q0[0], q1[1] - q0[1]);
+    const off = Math.abs(Math.atan2(Math.sin(gh - r), Math.cos(gh - r)));
+    if (off > 30 * Math.PI / 180) {
+      // from the guide 60 m before the run-in (on its own heading there) onto the axis start on the kicker's heading, by arcs of 18 m
+      let ib = i0, acc = 0; while (ib > 1 && acc < 60) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+      const h0 = Math.atan2(out[ib + 1][0] - out[ib][0], out[ib + 1][1] - out[ib][1]);
+      const lead = arcLineArc(out[ib], h0, axis[0], r, 18);
+      if (lead) { out = [...out.slice(0, ib + 1), ...lead, ...axis, ...out.slice(i1 + 1)]; continue; }
+    }
+    out = [...out.slice(0, i0), ...axis, ...out.slice(i1 + 1)];
+  }
+  return out;
+}
+// the same for a line rail ridden in from the snow (not one hopped onto from another line rail's end within 10 m): the guide runs on the rail's own axis from
+// 8 m before its entry to its exit. Maple Acres' top-deck rail (138) runs west along the top of the stair sets, 65 degrees off the fall line the guide comes
+// down: a rider following the guide straight to the entry arrives across it and the air aim takes the donkey rail that starts at the same point instead
+function onRails(name, pts) {
+  // (Maple Acres' 136 runs into 134, one stair rail with a kink: the guide goes on as for 134 alone, along their shared axis)
+  const rs = B.RAILS.filter((q) => q.line === name && !q.alt && q.id !== 'MAPLE-cat136');
+  let out = pts, lock = 0; // (lock: the end of the last axis put in; a later lead-in never reaches back into it)
+  const near = (px, pz) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - pz); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  for (const q of rs) {
+    const P0 = q.pts[0], P1 = q.pts[q.pts.length - 1]; // (rail points are x, z, y)
+    const [e, x] = near(P0[0], P0[1])[0] <= near(P1[0], P1[1])[0] ? [P0, P1] : [P1, P0]; // the entry: the end the guide reaches first
+    if (rs.some((o) => o !== q && [o.pts[0], o.pts[o.pts.length - 1]].some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 10))) continue;
+    const L = Math.hypot(x[0] - e[0], x[1] - e[1]), ux = (x[0] - e[0]) / L, uz = (x[1] - e[1]) / L;
+    const [i0, d0] = near(e[0] - ux * 8, e[1] - uz * 8), [i1, d1] = near(x[0], x[1]);
+    if (i1 <= i0 || i0 < lock || d0 > 12 || d1 > 16) continue; // (the exit may lie up to 16 m off the guide: Maple Acres' C rail 49 bends away from it)
+    const axis = []; for (let t = -8; t <= L + 1e-9; t += 1) axis.push([e[0] + ux * t, e[1] + uz * t]);
+    const q0 = out[Math.max(0, i0 - 1)], q1 = out[Math.min(out.length - 1, i0 + 1)], gh = Math.atan2(q1[0] - q0[0], q1[1] - q0[1]), rh = Math.atan2(ux, uz);
+    let ib, lead;
+    if (Math.abs(Math.atan2(Math.sin(gh - rh), Math.cos(gh - rh))) > 30 * Math.PI / 180) { // a large turn onto the rail (49: 85 degrees): arcs of 15 m from 45 m back
+      ib = i0; let acc = 0; while (ib > Math.max(1, lock) && acc < 45) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+      lead = arcLineArc(out[ib], Math.atan2(out[ib + 1][0] - out[ib][0], out[ib + 1][1] - out[ib][1]), axis[0], rh, 15);
+    }
+    if (!lead) ({ ib, lead } = leadIn(out, i0, axis[0], ux, uz, 35, lock));
+    out = [...out.slice(0, ib + 1), ...lead, ...axis, ...out.slice(i1 + 1)];
+    lock = ib + 1 + lead.length + axis.length;
+  }
+  return out;
+}
+export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, onRails(k, onKickers(k, v.pts.map((p) => [p[0], p[1]])))])) : {};
+// the smoothed deck (SMOOTH above): from the end of 2200's axis (10 m past its lip) the guide leaves WallSlider 625 to its right, down the eased slope,
+// onto 2090's run-in (on 2090's own heading), by a cubic Hermite in place of the old straight run along the wall
+function bend(pts, a, b, ha, hb) {
+  const near = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  const [i0, d0] = near(a), [i1, d1] = near(b);
+  if (i1 <= i0 || d0 > 1.5 || d1 > 1.5) return pts;
+  const D = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(D), mid = [];
+  for (let j = 1; j < n; j++) {
+    const t = j / n, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
+    mid.push([0, 1].map((k) => h00 * a[k] + h10 * 0.8 * D * (k ? Math.cos(ha) : Math.sin(ha)) + h01 * b[k] + h11 * 1.6 * D * (k ? Math.cos(hb) : Math.sin(hb))));
+  }
+  return [...pts.slice(0, i0 + 1), ...mid, ...pts.slice(i1)];
+}
+if (ACTIVE) {
+  const k0 = B.KICKERS.find((k) => k.id === 'PETROV-go2200'), k1 = B.KICKERS.find((k) => k.id === 'PETROV-go2090');
+  if (k0 && k1) {
+    const r0 = k0.rot * DEG, r1 = k1.rot * DEG;
+    LINES.petrov = bend(LINES.petrov, [k0.c[0] + Math.sin(r0) * 10, k0.c[1] + Math.cos(r0) * 10], [k1.c[0] - Math.sin(r1) * (k1.L + 8), k1.c[1] - Math.cos(r1) * (k1.L + 8)], r0, r1);
+  }
+}
+// Maple Acres from Jump Takeoff 02 (147) to the volcano (186): the video rides it lip to lip in 9.2 s (VIDEO_CHECK.md, V4 to V5). The volcano's lip
+// faces west-north-west (290 degrees), so the rider swings east of it and turns back left onto its axis. The guide leaves 147's axis 10 m past its
+// lip and joins the volcano's axis 16 m before its lip, by arcs of 13 m (Dubins' shortest arc-line-arc): 133 m and about 10.5 s for the bots. It
+// replaces the 156 m detour east to x 91 (12.5 s, a 110-degree corner at the foot of the run-in) and keeps west of the butter pads 141 and 142 (the
+// owner's playtest: "no flow"), which the detour was for.
+function volcanoLead(pts) {
+  const k0 = B.KICKERS.find((k) => k.id === 'MAPLE-cat147'), k1 = B.KICKERS.find((k) => k.id === 'MAPLE-cat186');
+  if (!k0 || !k1) return pts;
+  const R = 13, back = 16, r0 = k0.rot * DEG, r1 = k1.rot * DEG;
+  const a = [k0.c[0] + Math.sin(r0) * 10, k0.c[1] + Math.cos(r0) * 10], b = [k1.c[0] - Math.sin(r1) * back, k1.c[1] - Math.cos(r1) * back];
+  const near = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  const [i0, d0] = near(a), [i1, d1] = near([k1.c[0] + Math.sin(r1) * 10, k1.c[1] + Math.cos(r1) * 10]);
+  const lead = arcLineArc(a, r0, b, r1, R);
+  if (!lead || i1 <= i0 || d0 > 3 || d1 > 3) return pts;
+  const axis = []; for (let t = -back; t <= 10; t += 1) axis.push([k1.c[0] + Math.sin(r1) * t, k1.c[1] + Math.cos(r1) * t]);
+  return [...pts.slice(0, i0 + 1), ...lead, ...axis, ...pts.slice(i1 + 1)];
+}
+if (ACTIVE) LINES.maple = volcanoLead(LINES.maple);
+if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
+
+// ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----
+const ZPTS = ACTIVE ? Object.entries(LINES).filter(([k]) => k !== 'main').map(([k, pts]) => [k.toUpperCase(), pts.filter((_, i) => i % 3 === 0)]) : [];
+export function zoneNameOf(px, pz) {
+  if (Math.hypot(px, pz) < 60) return 'HUB';
+  let best = 'OUT', bd = 200 * 200;
+  for (const [z, pts] of ZPTS) for (const p of pts) { const d = (p[0] - px) ** 2 + (p[1] - pz) ** 2; if (d < bd) { bd = d; best = z; } }
+  return best;
+}
+export const ZONES = ['HUB', 'PEAK', 'MAPLE', 'PETROV', 'OUT'].map((name) => ({ name, px: [BOUNDS[0], BOUNDS[2]], pz: [BOUNDS[1], BOUNDS[3]], test: (px, pz) => zoneNameOf(px, pz) === name }));
+export const ZONE_IDENTITY = ZI;
+
+export const KICKERS = B.KICKERS;
+export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], STAIRS = [], BONKS = [], GAPS = [];
+export const RAILS = B.RAILS;
+// the route guidance (guide.js): the hub sign and arches, the painted lanes, the piste markers and the forest that frames each line
+const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
+export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [], KICK_FEEDS: [], FINISH_ARCHES: [] };
+// the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
+export const OBSTACLES = SC ? SC.posts.slice() : [];
+if (ACTIVE) {
+  const post = (id, name, x, z) => { const y = hfAt(x, z); OBSTACLES.push({ id, name, x0: x - 0.12, x1: x + 0.12, z0: z - 0.12, z1: z + 0.12, y0: y - 0.5, y1: y + 5.4 }); };
+  const S0 = GUIDANCE.HUB_SIGN, n = S0.panels.length, half = (n * S0.w) / 2 + 0.3, rx = Math.cos(S0.heading), rz = -Math.sin(S0.heading); // (rx, rz): to the rider's right
+  for (const s of [-1, 1]) post(`TL-SIGN-${s}`, 'Hub sign post', S0.c[0] + rx * half * s, S0.c[1] + rz * half * s);
+  for (const a of GUIDANCE.EXIT_ARCHES) { const ax = Math.cos(a.heading), az = -Math.sin(a.heading); for (const s of [-1, 1]) post(`TL-ARCH-${a.line}-${s}`, `${a.name} arch post`, a.c[0] + ax * a.span / 2 * s, a.c[1] + az * a.span / 2 * s); }
+}
+export const TAG_SPOTS = [], GRAFFITI = [], LINE_TAGS = [], SCENERY_BOXES = [], SCENERY_CABLES = [], PAINT_LINES = [], STAIR_PROPS = [];
+export const PAINT_PATHS = GUIDANCE.PAINT;
+export const GARDEN_DECK = null, GARDEN_LAP_GATE = {}, TOW_RELEASE_AIM = [0, 0], TOWS = [], HOOP = null;
+export const PIPE = { id: 'GP', px0: 0, px1: 0, pz0: 0, pz1: 0 };
+export const SCENERY = { containerWalls: [], carWalls: [], gateContainers: [], towerCranes: [], floodlights: [] };
+export const OBJECTS = [], SPOT_IDS = [];
+export const LANE_WINDOW = [-1e9, 1e9];
+export const SPLIT_SIGNS = [];
+export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCK_BANDS = [], TALL_TREES = [], TREES = [];
+export const FOREST = GUIDANCE.FOREST, ROCKS = GUIDANCE.ROCKS;
+export const POLES = [], GATES = [], FENCES = [], SCENERY_MESHES = [];
+export const LIFT = null;
+export const PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES, FLAGS = B.FLAGS, DECALS = B.DECALS;
+export const MANIFEST = B.MANIFEST;
+
+// ---- free ride: a run ends at its line's finish arch, and the lift gate past it brings the rider back to the hub (PLAN 4.2) ----
+// the finish arch over each line 24 m before its gate (guide.js FINISH_ARCHES): riding through it ends the run and shows the run card
+export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true, zones: GUIDANCE.FINISH_ARCHES.map((a) => ({ x: a.c[0], z: a.c[1], r: a.span / 2 + 1, line: a.line })) };
+// Petrov starts from rest (PLAN 2.3: the pack's simulation from rest at the rim, 1.6 m above and 17 m before the first kicker's lip; the engine's spawn
+// speed, 9.3 m/s real, sent the rider off 2077 at 10.4 against the pack's 5.6). Peak Park and Maple Acres keep the engine's spawn speed
+const START_SPEED = { petrov: 0 };
+const sp = (s) => ({ label: s.label, line: s.line, x: s.x, z: s.z, heading: +rotOf(s.heading_deg).toFixed(4) * DEG, y: hfAt(s.x, s.z), ...(s.line in START_SPEED && s.label !== 'Hub' ? { speed: START_SPEED[s.line] } : {}) });
+export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp).map((s) => (s.label === 'Hub' ? { ...s, x: START.px, z: START.pz, heading: START.heading, y: hfAt(START.px, START.pz) } : s)) : [];
+export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
+export const LIFT_LINES = [];
+export const TREE_ROWS = new Float64Array(0);
+
+export const START_PAD = { id: 'S0', name: 'Hub', px0: -6, px1: 6, pz0: -6, pz1: 6 };
+export const CHECKPOINTS = [];
+export const RESPAWNS = ACTIVE ? makeRespawns(
+  Object.fromEntries(Object.entries(LINES).filter(([k]) => k !== 'main')),
+  [...B.KICKERS.map((k) => k.c), ...B.RAILS.map((r) => [(r.pts[0][0] + r.pts[r.pts.length - 1][0]) / 2, (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2])],
+  B.KICKERS,
+  SPAWNS.map((s) => [s.x, s.z, s.heading]),
+) : [];
+export const GARDEN_RESPAWNS = RESPAWNS;
+export { mapToWorld, worldToMap };
