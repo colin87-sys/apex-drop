@@ -33,6 +33,17 @@ export function cams(L, set) {
     }
     return out;
   }
+  // the run ends: the rider's view over each line's last 70 m into its lift gate, and a high view of the gate
+  if (set === 'finish') {
+    for (const line of ['peak', 'maple', 'petrov']) {
+      const pts = L.LINES[line], S = [0]; for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const at = (d) => { const i = S.findIndex((v) => v >= d); return pts[i < 0 ? pts.length - 1 : i]; };
+      const g = L.LIFT_GATES.find((q) => q.line === line), end = S[S.length - 1];
+      for (const back of [70, 30]) { const e = at(end - back), ye = groundAt(e[0], e[1]), gy = groundAt(g.at[0], g.at[1]); add(`finish_${line}_${back}`, [e[0], ye + 3.2, e[1]], [g.at[0], gy + 2, g.at[1]], 65); }
+      const e = at(end - 25), gy = groundAt(g.at[0], g.at[1]); add(`finish_${line}_high`, [e[0] + (e[0] - g.at[0]) * 0.6, gy + 28, e[1] + (e[1] - g.at[1]) * 0.6], [g.at[0], gy, g.at[1]], 60);
+    }
+    return out;
+  }
   // the detail pass: the rider's view at the points of the source footage frames (maple-lower/video-check) and along Petrov and Peak Park
   if (set === 'dress') {
     for (const line of ['peak', 'maple', 'petrov']) {

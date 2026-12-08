@@ -24,12 +24,13 @@ test('G1: every built part is its own mesh or capsule chain; nothing generic', (
       if (p.role === 'ground' || p.role === 'roof') assert.ok(ids.has(i ? `${r.id}.${i}` : r.id), `${r.id} part ${i} not built`);
     });
     const caps = r.parts.filter((p) => p.role === 'rail');
+    // (a pipe that starts inside its kicker is ridden from 1 m past the lip, build.js trimInKicker: its capsules lie on the whole pipe, ptsFull)
     if (caps.length) {
       const rails = L.RAILS.filter((q) => q.src === r.src && q.line === r.line);
       assert.ok(rails.length, `${r.id}: no rail`);
       for (const c of caps) {
         const a = B.toMap(...c.capsule.a), b = B.toMap(...c.capsule.b);
-        for (const P of [a, b]) assert.ok(rails.some((q) => q.pts.some((p) => Math.hypot(p[0] - P[0], p[1] - P[2], p[2] - P[1]) < mm)), `${r.id}: capsule end ${P.map((v) => v.toFixed(3))} not on its rail`);
+        for (const P of [a, b]) assert.ok(rails.some((q) => (q.ptsFull || q.pts).some((p) => Math.hypot(p[0] - P[0], p[1] - P[2], p[2] - P[1]) < mm)), `${r.id}: capsule end ${P.map((v) => v.toFixed(3))} not on its rail`);
         assert.ok(rails.some((q) => q.rs.includes(c.capsule.r)), `${r.id}: radius`);
       }
     }

@@ -1,7 +1,7 @@
 # THREE LINES detail pass: pack the real scene dressing (tools/threelines/scene_dress.py, per line) for the game: every instance moved by its line's block
 # (threelines_spec.json, the records' block T) into the map frame, its mesh simplified by vertex clustering (CLUSTER m), its colour from the material
 # (a 64-colour palette). Clutter (world size under MIN_SIZE m) and the ridden features' stamps and quarter-pipe take-offs are left out.
-#   python3 tools/threelines/dress_pack.py <dress dir> <threelines_spec.json> <out data dir>
+#   python3 tools/threelines/dress_pack.py <dress dir> <threelines_spec.json> <out data dir> [--extra petrov:<dir>]
 # Output data/dress.b64.txt (deflated binary, base64) and data/dress.meta.js (counts). Render only: nothing here is collided with or ridden.
 import sys, json, re, zlib, base64, struct
 import numpy as np
@@ -38,11 +38,22 @@ def look(c, name, mat):
     r, g, b = colorsys.hsv_to_rgb(h, sat, v)
     return tuple(int(round(x * 15)) for x in (r, g, b))  # (sRGB, 16 levels a channel)
 stats = {}
-for line in ['peak', 'maple', 'petrov']:
-    recs = json.load(open(f'{D}/{line}_dress.json')); Z = np.load(f'{D}/{line}_dress.npz')
+# --extra line:dir: more of a line's dressing from another scene_dress.py run (the Petrov finish: --around its lift gate), its instances not already in
+EXTRA = [a.split(':', 1) for a in sys.argv[sys.argv.index('--extra') + 1].split(',')] if '--extra' in sys.argv else []
+# Petrov's lift (PLAN 4.2: its run ends on the flat after the Garden Stairs, where a lift gate stands; the real Petrov has no lift there): a copy of Maple
+# Acres' real ChairliftStation and its hut, placed as they stand at Maple's lift gate, turned from Maple's gate heading to Petrov's. The gates and their
+# ground heights (heightfield hfAt) are features.real.js LIFT_GATES.
+STATION_NAMES, STATION = ('ChairliftStation', 'ChairliftStation_Hut'), []
+GATE_FROM, GATE_TO = (125.074, -90.6, 466.01, 82.15), (457.56, -112.2, 351.047, 43.82)
+SOURCES = [(l, D) for l in ['peak', 'maple', 'petrov']] + [(l, d) for l, d in EXTRA]
+seen_go = {}
+for line, DD in SOURCES:
+    recs = json.load(open(f'{DD}/{line}_dress.json')); Z = np.load(f'{DD}/{line}_dress.npz')
     n0 = len(recs); kept = 0; tris = 0
+    sg = seen_go.setdefault(line, set())
     for r in recs:
-        if DROP.search(r['name']): continue
+        if DROP.search(r['name']) or (DD != D and r['go'] in sg): continue
+        sg.add(r['go'])
         V, F = Z[r['mesh'] + '/v'].astype(float), Z[r['mesh'] + '/f'].astype(np.int64)
         if not len(F): continue
         M = np.asarray(r['M'], float).reshape(4, 4)
@@ -53,7 +64,7 @@ for line in ['peak', 'maple', 'petrov']:
         subs = r.get('subs') or [len(F)]; cols = r.get('colours') or [r['colour']]; mats = r.get('materials') or [None]
         f0 = 0
         for si, nf in enumerate(subs):
-            key = (line, r['mesh'], si)
+            key = (line, DD, r['mesh'], si)
             if key not in mkey:
                 # cluster in the local frame at CLUSTER m of world size (the instance's largest scale)
                 sc = max(np.linalg.norm(M[:3, :3], axis=0).max(), 1e-6)
@@ -68,6 +79,7 @@ for line in ['peak', 'maple', 'petrov']:
             c = look(cols[min(si, len(cols) - 1)], r['name'], mats[min(si, len(mats) - 1)] or '')
             if c not in palkey: palkey[c] = len(pal); pal.append(c)
             inst.append((mi, palkey[c], Mm[:3, :4].reshape(-1).astype(np.float32)))
+            if line == 'maple' and DD == D and r['name'] in STATION_NAMES: STATION.append((mi, palkey[c], Mm.copy()))
             tris += len(meshes[mi][1])
             # the maple trees are also templates: guide.js plants more of them (in the same three colours) to frame Maple Acres' lane
             tm = re.match(r'Maple_17m (Red|Orange|1)$', r['name'])
@@ -83,7 +95,13 @@ for line in ['peak', 'maple', 'petrov']:
                         used = np.unique(LF); rm = -np.ones(len(LV), np.int64); rm[used] = np.arange(len(used))
                         t.setdefault('lo', []).append([len(meshes), palkey[c]]); meshes.append((LV[used].astype(np.float32), rm[LF].astype(np.uint32)))
         kept += 1
-    stats[line] = dict(source=n0, kept=kept, tris=tris)
+    stats[line if DD == D else line + '+'] = dict(source=n0, kept=kept, tris=tris)
+d = np.radians(GATE_TO[3] - GATE_FROM[3]); cd, sd = np.cos(d), np.sin(d)
+Rot = np.array([[cd, 0, sd, 0], [0, 1, 0, 0], [-sd, 0, cd, 0], [0, 0, 0, 1]])
+Tf = np.eye(4); Tf[:3, 3] = [-GATE_FROM[0], -GATE_FROM[1], -GATE_FROM[2]]
+Tt = np.eye(4); Tt[:3, 3] = GATE_TO[:3]
+for mi, ci, Mm in STATION: inst.append((mi, ci, (Tt @ Rot @ Tf @ Mm)[:3, :4].reshape(-1).astype(np.float32)))
+stats['petrov_lift'] = dict(copies=len(STATION))
 # the binary: header, palette (rgb bytes), meshes (float32 verts, uint16/uint32 faces), instances (uint32 mesh, uint16 colour, 12 float32)
 b = bytearray(struct.pack('<III', len(meshes), len(inst), len(pal)))
 for c in pal: b += bytes(int(v * 17) for v in c)

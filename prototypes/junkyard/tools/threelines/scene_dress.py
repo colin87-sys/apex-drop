@@ -1,7 +1,7 @@
 # THREE LINES detail pass: the real scene dressing beside a line, straight from its scene bundle (UnityPy): every active MeshRenderer within R m of the
 # line's source path whose name is not a ridden feature, an LOD copy, a decal or a collider, with its world 4x4 (the Transform chain), its mesh (local
 # vertices, deduplicated by mesh) and its colour (the material's main texture averaged over opaque pixels, times its colour). Render only.
-#   python3 tools/threelines/scene_dress.py <line> <bundle> <census.json> <R> <out dir> [--exclude-go go,go,...]
+#   python3 tools/threelines/scene_dress.py <line> <bundle> <census.json> <R> <out dir> [--exclude-go go,go,...] [--around x,z,r;...]
 import sys, json, re, os, collections
 import numpy as np, UnityPy
 from UnityPy.helpers.MeshHelper import MeshHandler
@@ -16,6 +16,8 @@ SKIP = re.compile(r'Placer|Paint|Impost|LOD[1-9]|_lod[1-9]|ParkKickFeature|Jump 
                   r'Crater|Hip \d|Roller|Volcano|Spine|Decal|Logo_Decal|HB Mesh|Pastel park - Custom|^Fill|ShortStraightKicker|Kicker|^Cyl$|Collider|colider|'
                   r'^Cube$|^Plane$|BendyPart|LogRail|Wall \d\d - Mesh|Stairs \d\d - |Extra assets - Stairs|^segment$|^p$|ctrl point|Winch|Snow_Stairs|Stair_01|'
                   r'Whl |Caliper|Chairlift_Model|suspension_part|StairSet|Stair ledge|Stair_ledge|Wallride|WallRAIL|WallSlider|RoofRail|Flat pipe|Triple_Pipes|Garden Stairs|Ledge', re.I)
+# --around x,z,r[;x,z,r]: also every instance within r m of these Unity-world points (the Petrov finish: the flat after the line's last rail)
+AROUND = [tuple(float(v) for v in c.split(',')) for c in sys.argv[sys.argv.index('--around') + 1].split(';')] if '--around' in sys.argv else []
 EXTRA = re.compile(sys.argv[sys.argv.index('--also-skip') + 1]) if '--also-skip' in sys.argv else None
 rows = json.load(open(census))
 cand = []
@@ -23,7 +25,7 @@ for r in rows:
     if not r['active'] or 'MeshRenderer' not in r['comps'] or 'MeshFilter' not in r['comps'] or r['go'] in excl: continue
     if SKIP.search(r['name']) or (EXTRA and EXTRA.search(r['name'])): continue
     x, z = r['M'][3], r['M'][11]
-    if np.hypot(P[:, 0] - x, P[:, 2] - z).min() > R: continue
+    if np.hypot(P[:, 0] - x, P[:, 2] - z).min() > R and not any(np.hypot(x - ax, z - az) <= ar for ax, az, ar in AROUND): continue
     cand.append(r)
 print(line, 'candidates', len(cand), flush=True)
 env = UnityPy.load(B)

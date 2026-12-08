@@ -546,7 +546,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   // ---- park v2, step 4: the finish arch and the lift (only a white wipe back to the summit until step 9) ----
   function finishAndLift() {
-    if (!r.run.finished && ((r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) || (FINISH.zone && hyp(r.x - FINISH.zone.x, r.z - FINISH.zone.z) <= FINISH.zone.r))) {
+    if (!r.run.finished && ((r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) || (FINISH.zone && hyp(r.x - FINISH.zone.x, r.z - FINISH.zone.z) <= FINISH.zone.r) || (FINISH.zones && FINISH.zones.some((q) => hyp(r.x - q.x, r.z - q.z) <= q.r)))) {
       r.run.finished = true;
       emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns });
     }

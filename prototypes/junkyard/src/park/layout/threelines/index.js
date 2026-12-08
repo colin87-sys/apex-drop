@@ -249,7 +249,7 @@ export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], ST
 export const RAILS = B.RAILS;
 // the route guidance (guide.js): the hub sign and arches, the painted lanes, the piste markers and the forest that frames each line
 const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
-export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [] };
+export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [], KICK_FEEDS: [], FINISH_ARCHES: [] };
 // the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
 export const OBSTACLES = SC ? SC.posts.slice() : [];
 if (ACTIVE) {
@@ -273,8 +273,9 @@ export const LIFT = null;
 export const PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES, FLAGS = B.FLAGS, DECALS = B.DECALS;
 export const MANIFEST = B.MANIFEST;
 
-// ---- free ride: no finish line; a run ends at a line's lift gate (PLAN 4.2), which brings the rider back to the hub ----
-export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true };
+// ---- free ride: a run ends at its line's finish arch, and the lift gate past it brings the rider back to the hub (PLAN 4.2) ----
+// the finish arch over each line 24 m before its gate (guide.js FINISH_ARCHES): riding through it ends the run and shows the run card
+export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true, zones: GUIDANCE.FINISH_ARCHES.map((a) => ({ x: a.c[0], z: a.c[1], r: a.span / 2 + 1, line: a.line })) };
 // Petrov starts from rest (PLAN 2.3: the pack's simulation from rest at the rim, 1.6 m above and 17 m before the first kicker's lip; the engine's spawn
 // speed, 9.3 m/s real, sent the rider off 2077 at 10.4 against the pack's 5.6). Peak Park and Maple Acres keep the engine's spawn speed
 const START_SPEED = { petrov: 0 };

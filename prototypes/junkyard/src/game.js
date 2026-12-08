@@ -66,6 +66,7 @@ import { createSpawnMap } from './ui/spawnMap.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
+const { GUIDANCE: TL_GUIDE } = MAP_ID === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -412,6 +413,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
     if (game.sledPress) { game.sledPress = false; if (game.playing) input.sled = true; } // S3: the HUD button
     rider.step(dt, input);
+    // Three Lines, kick to rail: on the run-in of a kicker that throws onto a pipe too high to reach from the snow, say so (once per approach)
+    if (TL_GUIDE && game.playing && rider.mode === 'RIDE') {
+      let on = null;
+      for (const f of TL_GUIDE.KICK_FEEDS) {
+        const dx = rider.x - f.c[0], dz = rider.z - f.c[1], al = dx * f.u[0] + dz * f.u[1];
+        if (al > -f.L - 14 && al < -2 && Math.abs(dx * f.u[1] - dz * f.u[0]) < 2.5 && Math.cos(rider.heading - Math.atan2(f.u[0], f.u[1])) > 0.8) { on = f; break; }
+      }
+      if (on && game.kickFeed !== on.kicker) hud.hint('POP AT THE LIP FOR THE PIPE', 1800);
+      game.kickFeed = on ? on.kicker : null;
+    }
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
     // (feel plan 3.3: where the drawn rider is, so the idle arcs cut an S)
     if (tracks) {
@@ -631,7 +642,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         game.lineName = next;
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
-      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard() });
+      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard(), ...(TL_GUIDE ? { tip: 'RIDE ON INTO THE LIFT FOR THE TOP' } : {}) });
       if ((e.type === 'respawn' && e.reason === 'restart') || e.type === 'lift') { runTags.clear(); tagQueue.length = 0; if (tags) tags.resetLines(); }
       if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
