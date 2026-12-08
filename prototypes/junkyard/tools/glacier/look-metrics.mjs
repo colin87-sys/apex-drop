@@ -23,7 +23,7 @@ const shots = arg('shots'), out = arg('out'), real = arg('real', '/mnt/project-f
 if (!out || (!shots && !arg('files'))) { console.error('usage: look-metrics.mjs --shots dir --out dir [--real dir]'); process.exit(2); }
 fs.mkdirSync(out, { recursive: true });
 
-const ours = arg('files') ? arg('files').split(',') : fs.readdirSync(shots).filter((f) => /^G.*\.png$/.test(f)).sort().map((f) => path.join(shots, f));
+const ours = arg('files') ? arg('files').split(',') : fs.readdirSync(shots).filter((f) => /^[GI].*\.png$/.test(f)).sort().map((f) => path.join(shots, f));
 const reals = ['real_a.png', 'real_b.png', 'real_c.png'].map((f) => path.join(real, f)).filter((f) => fs.existsSync(f));
 const b64 = (f) => fs.readFileSync(f).toString('base64');
 
@@ -75,9 +75,9 @@ const med = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length 
 const KEYS = ['meanLum', 'dark', 'p5', 'edgeTop40', 'plainSky', 'meanSat'];
 const pick = (re) => Object.entries(result.files).filter(([k]) => re.test(k)).map(([, v]) => v);
 const summary = (rows) => Object.fromEntries(KEYS.map((k) => [k, rows.length ? +med(rows.map((r) => r[k])).toFixed(4) : null]));
-result.medianG1toG6Landscape = summary(pick(/^G[1-6]-.*landscape/));
-result.medianPlainSkyG1G2G4 = +(med(pick(/^G[124]-.*landscape/).map((r) => r.plainSky)) ?? 0).toFixed(4);
-result.medianG1toG6Portrait = summary(pick(/^G[1-6]-.*portrait/));
+result.medianG1toG6Landscape = summary(pick(/^[GI][1-6]-.*landscape/));
+result.medianPlainSkyG1G2G4 = +(med(pick(/^[GI][124]-.*landscape/).map((r) => r.plainSky)) ?? 0).toFixed(4);
+result.medianG1toG6Portrait = summary(pick(/^[GI][1-6]-.*portrait/));
 result.realMean = summary(Object.values(result.real));
 result.realClipMedian = summary(Object.values(result.realClip));
 const TARGETS = { // PLAN.md section 3

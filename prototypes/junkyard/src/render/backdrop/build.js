@@ -28,7 +28,7 @@ export function buildBackdrop({ tier = 'medium' } = {}) {
   const B = createBackdrop({ groundAt, rect: tileRect(), comp });
   // the sun in park axes (pz = -world z): see shaderLib.sunDirection
   const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH;
-  const { layers } = buildBackdropMesh(B, { sun: [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], colours: { snowSun: PALETTE.snowSun, snowAway: PALETTE.snowAway, snowShadow: PALETTE.snowShadow, rock: PALETTE.mountainRock, ...(LOOK?.backdrop || {}) } });
+  const { layers } = buildBackdropMesh(B, { sun: [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], colours: { snowSun: PALETTE.snowSun, snowAway: PALETTE.snowAway, snowShadow: PALETTE.snowShadow, rock: PALETTE.mountainRock, ...Object.fromEntries(Object.entries(LOOK?.backdrop || {}).filter(([, v]) => typeof v === 'string')) } }); // (only the colour keys: the rest is composition)
   const mat = new THREE.ShaderMaterial({
     name: 'Backdrop', vertexColors: true, side: THREE.DoubleSide, fog: false,
     uniforms: withShared(),

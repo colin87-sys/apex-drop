@@ -44,10 +44,32 @@ const GLACIER_LOOK = {
   // (two scales, m, as a tilt of the shading normal, gone by `fade` m; off on tier low); built features mixed `packMix` toward ice blue; sparkle fades out by `sparkleFade` m (medium, high)
   snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.4, tiltSmall: 0.22, fade: 120 }, pack: '#B7D7EC', packMix: 0.12, sparkleFade: 60 },
 };
-// per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has none.
-// `?look=v1` puts the glacier back to the old look whole (for comparison stills).
+/** 540 INDY's look (the 540 Indy visual pass): the real course sits in the same mountains as the Glacier, under the same sky and sun, so it takes the
+ *  Glacier's look whole; only the backdrop's composition is moved to this course's tiles (its valley opens past the finish, its town further out). */
+const INDY_LOOK = {
+  ...GLACIER_LOOK,
+  // round 3: against the real frames the sky was a grey overcast dome; the clip's is a clear blue top with white banks low on the horizon,
+  // and its far peaks are crisp white. A bluer top, fewer cloud masses, and less haze on the far ranges.
+  palette: { ...GLACIER_LOOK.palette, skyTop: '#4F78C4', skyMid: '#7E98D0', skyHorizon: '#BAC4E4', haze: '#BAC4E4', cloudShade: '#C6CDE6' }, // round 4: the banks' shaded side near white, as in the clip
+  sky: { ...GLACIER_LOOK.sky, mass: 0.3, cirrus: 0.1 },
+  // round 5: the far ranges stayed grey because the haze itself was grey-lavender; the clip's air near the horizon is a pale, almost white blue
+  haze: { ...GLACIER_LOOK.haze, len: 7000, max: 0.8, col: '#BAC4E4', sunCol: '#E6E8F4' },
+  // the course is built snow from the start to past the finish: its 44 to 50 degree landings are not rock (the valley walls either side still are)
+  // round 2: the course's walls are bare scree and cliff above the tree line (no trees in the real course), so the rock is a step darker than the glacier's
+  rock: { colour: '#4C4F60', shade: '#2C3145', slope: GLACIER_LOOK.rock.slope, clear: { x: 4, half: 70, pz0: -80, pz1: 900 } },
+  backdrop: {
+    // round 4: the real far peaks read as white snow cut by dark rock even with the sun ahead; ours were grey lumps (their faces toward the camera are the away
+    // faces). Lighter away and shade snow, dark rock, so the contrast is in the rock, not in grey snow.
+    ...GLACIER_LOOK.backdrop, rock: '#1F2230', snowAway: '#B4BEE0', snowShadow: '#8394C6',
+    valley: { startZ: 1500, floorDrop: 260, dropOver: 2400, bendZ: 2000, bend: 0.00012 },
+    town: { z: 4000, r: 430, dx: 0, lake: { dx: 330, dz: 120, r: 190 } },
+    lifts: [{ a: [1500, 1700], b: [1700, 700], n: 9 }, { a: [-1450, 1900], b: [-1650, 900], n: 8 }],
+  },
+};
+// per-map profiles: Frozen Wood keeps the old glacier look (a frozen copy); map 1 has none.
+// `?look=v1` puts the glacier and 540 INDY back to the old look whole (for comparison stills).
 const wantV1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'v1';
-const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, indy540: { ...REAL_LOOK_V1 }, frozenwood: { ...REAL_LOOK_V1 } };
+const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, indy540: wantV1 ? { ...REAL_LOOK_V1 } : INDY_LOOK, frozenwood: { ...REAL_LOOK_V1 } };
 export const LOOK = PROFILES[MAP_ID] || null;
 if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); if (LOOK.camera) Object.assign(CAMERA, LOOK.camera); }
 
@@ -58,5 +80,7 @@ export function rockUniforms() {
     uRock: { value: new THREE.Color(r ? r.colour : '#000000') },
     uRockShade: { value: new THREE.Color(r ? r.shade : '#000000') },
     uRockSlope: { value: new THREE.Vector2(...(r ? r.slope : [2, 3])) },
+    // a built course where no rock shows however steep the snow (540 INDY's landings): world x centre, half width, world z from, to (m); half width < 0 = off
+    uRockClear: { value: new THREE.Vector4(...(r?.clear ? [r.clear.x, r.clear.half, -r.clear.pz1, -r.clear.pz0] : [0, -1, 0, 0])) },
   };
 }
