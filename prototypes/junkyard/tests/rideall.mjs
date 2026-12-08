@@ -66,7 +66,7 @@ const spineSamples = () => (SPINE ||= trace('spurRight'));
 // features' starts do not move onto them
 let ROUTES = null;
 // (feel pass Y: and the Yard kicker lines' own lines, layout/yardlines.js: their kickers are ridden from those lines)
-const ROUTE_LINES = ['glade', 'gut', 'blockWest', 'forkWest', 'courtsWest', 'troughLeft', 'lugeEast'];
+const ROUTE_LINES = ['glade', 'gut', 'blockWest', 'forkWest', 'courtsWest', 'troughLeft', 'lugeEast', 'sidings', 'frameGap', 'yardCross'];
 const routeSamples = () => (ROUTES ||= ROUTE_LINES.flatMap(trace));
 export const samples = () => (SAMPLES ||= [...LINES_SAMPLED.flatMap(trace), ...['gardenCentre', 'gardenLeft', 'gardenRight'].flatMap(traceGarden)]);
 

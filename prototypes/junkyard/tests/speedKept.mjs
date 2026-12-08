@@ -91,7 +91,8 @@ export function railKeepTests({ minPark }) {
     for (const q of RAILS_Q) {
       const o = centred(q, { leave: true });
       if (o.got !== q.id || o.vOut === undefined) continue;
-      if (q.rail.street) { street++; if (o.vOut < o.vIn - 1e-6) streetLoss++; continue; }
+      if (q.rail.street || q.rail.keep === false) { street++; // (keep: false, the Siding rail YGR1, opts out of the give-back like a street rail)
+        if (o.vOut < o.vIn - 1e-6) streetLoss++; continue; }
       park++;
       if (o.vOut < o.vIn - 1e-6) bad.push(`${q.id}: ${o.vIn.toFixed(2)} -> ${o.vOut.toFixed(2)} (${o.how})`);
     }
