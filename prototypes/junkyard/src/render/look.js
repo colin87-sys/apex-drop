@@ -13,7 +13,7 @@ const GLACIER_LOOK = {
     skyTop: '#2C62B5', skyMid: '#4A84CC', skyHorizon: '#B9D3EE', haze: '#C8D8EC', sun: '#FFE7C2',
     mountainRock: '#464E63', firGreen: '#5A7A80', // frost: pale blue-green firs
   },
-  light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: 48 * DEG, SUN_COLOUR: '#FFE7C2', FOG_DENSITY: 0.0009 },
+  light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: 48 * DEG, SUN_COLOUR: '#FFE7C2', FOG_DENSITY: 0.0011 },
   rock: { colour: '#7A7468', shade: '#4A4C5C', slope: [0.27, 0.42] }, // 1 - n.y: from 43 degrees (a trace) to 54 degrees (all rock): the real heightmap slope
 };
 // Three Lines (Maple Acres, Peak Park, Petrov): matched to the official Shredders screenshots (Steam store, 23 shots) and the BWLZ Maple Acres run.
@@ -21,12 +21,13 @@ const GLACIER_LOOK = {
 // the sky a deep blue at the top going to a pale haze at the horizon; the firs a dark green; the sun higher and warm; corduroy barely there.
 const THREELINES_LOOK = {
   palette: {
-    snowSun: '#F4F3F8', snowAway: '#CBD1E6', snowShadow: '#A7AFCB', track: '#DDE3F2',
-    skyTop: '#2558A8', skyMid: '#5288D0', skyHorizon: '#DCE7F5', haze: '#E4EAF4', sun: '#FFF3DC',
+    snowSun: '#EEF1FA', snowAway: '#AEC0E4', snowShadow: '#7F98CF', track: '#DDE3F2',
+    skyTop: '#3F7AD6', skyMid: '#7AA7E4', skyHorizon: '#DFE8F6', haze: '#C8D8F0', sun: '#FFF3DC',
     mountainRock: '#6B7088', firGreen: '#3D5C4E', cloudShade: '#C9D2EA',
   },
-  light: { SUN_ELEVATION: 34 * DEG, SUN_AZIMUTH: 40 * DEG, SUN_COLOUR: '#FFF1DC', FOG_DENSITY: 0.0007, GROOM_CONTRAST: 0.025 },
-  rock: { colour: '#A29C92', shade: '#767888', slope: [0.27, 0.42] }, // the Steam shots' cliffs: a warm mid grey, lit, never near black
+  light: { SUN_ELEVATION: 34 * DEG, SUN_AZIMUTH: 40 * DEG, SUN_COLOUR: '#FFF1DC', FOG_DENSITY: 0.0011, GROOM_CONTRAST: 0.025 },
+  mountains: { peak: 1.5, base: 1.4, haze: 0.15, cols: 0.6 }, // Peak visual pass round 1: taller, more jagged ranges behind Peak Park
+  rock: { colour: '#7E879A', shade: '#5E677A', slope: [0.42, 0.5] }, // Peak visual pass round 1: the Steam shots' rock is a blue grey, showing only on near-vertical faces
 };
 // per-map profiles: 540 INDY starts as a copy of the Glacier's (a snow course on a real mountain); map 1 has none
 const PROFILES = { glacier: GLACIER_LOOK, indy540: { ...GLACIER_LOOK }, frozenwood: { ...GLACIER_LOOK }, threelines: THREELINES_LOOK };
