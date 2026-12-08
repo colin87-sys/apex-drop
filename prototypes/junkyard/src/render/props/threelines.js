@@ -60,16 +60,18 @@ export function buildThreeLinesProps() {
   // guide.js's maples: the dressing's tree templates (bark and leaves) at each spot, turned and scaled (a Unity-frame 3x4, as the dressing's own)
   // guide.js's maples: a low-poly maple (a trunk and three crown clumps, about 70 triangles) in the bark and leaf colours of the game's own Maple_17m
   // of that colour (the dressing's templates); the real trees beside the line keep their real meshes
-  const clump = new THREE.IcosahedronGeometry(1, 0);
+  // crowns as the screenshots show them: wide, round and full (five clumps on a short trunk), the top clumps lit a shade lighter than the lower ones
+  const clump = new THREE.IcosahedronGeometry(1, 1);
+  const lighter = (h, k) => { const c = new THREE.Color(h); c.lerp(new THREE.Color('#FFF2C0'), k); return '#' + c.getHexString(); };
   for (const t of G.MAPLES) {
     const T = DRESS_META.templates[t.kind]; if (!T) continue;
     const bark = hex(D.palette[T.parts[0][1]]), leaf = hex(D.palette[T.parts[T.parts.length - 1][1]]);
     const H = 15 * t.scale, y = snowAt(t.px, t.pz), pb = pick(t.px, t.pz);
-    pb.rod(V(t.px, y - 0.3, t.pz), V(t.px, y + H * 0.55, t.pz), 0.18 * t.scale + 0.1, m2(bark), 5, 0.08);
-    for (const [ox, oy, oz, r] of [[0, 0.62, 0, 0.3], [0.17, 0.5, 0.1, 0.22], [-0.14, 0.52, -0.12, 0.23]]) {
+    pb.rod(V(t.px, y - 0.3, t.pz), V(t.px, y + H * 0.5, t.pz), 0.16 * t.scale + 0.1, m2(bark), 5, 0.08);
+    for (const [ox, oy, oz, r, lit] of [[0, 0.68, 0, 0.27, 0.18], [0.2, 0.52, 0.08, 0.22, 0], [-0.17, 0.55, -0.12, 0.22, 0], [0.04, 0.5, -0.22, 0.2, 0], [-0.06, 0.48, 0.2, 0.2, 0.08]]) {
       const a = t.rot, X = t.px + (ox * Math.cos(a) - oz * Math.sin(a)) * H, Z = t.pz + (ox * Math.sin(a) + oz * Math.cos(a)) * H;
       const g = clump.clone(); g.scale(r * H, r * H * 0.85, r * H); g.rotateY(a); g.translate(X, y + oy * H, -Z);
-      pb.add(g, m2(leaf));
+      pb.add(g, m2(lit ? lighter(leaf, lit) : leaf));
     }
   }
   for (const it of D.inst) {

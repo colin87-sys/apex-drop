@@ -30,7 +30,7 @@ def look(c, name, mat):
     txt = f'{mat} {name}'.lower()
     leaf = 'leaf' in mat.lower()
     if leaf:  # the maples (Maple_17m Red / Orange / 1): autumn reds, oranges and yellows, as in the footage
-        h, sat, v = (0.01, 0.82, 0.78) if 'red' in name.lower() else (0.075, 0.85, 0.92) if 'orange' in name.lower() else (0.11, 0.8, 0.95)
+        h, sat, v = (0.028, 0.8, 0.84) if 'red' in name.lower() else (0.075, 0.82, 0.95) if 'orange' in name.lower() else (0.12, 0.76, 0.97)  # sampled from the Steam shots: gold first
     else:
         for word, hue in TINT:
             if word in txt and sat < 0.35: h, sat = hue, 0.45; break

@@ -135,7 +135,7 @@ export function makeGuidance(L) {
           if (!(sl < 42)) continue;
           if (tooClose(k === 'maple' ? MAPLES : FOREST, px, pz, k === 'maple' ? 6 : 3.2)) continue;
           // Maple Acres' stands are its own autumn maples (the game's Maple_17m, drawn from the dressing's templates: render/props/threelines.js)
-          if (k === 'maple') MAPLES.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: ['maple_red', 'maple_orange', 'maple_yellow'][Math.floor(r() * 3)], scale: +(0.55 + r() * 0.6).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3) });
+          if (k === 'maple') MAPLES.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: ((q) => q < 0.5 ? 'maple_yellow' : q < 0.85 ? 'maple_orange' : 'maple_red')(r()), scale: +(0.55 + r() * 0.6).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3) });
           else FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.8 + r() * 0.9).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'TL-FRAME', solid: false, approx: true });
         }
       }
