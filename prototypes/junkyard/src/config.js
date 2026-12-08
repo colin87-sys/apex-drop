@@ -1721,3 +1721,16 @@ export const SLED = {
 // reason codes of `r.sled.reason` (0 = ready)
 export const SLED_WHY = { READY: 0, MODE: 1, FAST: 2, STEEP: 3, CLOSE: 4, COOLDOWN: 5, EDGE: 6, BUSY: 7 };
 export const SLED_WHY_TEXT = ['', '', 'TOO FAST', 'TOO STEEP', 'TOO CLOSE', 'WAIT', 'TOO NEAR THE EDGE', ''];
+
+/**
+ * Rails 2 (?rails=2, plan "Rail spin-on and rail tricks"): every rail the air commits to is a promised lock, and the stance comes from the flight.
+ * Off by default: nothing changes until the phone check passes. Maps override COMMIT with PARAMS.play.railCommit.
+ */
+export const RAILS2 = {
+  ON: false,
+  COMMIT: 1.5, // m: a rail the predicted path passes within this is the air's target, and the lock on it is promised (today 0.5 m, 0.8 m on a hop)
+  LOCK_ABOVE: 0.55, LOCK_BELOW: 0.7, // m: the lock window's height for a committed rail
+  SPEED_KEEP: 0.7, // the speed along the rail is never under this share of the arrival speed
+  MIN_LEFT: 0.5, // m of rail needed ahead of the lock point
+};
+export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }
