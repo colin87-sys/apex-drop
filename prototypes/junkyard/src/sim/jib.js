@@ -233,7 +233,7 @@ export function createJib(emit = () => {}) {
     j.rail = null;
     let top = g.stance, best = -1;
     for (const [st, t] of Object.entries(g.held)) if (t > best + 1e-9) { best = t; top = st; }
-    const sum = { stance: top, name: g.wall ? (g.redirect ? 'WALLRIDE REDIRECT' : 'WALLRIDE') : STANCE_NAMES[top], held: { ...g.held }, counted: [...g.counted], switchUps: g.switchUps, on: g.on, wall: g.wall, redirect: g.redirect, time: g.t, last: g.stance, lean: g.lean, pivoting: !!g.pivot };
+    const sum = { yaw: g.rails2 ? g.yaw : null, stance: top, name: g.wall ? (g.redirect ? 'WALLRIDE REDIRECT' : 'WALLRIDE') : STANCE_NAMES[top], held: { ...g.held }, counted: [...g.counted], switchUps: g.switchUps, on: g.on, wall: g.wall, redirect: g.redirect, time: g.t, last: g.stance, lean: g.lean, pivoting: !!g.pivot };
     sum.multiplier = railMultiplier(sum);
     sum.points = railPoints(sum);
     return sum;

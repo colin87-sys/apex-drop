@@ -593,6 +593,21 @@ export function createTricks(r, emit) {
       emit({ type: 'quarter-turn', dir: sign < 0 ? 'left' : 'right', goal: st.qGoal });
       return st.qGoal;
     },
+    /**
+     * Rails 2, leaving a rail: the board starts the air at `rel` (radians off facing along the travel, -90 to +90 degrees) and turns to a square landing: back to 0 with no swipe,
+     * with a swipe (`sign`) to the first half turn in that direction (90 or 180 degrees). A late swipe up to 0.1 s after the take-off calls this again (exitSpin).
+     */
+    exitYaw(rel, sign = 0) {
+      st.yaw = rel; st.exitRel = rel; st.qGoal = rel; // (the goal is set just below)
+      api.exitSpin(sign);
+    },
+    exitSpin(sign) {
+      const rel = st.exitRel || 0;
+      st.qGoal = !sign ? 0 : sign > 0 ? (rel < -1e-3 ? 0 : PI) : (rel > 1e-3 ? 0 : -PI);
+      if (sign) emit({ type: 'rail-out', dir: sign < 0 ? 'left' : 'right', degrees: Math.round(Math.abs(st.qGoal - rel) * 180 / PI) });
+    },
+    /** More half turns in an exit air (a swipe in the air adds a half turn so the board still lands square). */
+    exitMore(sign) { if (st.qGoal === null || st.qGoal === undefined) st.qGoal = st.yaw; st.qGoal += sign * PI; return st.qGoal; },
     /** The quarters still to turn (radians, signed), 0 when none. */
     quarterLeft() { return st.qGoal === null || st.qGoal === undefined ? 0 : st.qGoal - st.yaw; },
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {

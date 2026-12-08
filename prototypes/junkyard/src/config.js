@@ -1734,6 +1734,7 @@ export const RAILS2 = {
   MIN_LEFT: 0.5, // m of rail needed ahead of the lock point
   TURN_TIME: 0.18, // s a quarter turn on the rail takes (the 180 switch-up is two of them in 0.36 s)
   TURN_ACCEL: 120, // rad/s2: how fast the turn speeds up and stops, so chained and reversed turns keep a continuous speed
+  LATE_OUT: 0.1, // s after the rail ends in which a side swipe still counts as the spin out
   TURNS_COUNTED: 2, // turns that count toward the rail multiplier on one rail
 };
 export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }

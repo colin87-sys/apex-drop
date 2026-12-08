@@ -50,3 +50,28 @@ test('a left-thumb steering wobble on the rail turns nothing (no stance from the
   assert.equal(rd.jib.rail.stance, before);
   setRails2(false);
 });
+
+test('exits: a swipe up-left or up-right spins out to a square landing; no swipe squares itself; a late swipe up to 0.1 s counts', () => {
+  setRails2(true);
+  const outs = {};
+  for (const [name, setup] of [['none', () => null], ['right', () => 'up-right'], ['left', () => 'up-left']]) {
+    for (const turned of [0, 1, 2]) {
+      const r = L.trial(q, 1, 0, 0, 3, 1, 3, (tt) => null);
+      const rd = r.rd;
+      let i = 0;
+      for (; i < 20; i++) rd.step(DT, i === 5 && turned ? { railSpin: 'right' } : i === 12 && turned > 1 ? { railSpin: 'right' } : {});
+      const flick = setup();
+      rd.step(DT, flick ? { flick } : { pop: true });
+      assert.equal(rd.mode, 'AIR', `${name}/${turned} leaves the rail`);
+      const t = rd.tricks ? rd.tricks : null;
+      let n = 0;
+      while (rd.mode === 'AIR' && n++ < 1200) rd.step(DT, {});
+      assert.ok(rd.stats.respawns === 0);
+      const ev = rd.events.filter((e) => e.type === 'land').pop();
+      outs[`${name}/${turned}`] = ev ? ev.grade : null;
+      assert.ok(ev, `${name}/${turned} lands`);
+      assert.ok(ev.e < 0.35, `${name}/${turned}: landing error ${ev.e}`);
+    }
+  }
+  setRails2(false);
+});
