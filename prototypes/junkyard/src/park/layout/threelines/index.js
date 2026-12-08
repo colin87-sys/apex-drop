@@ -22,6 +22,8 @@ const B = ACTIVE ? build() : EMPTY;
 export const BUILT = B;
 export const VISUALS = B.VISUALS;
 export const PARAMS = {
+  // a solid's sides are walls when its foot is on the snow under it (park/colliders.js): the scenes' buildings are ridden on top and bounced off at the side
+  wallFootOnSnow: true,
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: PLAY,
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
