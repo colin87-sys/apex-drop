@@ -48,7 +48,7 @@ const samples = () => (SAMPLES ||= ['main', 'yard', 'courts', 'forkLeft', 'block
 // round 2 N4: a feature on the Glade or the Gut is left for from its own line; their samples are a set of their own
 // so the other alternatives' starts do not move
 let ROUTE_SAMPLES = null;
-const ROUTE_LINES = ['glade', 'gut'];
+const ROUTE_LINES = ['glade', 'gut', 'sidings', 'frameGap', 'yardCross'];
 const routeSamplesFor = (f) => {
   const ref = f.c || (f.pts && f.pts[0]) || f.at || (f.lipPx !== undefined ? [f.lipPx, (f.pz0 + f.pz1) / 2] : null);
   const on = ref && ROUTE_LINES.filter((n) => L.LINES[n].some((p) => Math.hypot(p[0] - ref[0], p[1] - ref[1]) < 3));

@@ -19,7 +19,7 @@ function airRider(x, y, z, h, v, vy) {
 }
 
 /** One trial: lands 'off' m beside rail q's point at arc s, travelling at `ang` to its direction (ds -1: the other way along it). Returns null if the flight meets snow first. */
-export function trial(q, s, ang, off, v, ds = 1, H = 1.2) {
+export function trial(q, s, ang, off, v, ds = 1, H = 1.2, script = null) {
   const a = railAt(q, s, {}), th = Math.hypot(a.tx, a.tz) || 1;
   const h0 = Math.atan2(a.tx * ds, a.tz * ds), h = h0 + ang * DEG, sx = Math.sin(h), sz = Math.cos(h);
   const nx = a.tz / th, nz = -a.tx / th; // horizontal normal to the rail
@@ -31,13 +31,13 @@ export function trial(q, s, ang, off, v, ds = 1, H = 1.2) {
   let first = null, at = null, tt = 0, inWin = false;
   const nn = { s: 0, d: 0, y: 0 };
   while (tt < tf + 1.5 && rd.stats.respawns === 0) {
-    rd.step(DT, {}); tt += DT;
+    rd.step(DT, (script && script(tt, rd)) || {}); tt += DT;
     if (tt < 0.02 && rd.vy > 0) return null; // (the start was inside the snow's reach and threw the rider up: not the flight this trial means)
     if (!inWin) { const n = nearestOnRail(q, rd.x, rd.z, nn); const dy = rd.y - n.y; if (n.d <= 1.45 && dy >= -0.6 && dy <= 0.5 && rd.vy <= 0) inWin = true; } // (falling through the window: a rider thrown up by the snow at the start is not a lock test)
     if (rd.mode === MODE.GRIND) { first = rd.grind.q?.id || rd.grind.kind; at = { x: rd.x, z: rd.z, speed: rd.speed }; break; }
     if (rd.mode === MODE.RIDE) break;
   }
-  return { first, want: q.id, at, inWin, hs: Math.hypot(rd.vx, rd.vz), t: tt };
+  return { first, want: q.id, at, inWin, stance: rd.jib?.rail?.stance || null, entry: rd.events.find((e) => e.type === 'rail-entry') || null, rd, hs: Math.hypot(rd.vx, rd.vz), t: tt };
 }
 
 export const QUICK = { angles: [-90, -45, 0, 45, 90], offs: [0, 1.4, -1.4], speeds: [6, 16], dirs: [1, -1] };

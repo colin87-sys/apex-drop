@@ -75,7 +75,7 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
     // play assist (choose): of the rails inside the window the best fit locks (lateral offset, heading error, height, the aimed one first), not the first in the list
-    if (!PCH && !NEAREST) return { q, s: n.s, dir };
+    if (!PCH && !NEAREST) { const sc = n.d + 0.5 * Math.abs(dy) - (isT ? 0.8 : 0); if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; } continue; } // map 1 (rail lock rule): the nearest wins
     // (nearest: the 3-D distance in 0.05 m steps, so at a crossing, where the distances tie, the rail the heading matches better wins)
     const sc = PCH ? lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT) : Math.floor(hyp(n.d, dy) / 0.05) * 0.05 + 0.04 * Math.acos(Math.min(1, Math.abs(c))) / 1.5708;
     if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; }
