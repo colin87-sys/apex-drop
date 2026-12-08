@@ -236,3 +236,27 @@ test('PR5 forks: no option below the reach threshold gets a branch; a fork sign 
     assert.equal(f.sign.panels.length, f.options.length + 1);
   }
 });
+
+// PR 6: the off-trail pointer (pure logic; only points, never steers)
+const { createPointer } = await import('../src/park/trail/pointer.js');
+test('PR6 pointer: shows after 1.5 s more than 20 m off the trail, never in the air, never near the hub, goes when back', () => {
+  const g = T.graph.lines.maple, mid = Math.floor(g.R.n / 2), x0 = g.R.x[mid], z0 = g.R.z[mid];
+  const run = (rider, secs, p) => { for (let t = 0; t < secs * 60; t++) p.update(1 / 60, rider); return p.state; };
+  let p = createPointer(T);
+  assert.equal(run({ x: x0, z: z0, mode: 'RIDE' }, 5, p).show, false, 'on the trail: hidden');
+  p = createPointer(T);
+  assert.equal(run({ x: x0 + 90, z: z0, mode: 'RIDE' }, 1, p).show, false, 'not yet: 1 s');
+  const s = run({ x: x0 + 90, z: z0, mode: 'RIDE' }, 1, p);
+  assert.equal(s.show, true, '2 s off: shown');
+  assert.ok(s.toNext > 0 && Number.isFinite(s.bearing) && s.hex.startsWith('#'));
+  assert.equal(run({ x: x0 + 90, z: z0, mode: 'AIR' }, 2, p).show, false, 'in the air: hidden');
+  p = createPointer(T);
+  assert.equal(run({ x: g.R.x[0] + 30, z: g.R.z[0], mode: 'RIDE' }, 4, p).show, false, 'hub: hidden');
+  p = createPointer(T);
+  run({ x: x0 + 90, z: z0, mode: 'RIDE' }, 3, p);
+  assert.equal(run({ x: x0, z: z0, mode: 'RIDE' }, 1, p).show, false, 'back on the trail: hidden');
+});
+test('PR6 pointer: reads nothing it could write (no rider field is assigned)', () => {
+  const rider = Object.freeze({ x: 0, z: 0, mode: 'RIDE' });
+  assert.doesNotThrow(() => createPointer(T).update(1, rider));
+});
