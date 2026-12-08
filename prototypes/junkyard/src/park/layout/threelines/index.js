@@ -39,6 +39,7 @@ export const PARAMS = {
   // tops out near 13 m/s on 10 degrees, so the Peak Park line ran 5 to 10 m/s under the pack between jumps. floor: only a push from a near stop (a flat
   // hub start, Petrov's flat finish), 3 m/s real, not the engine's 9.8. This map only
   ground: { g: GRAVITY.OURS, mu: 0.012, k: 0.004786, edge: 4, floor: 3 * ADAPT.SPEED_FACTOR },
+  railLaw: { g: GRAVITY.OURS, mu: 0.04, k: 0.004786 }, // Shredders' rail: mu 0.04 (the pack's method; wood rides like metal, PLAN 7.6), the ground's v^2 drag
   meshRoofs: true, roofStep: 1.0,
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
   railNearest: true,
@@ -100,7 +101,36 @@ function onKickers(name, pts) {
   }
   return out;
 }
-export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, onKickers(k, v.pts.map((p) => [p[0], p[1]]))])) : {};
+// the same for a line rail ridden in from the snow (not one hopped onto from another line rail's end within 10 m): the guide runs on the rail's own axis from
+// 8 m before its entry to its exit. Maple Acres' top-deck rail (138) runs west along the top of the stair sets, 65 degrees off the fall line the guide comes
+// down: a rider following the guide straight to the entry arrives across it and the air aim takes the donkey rail that starts at the same point instead
+function onRails(name, pts) {
+  const rs = B.RAILS.filter((q) => q.line === name && !q.alt);
+  let out = pts, lock = 0; // (lock: the end of the last axis put in; a later lead-in never reaches back into it)
+  const near = (px, pz) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - pz); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  for (const q of rs) {
+    const P0 = q.pts[0], P1 = q.pts[q.pts.length - 1]; // (rail points are x, z, y)
+    const [e, x] = near(P0[0], P0[1])[0] <= near(P1[0], P1[1])[0] ? [P0, P1] : [P1, P0]; // the entry: the end the guide reaches first
+    if (rs.some((o) => o !== q && [o.pts[0], o.pts[o.pts.length - 1]].some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 10))) continue;
+    const L = Math.hypot(x[0] - e[0], x[1] - e[1]), ux = (x[0] - e[0]) / L, uz = (x[1] - e[1]) / L;
+    const [i0, d0] = near(e[0] - ux * 8, e[1] - uz * 8), [i1, d1] = near(x[0], x[1]);
+    if (i1 <= i0 || i0 < lock || d0 > 12 || d1 > 4) continue;
+    const axis = []; for (let t = -8; t <= L + 1e-9; t += 1) axis.push([e[0] + ux * t, e[1] + uz * t]);
+    // a smooth lead-in (cubic Hermite, 1 m steps) from the guide 35 m before the axis start, leaving along the guide and arriving along the rail
+    let ib = i0, acc = 0; while (ib > lock && acc < 35) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+    const p0 = out[ib], p1 = axis[0], q0 = out[Math.min(ib + 1, out.length - 1)], tl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]) || 1;
+    const D = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), m0 = [(q0[0] - p0[0]) / tl * D, (q0[1] - p0[1]) / tl * D], m1 = [ux * D, uz * D];
+    const lead = []; const n = Math.max(2, Math.round(D));
+    for (let j = 1; j < n; j++) {
+      const t = j / n, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
+      lead.push([h00 * p0[0] + h10 * m0[0] + h01 * p1[0] + h11 * m1[0], h00 * p0[1] + h10 * m0[1] + h01 * p1[1] + h11 * m1[1]]);
+    }
+    out = [...out.slice(0, ib + 1), ...lead, ...axis, ...out.slice(i1 + 1)];
+    lock = ib + 1 + lead.length + axis.length;
+  }
+  return out;
+}
+export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, onRails(k, onKickers(k, v.pts.map((p) => [p[0], p[1]])))])) : {};
 if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
 
 // ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----

@@ -58,6 +58,11 @@ function reach(line, input) {
 test('T4: from the hub every line start is reached (autopilot); with no input the hub start rides into Maple Acres', () => {
   const got = {};
   for (const line of ['peak', 'maple', 'petrov']) { const a = reach(line, 'auto'); assert.ok(a && a.off < 4, `${line} ${JSON.stringify(a)}`); got[line] = +a.vReal.toFixed(1); }
-  const m = reach('maple', 'none'); assert.ok(m && m.off < 5, `maple no input ${JSON.stringify(m)}`);
+  // with no input: the closest the rider comes to the entry of Maple Acres' first line rail (the guide itself bends onto the rail's axis before it)
+  const q = L.RAILS.find((o) => o.line === 'maple' && o.order === 1), e = q ? q.pts[0] : [L.LINES.maple[0][0], L.LINES.maple[0][1]];
+  const rn = createRider({ spawn: { x: 0, z: 0, y: 0, heading: Math.atan2(L.LINES.maple[4][0], L.LINES.maple[4][1]) } });
+  let m = { off: Infinity };
+  for (let t = 0; t < 12; t += DT) { rn.step(DT, { steer: 0 }); const d = Math.hypot(rn.x - e[0], rn.z - e[1]); if (d < m.off) m = { t, off: d, vReal: rn.speedNow / TL.ADAPT.SPEED_FACTOR }; }
+  assert.ok(m.off < 5, `maple no input ${JSON.stringify(m)}`);
   console.log('speed at the line starts (real m/s):', JSON.stringify(got), 'Maple no input', m.vReal.toFixed(1));
 });

@@ -380,6 +380,9 @@ const LIP_TARGET = !!PARAMS?.govLipTarget;
 // air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
 const HOP_ALT_TAP = PARAMS?.hopOnLineOnly ? new Set(RAILS.filter((q) => q.alt).map((q) => q.id)) : null;
 const SHRED_GROUND = PARAMS?.ground || null;
+// PARAMS.railLaw (Three Lines): the rail speed follows Shredders' law, a = g (sin - mu cos) - k v^2 (rail mu 0.04, the ground's drag), in place of the
+// engine's SLOPE_ACCEL * sin - FRICTION; GRIND.SPEED_MIN still floors it. Null elsewhere
+const RAIL_LAW = PARAMS?.railLaw || null;
 // PARAMS.govPushOnly (Three Lines): the run-in governor pushes a slow rider up to the design speed and never brakes a faster one (Shredders has no
 // governor: with its own ground law the natural speed is the pack's). False elsewhere
 const GOV_PUSH_ONLY = !!PARAMS?.govPushOnly;
@@ -1707,7 +1710,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     const a = railAt(q, g.s, _ra);
     const down = -a.ty * g.dir; // sin of the rail's downhill slope along the travel
-    r.speed = clamp(r.speed + (GRIND.SLOPE_ACCEL * down - (q.friction ?? GRIND.FRICTION)) * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
+    const acc = RAIL_LAW ? RAIL_LAW.g * (down - RAIL_LAW.mu * Math.sqrt(Math.max(0, 1 - down * down))) - RAIL_LAW.k * r.speed * r.speed
+      : GRIND.SLOPE_ACCEL * down - (q.friction ?? GRIND.FRICTION);
+    r.speed = clamp(r.speed + acc * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
     const bl = r.lockBlend;
     if (bl) { bl.t += dt; bl.k = 1 - smooth(bl.t / PRED.blend); const d = bl.dsp * bl.k; r.speed += d - bl.ap; bl.ap = d; } // D19: the speed eases to the rail's over the blend
     const left = g.dir > 0 ? q.length - g.s : g.s;
@@ -1909,6 +1914,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (let qi = 0; qi < into.length; qi++) {
       const q = into[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      if (HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id)) continue; // PARAMS.hopOnLineOnly: nor ridden into
       const n = nearestOnRail(q, r.x + dx * 0.5, r.z + dz * 0.5, _rn);
       const dh = n.y - r.y;
       if (n.d > GRIND.RIDE_INTO_SIDE || dh < 0.1 || dh > RIDE.BOX_HOP_MAX) continue;
@@ -2531,7 +2537,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.wallPre !== null && r.time - r.wallPre > PIPE.PRE_BUFFER + 0.1) r.wallPre = null;
     // (a pop already kept for the lip ignores more presses: one pop per take-off)
     if (input.pop && !r.popAt) {
-      if (PLAY?.hop?.tapHops && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it
+      if ((PLAY?.hop?.tapHops || HOP_ALT_TAP) && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it (PARAMS.hopOnLineOnly: how a neighbour rail is taken)
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
       // S4: no gold zone: a natural hit's lip ahead makes this a natural pop (its upward speed by size; no speed gain, no meter)

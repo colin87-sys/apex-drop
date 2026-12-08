@@ -1,0 +1,55 @@
+// THREE LINES (PLAN 9.4, each rail): every built rail of a feature step from Maple Acres on, ridden from its own axis 10 m before its first point at the
+// pack's speed (or 8.5 m/s, the stair-rail speed of the video, where the pack has none), no steering; a neighbour, which the automatic hop-on leaves to
+// the player as in Shredders, with a tap timed as a player would (the tap distance, 1 to 8 m before the entry, that locks nearest its start).
+//   R1 the rider locks within 3.5 m of the first point, rides the whole chain to its last point (within 0.5 m) and leaves at the end, and the speed it
+//      gains or loses on the rail is within 1 m/s of Shredders' rail law from the same lock speed (g 10, mu 0.04, the ground's v^2 drag;
+//      tools/threelines/ride.mjs railReference). A rail that continues into the next (the stair rail 136 into 134) hands over to it.
+//   R2 Maple Acres from the hub (PLAN 2.2, features 1 and 2): the autopilot rides the top-deck rail 138 from its entry at 8 to 9.5 m/s (the pack's
+//      assumed 8.0, the video's 8.5), and the stair rail 134 next.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+process.env.JJ_MAP = 'threelines';
+const L = await import('../src/park/layout.js');
+const R = await import('../tools/threelines/ride.mjs');
+const { createRider } = await import('../src/sim/rider.js');
+const { createAutopilot } = await import('../src/sim/autopilot.js');
+const { ADAPT } = await import('../src/park/layout/threelines/adapt.js');
+
+// pack speeds into a rail (maple_lower_datapack/line.json speed_in_mps)
+const PACK_V = { 'MAPLE-cat138': 8.0, 'MAPLE-cat134': 9.41 };
+const rails = L.RAILS.filter((q) => q.line === 'maple');
+
+test('R1: each rail is ridden end to end at the Shredders rail law', () => {
+  assert.ok(rails.length > 0);
+  for (const q of rails) {
+    if (q.id === 'MAPLE-cat134') continue; // (its axis back runs up the stair rail 136: checked as 136's hand-over)
+    const o = R.railRide(q.id, PACK_V[q.id] ?? 8.5, { tap: q.alt });
+    const g = o.own;
+    assert.ok(g, `${q.id}: no lock (${JSON.stringify(o.rails)})`);
+    assert.ok(g.atEntry < 3.5, `${q.id}: locked ${g.atEntry.toFixed(1)} m along`);
+    for (const h of o.rails) {
+      assert.equal(h.how, 'end', `${h.rail}: left by ${h.how}`);
+      assert.ok(h.toExit < 0.5, `${h.rail}: left ${h.toExit.toFixed(2)} m before its end`);
+      assert.ok(Math.abs((h.vOut - h.vIn) - (h.ref - h.vIn)) <= 1, `${h.rail}: ${h.vIn.toFixed(2)} -> ${h.vOut.toFixed(2)}, Shredders ${h.ref.toFixed(2)}`);
+    }
+    if (q.id === 'MAPLE-cat136') assert.deepEqual(o.rails.map((h) => h.rail), ['MAPLE-cat136', 'MAPLE-cat134'], '136 hands over to 134');
+  }
+});
+
+test('R2: Maple Acres from the hub: the top-deck rail 138 from its entry, then the stair rail 134', () => {
+  const sp = L.SPAWNS.find((s) => s.line === 'maple');
+  const r = createRider({ spawn: sp }), ap = createAutopilot({ line: 'maple' });
+  const grinds = []; let t = 0, seen = 0;
+  while (t < 14) {
+    r.step(1 / 120, ap.input(r)); t += 1 / 120;
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen];
+      if (e.type === 'grind') { const g = L.RAILS.find((o) => o.id === e.rail); grinds.push({ rail: e.rail, v: r.speedNow / ADAPT.SPEED_FACTOR, at: Math.hypot(r.x - g.pts[0][0], r.z - g.pts[0][1]), t }); }
+      if (e.type === 'respawn') assert.fail(`respawn at ${t.toFixed(1)} s`);
+    }
+  }
+  assert.ok(grinds.length >= 2, JSON.stringify(grinds));
+  assert.equal(grinds[0].rail, 'MAPLE-cat138');
+  assert.ok(grinds[0].at < 0.5 && grinds[0].v >= 8 && grinds[0].v <= 9.5, JSON.stringify(grinds[0]));
+  assert.equal(grinds[1].rail, 'MAPLE-cat134');
+});

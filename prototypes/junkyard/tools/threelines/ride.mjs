@@ -134,3 +134,52 @@ const hyp3 = (r) => Math.hypot(r.vx, r.vy, r.vz);
 // line/timing.json checkpoints: s (m from TP0) and the ghost's time (s from TP0) and speed (m/s)
 export const PEAK_TP = { TP0: [-0.147, -0.005, 17.546], TP1: [177.853, 12.019, 19.001], TP2: [267.603, 17.949, 19.539], TP3: [382.603, 25.068, 18.152], TP4: [547.353, 38.325, 12.475], TP5: [708.603, 48.788, 19.82], TP6: [787.353, 54.63, 22.349] };
 const TP_S = Object.entries(PEAK_TP).map(([n, v]) => [n, v[0]]);
+
+/** Shredders' rail law along a built rail's chain from its first point (real units: g 10, mu 0.04, the ground's drag): the exit speed for an entry speed. */
+export function railReference(id, vReal, { g = 10, mu = 0.04, k = 0.004786, from = 0 } = {}) {
+  const q = L.RAILS.find((r) => r.id === id), P = q.pts;
+  let v = vReal, skip = from; // (from: plan metres along the chain where the rider locked)
+  for (let i = 1; i < P.length; i++) {
+    const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], dy = P[i][2] - P[i - 1][2], l = Math.hypot(dx, dy, dz), lh = Math.hypot(dx, dz);
+    const sin = -dy / l, cos = lh / l, s0 = Math.min(l, Math.max(0, skip) * l / (lh || 1)); skip -= lh;
+    for (let s = s0; s < l; s += 0.01) { const a = g * (sin - mu * cos) - k * v * v; v = Math.sqrt(Math.max(0, v * v + 2 * a * 0.01)); }
+  }
+  return v;
+}
+
+/** PLAN 9.4, each rail: the rider on the rail's own axis from `before` m ahead of its first point, at vReal, no steering; a neighbour (left to the player by the
+ *  automatic hop-on) is ollied onto with a tap `tap` m before the entry. Every rail ridden in the chain is recorded (a rail that hands over to the
+ *  next, as Maple Acres' stair rail 136 into 134): its lock speed, how far from its first point it locked, its exit speed and the Shredders reference. */
+export function railRide(id, vReal, opts = {}) {
+  if (!opts.tap) return railRide1(id, vReal, opts);
+  // a neighbour is ollied onto (no automatic hop-on, as in Shredders): the player's timing is the tap distance before the entry that locks nearest its start
+  let best = null;
+  for (const d of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const o = railRide1(id, vReal, { ...opts, tap: d });
+    if (o.own && (!best || o.own.atEntry < best.own.atEntry)) best = o;
+  }
+  return best || railRide1(id, vReal, { ...opts, tap: 3 });
+}
+function railRide1(id, vReal, { before = 10, tap = false } = {}) {
+  const q = L.RAILS.find((r) => r.id === id), P = q.pts, a = P[0], b = P[1];
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+  const x0 = a[0] - ux * before, z0 = a[1] - uz * before;
+  const r = createRider({ spawn: { x: x0, z: z0, y: groundAt(x0, z0), heading: Math.atan2(ux, uz) } });
+  r.speed = vReal * ADAPT.SPEED_FACTOR;
+  let t = 0, seen = 0, tapped = false, done = false;
+  const rails = [];
+  while (t < 15 && !done) {
+    const pop = tap && !tapped && r.mode === 'RIDE' && Math.hypot(r.x - a[0], r.z - a[1]) < tap ? (tapped = true) : false;
+    r.step(DT, { steer: 0, pop }); t += DT;
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen];
+      if (e.type === 'grind') { const g = L.RAILS.find((o) => o.id === e.rail); rails.push({ rail: e.rail, vIn: r.speedNow / ADAPT.SPEED_FACTOR, atEntry: Math.hypot(r.x - g.pts[0][0], r.z - g.pts[0][1]), t }); }
+      if (e.type === 'grind-end' && rails.length) {
+        const g = rails[rails.length - 1], G = L.RAILS.find((o) => o.id === g.rail).pts;
+        Object.assign(g, { vOut: r.speedNow / ADAPT.SPEED_FACTOR, how: e.how, toExit: Math.hypot(r.x - G[G.length - 1][0], r.z - G[G.length - 1][1]), ref: railReference(g.rail, g.vIn, { from: g.atEntry }) });
+      }
+      if (e.type === 'land' && !e.rail && rails.length) done = true;
+    }
+  }
+  return { id, vReal, rails, own: rails.find((g) => g.rail === id) || null };
+}

@@ -28,7 +28,8 @@ SELECT = {
         (7, 'go1071', 'neighbour', None), (7, 'go9934', 'line', 10), (7, 'go9937', 'neighbour', None), (7, 'go4859', 'neighbour', None), (7, 'go7750', 'line', 11),
     ],
     'maple': [
-        (8, 'cat138', 'line', 1), (8, 'cat136', 'line', 2), (8, 'cat134', 'line', 2), (8, 'cat84', 'neighbour', None), (8, 'cat81', 'neighbour', None), (8, 'cat82', 'neighbour', None),
+        (8, 'cat138', 'line', 1), (8, 'cat136', 'optional', None), (8, 'cat134', 'line', 2), (8, 'cat84', 'neighbour', None), (8, 'cat81', 'neighbour', None), (8, 'cat82', 'neighbour', None),
+        (8, 'cat83', 'neighbour', None), (8, 'cat41', 'neighbour', None), (8, 'cat42', 'neighbour', None), (8, 'cat108', 'neighbour', None), (8, 'cat65', 'neighbour', None),
         (9, 'cat158', 'line', 3), (9, 'cat147', 'line', 4), (9, 'cat149', 'neighbour', None),
         (10, 'cat186', 'line', 5), (10, 'cat18', 'neighbour', None),
         (11, 'cat155', 'line', 6), (11, 'cat22', 'neighbour', None), (11, 'cat88', 'neighbour', None), (11, 'cat49', 'line', 8), (11, 'cat156', 'optional', None),

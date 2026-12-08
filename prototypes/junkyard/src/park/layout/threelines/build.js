@@ -6,7 +6,7 @@
 //   rail    one capsule of a rail chain: RAILS (control points a0, b0, a1, b1 ...; contact = axis + radius)
 //   visual  drawn only (rail bodies with no collider in the pack, molders the game does not collide with): VISUALS
 // Only records of a plan step up to BUILT_STEP are built (PLAN 8: one PR per row). Pure: no three.js, no DOM.
-import { RECORDS, FRAME } from './data/features.real.js';
+import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
@@ -15,7 +15,7 @@ import { exitOf, makeRotOf } from '../real/lib.js';
 import { ourSpeed, TL } from './adapt.js';
 
 /** The last plan step built (PLAN 8). 1: the bare map (no features). */
-export const BUILT_STEP = 7;
+export const BUILT_STEP = 8;
 const { instanceTriangles } = makeMeshes({ MESHES, PATCHES: {} });
 const DEG = Math.PI / 180;
 const Y0 = FRAME.y0;
@@ -51,6 +51,18 @@ function kicker(rec, surface) {
     rot, v: +ourSpeed(vReal).toFixed(2), vReal, after: extent(surface, c, rot, 1), alt: rec.role !== 'line', zone: rec.line.toUpperCase(), noProps: true, turned: true, mesh: true,
     exact: true, approx: false, grade: 'EXACT', src: rec.src, lipY: lp[1], line: rec.line, role: rec.role, order: rec.order,
   };
+}
+
+/** A line rail's capsules in the order it is ridden: the engine hops onto a rail at its first point only, and a pack's capsule chain may run the other way
+ *  (Maple Acres' top-deck rail 138 is stored west to east and ridden east to west). A line rail's ridden end is the one its guide reaches first. */
+function ridden(rec, segs) {
+  const g = GUIDES?.[rec.line]?.pts;
+  const rev = () => segs.slice().reverse().map((p) => ({ ...p, capsule: { ...p.capsule, a: p.capsule.b, b: p.capsule.a } }));
+  // a neighbour that falls is entered at its high end (Maple Acres' rooftop rail 108 is stored from its low end: ridden up it, a rider stops)
+  if (rec.role !== 'line') return segs[0].capsule.a[1] < segs[segs.length - 1].capsule.b[1] - 0.5 ? rev() : segs;
+  if (!g || !g.length) return segs;
+  const at = (p) => { const m = toMap(...p); let bi = 0, bd = Infinity; g.forEach((q, i) => { const d = hyp(q[0] - m[0], q[1] - m[2]); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  return at(segs[segs.length - 1].capsule.b) >= at(segs[0].capsule.a) ? segs : rev();
 }
 
 /** A rail chain (one chain index of a record): control points a0, b0, a1, b1 ... in [px, pz, py], gaps bridged straight. */
@@ -89,7 +101,7 @@ export function build(step = BUILT_STEP) {
     });
     const chains = new Map();
     for (const p of r.parts) if (p.role === 'rail') { if (!chains.has(p.chain)) chains.set(p.chain, []); chains.get(p.chain).push(p); }
-    for (const [ci, segs] of chains) RAILS.push(rail(r, segs.sort((a, b) => a.segment_index - b.segment_index), ci));
+    for (const [ci, segs] of chains) RAILS.push(rail(r, ridden(r, segs.sort((a, b) => a.segment_index - b.segment_index)), ci));
     if (r.takeoff && surface) KICKERS.push(kicker(r, surface));
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }
