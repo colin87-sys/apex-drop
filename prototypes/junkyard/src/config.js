@@ -44,6 +44,15 @@ export const CHECK = {
 export const CROUCH = {
   ON: true, // false: the crouch exists on a kicker's own ramp only (today)
   AHEAD: 1.2, // s of travel: a kicker (or a locking wall) this close ahead makes any thumb-down the crouch
+  // coin (7 Dec): a swipe down kept is the crouch anywhere on the snow (no tail manual there any more): it tucks
+  // (less air drag, a small push) and charges the pop, and lifting the thumb pops with that charge. A box or a pad's
+  // top keeps the tail press; rails keep theirs. false: the crouch only near a kicker, as before
+  ANYWHERE: true,
+  TUCK_DRAG: 0.7, // the tuck's air drag share (terminal speed x 1.2: 18 m/s on 12 degrees becomes 21.5)
+  TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
+  GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
+  RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
 export const RIDE = {
@@ -98,6 +107,13 @@ export const RIDE = {
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
   LEAVE_GROUND_GAP: 0.001, // was 0.02: the rider now flies off any roll-over that falls away faster than gravity
+  // Ground hug (the "small bumps launch me" pass): on plain snow (no kicker, feature, quarter, terrain roller or natural
+  // hit under the rider, on a map in MAPS) the board stays on the snow over a roll-over whose flight would
+  // never rise more than GAP m above the snow, as Shredders' legs soak up about 1 m (PhysicsSettings MaxLegStretch 1,
+  // the ground hold in RidePhysics.FixedUpdate / PhysicsCalculator.LimitTargetVelocityY). A real drop, a lip with
+  // upward speed or a crest that falls away fast still flies, and so does a ledge (the snow more than STEP m below this
+  // step's flight: a step down, not a roll). ON false: today's glue rule only.
+  HUG: { ON: true, GAP: 1.0, STEP: 0.1, MAPS: ['glacier'] }, // the Glacier only: the Yard, 540 Indy and Frozen Wood keep today's glue
   POP_UP: 3.0,
   POP_ZONE_LEN: 3.0, // last metres of every kicker, or POP_ZONE_TIME seconds at the kicker's design speed v
   POP_ZONE_TIME: 0.30,
@@ -957,7 +973,7 @@ export const CAMERA = {
   // src/sim/railAhead.js) swings the view SWING toward the open side, raises it RISE m and moves the aim AIM of the way
   // toward the rail's first metres, so the rail is beside the rider and not behind them. Eased with HL, held HOLD s
   // after the rail is lost; the rail pose takes over at the lock. null: off
-  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3 },
+  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3, ALIGN_FULL: 12 * DEG, ALIGN_OFF: 30 * DEG }, // ALIGN_*: the approach fades out as the rail's point turns from ALIGN_FULL to ALIGN_OFF off the travel (a carve away from it)
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,
@@ -1022,6 +1038,12 @@ export const CAMERA = {
     CLEAR: 1.0, CLEAR_SOFT: 0.6, // m: lowest camera over the snow (was MIN_CLEARANCE 0.6), eased in over CLEAR_SOFT above it
     OFF_HL: 0.12, // s: the camera's offset from the rider eases with this (replaces the world follow and its lead)
     YAW_HL: 0.07, // s: the view's yaw on the snow (the air keeps DIR_HALF_LIFE); plan 0.14, tuned to its 0.15 to 0.25 s lag (0.22 s)
+    // carve framing (camera keeps up): the smoothed yaw may trail the travel by at most YAW_LAG_MAX; past YAW_LAG_SOFT
+    // of that it catches up faster (its half-life shrinks toward YAW_HL x YAW_CATCH), so the limit is met without a
+    // jolt (a hard stop at twice the max). The view's whole yaw off the travel (the lag and the look-into-turn
+    // together) is held softly (tanh) within YAW_OFF_MAX. The aim never puts the rider's hips more than FRAME_MAX of
+    // the half screen width off centre (a rail approach included). 0 turns a limit off.
+    YAW_LAG_MAX: 14 * DEG, YAW_LAG_SOFT: 0.5, YAW_CATCH: 0.4, YAW_OFF_MAX: 16 * DEG, FRAME_MAX: 0.45,
     // distance follows the speed: RIDE.dist x (DIST_SLOW .. DIST_FAST) from DIST_SPEED_FROM to DIST_SPEED_TO m/s
     DIST_SPEED_FROM: 8, DIST_SPEED_TO: 30, DIST_SLOW: 0.85, DIST_FAST: 1.4, DIST_HL: 0.5,
     // the air closes in: distance x (1 - (1 - AIR_CLOSE) x w x p^2), p the share of the air flown, w from 0 at
