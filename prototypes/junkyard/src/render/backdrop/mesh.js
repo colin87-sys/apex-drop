@@ -27,7 +27,7 @@ function radii(r0, r1, n, q) { const out = []; for (let k = 0; k <= n; k++) out.
 
 export const LAYERS = [
   { name: 'near', r0: 0, r1: 2500, nR: 28, q: 1.1, nS: 200 },
-  { name: 'mid', r0: 2500, r1: 6000, nR: 12, q: 1.12, nS: 300 },
+  { name: 'mid', r0: 2500, r1: 6000, nR: 12, q: 1.12, nS: 360 },
   { name: 'far', r0: 6000, r1: 14000, nR: 6, q: 1.3, nS: 160 },
 ];
 
@@ -58,32 +58,49 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
     const V = new Float32Array((L.nR + 1) * nS * 3);
     for (let k = 0; k <= L.nR; k++) for (let i = 0; i < nS; i++) { const [px, pz] = offsetPoint(rect, R[k], i / nS), o = (k * nS + i) * 3; V[o] = px; V[o + 2] = pz; V[o + 1] = B.heightAt(px, pz) - (k === 0 ? 0.5 : 0); }
     const tris = L.nR * nS * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9);
+    // Review pass 2: one colour per VERTEX, from a normal smoothed over the neighbouring grid points, with soft ramps between the tones. Shading each
+    // triangle on its own with hard lit / away / rock thresholds drew a checkerboard of light and dark triangles on every slope; now the faces keep
+    // their faceted silhouette but the tones run along the ridges: snow on the shoulders, dark rock ribs on the steep faces and the convex crests.
+    const nV = (L.nR + 1) * nS, VC = new Float32Array(nV * 3);
+    const P = (k, i) => (clamp(k, 0, L.nR) * nS + ((i % nS) + nS) % nS) * 3;
+    const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+    const mix3 = (x, y, t) => [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
+    for (let k = 0; k <= L.nR; k++) for (let i = 0; i < nS; i++) {
+      const o = P(k, i), px = V[o], py = V[o + 1], pz = V[o + 2];
+      const t1 = P(k, i + 1), t0 = P(k, i - 1), r1 = P(k + 1, i), r0 = P(k - 1, i);
+      const ux = V[t1] - V[t0], uy = V[t1 + 1] - V[t0 + 1], uz = V[t1 + 2] - V[t0 + 2], vx = V[r1] - V[r0], vy = V[r1 + 1] - V[r0 + 1], vz = V[r1 + 2] - V[r0 + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const ndl = nx * sun[0] + ny * sun[1] + nz * sun[2], slope = 1 - ny;
+      // convexity: how far the point stands above its four neighbours, per metre of cell: crests and ribs come out as rock
+      const cell = Math.max(1, (Math.hypot(ux, uz) + Math.hypot(vx, vz)) / 4);
+      const convex = (py - (V[t1 + 1] + V[t0 + 1] + V[r1 + 1] + V[r0 + 1]) / 4) / cell;
+      const jitter = 0.97 + 0.06 * hash(px * 0.1, pz * 0.1);
+      const strata = Math.sin(py * 0.045 + hash(Math.floor(px / 400), Math.floor(pz / 400)) * 6.0);
+      const outD = B.outside(px, pz), jf = hash(px * 0.37 + 1, pz * 0.37);
+      // a crisp but not hard edge; the play terrain draws its own rock, so the shell's first 300 m only keep the steepest faces (no smudges at the seam)
+      const rockAmt = clamp(smooth(0.16, 0.25, slope + 0.05 * strata) + smooth(0.035, 0.1, convex) * smooth(0.07, 0.15, slope), 0, 1) * (0.35 + 0.65 * smooth(80, 400, outD));
+      const inShadow = ndl > 0 && shadowed(px, pz, py);
+      const lit = inShadow ? 0 : smooth(0.0, 0.3, ndl);
+      // snow: away tone to the lit tone along the sun, the cast shadow its own deeper tone
+      let rgb = mix3(C.snowAway, C.snowSun, lit);
+      if (inShadow) rgb = mix3(C.snowShadow, C.snowAway, smooth(-0.3, 0.3, ndl) * 0.3);
+      // rock: shade to a lighter lit face
+      const rk = mix3(C.rock.map((v) => v * 0.7), C.rock.map((v) => v * 1.35), lit);
+      rgb = mix3(rgb, rk, rockAmt);
+      if (B.region(px, pz) === 'lake') rgb = C.lake.slice();
+      else if (outD > B.comp.forest.minOut && rockAmt < 0.5 && B.forestAt(px, py, pz, slope, jf, true)) {
+        const fo = mix3(C.forestShade, C.forest, lit).map((v) => v * (0.9 + 0.2 * jf));
+        rgb = mix3(fo, C.snowSun, 0.12 * lit); // a dusting of snow on the lit side
+      }
+      VC[o] = rgb[0] * jitter; VC[o + 1] = rgb[1] * jitter; VC[o + 2] = rgb[2] * jitter;
+    }
     let f = 0;
     const emit = (a, b, c) => {
-      const ax = V[a], ay = V[a + 1], az = V[a + 2], bx = V[b], by = V[b + 1], bz = V[b + 2], cx = V[c], cy = V[c + 1], cz = V[c + 2];
-      let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-      const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, mz = (az + bz + cz) / 3;
-      const ndl = nx * sun[0] + ny * sun[1] + nz * sun[2], slope = 1 - ny;
-      const inShadow = ndl > 0 && shadowed(mx, mz, my);
-      let rgb;
-      const jitter = 0.97 + 0.06 * hash(mx * 0.1, mz * 0.1);
-      const strata = Math.sin(my * 0.05 + hash(Math.floor(mx / 400), Math.floor(mz / 400)) * 6.0);
-      const rockAmt = clamp((slope + 0.035 * strata - 0.25) / 0.07, 0, 1); // steeper than about 42 degrees, in broken bands
-      const outD = B.outside(mx, mz), jf = hash(mx * 0.37 + 1, mz * 0.37);
-      const lake = B.region(mx, mz) === 'lake';
-      if (lake) rgb = C.lake.map((v) => v * jitter);
-      else if (outD > B.comp.forest.minOut && rockAmt < 0.5 && B.forestAt(mx, my, mz, slope, jf, true)) {
-        rgb = (inShadow || ndl <= 0 ? C.forestShade : C.forest).map((v) => v * (0.9 + 0.2 * jf)); // dark conifers; a dusting of snow on the lit side
-        if (ndl > 0.3 && !inShadow) rgb = rgb.map((v, i) => v + (C.snowSun[i] - v) * 0.14);
-      } else if (rockAmt > 0.5) { rgb = C.rock.slice(); const k = ndl > 0.2 && !inShadow ? 1.25 : 0.8; rgb = rgb.map((v) => v * k * jitter); }
-      else if (inShadow) rgb = C.snowShadow.map((v) => v * jitter);
-      else if (ndl <= 0) rgb = C.snowAway.map((v) => v * jitter * 0.96);
-      else if (ndl > 0.3) rgb = C.snowSun.map((v) => v * jitter);
-      else { const t = ndl / 0.3; rgb = C.snowAway.map((v, i) => (v + (C.snowSun[i] - v) * t) * jitter); }
       const o = f * 9; f++;
       // world = (px, y, -pz)
-      pos.set([ax, ay, -az, bx, by, -bz, cx, cy, -cz], o); for (let q = 0; q < 3; q++) col.set(rgb, o + q * 3);
+      pos.set([V[a], V[a + 1], -V[a + 2], V[b], V[b + 1], -V[b + 2], V[c], V[c + 1], -V[c + 2]], o);
+      col.set([VC[a], VC[a + 1], VC[a + 2], VC[b], VC[b + 1], VC[b + 2], VC[c], VC[c + 1], VC[c + 2]], o);
     };
     for (let k = 0; k < L.nR; k++) for (let i = 0; i < nS; i++) {
       const i1 = (i + 1) % nS, a = (k * nS + i) * 3, b = (k * nS + i1) * 3, c = ((k + 1) * nS + i1) * 3, d = ((k + 1) * nS + i) * 3;
