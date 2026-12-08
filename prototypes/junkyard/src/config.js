@@ -52,6 +52,21 @@ export const CROUCH = {
   TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
   GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
   RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  // Make duck and pop never miss (plan, 8 Dec): once the rider is drawn crouching, the crouch ends in a pop when the
+  // thumb leaves it. Each rule has its switch (all on; ?pop=old turns them off for a side by side on the phone)
+  TOUCH_TIME: true, // B: the shortest crouch whose lift pops is judged in touch time (the lift's own ms), not in simulation steps
+  RELEASE_MS: 60, // ms of crouch (touch time) a lift needs to pop (a shorter graze still does nothing); the charge scales from zero, so a quick duck is a small pop
+  LATCH: true, // C: a crouch ends quietly only by a slow slide back to within JIB.PRESS_RELEASE_PX of its start; a fast roll back up stays latched, so the lift after it pops
+  SLOW_RETURN_MS: 150, // ms a thumb must have been without a fast stroke up before it re-enters that zone for the return to count as slow
+  STROKE_UP: true, // D: a quick stroke up out of a crouch pops at once (no crossing the anchor, no 96 px), and the held thumb cannot brake for BRAKE_GRACE ms after
+  STROKE_UP_PX: 24, // px of stroke up, inside GESTURE.FLICK_MS, that pops out of a crouch
+  BRAKE_GRACE: 300, // ms after a crouch ends before a thumb held up may start the swipe-up brake
+  ANY_THUMB: true, // E: the crouch comes from whichever finger strokes down (one crouch at a time: the first owns it), and a finger kept down from the air is reset at touchdown
+  NO_RIDE_HOLD: true, // E: a finger on the snow never turns into a 'hold' (it blocked the next duck and made a stroke down the SLASH)
+  CANCEL_LIFT: true, // F: the system taking the touch (pointercancel, lost capture) off a crouched finger is the lift: it pops
+  SECTORS: true, // G (the earlier duck-and-hop thread's finding): on plain snow, out of no crouch, a stroke up counts to +-32 degrees off vertical, down to +-26 (more would make a low steering thumb a duck), left or right to +-25 (a thumb aiming straight drifts 14 degrees)
+  BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
+  BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
@@ -1337,6 +1352,7 @@ export const LAUNCH = {
   WALL_COOLDOWN: 0.6, // s
   POP_AT_LIP: 0.4, // m: a pop on a mountain kicker's run further than this short of its lip goes at the lip
   POP_KEEP: 0.8, // s: and is kept at most this long
+  LATE_POP_RELEASE: 0.18, // s after a kicker's lip the lift of a crouch still pops (CROUCH.BUFFER; a tap keeps LATE_POP)
   LATE_POP: 0.12, // s after a kicker's lip a tap still pops (RIDE-TEST.md 2: the tap is read when the finger lifts)
   CASE_SLOPE: 25, // degrees: a landing on a face rising faster than this along the travel is a case (L3)
 };

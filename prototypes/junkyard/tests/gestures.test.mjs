@@ -208,10 +208,12 @@ test('the confirm gate: a medium-speed stroke on a rail that stops short is a st
   try { assert.equal(playMode(s(false), 'GRIND').events.filter((e) => e.type === 'flick').length, 1, 'the plan\'s speed gate alone'); } finally { JIB.FLICK_GATE = true; }
 });
 
-test('from a press, a stroke back to the anchor is not a flick; one that goes on past it is', () => {
+test('from a press, a slow slide back to the anchor is not a flick (and a quick stroke up out of it is: rule D); one that goes on past it is', () => {
   const pressed = [['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 300)];
-  const back = playMode([...pressed, ...stroke(500, 400, 240, 0, -40, 80), ...keep(580, 400, 200, 200)], 'RIDE');
+  const back = playMode([...pressed, ...stroke(500, 400, 240, 0, -40, 600), ...keep(1100, 400, 200, 200)], 'RIDE');
   assert.equal(back.events.filter((e) => e.type === 'flick').length, 0);
+  const quick = playMode([...pressed, ...stroke(500, 400, 240, 0, -40, 80), ...keep(580, 400, 200, 200)], 'RIDE');
+  assert.deepEqual(quick.events.filter((e) => e.type === 'flick').map((e) => [e.dir, e.press]), [['up', 'down']]);
   const past = playMode([...pressed, ...stroke(500, 400, 240, 0, -72, 95), ['u', 600, 400, 168]], 'RIDE');
   assert.deepEqual(past.events.filter((e) => e.type === 'flick').map((e) => [e.dir, e.press]), [['up', 'down']]);
 });
