@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './props/builder.js';
 import { createJunkMaterial } from './junk.js';
-import { TREES, TALL_TREES, FOREST } from '../park/layout.js';
+import { TREES, TALL_TREES, FOREST, LINESIDE_TREES } from '../park/layout.js';
 import { buildRocks } from './rocks.js';
 import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
@@ -178,8 +178,8 @@ export function cardGeometry(w, h, y0, colour) {
 
 export function buildTrees() {
   // the world objects' trees (the Lone Birch, the firs to pass and the fir gates) join the instancing
-  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
-  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
+  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch'), ...LINESIDE_TREES.filter((t) => t.kind === 'birch')];
+  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir'), ...LINESIDE_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
   const make = (geo, list, mat, name) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
