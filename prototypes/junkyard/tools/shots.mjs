@@ -46,6 +46,16 @@ export const YLOOK_CAMS = {
   'Y5-back': 'at:0,4,1500,0,24,1000,62', // from the Proving Line, back up the hill
   'Y6-side': 'at:40,4,1000,-400,10,1000,62', // across the fall line to the left
 };
+// the 540 INDY visual pass: the same kind of six fixed cameras as GLOOK_CAMS, on that course (pz 0 at the start arch, finish arch at pz 826). Run with --map indy540.
+export const ILOOK_CAMS = {
+  'I1-vista': 'at:-10,4,12,0,-8,300,75', // just past the start arch, looking down the course
+  'I2-sun': 'at:14,3.5,300,-10,16,420,70', // mid course, chase-height, toward the sun side
+  'I3-side': 'at:60,5,420,-200,8,440,62', // across the fall line to the left of the course
+  'I4-park': 'at:0,25,220,0,35,460,62', // 25 m over Zone 2, looking down the course
+  'I5-back': 'at:0,4,820,0,20,420,62', // from the finish arch, looking back up
+  'I6-side': 'at:-50,5,560,220,8,580,62', // across the fall line to the right of the course
+};
+
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
   // glacier map (map 2): the summit, a kicker in the air, a rail, the pipe, the icefall, the Sendoff, the finish; the title chip and the
@@ -67,6 +77,10 @@ export const SETS = {
   ylook: [
     ...Object.entries(YLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 6000 }))),
     ...[['a', 8], ['b', 30], ['c', 60]].map(([k, t]) => ({ name: `Y7${k}-ride-landscape`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view: 'landscape', dpr: 1, wait: '__shotReady', settle: 1500 })),
+  // the 540 INDY visual pass (ILOOK_CAMS): free cameras in both orientations, then three ride frames on the main line. Run with --map indy540.
+  ilook: [
+    ...Object.entries(ILOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 2500 }))),
+    ...[['a', 8], ['b', 25], ['c', 42]].flatMap(([k, t]) => ['landscape', 'portrait'].map((view) => ({ name: `I7${k}-ride-${view}`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__shotReady', settle: 1500 }))),
   ],
   // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf as a cliff from the top of the face, its card,
   // its lip and from below; the trail signs; the split sign's second line

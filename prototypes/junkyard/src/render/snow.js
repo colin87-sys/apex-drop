@@ -287,6 +287,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow, uRock, uRockShade;
       uniform vec2 uRockSlope;
+      uniform vec4 uRockClear;
       uniform float uSparkle, uGroundOn;
       uniform sampler2D uGround;
       uniform vec4 uGroundRect;
@@ -468,6 +469,10 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
           #ifdef ROCK_PATCH
           rk *= smoothstep(0.47, 0.5, jjNoise3(vec3(vWorld.x * 0.045, vWorld.y * 0.09, vWorld.z * 0.045)) * 0.75 + grain * 0.25); // the Yard: long cut walls break into outcrops and snow
           #endif
+          if (uRockClear.y > 0.0) { // a built course (look.js rock.clear): snow, fading back to rock over 15 m outside the corridor
+            float outC = max(abs(vWorld.x - uRockClear.x) - uRockClear.y, max(uRockClear.z - vWorld.z, vWorld.z - uRockClear.w));
+            rk *= smoothstep(0.0, 15.0, outC);
+          }
           #ifdef DOUBLE_FACE
           rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...
           // ... but not a flat lavender slab: layered, cut snow (horizontal strata, a few dirty flecks), darker toward the foot like the cut walls of the Glacier's kickers
