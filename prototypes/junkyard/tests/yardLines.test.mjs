@@ -13,7 +13,10 @@ import assert from 'node:assert/strict';
 import { rideYardLine, YARD_LINES, ZONE_PACKS } from '../tools/yard-lines.mjs';
 import { KICKERS as YL_KICKERS, GAPS as YL_GAPS } from '../src/park/layout/yardlines.js';
 import { KICKERS, GAPS, LINES } from '../src/park/layout.js';
-import { realTime } from '../src/config.js';
+// The owner's bands below were set in real seconds under the feel pass's clock (gravity 10). The landing pass runs the
+// clock faster (gravity 12.5, SIM.WORLD_RATE) and moves no landing, so every air and gap here is the same ride 10.6%
+// quicker for the player. The bands are kept in the feel pass's seconds: sim seconds / sqrt(10 / 15).
+const realTime = (t) => t / Math.sqrt(10 / 15);
 
 const ZONES = ['blocktown', 'courts', 'fork', 'trough', 'luge'];
 const PARENT = { blockWest: ['main'], forkWest: ['yard', 'forkLeft'], courtsWest: ['courts'], troughLeft: ['yard'], lugeEast: ['yard'] };
