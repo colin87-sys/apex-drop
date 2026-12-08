@@ -14,12 +14,21 @@ Open on mobile or desktop: **https://colin87-sys.github.io/apex-drop/**
 ## Controls
 | Action | Desktop Keyboard | Mobile / Touch |
 |---|---|---|
-| **Carve & Air Spin** | `A / D` or `← / →` | Slide finger left / right anywhere |
-| **Flips / Stomp / Wingsuit Pitch** | `W / S` or `↑ / ↓` | Swipe Up / Swipe Down |
-| **Jump / Grab / Switch-Up** | `Space` (or `J / X`) | Tap screen or press **JUMP / GRAB** button |
-| **Nitro Boost** | `Shift` | Hold **NITRO** button |
+| **Carve** | `A / D` or `← / →` | Slide finger left / right anywhere |
+| **Jump (pop)** | `Space` | Tap, or swipe up |
+| **Air spin / flip** | Push `A / D` (spin) or `W / S` (flip) just after takeoff; hold to add rotations, let go to finish and land | Swipe and hold in the air; let go to land |
+| **Cork / rodeo** | Add `W / S` while a spin is just starting | Slide the held thumb up or down early in the spin |
+| **Grab** | Hold `J` (or `X / K`) in the air | Second finger held in the air |
+| **Stomp** | `S` once the trick is done | Swipe down once the trick is done |
+| **Butter / Tuck / Manual** | Hold `S` on the ground | Hold the thumb down |
+| **Wingsuit pitch** | `W / S` | Thumb up / down |
+| **Nitro Boost** | `Shift` | Second finger held on the ground, or hold **NITRO** |
 | **Swap Ride** | `1 / 2 / 3 / 4` or `Q` (Smart Swap) | Tap any vehicle icon or **SWAP** pill |
 | **APEX Overdrive / ÜBER Trick** | `F` | Tap the right-side **APEX** meter |
+
+One trick per air: the takeoff picks spin or flip, holding sets how many, and letting go finishes it. Landings are graded
+PERFECT, CLEAN, SKETCHY or BAIL. The older free-rotation rules are still there with `?air=1` (and the old handling
+with `?handling=1`); `?air=2` and `?handling=2` switch back.
 
 ## Local Development & Tests
 ```bash

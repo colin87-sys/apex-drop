@@ -44,6 +44,15 @@ export const CHECK = {
 export const CROUCH = {
   ON: true, // false: the crouch exists on a kicker's own ramp only (today)
   AHEAD: 1.2, // s of travel: a kicker (or a locking wall) this close ahead makes any thumb-down the crouch
+  // coin (7 Dec): a swipe down kept is the crouch anywhere on the snow (no tail manual there any more): it tucks
+  // (less air drag, a small push) and charges the pop, and lifting the thumb pops with that charge. A box or a pad's
+  // top keeps the tail press; rails keep theirs. false: the crouch only near a kicker, as before
+  ANYWHERE: true,
+  TUCK_DRAG: 0.7, // the tuck's air drag share (terminal speed x 1.2: 18 m/s on 12 degrees becomes 21.5)
+  TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
+  GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
+  RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
 export const RIDE = {
@@ -98,6 +107,13 @@ export const RIDE = {
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
   LEAVE_GROUND_GAP: 0.001, // was 0.02: the rider now flies off any roll-over that falls away faster than gravity
+  // Ground hug (the "small bumps launch me" pass): on plain snow (no kicker, feature, quarter, terrain roller or natural
+  // hit under the rider, on a map in MAPS) the board stays on the snow over a roll-over whose flight would
+  // never rise more than GAP m above the snow, as Shredders' legs soak up about 1 m (PhysicsSettings MaxLegStretch 1,
+  // the ground hold in RidePhysics.FixedUpdate / PhysicsCalculator.LimitTargetVelocityY). A real drop, a lip with
+  // upward speed or a crest that falls away fast still flies, and so does a ledge (the snow more than STEP m below this
+  // step's flight: a step down, not a roll). ON false: today's glue rule only.
+  HUG: { ON: true, GAP: 1.0, STEP: 0.1, MAPS: ['glacier'] }, // the Glacier only: the Yard, 540 Indy and Frozen Wood keep today's glue
   POP_UP: 3.0,
   POP_ZONE_LEN: 3.0, // last metres of every kicker, or POP_ZONE_TIME seconds at the kicker's design speed v
   POP_ZONE_TIME: 0.30,

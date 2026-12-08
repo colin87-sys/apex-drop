@@ -427,9 +427,10 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
     longTimer = setTimeout(() => { longTimer = 0; window.dispatchEvent(new Event('jj:perf')); onPause && onPause(false); }, LONG_PRESS_MS);
   });
   for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, endPress);
-  // tap anywhere outside the panel, or RESUME, to ride on; RESTART goes back to the start pad
+  // tap anywhere outside the panel, or RESUME, to ride on; RESTART opens the map menu to pick the spawn to restart at
+  // (game.js: the game stays paused under the menu, a spawn tap restarts there, BACK returns to this menu)
   paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target.closest('.perfcopy')) return; e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
-  $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
+  $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); });
   // controls fix: the "How to trick" guide, from the pause menu
   $('.howto').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onGuide && onGuide(); });
   // feel plan 3.4: switch between the calm flow camera and the arcade one (before the plan) to compare (main.js)

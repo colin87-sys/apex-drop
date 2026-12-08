@@ -191,7 +191,8 @@ test('the duck charges: on the kicker a little higher and a loaded set; off it a
   assert.equal(duck.tk.set.loaded, true);
   assert.equal(plain.tk.set.loaded, false);
   const gain = duck.tk.vy - plain.tk.vy;
-  assert.ok(gain > 0 && gain < 0.1 * plain.tk.vy, `a little higher on a kicker: ${duck.tk.vy} vs ${plain.tk.vy}`);
+  // (coin, 7 Dec: the duck is also a tuck down the run-in, up to CROUCH.GOV_CAP x the design speed, so a little more again: under 15%)
+  assert.ok(gain > 0 && gain < 0.15 * plain.tk.vy, `a little higher on a kicker: ${duck.tk.vy} vs ${plain.tk.vy}`);
   // 14 m short of the run, on plain snow: the charged pop goes up to 1 + CHARGE_GAIN higher and gives the pop point
   const flatPlain = ride({ pop: 0.6, flick: ['left', 0.05] });
   const flatDuck = ride({ pop: 0.6, duck: (t) => t > 0.0 && t < 0.6, flick: ['left', 0.05] });
