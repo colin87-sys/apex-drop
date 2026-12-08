@@ -957,7 +957,7 @@ export const CAMERA = {
   // src/sim/railAhead.js) swings the view SWING toward the open side, raises it RISE m and moves the aim AIM of the way
   // toward the rail's first metres, so the rail is beside the rider and not behind them. Eased with HL, held HOLD s
   // after the rail is lost; the rail pose takes over at the lock. null: off
-  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3 },
+  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3, ALIGN_FULL: 12 * DEG, ALIGN_OFF: 30 * DEG }, // ALIGN_*: the approach fades out as the rail's point turns from ALIGN_FULL to ALIGN_OFF off the travel (a carve away from it)
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,
@@ -1022,6 +1022,12 @@ export const CAMERA = {
     CLEAR: 1.0, CLEAR_SOFT: 0.6, // m: lowest camera over the snow (was MIN_CLEARANCE 0.6), eased in over CLEAR_SOFT above it
     OFF_HL: 0.12, // s: the camera's offset from the rider eases with this (replaces the world follow and its lead)
     YAW_HL: 0.07, // s: the view's yaw on the snow (the air keeps DIR_HALF_LIFE); plan 0.14, tuned to its 0.15 to 0.25 s lag (0.22 s)
+    // carve framing (camera keeps up): the smoothed yaw may trail the travel by at most YAW_LAG_MAX; past YAW_LAG_SOFT
+    // of that it catches up faster (its half-life shrinks toward YAW_HL x YAW_CATCH), so the limit is met without a
+    // jolt (a hard stop at twice the max). The view's whole yaw off the travel (the lag and the look-into-turn
+    // together) is held softly (tanh) within YAW_OFF_MAX. The aim never puts the rider's hips more than FRAME_MAX of
+    // the half screen width off centre (a rail approach included). 0 turns a limit off.
+    YAW_LAG_MAX: 14 * DEG, YAW_LAG_SOFT: 0.5, YAW_CATCH: 0.4, YAW_OFF_MAX: 16 * DEG, FRAME_MAX: 0.45,
     // distance follows the speed: RIDE.dist x (DIST_SLOW .. DIST_FAST) from DIST_SPEED_FROM to DIST_SPEED_TO m/s
     DIST_SPEED_FROM: 8, DIST_SPEED_TO: 30, DIST_SLOW: 0.85, DIST_FAST: 1.4, DIST_HL: 0.5,
     // the air closes in: distance x (1 - (1 - AIR_CLOSE) x w x p^2), p the share of the air flown, w from 0 at
