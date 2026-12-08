@@ -33,6 +33,9 @@ const view = params.get('view') || 'look';
   if (l) CONTROLS.LEFTY = l === '1';
   const pc = pick('pace', ['game', 'sandbox'], 'junkyard-jam-pace');
   if (pc) CONTROLS.PACE = pc;
+  // the high chase camera option (CAMERA.HIGH; the pause panel's CAM button flips it and keeps it in the same key)
+  const hc = pick('chasecam', ['high', 'std'], 'junkyard-jam-chasecam');
+  if (hc && CAMERA.HIGH) CAMERA.HIGH.ON = hc === 'high';
 }
 
 // Start flags for comparisons on a phone (perf plan stage 0), each read once: ?aa=0 no MSAA, ?pr=<n> a fixed pixel
