@@ -200,6 +200,8 @@ export function addScenery(B) {
   const rails = [], posts = [];
   for (const q of SCENERY.rails) {
     if (nearBuilt(q)) continue;
+    // under our snow, or over 6 m above it (the chairlift's cable colliders, named Rail in the scene): no rider ever meets it
+    { const h = q.pts.reduce((m, p) => m + p[2] - hfAt(p[0], p[1]), 0) / q.pts.length; if (h < -0.5 || h > 6) continue; }
     // under our snow (the scene's terrain lies lower there than our smoothed snow): no rider ever meets it
     if (q.pts.reduce((m, p) => m + p[2] - hfAt(p[0], p[1]), 0) / q.pts.length < -0.5) continue;
     // a rail at a kicker's lip (within 8 m of the launch point and 1.5 m of its height: the coping or a kick-to-rail of a feature the packs built

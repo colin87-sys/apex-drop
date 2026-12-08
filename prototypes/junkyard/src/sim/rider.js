@@ -1843,7 +1843,13 @@ export function createRider({ spawn = SPAWN } = {}) {
    *  Play assist (PARAMS.play.hop): the far end of a rail is an entry too (ridden the other way), the window widens (side, angle, range), a tap (`loose`)
    *  widens it again, per-rail `assist.hop` overrides apply, and the entry nearest the heading line wins (not the first in the list). */
   function autoHopOn(loose = false) {
-    if (kickerAt(r.x, r.z)) return false; // on a kicker's run-up the kicker launches the rider
+    // on a kicker's run-up the kicker launches the rider (PARAMS.tapRailOnRun: a tap with a rail just ahead still hops onto it, a rail mounted over a
+    // spine or kicker run: Maple's Street 02 (4) over the spine take-off 118)
+    const onRun = kickerAt(r.x, r.z);
+    if (onRun && !(loose && PARAMS?.tapRailOnRun)) return false;
+    // (only a rail that starts before the lip: a rail past the lip is the kicker's kick-to-rail, met off the lip)
+    const kRun = onRun ? KICKER_BY_ID[onRun] : null, kh = kRun ? (kRun.rot || 0) * Math.PI / 180 : 0;
+    const lipCap = kRun ? (kRun.c[0] - r.x) * Math.sin(kh) + (kRun.c[1] - r.z) * Math.cos(kh) - 0.5 : Infinity;
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
     // handrail and a side ledge) takes neither, unless one is much nearer (step 12)
@@ -1869,7 +1875,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const ox = a.x - r.x, oz = a.z - r.z;
         const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
         // (rails starting up to 2 m beyond the range count for the lane test only)
-        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5) continue;
+        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5 || ahead > lipCap) continue;
         const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
         if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
         const th = hyp(tx, tz) || 1;
