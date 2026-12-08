@@ -66,3 +66,15 @@ test('R2: Maple Acres from the hub: the top-deck rail 138 from its entry, then t
   assert.ok(grinds[0].at < 0.5 && grinds[0].v >= 8 && grinds[0].v <= 9.5, JSON.stringify(grinds[0]));
   assert.equal(grinds[1].rail, 'MAPLE-cat134');
 });
+
+// PLAN 7.4: the big volcano (186) is ridden on heading 290 as the real mesh; a rider arriving at 12 to 13 m/s gets 2 to 2.5 s of air (the video: about
+// 2 s) and rides away. (Its pack lip angle, 85.7 degrees, is the crater hole's inner wall: the face ridden rises 5 m at 40 to 45 degrees.)
+test('V1: the volcano at 12 and 13 m/s: 1.9 to 2.6 s of air, then riding on', () => {
+  for (const v of [12, 13]) {
+    const o = R.takeoffRide('MAPLE-cat186', v);
+    assert.ok(o.took && o.land, `${v}: ${JSON.stringify(o.took)} ${JSON.stringify(o.land)}`);
+    const air = o.land.air * ADAPT.SPEED_FACTOR; // (engine seconds to real: x 1.225)
+    assert.ok(air >= 1.9 && air <= 2.6, `${v}: ${air.toFixed(2)} s of air`);
+    assert.ok(!o.rideAway.respawn && o.end.speedReal > 3, `${v}: ${JSON.stringify(o.rideAway)}`);
+  }
+});

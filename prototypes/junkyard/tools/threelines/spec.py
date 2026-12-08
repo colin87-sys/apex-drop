@@ -31,7 +31,7 @@ SELECT = {
         (8, 'cat138', 'line', 1), (8, 'cat136', 'optional', None), (8, 'cat134', 'line', 2), (8, 'cat84', 'neighbour', None), (8, 'cat81', 'neighbour', None), (8, 'cat82', 'neighbour', None),
         (8, 'cat83', 'neighbour', None), (8, 'cat41', 'neighbour', None), (8, 'cat42', 'neighbour', None), (8, 'cat108', 'neighbour', None), (8, 'cat65', 'neighbour', None),
         (9, 'cat123', 'line', 3), (9, 'cat147', 'line', 4), (9, 'cat158', 'neighbour', None), (9, 'cat149', 'neighbour', None), (9, 'cat58', 'neighbour', None), (9, 'cat33', 'neighbour', None),
-        (10, 'cat186', 'line', 5), (10, 'cat18', 'neighbour', None),
+        (10, 'cat186', 'line', 5), (10, 'cat18', 'neighbour', None), (10, 'cat4', 'neighbour', None),
         (11, 'cat155', 'line', 6), (11, 'cat22', 'neighbour', None), (11, 'cat88', 'neighbour', None), (11, 'cat49', 'line', 8), (11, 'cat156', 'optional', None),
         (12, 'cat161', 'neighbour', None), (12, 'cat164', 'neighbour', None), (12, 'cat167', 'neighbour', None), (12, 'cat0', 'neighbour', None),
     ],
@@ -225,6 +225,12 @@ class Maple:
             V, F = meshio.one_mesh(f'{self.r}/{m["file"]}')
             key = O.mesh('ma:' + os.path.basename(m['file'])[:-4], V, F)
             parts.append(dict(role='visual', shape='mesh', mesh=key, matrix=m['world_matrix']))
+        if q['kind'] == 'landing_stamp':
+            # static-batched in the scene (no mesh file in the pack): the world-space submesh of its Combined Mesh, extracted from the scene bundle
+            # (tools/threelines/combined.py); its top equals the pack's landing_stamp layer at every 0.5 m cell. A ride surface (the pack's ride_surface)
+            V, F = meshio.one_mesh(f'{ROOT}/maple/stamps_extracted/stamp_cat{ci}.obj')
+            key = O.mesh(f'ma:stamp_cat{ci}', V, F)
+            parts.append(dict(role='ground', shape='mesh', mesh=key, matrix=np.eye(4).reshape(-1).tolist()))
         rec = dict(src=f'cat{ci}', name=q['name'], kind=kind, wm=q['wm'], parts=parts)
         j = self.jumps.get(ci)
         if j and kind == 'kicker':

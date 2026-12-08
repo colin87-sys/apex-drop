@@ -81,6 +81,49 @@ export const TERRAFORM = [];
 export const PAD_RIM = 2;
 export const SURFACES = [];
 
+/** The shortest path of an arc, a straight and an arc (radius R; Dubins' CSC words) from p0 on heading h0 to p1 on heading h1 (headings: 0 = +z,
+ *  clockwise to +x), sampled every metre (p1 itself left out). A large turn into a kicker's run-in (Maple Acres' volcano is met 112 degrees off the lane):
+ *  a rider at line speed needs 15 to 19 m of radius. */
+function arcLineArc(p0, h0, p1, h1, R) {
+  const dir = (h) => [Math.sin(h), Math.cos(h)];
+  // a left turn decreases the heading; its centre is R to the left: (x, z) + R * dir(h - 90 deg)
+  const ctr = (p, h, side) => { const d = dir(h + side * Math.PI / 2); return [p[0] + R * d[0], p[1] + R * d[1]]; }; // side -1 left, +1 right
+  let best = null;
+  for (const s0 of [-1, 1]) for (const s1 of [-1, 1]) {
+    const c0 = ctr(p0, h0, s0), c1 = ctr(p1, h1, s1), dx = c1[0] - c0[0], dz = c1[1] - c0[1], D = Math.hypot(dx, dz);
+    let th; // heading of the straight
+    if (s0 === s1) th = Math.atan2(dx, dz);
+    else { if (D < 2 * R) continue; th = Math.atan2(dx, dz) - s0 * Math.asin(2 * R / D) * -1; }
+    // tangent points: on circle 0 where the travel heading is th; on circle 1 likewise
+    const t0 = [c0[0] - R * dir(th + s0 * Math.PI / 2)[0], c0[1] - R * dir(th + s0 * Math.PI / 2)[1]];
+    const t1 = [c1[0] - R * dir(th + s1 * Math.PI / 2)[0], c1[1] - R * dir(th + s1 * Math.PI / 2)[1]];
+    const sweep = (a, b, side) => { let d = (b - a) * side; d = ((d % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return d; }; // turned angle >= 0
+    const a0 = sweep(h0, th, s0), a1 = sweep(th, h1, s1), L = R * a0 + Math.hypot(t1[0] - t0[0], t1[1] - t0[1]) + R * a1;
+    // the straight must run along th from t0 to t1 (not backwards)
+    if ((t1[0] - t0[0]) * Math.sin(th) + (t1[1] - t0[1]) * Math.cos(th) < -1e-6) continue;
+    if (!best || L < best.L) best = { L, s0, s1, a0, a1, th, t0, t1 };
+  }
+  if (!best) return null;
+  const pts = [], { s0, s1, a0, a1, th, t0, t1 } = best;
+  const arc = (p, h, side, ang) => { for (let u = 1; u * 1 <= R * ang; u++) { const a = u / R, hh = h + side * a, c = ctr(p, h, side), d = dir(hh + side * Math.PI / 2); pts.push([c[0] - R * d[0], c[1] - R * d[1]]); } };
+  arc(p0, h0, s0, a0);
+  const ls = Math.hypot(t1[0] - t0[0], t1[1] - t0[1]); for (let u = 1; u < ls; u++) pts.push([t0[0] + Math.sin(th) * u, t0[1] + Math.cos(th) * u]);
+  arc(t1, th, s1, a1);
+  return pts;
+}
+/** A smooth lead-in (cubic Hermite, 1 m steps) from the guide `len` m before index i0 (never before `lock`) to p1, leaving along the guide and arriving
+ *  along (ux, uz): { ib, lead } (the guide is kept up to ib). */
+function leadIn(out, i0, p1, ux, uz, len, lock) {
+  let ib = i0, acc = 0; while (ib > lock && acc < len) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+  const p0 = out[ib], q0 = out[Math.min(ib + 1, out.length - 1)], tl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]) || 1;
+  const D = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), m0 = [(q0[0] - p0[0]) / tl * D, (q0[1] - p0[1]) / tl * D], m1 = [ux * D, uz * D];
+  const lead = [], n = Math.max(2, Math.round(D));
+  for (let j = 1; j < n; j++) {
+    const t = j / n, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
+    lead.push([h00 * p0[0] + h10 * m0[0] + h01 * p1[0] + h11 * m1[0], h00 * p0[1] + h10 * m0[1] + h01 * p1[1] + h11 * m1[1]]);
+  }
+  return { ib, lead };
+}
 // ---- the three guide lines (map coordinates), each from the hub centre over its rim to its lift gate ----
 // The guide lines are the packs' ridden paths. Through each built LINE kicker the guide runs on the kicker's own axis, from 8 m before its foot to 10 m past
 // the launch point: the ghost rode the kicker, while a path that crosses a wide kicker at an angle (Peak Park's Jump Takeoff 02 Small (2), 14 degrees off
@@ -97,6 +140,17 @@ function onKickers(name, pts) {
     const [i0, d0] = near(ax, az), [i1, d1] = near(bx, bz);
     if (i1 <= i0 || d0 > 12 || d1 > 8) continue; // (a kicker the guide does not run through is left alone; the run-in may start up to 12 m off it)
     const axis = []; for (let t = a; t <= b + 1e-9; t += 1) axis.push([k.c[0] + sx * t, k.c[1] + sz * t]);
+    // a run-in met more than 30 degrees off its axis (Maple Acres' volcano, ridden on heading 290 from a lane that comes down north-east) gets the
+    // smooth 35 m lead-in of the rails below; the others (every Peak Park kicker) are joined as before
+    const q0 = out[Math.max(0, i0 - 1)], q1 = out[Math.min(out.length - 1, i0 + 1)], gh = Math.atan2(q1[0] - q0[0], q1[1] - q0[1]);
+    const off = Math.abs(Math.atan2(Math.sin(gh - r), Math.cos(gh - r)));
+    if (off > 30 * Math.PI / 180) {
+      // from the guide 60 m before the run-in (on its own heading there) onto the axis start on the kicker's heading, by arcs of 18 m
+      let ib = i0, acc = 0; while (ib > 1 && acc < 60) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+      const h0 = Math.atan2(out[ib + 1][0] - out[ib][0], out[ib + 1][1] - out[ib][1]);
+      const lead = arcLineArc(out[ib], h0, axis[0], r, 18);
+      if (lead) { out = [...out.slice(0, ib + 1), ...lead, ...axis, ...out.slice(i1 + 1)]; continue; }
+    }
     out = [...out.slice(0, i0), ...axis, ...out.slice(i1 + 1)];
   }
   return out;
@@ -116,15 +170,7 @@ function onRails(name, pts) {
     const [i0, d0] = near(e[0] - ux * 8, e[1] - uz * 8), [i1, d1] = near(x[0], x[1]);
     if (i1 <= i0 || i0 < lock || d0 > 12 || d1 > 4) continue;
     const axis = []; for (let t = -8; t <= L + 1e-9; t += 1) axis.push([e[0] + ux * t, e[1] + uz * t]);
-    // a smooth lead-in (cubic Hermite, 1 m steps) from the guide 35 m before the axis start, leaving along the guide and arriving along the rail
-    let ib = i0, acc = 0; while (ib > lock && acc < 35) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
-    const p0 = out[ib], p1 = axis[0], q0 = out[Math.min(ib + 1, out.length - 1)], tl = Math.hypot(q0[0] - p0[0], q0[1] - p0[1]) || 1;
-    const D = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), m0 = [(q0[0] - p0[0]) / tl * D, (q0[1] - p0[1]) / tl * D], m1 = [ux * D, uz * D];
-    const lead = []; const n = Math.max(2, Math.round(D));
-    for (let j = 1; j < n; j++) {
-      const t = j / n, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
-      lead.push([h00 * p0[0] + h10 * m0[0] + h01 * p1[0] + h11 * m1[0], h00 * p0[1] + h10 * m0[1] + h01 * p1[1] + h11 * m1[1]]);
-    }
+    const { ib, lead } = leadIn(out, i0, axis[0], ux, uz, 35, lock);
     out = [...out.slice(0, ib + 1), ...lead, ...axis, ...out.slice(i1 + 1)];
     lock = ib + 1 + lead.length + axis.length;
   }
