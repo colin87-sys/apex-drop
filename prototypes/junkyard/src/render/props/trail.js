@@ -60,11 +60,11 @@ function bar(out, a, b, w, lift) {
 }
 
 const NAVY = '#1b1f3b';
-/** A square pole (r half-width) from the snow to h m, 8 triangles; (x, z) in the map frame. */
+/** A square pole (r half-width) from the snow to h m, 6 triangles (a triangular prism); (x, z) in the map frame. */
 function pole(out, x, z, h, r = 0.05) {
   const y0 = snowAt(x, z) - 0.2, y1 = snowAt(x, z) + h;
-  const c = [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
-  for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; for (const p of [[a, y0], [b, y0], [b, y1], [a, y0], [b, y1], [a, y1]]) out.push(p[0][0], p[1], -p[0][1]); }
+  const c = [[x, z + r * 1.3], [x - r * 1.15, z - r * 0.65], [x + r * 1.15, z - r * 0.65]]; // (three sides: 6 triangles, the phone budget; seen from 20 m it is the same pole)
+  for (let i = 0; i < 3; i++) { const a = c[i], b = c[(i + 1) % 3]; for (const p of [[a, y0], [b, y0], [b, y1], [a, y0], [b, y1], [a, y1]]) out.push(p[0][0], p[1], -p[0][1]); }
 }
 /** A cloth (a polygon of [along-the-out-direction, height-up] points, both faces) hung from the pole at (x, z), reaching toward (ox, oz). */
 function cloth(out, x, z, ox, oz, pts) {
