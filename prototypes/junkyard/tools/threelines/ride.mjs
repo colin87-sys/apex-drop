@@ -192,6 +192,13 @@ export const mapleLine = (o) => lineRide('maple', o);
 export function lineRide(line, { maxT = 70, until = null } = {}) {
   const sp = L.SPAWNS.find((q) => q.line === line);
   const r = createRider({ spawn: sp }), ap = createAutopilot({ line });
+  // a line feature with no take-off or rail (stairs, a wallride: ROOFS) is met when the rider comes within 3 m of its built footprint
+  const boxes = (L.ROOFS || []).filter((q) => String(q.id).startsWith(line.toUpperCase() + '-')).reduce((m, q) => {
+    const id = String(q.id).split('.')[0], b = m[id] || (m[id] = [1e9, 1e9, -1e9, -1e9]);
+    for (let i = 0; i < q.tri.length; i += 3) { b[0] = Math.min(b[0], q.tri[i]); b[1] = Math.min(b[1], q.tri[i + 2]); b[2] = Math.max(b[2], q.tri[i]); b[3] = Math.max(b[3], q.tri[i + 2]); }
+    return m;
+  }, {});
+  const passed = new Set();
   let t = 0, seen = 0, lift = null;
   const events = [];
   while (t < maxT && !lift) {
@@ -205,6 +212,7 @@ export function lineRide(line, { maxT = 70, until = null } = {}) {
       if (e.type === 'respawn') events.push({ type: 'respawn', t: tr, why: e.reason });
       if (e.type === 'lift') lift = { t: tr };
     }
+    for (const [id, b] of Object.entries(boxes)) if (!passed.has(id) && r.x > b[0] - 3 && r.x < b[2] + 3 && r.z > b[1] - 3 && r.z < b[3] + 3) { passed.add(id); events.push({ type: 'pass', id, t: t * ADAPT.SPEED_FACTOR, vReal: r.speedNow / ADAPT.SPEED_FACTOR, x: r.x, z: r.z }); }
     if (!lift && Math.hypot(r.x, r.z) < 3 && t > 10) lift = { t: t * ADAPT.SPEED_FACTOR, by: 'back at the hub' };
     if (until && events.some((e) => e.id === until)) { if (!r.__u) r.__u = t; else if (t - r.__u > 4) break; }
   }

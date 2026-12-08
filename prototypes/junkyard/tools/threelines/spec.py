@@ -36,11 +36,15 @@ SELECT = {
         (12, 'cat161', 'neighbour', None), (12, 'cat164', 'neighbour', None), (12, 'cat167', 'neighbour', None), (12, 'cat0', 'neighbour', None),
     ],
     'petrov': [
+        # WallSlider 625 and the Y stairs 397: the pack's line passes beside them (line.json treatment 'beside_line', rail ends over 3 m off), so they are
+        # built as neighbours and the guide keeps the pack's path (a line role would lead the rider onto their rails and past kicker 2203)
+        # PLAN 7.3: 2203 is the line's kicker unless the ride shows 2090 flows. It does (taken at 15.5 m/s from the pack's path, 1.1 s of air, riding on);
+        # 2203 stands 4 m off that path where it bends east and a passive rider coming off 2200's landing in the air passes it, so 2090 is the line, 2203 the option
         (13, 'go2077', 'line', 1), (13, 'go2466', 'line', 2), (13, 'go2107', 'line', 3), (13, 'go2079', 'neighbour', None), (13, 'go2186', 'neighbour', None),
         (13, 'go2087', 'neighbour', None),
         (14, 'go2129', 'line', 4), (14, 'go2126', 'line', 5), (14, 'go3712', 'line', 6), (14, 'go2881', 'neighbour', None), (14, 'go1721', 'neighbour', None),
         (14, 'go2111', 'neighbour', None), (14, 'go2089', 'neighbour', None), (14, 'go2117', 'neighbour', None), (14, 'go2161', 'neighbour', None), (14, 'go209', 'neighbour', None),
-        (15, 'go1792', 'line', 7), (15, 'go2200', 'line', 8), (15, 'go625', 'line', 9), (15, 'go2090', 'optional', 10), (15, 'go397', 'line', 11), (15, 'go254', 'line', 12), (15, 'go1741', 'line', 13),
+        (15, 'go1792', 'line', 7), (15, 'go2200', 'line', 8), (15, 'go625', 'neighbour', None), (15, 'go2203', 'optional', None), (15, 'go2090', 'line', 10), (15, 'go627', 'neighbour', None), (15, 'go397', 'neighbour', None), (15, 'go254', 'line', 12), (15, 'go1741', 'line', 13),
         (16, 'go2169', 'line', 14), (16, 'go1151', 'line', 15), (16, 'go2121', 'line', 16), (16, 'go1611', 'line', 17), (16, 'go2118', 'line', 18), (16, 'go4192', 'line', 19),
         (17, 'go2179', 'optional', 20),
     ],
@@ -391,7 +395,8 @@ class Petrov:
             for g, (V, F) in baked.items():
                 if SKIP_VIS.search(g): continue
                 key = O.mesh('pvw:' + os.path.basename(f['world_obj'])[:-4] + ':' + g, V, F)
-                parts.append(dict(role='roof', shape='mesh', mesh=key, matrix=np.eye(4).reshape(-1).tolist()))
+                # a decal (painted marks laid on the stairs and walls; no collider in the game) is drawn, not ridden
+                parts.append(dict(role='visual' if re.search('Decal', g) else 'roof', shape='mesh', mesh=key, matrix=np.eye(4).reshape(-1).tolist()))
         if go in self.r3:
             kind = 'rail' if kind == 'roof' and not re.search('Stair|Garden', f['name']) else kind
             for chi, ch in enumerate(self.r3[go]['chains']):
