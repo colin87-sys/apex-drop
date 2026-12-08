@@ -1,0 +1,115 @@
+// THREE LINES (map 5): one hub, three real Shredders lines (Peak Park top line, Maple Acres Lower Area middle lane, Petrov Village top to Row B), each moved
+// as one rigid block (tools/threelines). The assembler: exports every name layout/junkyard.js exports, with this map's data in the same shapes (as
+// frozenwood/index.js does). Only the chosen map builds. Plan: /mnt/project-files/three-lines/PLAN.md.
+import { MAP_ID as CHOSEN } from '../../map.js';
+import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
+import { build, rotOf, BUILT_STEP } from './build.js';
+import { ZONE_IDENTITY as ZI } from './identity.js';
+import { makeRespawns } from '../real/respawns.js';
+import { ADAPT, LIMIT_KEYS, ourSpeed } from './adapt.js';
+import { LINES as GUIDES, SPAWNS as SPEC_SPAWNS, LIFT_GATES as SPEC_GATES, PAD_R, BOUNDS, BLOCKS } from './data/features.real.js';
+import { PLAY } from './play.js';
+import { mulberry32, SLOPE_KNOTS } from '../garden.js';
+
+const ACTIVE = CHOSEN === 'threelines';
+const DEG = Math.PI / 180;
+export const MAP_ID = 'threelines';
+export { ADAPT, rotOf, mulberry32, SLOPE_KNOTS, BUILT_STEP, ourSpeed, PAD_R, BLOCKS };
+
+const EMPTY = { KICKERS: [], MESH_SURFACES: [], ROOFS: [], SOLIDS3D: [], SOFTS: [], RAILS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [], MANIFEST: [], VISUALS: [] };
+const B = ACTIVE ? build() : EMPTY;
+export const BUILT = B;
+export const VISUALS = B.VISUALS;
+export const PARAMS = {
+  turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
+  magnetTurnMax: 60 * DEG, play: PLAY,
+  meshRoofs: true, roofStep: 1.0,
+  rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
+  railNearest: true,
+  railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1, aimed: true, aimReach: 3.0, aimAbove: 1.6, arrive: 40 * DEG, vyMin: 0.8, vyMax: 7, steerMin: 0.3, sideMin: 0.1, autoTurn: 15 * DEG },
+  kickRail: { reach: 30, past: 3, side: 1.0, angle: 25 * DEG, into: 1.0, up: 3.0, down: 4.0 },
+  bin2d: 16,
+};
+
+export const HEIGHTFIELD = ACTIVE ? { at: (px, pz) => hfAt(px, pz) } : undefined;
+// the composite in the map frame (px = x, pz = z): BOUNDS = [x0, z0, x1, z1]
+export const BIN_RANGE = ACTIVE ? [BOUNDS[1] - 20, BOUNDS[3] + 20] : undefined;
+const T0X = Math.floor(BOUNDS[0] / 256) * 256, T0Z = Math.floor(BOUNDS[1] / 256) * 256;
+export const TILE_RANGE = { X0: T0X, Z0: T0Z, COLS: Math.ceil((BOUNDS[2] - T0X) / 256), ROWS: Math.ceil((BOUNDS[3] - T0Z) / 256) };
+export const FIELD_RANGE = [BOUNDS[0], BOUNDS[1], BOUNDS[2], BOUNDS[3]];
+export const PROFILES = [];
+export const MESH_SURFACES = B.MESH_SURFACES;
+export const PATCH_SURFACES = [];
+export const ROOFS = B.ROOFS, SOLIDS3D = B.SOLIDS3D, SOFTS = B.SOFTS;
+export const RAIL_LEGS = [], RAIL_BODIES = [], OBSTACLES = [];
+export const COPING = B.COPING;
+export const kickerSpan = (k) => ({ z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after });
+
+export const GARDEN = { DZ: 0, DY: -200, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
+const HUB = SPEC_SPAWNS[0];
+const START = { px: HUB.x, pz: HUB.z, heading: HUB.heading_deg * DEG };
+export const PARK = { PZ_MIN: BOUNDS[1], PZ_MAX: BOUNDS[3], SPAWN: START, GARDEN_SPAWN: START, LENGTH: BOUNDS[3] - BOUNDS[1], DROP: 330 };
+const FLAT = [[-1000, 0], [4000, 0]];
+export const MAIN_KNOTS = FLAT, RIDGE_KNOTS = [], TROUGH_KNOTS = [];
+export const LANES = { main: FLAT, ridge: FLAT, trough: FLAT };
+export const LANE_WEIGHTS = { ridge: { inner: 12, outer: 46 }, trough: { full: -45, none: -25 } };
+export const SHOULDER = 3;
+export const REAR = { FROM: -60, SLOPE: 30, LENGTH: 150, ROUND: 10 };
+export { LIMIT_KEYS };
+export const GROUND = {
+  VALLEY: [[0, 0]], EDGE_INSIDE: 6, EDGE_K: 0, BANK_TAU: 10, FLANK: [[0, 0]], FLANK_TAU: 90, FLANK_EASE: 8,
+  NOISE: [{ amp: 0, wavelength: 14 }, { amp: 0, wavelength: 4 }], NOISE_CLEAR: 3, ROLL: { amp: 0, wavelength: 55, from: 10, to: 30 }, SHAPE_SIDE_FALL: 1.5,
+};
+export const TERRAFORM = [];
+export const PAD_RIM = 2;
+export const SURFACES = [];
+
+// ---- the three guide lines (map coordinates), each from the hub centre over its rim to its lift gate ----
+export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, v.pts.map((p) => [p[0], p[1]])])) : {};
+if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
+
+// ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----
+const ZPTS = ACTIVE ? Object.entries(LINES).filter(([k]) => k !== 'main').map(([k, pts]) => [k.toUpperCase(), pts.filter((_, i) => i % 3 === 0)]) : [];
+export function zoneNameOf(px, pz) {
+  if (Math.hypot(px, pz) < 60) return 'HUB';
+  let best = 'OUT', bd = 200 * 200;
+  for (const [z, pts] of ZPTS) for (const p of pts) { const d = (p[0] - px) ** 2 + (p[1] - pz) ** 2; if (d < bd) { bd = d; best = z; } }
+  return best;
+}
+export const ZONES = ['HUB', 'PEAK', 'MAPLE', 'PETROV', 'OUT'].map((name) => ({ name, px: [BOUNDS[0], BOUNDS[2]], pz: [BOUNDS[1], BOUNDS[3]], test: (px, pz) => zoneNameOf(px, pz) === name }));
+export const ZONE_IDENTITY = ZI;
+
+export const KICKERS = B.KICKERS;
+export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], STAIRS = [], BONKS = [], GAPS = [];
+export const RAILS = B.RAILS;
+export const TAG_SPOTS = [], GRAFFITI = [], LINE_TAGS = [], SCENERY_BOXES = [], SCENERY_CABLES = [], PAINT_LINES = [], PAINT_PATHS = [], STAIR_PROPS = [];
+export const GARDEN_DECK = null, GARDEN_LAP_GATE = {}, TOW_RELEASE_AIM = [0, 0], TOWS = [], HOOP = null;
+export const PIPE = { id: 'GP', px0: 0, px1: 0, pz0: 0, pz1: 0 };
+export const SCENERY = { containerWalls: [], carWalls: [], gateContainers: [], towerCranes: [], floodlights: [] };
+export const OBJECTS = [], SPOT_IDS = [];
+export const LANE_WINDOW = [-1e9, 1e9];
+export const SPLIT_SIGNS = [];
+export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCKS = [], ROCK_BANDS = [], FOREST = [], TALL_TREES = [], TREES = [];
+export const POLES = [], GATES = [], FENCES = [], SCENERY_MESHES = [];
+export const LIFT = null;
+export const PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES, FLAGS = B.FLAGS, DECALS = B.DECALS;
+export const MANIFEST = B.MANIFEST;
+
+// ---- free ride: no finish line; a run ends at a line's lift gate (PLAN 4.2), which brings the rider back to the hub ----
+export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true };
+const sp = (s) => ({ label: s.label, line: s.line, x: s.x, z: s.z, heading: +rotOf(s.heading_deg).toFixed(4) * DEG, y: hfAt(s.x, s.z) });
+export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp) : [];
+export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
+export const LIFT_LINES = [];
+export const TREE_ROWS = new Float64Array(0);
+
+export const START_PAD = { id: 'S0', name: 'Hub', px0: -6, px1: 6, pz0: -6, pz1: 6 };
+export const CHECKPOINTS = [];
+export const RESPAWNS = ACTIVE ? makeRespawns(
+  Object.fromEntries(Object.entries(LINES).filter(([k]) => k !== 'main')),
+  [...B.KICKERS.map((k) => k.c), ...B.RAILS.map((r) => [(r.pts[0][0] + r.pts[r.pts.length - 1][0]) / 2, (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2])],
+  B.KICKERS,
+  SPAWNS.map((s) => [s.x, s.z, s.heading]),
+) : [];
+export const GARDEN_RESPAWNS = RESPAWNS;
+export { mapToWorld, worldToMap };

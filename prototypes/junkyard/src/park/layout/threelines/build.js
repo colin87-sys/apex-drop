@@ -1,0 +1,95 @@
+// THREE LINES: the builder. Turns the records (data/features.real.js, tools/threelines/spec.py) into the engine's data shapes, as frozenwood/build.js does:
+// every part is built from its own mesh or capsule through its own matrix (the pack's world matrix moved by the line's block), at scale 1:1 and in its
+// real place; nothing is fitted, resized, moved or hidden.
+//   ground  a ride mesh (take-offs, pads, spines, the volcano): MESH_SURFACES; a take-off also gets the rider's kicker record
+//   roof    a top ridden and passed beside (stairs, decks, platforms): ROOFS (solid)
+//   rail    one capsule of a rail chain: RAILS (control points a0, b0, a1, b1 ...; contact = axis + radius)
+//   visual  drawn only (rail bodies with no collider in the pack, molders the game does not collide with): VISUALS
+// Only records of a plan step up to BUILT_STEP are built (PLAN 8: one PR per row). Pure: no three.js, no DOM.
+import { RECORDS, FRAME } from './data/features.real.js';
+import { MESHES } from './data/meshes.js';
+import { makeMeshes } from '../real/meshes.js';
+import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
+import { worldToMap, hfAt } from '../../heightfield.js';
+import { exitOf, makeRotOf } from '../real/lib.js';
+import { ourSpeed, TL } from './adapt.js';
+
+/** The last plan step built (PLAN 8). 1: the bare map (no features). */
+export const BUILT_STEP = 1;
+const { instanceTriangles } = makeMeshes({ MESHES, PATCHES: {} });
+const DEG = Math.PI / 180;
+const Y0 = FRAME.y0;
+export const rotOf = makeRotOf(FRAME.bearing_deg);
+const tmp = [0, 0];
+/** A spec-world point as a map point [px, py, pz]. */
+export const toMap = (x, y, z) => { worldToMap(x, z, tmp); return [tmp[0], y - Y0, tmp[1]]; };
+const hyp = Math.hypot;
+const tri64 = (p) => instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9));
+export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step);
+
+/** Along the heading from c: how far the surface stands above the snow (s > 0 ahead, s < 0 behind), to its first gap. */
+function extent(surface, c, rotDeg, sign) {
+  const r = rotDeg * DEG, dx = Math.sin(r) * sign, dz = Math.cos(r) * sign, STEP = 0.05, MAX = 80;
+  const add = (s) => meshAddAt(surface, c[0] + dx * s, c[1] + dz * s, hfAt(c[0] + dx * s, c[1] + dz * s));
+  for (let s = STEP; s <= MAX; s += STEP) {
+    if (add(s) === 0) {
+      let lo = s - STEP, hi = s;
+      for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (add(m) === 0) hi = m; else lo = m; }
+      return +hi.toFixed(3);
+    }
+  }
+  return MAX;
+}
+
+/** The rider's kicker record of a take-off: launch point, heading, angle and width from the pack (PLAN 7.6: Peak Park launches from `launch_xyz` at
+ *  `launch_angle_deg`), its run and fall-away from its own mesh. Design speed: the pack's simulated take-off speed, mapped through gravity. */
+function kicker(rec, surface) {
+  const t = rec.takeoff, lp = toMap(...t.launch_xyz), c = [lp[0], lp[2]], rot = rotOf(t.heading_deg);
+  const vReal = t.v_real || TL.DEFAULT_REAL_V;
+  return {
+    id: rec.id, name: `${rec.id} ${rec.name}`, c, L: Math.max(1, extent(surface, c, rot, -1)), W: t.width_m, H: +(lp[1] - hfAt(c[0], c[1])).toFixed(3), lip: t.angle_deg,
+    rot, v: +ourSpeed(vReal).toFixed(2), vReal, after: extent(surface, c, rot, 1), alt: rec.role !== 'line', zone: rec.line.toUpperCase(), noProps: true, turned: true, mesh: true,
+    exact: true, approx: false, grade: 'EXACT', src: rec.src, lipY: lp[1], line: rec.line, role: rec.role, order: rec.order,
+  };
+}
+
+/** A rail chain (one chain index of a record): control points a0, b0, a1, b1 ... in [px, pz, py], gaps bridged straight. */
+function rail(rec, segs, ci) {
+  const pts = [], gaps = [], rs = [];
+  for (const sg of segs) {
+    const A = toMap(...sg.capsule.a), B = toMap(...sg.capsule.b), r = sg.capsule.r;
+    const a = [A[0], A[2], A[1]], b = [B[0], B[2], B[1]];
+    if (!pts.length) { pts.push(a); rs.push(r); } else {
+      const l = pts[pts.length - 1];
+      if (hyp(a[0] - l[0], a[1] - l[1], a[2] - l[2]) > 1e-4) { gaps.push([pts.length - 1, pts.length]); pts.push(a); rs.push(r); }
+    }
+    pts.push(b); rs.push(r);
+  }
+  const len = pts.slice(1).reduce((s, p, i) => s + hyp(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]), 0);
+  const id = ci ? `${rec.id}.${ci}` : rec.id;
+  return {
+    id, name: `${rec.id} ${rec.name}`, shape: 'round', colour: 'orange', d: 2 * rs[0], r: rs[0], rs, path: 'linear', ref: 'abs', street: true, zone: rec.line.toUpperCase(),
+    alt: rec.role !== 'line', kind: 'rail', approx: false, grade: 'EXACT', src: rec.src, noProps: false, pts, exit: exitOf(pts), len: +len.toFixed(3), flatTop: 0, gaps, segments: segs.length,
+    line: rec.line, role: rec.role, order: rec.order,
+  };
+}
+
+export function build(step = BUILT_STEP) {
+  const KICKERS = [], MESH_SURFACES = [], ROOFS = [], RAILS = [], VISUALS = [], MANIFEST = [];
+  for (const r of builtRecords(step)) {
+    let surface = null;
+    const used = {};
+    r.parts.forEach((p, i) => {
+      if (p.role === 'ground') { const s = makeMeshSurface({ id: i ? `${r.id}.${i}` : r.id, tri: tri64(p), strict: true }); MESH_SURFACES.push(s); surface = surface || s; }
+      else if (p.role === 'roof') { const tri = tri64(p); ROOFS.push({ id: i ? `${r.id}.${i}` : r.id, surface: makeMeshSurface({ id: `${r.id}.${i}`, tri, strict: true }), solid: true, tri }); }
+      else if (p.role === 'visual') VISUALS.push({ id: `${r.id}.${i}`, rec: r.id, tri: tri64(p) });
+      used[p.role] = (used[p.role] || 0) + 1;
+    });
+    const chains = new Map();
+    for (const p of r.parts) if (p.role === 'rail') { if (!chains.has(p.chain)) chains.set(p.chain, []); chains.get(p.chain).push(p); }
+    for (const [ci, segs] of chains) RAILS.push(rail(r, segs.sort((a, b) => a.segment_index - b.segment_index), ci));
+    if (r.takeoff && surface) KICKERS.push(kicker(r, surface));
+    MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
+  }
+  return { KICKERS, MESH_SURFACES, ROOFS, RAILS, VISUALS, MANIFEST, SOLIDS3D: [], SOFTS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [] };
+}
