@@ -2,6 +2,7 @@
 // and rails, and return the time left, the landing point and what it lands on. The same lock test decides in
 // the simulation when an airborne rider lands on a rail, so a predicted rail landing is the one the rider makes.
 // Pure: no three.js, no DOM.
+import { assistStep } from './landAssist.js';
 import { AIR } from '../config.js';
 import { PARAMS } from '../park/layout.js';
 import { groundAt, snowAt, setRoofRef } from '../park/terrain.js';
@@ -86,10 +87,12 @@ export function predictAir(s, opts = {}) {
   const keep = setRoofRef(Infinity);
   try { return predictPath(s, opts); } finally { setRoofRef(keep); }
 }
-function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false } = {}) {
+function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false, assist = 0 } = {}) {
   let { x, y, z, vx, vy, vz } = s;
   let t = 0, maxAbove = 0, hit = null;
   while (t < maxTime) {
+    // the landing assist (landAssist.js): the horizontal speed eases toward `assist` as the rider's does
+    if (assist > 0) { const hs = Math.hypot(vx, vz); if (hs > assist) { const k = assistStep(hs, assist, dt) / hs; vx *= k; vz *= k; } }
     if (ROOF_STEP !== null) setRoofRef(y + ROOF_STEP);
     const nx = x + vx * dt, nz = z + vz * dt;
     const nvy = vy - gravity * dt;

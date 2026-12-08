@@ -13,7 +13,9 @@ export const SIM = {
   // more hang time: real s = sim s / WORLD_RATE, real m/s = sim m/s x WORLD_RATE, real m/s^2 = sim x WORLD_RATE^2.
   // Every number in this file, the layouts, the tests and the tools is in SIM units unless it is wrapped in simTime(),
   // simSpeed() or simAccel(). 1 switches the clock off (today's game).
-  WORLD_RATE: Math.sqrt(10 / 15),
+  // Landing pass (owner: "way too floaty"): 12.5 real m/s^2, not 10. The air is 9.5% longer than before the feel pass
+  // (was 22%); every jump still lands where it did (the clock only changes time). Shredders' 10 would be sqrt(10 / 15).
+  WORLD_RATE: Math.sqrt(12.5 / 15),
 };
 /** Sim seconds to the seconds the player lives through. */
 export const realTime = (t) => t / SIM.WORLD_RATE;
@@ -50,6 +52,7 @@ export const CROUCH = {
   TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
   GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
   RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
 export const RIDE = {
@@ -104,6 +107,13 @@ export const RIDE = {
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
   LEAVE_GROUND_GAP: 0.001, // was 0.02: the rider now flies off any roll-over that falls away faster than gravity
+  // Ground hug (the "small bumps launch me" pass): on plain snow (no kicker, feature, quarter, terrain roller or natural
+  // hit under the rider, on a map in MAPS) the board stays on the snow over a roll-over whose flight would
+  // never rise more than GAP m above the snow, as Shredders' legs soak up about 1 m (PhysicsSettings MaxLegStretch 1,
+  // the ground hold in RidePhysics.FixedUpdate / PhysicsCalculator.LimitTargetVelocityY). A real drop, a lip with
+  // upward speed or a crest that falls away fast still flies, and so does a ledge (the snow more than STEP m below this
+  // step's flight: a step down, not a roll). ON false: today's glue rule only.
+  HUG: { ON: true, GAP: 1.0, STEP: 0.1, MAPS: ['glacier'] }, // the Glacier only: the Yard, 540 Indy and Frozen Wood keep today's glue
   POP_UP: 3.0,
   POP_ZONE_LEN: 3.0, // last metres of every kicker, or POP_ZONE_TIME seconds at the kicker's design speed v
   POP_ZONE_TIME: 0.30,
@@ -238,6 +248,15 @@ export const FIDELITY = {
 export const AIR = {
   // 15 in sim units = 10 real (m/s^2), see SIM.WORLD_RATE
   GRAVITY: 15,
+  // The landing assist (src/sim/landAssist.js, the landing pass): an air off a kicker that would fly past the end of its
+  // landing slope trims its horizontal speed toward the one that lands MARGIN m (at most MARGIN_SHARE of the slope)
+  // short of that end, easing with time constant TAU (sim s), never by more than MAX_CUT of the take-off's horizontal
+  // speed. The landing slope: from the end of the kicker's shape, snow falling FALL degrees or more and at least KEEP
+  // of the steepest fall met (falls capped at CAP: a terrace's step is a wall), LEN m or longer, within SEARCH m, read
+  // every STEP m; a dip under BRIDGE m does not end it. TOL m past the aim is left alone, and so is a touchdown past
+  // the slope on snow still falling FLAT degrees or more (a run-out landing: only a flat, an uphill or a feature is an
+  // overshoot). ON false: no assist (the feel pass).
+  ASSIST: { ON: true, FLAT: 5, LEN: 3, FALL: 12, KEEP: 0.45, CAP: 35, SEARCH: 70, STEP: 0.5, BRIDGE: 2, MARGIN: 4, MARGIN_SHARE: 0.25, TOL: 0.5, TAU: 0.25, MAX_CUT: 0.4 },
   GAP_CARRY_PAST: 1.5, // step 12: a PERFECT POP off K1 or K4 clears the box by this far past its far side
   GAP_CARRY_ABOVE: 0.6, // and this high above its top there
   GAP_CARRY_MAX_GAIN: 4, // m/s: at most this much extra ground speed
@@ -954,7 +973,7 @@ export const CAMERA = {
   // src/sim/railAhead.js) swings the view SWING toward the open side, raises it RISE m and moves the aim AIM of the way
   // toward the rail's first metres, so the rail is beside the rider and not behind them. Eased with HL, held HOLD s
   // after the rail is lost; the rail pose takes over at the lock. null: off
-  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3 },
+  RAIL_APPROACH: { TIME: 3.5, SWING: 18 * DEG, RISE: 0.8, AIM: 0.5, HL: 0.25, HOLD: 0.3, ALIGN_FULL: 12 * DEG, ALIGN_OFF: 30 * DEG }, // ALIGN_*: the approach fades out as the rail's point turns from ALIGN_FULL to ALIGN_OFF off the travel (a carve away from it)
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,
@@ -1019,6 +1038,12 @@ export const CAMERA = {
     CLEAR: 1.0, CLEAR_SOFT: 0.6, // m: lowest camera over the snow (was MIN_CLEARANCE 0.6), eased in over CLEAR_SOFT above it
     OFF_HL: 0.12, // s: the camera's offset from the rider eases with this (replaces the world follow and its lead)
     YAW_HL: 0.07, // s: the view's yaw on the snow (the air keeps DIR_HALF_LIFE); plan 0.14, tuned to its 0.15 to 0.25 s lag (0.22 s)
+    // carve framing (camera keeps up): the smoothed yaw may trail the travel by at most YAW_LAG_MAX; past YAW_LAG_SOFT
+    // of that it catches up faster (its half-life shrinks toward YAW_HL x YAW_CATCH), so the limit is met without a
+    // jolt (a hard stop at twice the max). The view's whole yaw off the travel (the lag and the look-into-turn
+    // together) is held softly (tanh) within YAW_OFF_MAX. The aim never puts the rider's hips more than FRAME_MAX of
+    // the half screen width off centre (a rail approach included). 0 turns a limit off.
+    YAW_LAG_MAX: 14 * DEG, YAW_LAG_SOFT: 0.5, YAW_CATCH: 0.4, YAW_OFF_MAX: 16 * DEG, FRAME_MAX: 0.45,
     // distance follows the speed: RIDE.dist x (DIST_SLOW .. DIST_FAST) from DIST_SPEED_FROM to DIST_SPEED_TO m/s
     DIST_SPEED_FROM: 8, DIST_SPEED_TO: 30, DIST_SLOW: 0.85, DIST_FAST: 1.4, DIST_HL: 0.5,
     // the air closes in: distance x (1 - (1 - AIR_CLOSE) x w x p^2), p the share of the air flown, w from 0 at

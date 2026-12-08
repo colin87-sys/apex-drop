@@ -258,7 +258,7 @@ test('control: the new fields (pressDir, switchUp, butter, preFlick, release, po
 });
 
 // ---- air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 9.2): a slide down on plain snow is a tail press
-test('A1: a 0.5 px/ms down stroke on the snow is a tail press within 150 ms (toPress, no slash); steering past 0.5 it slashes', () => {
+test('A1: a 0.5 px/ms down stroke on the snow is the crouch within 150 ms (toPress, no slash), steering or not', () => {
   const run = (pre, zone = true) => {
     const rec = createRecognizer({ inAir: () => false, mode: () => 'RIDE', crouchZone: () => zone }); // (controls plan v3: the crouch zone)
     const ev = [];
@@ -279,10 +279,10 @@ test('A1: a 0.5 px/ms down stroke on the snow is a tail press within 150 ms (toP
   const c = createControl({ drain: () => [f], steer: () => 0, holding: () => false });
   const inp = c.input({ mode: 'RIDE', time: 0 });
   assert.equal(inp.slash, false); assert.equal(inp.pressKick, true);
+  // coin (7 Dec, CROUCH.ANYWHERE): a stroke down is the crouch everywhere, steering or not, in the crouch zone or not (the
+  // slash is a flick down that lifts straight off, read by the rider from the quick release)
   const turning = run(60, false); // 60 px right: steer 0.77
-  const g = turning.ev.find((e) => e.type === 'flick' && e.dir === 'down');
-  assert.ok(g && g.dir === 'down' && !g.toPress, 'steering hard: a plain flick down (a slash)');
-  // controls plan v3: away from a jump (not the crouch zone) a relaxed slide is no press-kick (a quick flick is the slash)
+  assert.ok(turning.ev.some((e) => e.type === 'press-kick') && turning.held === 'down', 'steering hard: still the crouch');
   const off = run(0, false);
-  assert.ok(!off.ev.some((e) => e.type === 'press-kick'), 'off the zone: no press-kick');
+  assert.ok(off.ev.some((e) => e.type === 'press-kick') && off.held === 'down', 'off the zone: the crouch');
 });

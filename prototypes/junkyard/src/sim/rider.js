@@ -12,6 +12,7 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK, TARGETS } from '../config.js';
+import { MAP_ID } from '../park/map.js';
 import { deflect, knockOf, freeGraze } from './deflect.js';
 import { pathMiss, predictScore } from './approachPredict.js';
 import { barLayout } from './timingBar.js';
@@ -22,6 +23,7 @@ import { groundAt, groundTopAt, HAS_ROOFS, setRoofRef, snowAt, slopeAlong, shape
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
+import { landingSlopes, placeOn, assistStep, fallAt } from './landAssist.js';
 import { createTricks, grabOf, peakWindow } from './tricks.js';
 import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
@@ -78,6 +80,8 @@ const RAIL_OUT = () => ({ x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 });
 const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _nearX = [], _mg = [0, 0];
 // Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
 const PLAY = PARAMS?.play || null;
+// the ground hug (RIDE.HUG) is on for this map; JJ_GLACIER_HUG=0 turns it off (A/B, the bit-for-bit golden rides)
+const HUG_MAP = !!RIDE.HUG?.MAPS?.includes(MAP_ID) && (typeof process === 'undefined' || process.env?.JJ_GLACIER_HUG !== '0');
 const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; // a map names its own air magnet reach (PARAMS.rail, Frozen Wood); the others keep the engine's
 // PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
 // those (PARAMS.railTransfer.aimed, Frozen Wood: only one the rider steers toward or one that continues its line within `autoTurn`, never against the steer): the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
@@ -391,6 +395,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     switch: false,
     time: 0,
     airTime: 0,
+    assistV: 0, // the landing assist: the horizontal speed this air eases toward (m/s), 0 off (landAssist.js)
     landing: null, // the last air prediction
     predictIn: 0,
     takeoffFrom: null,
@@ -427,7 +432,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // control review C1: the take-off set (config.js SET)
     crouchZone: false, // controls plan: a kicker's run, or a kicker or locking wall within CROUCH.AHEAD s ahead: a thumb down is the crouch
     popPrep: false, // the thumb-down this step is the pop crouch (the pose shows the jump crouch, never a press)
-    checkT: 0, checkSide: 1, checkGov: 0, checkHeld: 0, // the speed check: s left, the edge it skids on, the governor guard, the kept thumb
+    checkT: 0, checkSide: 1, checkGov: 0, checkHeld: 0, braking: false, // the speed check: s left, the edge it skids on, the governor guard, the kept thumb
     kickerRun: false, // on a kicker's run-in (a duck there is a crouch; a diagonal swipe up pops into a spin)
     setZone: false, // on a kicker's run, SET.WINDOW s or less from its lip (the finger's lean steers at half)
     leanRing: [], // [dt, lean] over the last SET.WINDOW s of riding
@@ -506,7 +511,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
     r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
-    r.checkT = 0; r.checkGov = 0; r.checkHeld = 0; r.popPrep = false; r.crouchZone = false;
+    r.checkT = 0; r.checkGov = 0; r.checkHeld = 0; r.braking = false; r.popPrep = false; r.crouchZone = false;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.dispT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.knockT = 0; r.hitGrace = DEFLECT.GRACE; touches.reset();
@@ -1120,7 +1125,38 @@ export function createRider({ spawn = SPAWN } = {}) {
   const _ce = [0, 0, false, 0];
 
   // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
-  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
+  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true, assist: assistNow() });
+  /** The landing assist's target speed now: off on an air aimed at a rail (a kicker's flight trued onto one). */
+  const assistNow = () => (r.assistV > 0 && !r.air.target ? r.assistV : 0);
+  const _slopes = [];
+  /** The landing assist (landAssist.js): an air off a kicker (no rail aim) that would come down past the end of its
+   *  landing slope eases its horizontal speed toward the one that lands it AIR.ASSIST.MARGIN short of that end. Past
+   *  the last slope (the run-out, the next feature) it trims at most MAX_CUT; short of a further slope it trims only
+   *  when that lands it back on the nearer one. Sets r.assistV (0: the free flight lands on a slope, short of the
+   *  first, or there is none). */
+  function planAssist() {
+    const A = AIR.ASSIST;
+    r.assistV = 0;
+    const k = A && A.ON && SHAPED_KINDS.has(r.takeoffKind) ? KICKER_BY_ID[r.takeoffFrom] : null;
+    if (!k || k.zone === 'garden' || r.air.target || r.mode !== MODE.AIR) return;
+    const hs = hyp(r.vx, r.vz);
+    if (hs < 1) return;
+    const sx = r.vx / hs, sz = r.vz / hs;
+    const n = landingSlopes(k, r.x, r.z, Math.atan2(r.vx, r.vz), _slopes);
+    if (!n) return;
+    const along = (p) => (p.x - r.x) * sx + (p.z - r.z) * sz;
+    const free = predictAir(r, { rails: null, colliders: false });
+    if (!Number.isFinite(free.time) || free.surface !== 'snow') return;
+    const fd = along(free), at = placeOn(_slopes, n, fd, A.TOL, kickerAt(free.x, free.z) ? -90 : fallAt(r.x, r.z, fd, sx, sz)); // (on a kicker: an overshoot)
+    if (at.where !== 'OVER') return;
+    const s = _slopes[at.i], aim = Math.max(s.start, s.end - Math.min(A.MARGIN, A.MARGIN_SHARE * (s.end - s.start)));
+    // the target speed: bisection on the flight as it will be flown (the same easing in the prediction)
+    let lo = hs * (1 - A.MAX_CUT), hi = hs;
+    const dist = (v) => along(predictAir(r, { rails: null, colliders: false, assist: v }));
+    if (dist(lo) > aim) { if (at.i === n - 1) r.assistV = lo; return; } // too far to bring back: trim the most only past the last slope
+    for (let i = 0; i < 14; i++) { const m = 0.5 * (lo + hi); if (dist(m) > aim) hi = m; else lo = m; }
+    r.assistV = 0.5 * (lo + hi);
+  }
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
@@ -1175,11 +1211,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.takeoff(set, { from, ...trick }); // trick: a pop off a rail's { out, stance, onSide } (trick depth)
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
-    r.checkT = 0; r.checkHeld = 0; r.popPrep = false; r.crouchZone = false; // a check ends at take-off
+    r.checkT = 0; r.checkHeld = 0; r.braking = false; r.popPrep = false; r.crouchZone = false; // a check ends at take-off
     r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null; r.landJam = null; r.grabJam = false;
     r.railEta = -1;
     r.predictIn = 0;
     kickRailAim();
+    r.assistV = 0;
+    planAssist(); // the landing assist (after the rail aim: a flight trued onto a rail is not trimmed)
     r.landing = predict();
     r.landingAt = r.time;
     // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
@@ -2421,6 +2459,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (!w) return [nx, nz];
     const mx = w.x - ox, mz = w.z - oz;
     if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz);
+    else {
+      // boxed in (a steep face ahead and on both sides: a concave corner of the terrain): no slide is free, so the rider
+      // turns down the fall line and rides out, as it would slide back off the face, instead of standing still at it
+      const gx = groundAt(ox + 0.5, oz) - groundAt(ox - 0.5, oz), gz = groundAt(ox, oz + 0.5) - groundAt(ox, oz - 0.5);
+      if (gx * gx + gz * gz > 1e-8) r.heading = Math.atan2(-gx, -gz);
+    }
     if (!(r.time < r.snowWallAt + LAUNCH.WALL_COOLDOWN)) {
       r.speed = Math.max(RIDE.SPEED_MIN, r.speed * LAUNCH.WALL_SPEED_MUL);
       r.snowWallAt = r.time;
@@ -2467,7 +2511,22 @@ export function createRider({ spawn = SPAWN } = {}) {
     // controls plan v3: the slash is a speed check (never in the crouch zone, where a stroke down is the crouch)
     const zone = CROUCH.ON ? crouchZoneNow() : r.kickerRun;
     r.crouchZone = zone;
-    if (input.slash && CHECK.ON && !zone && !r.wallRide) {
+    // coin (7 Dec): a crouch must never brake. A stroke down is the crouch at once (gestures.js), so the SLASH is the
+    // flick down that lifts straight off: a release under SET.RELEASE_DUCK s of duck, away from a kicker
+    if (CROUCH.ANYWHERE && !CROUCH.UP_BRAKE && input.release === 'down' && r.duckT < SET.RELEASE_DUCK && !zone && !r.wallRide && !input.slash) input = { ...input, slash: true };
+    // coin (7 Dec, CROUCH.UP_BRAKE): down builds speed, up takes it off. A swipe up kept up (the old nose manual's
+    // drag) is the SLASH, skidding for as long as it is held (never under CHECK.FLOOR); a quick flick up still pops.
+    // Near a jump too, but not on a kicker's own ramp, a box top or toward a locking wall (where up pops)
+    const sbU = solidAt(r.x, r.z), onTopU = !!(sbU && r.y > snowAt(r.x, r.z) + 1e-3);
+    const brakeUp = CROUCH.ON && CROUCH.UP_BRAKE && CHECK.ON && input.pressDir === 'up' && !r.kickerRun && !r.wallRide && !r.wallAhead && !onTopU;
+    if (brakeUp && !r.braking) {
+      r.checkSide = Math.abs(input.steer || 0) > 0.05 ? Math.sign(input.steer) : (r.checkSide || 1);
+      emit({ type: 'slash', check: true, from: r.speed, brake: true });
+      r.checkT = CHECK.T; r.checkGov = CHECK.GOV_OFF; r.checkHeld = 0; r.burstT = 0;
+    } else if (brakeUp) { r.checkT = Math.max(r.checkT, dt * 1.5); r.checkGov = CHECK.GOV_OFF; }
+    r.braking = brakeUp;
+    if (brakeUp) input = { ...input, pressDir: null, butter: null };
+    if (brakeUp) { /* the held brake, above */ } else if (input.slash && CHECK.ON && !zone && !r.wallRide) {
       r.checkSide = Math.abs(input.steer || 0) > 0.05 ? Math.sign(input.steer) : (r.checkSide || 1);
       emit({ type: 'slash', check: true, from: r.speed });
       r.checkT = CHECK.T; r.checkGov = CHECK.GOV_OFF; r.checkHeld = 0; r.burstT = 0;
@@ -2654,7 +2713,10 @@ export function createRider({ spawn = SPAWN } = {}) {
       // down on the same run is glued too: the rider rides on to the lip (and its gold zone) instead
       const sameRun = k && k.zone !== 'garden' && p.surface === 'snow' && kickerAt(p.x, p.z) === k.id && toLip(k, p.x, p.z) > 0.3;
       // S4: inside a natural hit's 6 m (3 before the lip, 3 after) the glue is off: a roll-over flies
-      if ((!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) || (NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near))) && !sameRun) {
+      const nat = NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near);
+      // ground hug: plain snow keeps the board down over a roll-over whose flight stays within the legs' reach
+      const hug = RIDE.HUG?.ON && HUG_MAP && !garden && !nat && !k && p.maxAbove < RIDE.HUG.GAP && yb - g1 < RIDE.HUG.STEP && !takeoffIdAt(ox, oz) && !takeoffIdAt(nx, nz);
+      if ((!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) || nat) && !hug && !sameRun) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
@@ -2964,6 +3026,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const hs0 = hyp(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
       r.vx *= f; r.vz *= f;
       if (r.air.kick) { r.air.target = null; r.air.kick = false; kickRailAim(); } // (the late pop re-aims at the rail ahead)
+      planAssist(); // (and the landing assist plans the higher air again)
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
       addMeter(BOOST.PER_PERFECT_POP);
       input = { ...input, pop: false, tap: false };
@@ -2996,6 +3059,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
     { const k = hs / (hyp(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
+    // the landing assist: the horizontal speed eases toward the speed that keeps the touchdown on the landing
+    { const v = assistNow(); if (v > 0 && hs > v) { const k = assistStep(hs, v, dt) / hs; r.vx *= k; r.vz *= k; } }
     const nvy = r.vy - AIR.GRAVITY * dt;
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;
