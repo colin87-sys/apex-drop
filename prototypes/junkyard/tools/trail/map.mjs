@@ -58,6 +58,7 @@ export function trailMapSVG(T, census, line, { pieces = false, width = 1600 } = 
     for (const b of pc.banners || []) o.push(`<rect x="${+X(b.x) - 3.5}" y="${+Z(b.z) - 3.5}" width="7" height="7" fill="${b.hex}" stroke="#1b1f3b" stroke-width="1.2"/>`);
     for (const b of pc.boards || []) o.push(`<polygon points="${+X(b.x) - 3},${+Z(b.z) + 3} ${+X(b.x) + 3},${+Z(b.z) + 3} ${X(b.x)},${+Z(b.z) - 4}" fill="#ffd24a" stroke="#1b1f3b" stroke-width="0.8"/>`);
     for (const f of pc.fences || []) { const pp = f.posts.filter(Boolean); o.push(`<polyline points="${poly(pp)}" fill="none" stroke="#1b1f3b" stroke-width="2" stroke-dasharray="3 2"/>`); }
+    for (const f of pc.forks || []) for (const o of f.options) for (const d of [o.out, o.back]) for (let i = 0; i < d.length; i += 4) seg([d[i], d[i + 1]], [d[i + 2], d[i + 3]], '#e88a2e', 1.8);
     for (const r of pc.returns || []) for (let i = 0; i < r.dashes.length; i += 4) seg([r.dashes[i], r.dashes[i + 1]], [r.dashes[i + 2], r.dashes[i + 3]], '#b58bd0', 1.6);
   }
   const s = G.len;

@@ -105,6 +105,24 @@ export function drawMarkers(pick, T) {
       });
     }
     for (const r of pc.returns || []) for (let i = 0; i < r.dashes.length; i += 4) bar(C.at(k, r.dashes[i], r.dashes[i + 1], pale(T.graph.lines[k].hex)).pos, [r.dashes[i], r.dashes[i + 1]], [r.dashes[i + 2], r.dashes[i + 3]], 0.45, LOOK.lift.paint);
+    for (const f of pc.forks || []) {
+      const hexP = pale(T.graph.lines[k].hex);
+      for (const o of f.options) for (const d of [o.out, o.back]) for (let i = 0; i < d.length; i += 4) bar(C.at(k, d[i], d[i + 1], hexP).pos, [d[i], d[i + 1]], [d[i + 2], d[i + 3]], 0.45, LOOK.lift.paint);
+      // the fork sign: a low board, one panel per way: its colour, an icon (a wedge for a kicker, a bar for a rail) and an arrow
+      const sg = f.sign, n = sg.panels.length, w = 0.7, y0 = 0.9;
+      pole(C.at(k, sg.x, sg.z, NAVY).pos, sg.x, sg.z, y0, 0.05);
+      panel(C.at(k, sg.x, sg.z, NAVY).pos, sg.x, sg.z, sg.heading, [[-n * w / 2 - 0.08, y0], [n * w / 2 + 0.08, y0], [n * w / 2 + 0.08, y0 + 0.95], [-n * w / 2 - 0.08, y0 + 0.95]], 0, true);
+      sg.panels.forEach((p, i) => {
+        const cx = (i - (n - 1) / 2) * w, col = p.kind === 'main' ? T.graph.lines[k].hex : hexP, X = sg.x, Z = sg.z, H = sg.heading;
+        panel(C.at(k, X, Z, col).pos, X, Z, H, [[cx - w / 2 + 0.04, y0 + 0.04], [cx + w / 2 - 0.04, y0 + 0.04], [cx + w / 2 - 0.04, y0 + 0.91], [cx - w / 2 + 0.04, y0 + 0.91]], 0.02);
+        const ink = C.at(k, X, Z, NAVY).pos;
+        if (p.kind === 'rail') panel(ink, X, Z, H, [[cx - 0.2, y0 + 0.6], [cx + 0.2, y0 + 0.6], [cx + 0.2, y0 + 0.68], [cx - 0.2, y0 + 0.68]], 0.04);
+        else if (p.kind === 'kicker') panel(ink, X, Z, H, [[cx - 0.2, y0 + 0.56], [cx + 0.2, y0 + 0.56], [cx + 0.2, y0 + 0.74]], 0.04);
+        const d = p.dir, ax = cx, ay = y0 + 0.28; // the arrow: straight up for the main trail, tilted toward the option's side
+        if (d === 0) panel(ink, X, Z, H, [[ax - 0.16, ay - 0.1], [ax + 0.16, ay - 0.1], [ax, ay + 0.2]], 0.04);
+        else panel(ink, X, Z, H, [[ax - 0.2 * d, ay - 0.1], [ax + 0.12 * d, ay - 0.1], [ax + 0.2 * d, ay + 0.15], [ax - 0.12 * d, ay + 0.15]], 0.04);
+      });
+    }
     for (const b of pc.banners || []) {
       pole(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.h);
       const u = [Math.sin(b.heading), Math.cos(b.heading)], out = [u[1] * b.side, -u[0] * b.side]; // outward: away from the lane

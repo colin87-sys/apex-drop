@@ -201,3 +201,38 @@ test('PR4 bends: chevrons and 3 arrow boards (5 over 45 degrees) at every bend o
     assert.ok(pc.chevrons.length >= 6);
   }
 });
+
+// ---- PR 5: forks ----
+test('PR5 forks: every branch leads to a reachable option, leaves on the line, rejoins before the next run-in; at most three ways per fork', () => {
+  let n = 0;
+  for (const k of LINES) {
+    const g = T.graph.lines[k];
+    for (const f of T.pieces[k].forks) {
+      assert.ok(f.options.length >= 1 && f.options.length + 1 <= T.P.fork.maxWays, `${k}@${f.sSplit}: ${f.options.length + 1} ways`);
+      for (const o of f.options) {
+        n++;
+        const opt = g.options.find((q) => q.id === o.id);
+        assert.ok(opt && opt.reach >= T.P.fork.reachMin, `${o.id} is reachable (audit rate ${opt?.reach})`);
+        // it leaves the main trail: the first dash is within 2 m of the line
+        const a = nearestS(g.R, o.out[0], o.out[1]); assert.ok(a.d < 2, `${o.id}: the branch leaves the trail (${a.d.toFixed(1)} m)`);
+        // it arrives on the option's own axis 6 m before its entry
+        const [lx, lz] = o.outEnd, src = trailInput().features.find((q) => q.id === o.id), u = [Math.sin(src.heading), Math.cos(src.heading)];
+        const e0 = [src.entry[0] - u[0] * 6, src.entry[1] - u[1] * 6];
+        assert.ok(Math.hypot(lx - e0[0], lz - e0[1]) < 5, `${o.id}: the branch ends at the option's approach`);
+        // it rejoins the line, before the next line feature's run-in
+        const b = nearestS(g.R, o.backEnd[0], o.backEnd[1]); assert.ok(b.d < 3, `${o.id}: the rejoin ends on the trail (${b.d.toFixed(1)} m)`);
+        const next = g.features.find((q) => q.sEntry > o.sBack - 60 && q.sEntry > nearestS(g.R, src.land ? src.land[0] : src.exit[0], src.land ? src.land[1] : src.exit[1]).s + 1);
+        if (next) assert.ok(o.sBack <= next.sEntry - 20 + 1e-6 || o.straight, `${o.id}: rejoins at ${o.sBack}, the next run-in starts ${next.sEntry - 20}`);
+        assert.ok(o.sBack > o.sLeave);
+      }
+    }
+  }
+  assert.ok(n >= 6, `${n} branches`);
+});
+test('PR5 forks: no option below the reach threshold gets a branch; a fork sign stands 12 m before each split', () => {
+  for (const k of LINES) for (const f of T.pieces[k].forks) {
+    for (const o of f.options) assert.ok(o.reach >= 0.6);
+    assert.ok(Math.abs(f.sign.s - (f.sSplit - T.P.fork.sign)) < 0.5 || f.sign.s <= T.P.start + 0.5);
+    assert.equal(f.sign.panels.length, f.options.length + 1);
+  }
+});

@@ -14,6 +14,7 @@ import { buildGraph, graphJSON, makeKeepOut, makeOnSolid } from './graph.js';
 import { addGround } from './ground.js';
 import { addMarkers } from './markers.js';
 import { addLeave } from './leave.js';
+import { addForks } from './forks.js';
 import { addSightMarkers } from './sightpass.js';
 
 export { trailParams, graphJSON, makeKeepOut, makeOnSolid };
@@ -28,6 +29,7 @@ export function makeTrail(input, over = {}) {
   addGround(T);
   addMarkers(T);
   addLeave(T);
+  addForks(T);
   addSightMarkers(T);
   return T;
 }

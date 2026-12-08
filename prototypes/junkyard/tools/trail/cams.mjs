@@ -21,6 +21,8 @@ export function trailCams(T, census, set, { step = 60, eye = 1.6, ahead = 45 } =
         const c = f.land || sampleAt(g.R, f.sExit), q = sampleAt(g.R, f.sExit), ln = sampleAt(g.R, f.sExit + ahead);
         out.push(pose(`${k}_land_${f.id.split('-').pop()}`, c[0] ?? q.x, c[1] ?? q.z, 3, ln.x, ln.z, 0.6));
       }
+    } else if (set === 'fork') {
+      for (const f of T.pieces[k].forks || []) { const s = Math.max(10, f.sSplit - 30), p = sampleAt(g.R, s), q = sampleAt(g.R, f.sSplit + 25); out.push(pose(`${k}_fork_${String(Math.round(f.sSplit)).padStart(4, '0')}_${f.options.map((o) => o.id.split('-').pop()).join('-')}`, p.x, p.z, eye, q.x, q.z, 0.8)); }
     } else if (set === 'lost') {
       for (const z of census?.zones?.[k] || []) {
         z.ends.forEach((e, i) => { const hx = Math.sin(e.heading), hz = Math.cos(e.heading); out.push(pose(`${k}_lost_${z.features.map((q) => q.split('-').pop()).join('+')}_${i}`, e.end[0], e.end[1], 1.6, e.end[0] + hx * 40, e.end[1] + hz * 40, 0.6)); });
