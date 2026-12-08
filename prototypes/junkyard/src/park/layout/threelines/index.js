@@ -53,7 +53,27 @@ export const PARAMS = {
   bin2d: 16,
 };
 
-export const HEIGHTFIELD = ACTIVE ? { at: (px, pz) => hfAt(px, pz) } : undefined;
+// ---- terrain smoothing (owner's yes, 2026-12-08): Petrov's deck after kicker 2200 ends in a 25 degree roll-over 13 m past the lip. A rider landing
+// 2200 rolls off it at 15 m/s and flies 11 m, past kicker 2090 (and 2203), and cannot turn in the air: the playtest audit hit 2090 from 2 of 5
+// approaches. Left of WallSlider 625 (which keeps the real deck and its own flat-down-flat), the deck edge is eased into the slope below by a cubic
+// from the deck at s0 to the real snow at s1 (s along 2200's axis, l to its right), so the rider lands, rolls down and turns into 2090's run-in. ----
+const SMOOTH = [{ c: [214.56, 175.99], rot: 43.85 * DEG, s0: 5, s1: 31, l0: -6.5, l1: 0.3, feather: 1.0 }];
+const smoothAt = (px, pz) => {
+  const raw = hfAt(px, pz);
+  let h = raw;
+  for (const q of SMOOTH) {
+    const sa = Math.sin(q.rot), ca = Math.cos(q.rot), dx = px - q.c[0], dz = pz - q.c[1], s = dx * sa + dz * ca, l = dx * ca - dz * sa;
+    if (s < q.s0 || s > q.s1 + q.feather || l < q.l0 - q.feather || l > q.l1 + q.feather) continue;
+    const at = (ss) => hfAt(q.c[0] + sa * ss + ca * l, q.c[1] + ca * ss - sa * l);
+    const h0 = at(q.s0), h1 = at(q.s1), m1 = (at(q.s1 + 1) - at(q.s1 - 1)) / 2, D = q.s1 - q.s0, t = Math.min(1, (s - q.s0) / D);
+    const want = s > q.s1 ? raw : (2 * t ** 3 - 3 * t * t + 1) * h0 + (-2 * t ** 3 + 3 * t * t) * h1 + (t ** 3 - t * t) * D * m1;
+    const sm = (e) => (e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e));
+    const w = Math.min(sm((l - (q.l0 - q.feather)) / q.feather), sm(((q.l1 + q.feather) - l) / q.feather), s > q.s1 ? 0 : 1);
+    h = raw + (want - raw) * w;
+  }
+  return h;
+};
+export const HEIGHTFIELD = ACTIVE ? { at: smoothAt } : undefined;
 // the composite in the map frame (px = x, pz = z): BOUNDS = [x0, z0, x1, z1]
 export const BIN_RANGE = ACTIVE ? [BOUNDS[1] - 20, BOUNDS[3] + 20] : undefined;
 const T0X = Math.floor(BOUNDS[0] / 256) * 256, T0Z = Math.floor(BOUNDS[1] / 256) * 256;
@@ -189,6 +209,26 @@ function onRails(name, pts) {
   return out;
 }
 export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, onRails(k, onKickers(k, v.pts.map((p) => [p[0], p[1]])))])) : {};
+// the smoothed deck (SMOOTH above): from the end of 2200's axis (10 m past its lip) the guide leaves WallSlider 625 to its right, down the eased slope,
+// onto 2090's run-in (on 2090's own heading), by a cubic Hermite in place of the old straight run along the wall
+function bend(pts, a, b, ha, hb) {
+  const near = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  const [i0, d0] = near(a), [i1, d1] = near(b);
+  if (i1 <= i0 || d0 > 1.5 || d1 > 1.5) return pts;
+  const D = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(D), mid = [];
+  for (let j = 1; j < n; j++) {
+    const t = j / n, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t;
+    mid.push([0, 1].map((k) => h00 * a[k] + h10 * 0.8 * D * (k ? Math.cos(ha) : Math.sin(ha)) + h01 * b[k] + h11 * 1.6 * D * (k ? Math.cos(hb) : Math.sin(hb))));
+  }
+  return [...pts.slice(0, i0 + 1), ...mid, ...pts.slice(i1)];
+}
+if (ACTIVE) {
+  const k0 = B.KICKERS.find((k) => k.id === 'PETROV-go2200'), k1 = B.KICKERS.find((k) => k.id === 'PETROV-go2090');
+  if (k0 && k1) {
+    const r0 = k0.rot * DEG, r1 = k1.rot * DEG;
+    LINES.petrov = bend(LINES.petrov, [k0.c[0] + Math.sin(r0) * 10, k0.c[1] + Math.cos(r0) * 10], [k1.c[0] - Math.sin(r1) * (k1.L + 8), k1.c[1] - Math.cos(r1) * (k1.L + 8)], r0, r1);
+  }
+}
 if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
 
 // ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----
