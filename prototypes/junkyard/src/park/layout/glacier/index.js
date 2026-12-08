@@ -13,6 +13,7 @@ import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 import { PLAY, START } from './play.js';
 import { VIDEO_LINE } from './data/videoline.js';
 import { plantGlade, GLADE_MANIFEST } from './glade.js';
+import { plantEdgeTrees as plant } from './scenery.js';
 import { NATURAL } from './data/natural.real.js';
 import { STAMPS } from './data/stamps.real.js';
 import { stampPatch, stampManifestRow } from './stamps.js';
@@ -132,6 +133,8 @@ function sbxLine() {
 }
 export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts, ...(GLACIER.BACKCOUNTRY ? { V: densify(VIDEO_LINE.pts, 25) } : {}) } : {};
 // S5: the seeded backcountry glade (invented positions, at most 260 trees, render/trees.js draws them with the fir instancing, colliders.js gives them trunks)
+/** Render-only scenery trees outside the playable region (scenery.js, glacier look PR 8): a planter for render/trees.js, never read by the colliders or the sim. */
+export const plantEdgeTrees = ACTIVE ? plant : null;
 export const FOREST = ACTIVE && GLACIER.BACKCOUNTRY && GLACIER.BC_TREES ? plantGlade({ KICKERS: B.KICKERS, RAILS: B.RAILS, LINES, kickerSpan, POLES: B.POLES, MESH_SURFACES: B.MESH_SURFACES, LIFT: B.LIFT }, NATURAL, STAMPS_ON ? STAMPS.flatMap((s) => s.hits) : []) : []; // (S7: the trees give way to the stamps' narrow strips, GLADE.stampStrip)
 export { GLADE_MANIFEST };
 export const START_PAD = PLAY_ON ? { id: 'S0', name: 'Start row', px0: START.row.px0, px1: START.row.px1, pz0: START.row.pz - 2, pz1: START.row.pz + 2 } : { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (D20: the start row across the crest with the play layer; the faithful start is the lift top station)

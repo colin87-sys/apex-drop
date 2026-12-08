@@ -10,7 +10,7 @@ import { PALETTE } from '../config.js';
 import { GARDEN } from '../park/layout.js';
 import { SHARED, GLSL_COMMON } from './shaderLib.js';
 import { LOOK } from './look.js';
-import { cirrusTexture, cloudBankCanvas } from './skyTex.js';
+import { sharedCirrus, cloudBankCanvas } from './skyTex.js';
 
 // the glacier look's sky (PLAN.md PR 2): glow, horizon haze band, cirrus, cloud banks. Map 1 and `?look=v1` keep the old sky. `?clouds=0` drops the clouds.
 const SKY = LOOK && !LOOK.v1 ? { glow: 0.4, g: 0.74, haze: 0.6, cirrus: 0.35, mass: 0.3, glowCol: '#F4F2F8', ...(LOOK.sky || {}) } : null;
@@ -30,9 +30,9 @@ export function buildSkyDome({ cirrus = true } = {}) {
       uTop: { value: new THREE.Color(PALETTE.skyTop) },
       uMid: { value: new THREE.Color(PALETTE.skyMid) },
       uHorizon: { value: new THREE.Color(PALETTE.skyHorizon) },
-      uHaze: { value: new THREE.Color(PALETTE.haze) },
+      uHaze: { value: new THREE.Color(SKY && LOOK.haze ? LOOK.haze.col : PALETTE.haze) }, // the glacier: the same colour as the depth haze, so far ground meets the sky without a line
       uSun: { value: new THREE.Color(PALETTE.sun) },
-      ...(SKY ? { uGlow: { value: SKY.glow }, uGlowCol: { value: new THREE.Color(SKY.glowCol) }, uHazeBand: { value: SKY.haze }, uCirrusMap: { value: cirrus ? cirrusTexture() : null }, uCirrusAmt: { value: cirrus ? SKY.cirrus : 0 }, uMassAmt: { value: cirrus ? SKY.mass : 0 }, uTime: SHARED.uTime } : {}),
+      ...(SKY ? { uGlow: { value: SKY.glow }, uGlowCol: { value: new THREE.Color(SKY.glowCol) }, uHazeBand: { value: SKY.haze }, uCirrusMap: { value: cirrus ? sharedCirrus() : null }, uCirrusAmt: { value: cirrus ? SKY.cirrus : 0 }, uMassAmt: { value: cirrus ? SKY.mass : 0 }, uTime: SHARED.uTime } : {}),
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
