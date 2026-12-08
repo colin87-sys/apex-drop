@@ -5,7 +5,6 @@
 // Park v2: the dome, the clouds and both rings follow the camera across the ground (x and z); their heights
 // stay put, so from the summit the near ring lies below the eye and from the finish both rise above it.
 import * as THREE from 'three';
-import { LOOK } from './look.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
 import { GARDEN } from '../park/layout.js';
