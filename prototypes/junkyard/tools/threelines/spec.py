@@ -38,7 +38,8 @@ SELECT = {
     'petrov': [
         (13, 'go2077', 'line', 1), (13, 'go2466', 'line', 2), (13, 'go2107', 'line', 3), (13, 'go2079', 'neighbour', None), (13, 'go2186', 'neighbour', None),
         (13, 'go2087', 'neighbour', None),
-        (14, 'go2129', 'line', 4), (14, 'go2126', 'line', 5), (14, 'go3712', 'line', 6),
+        (14, 'go2129', 'line', 4), (14, 'go2126', 'line', 5), (14, 'go3712', 'line', 6), (14, 'go2881', 'neighbour', None), (14, 'go1721', 'neighbour', None),
+        (14, 'go2111', 'neighbour', None), (14, 'go2089', 'neighbour', None), (14, 'go2117', 'neighbour', None), (14, 'go2161', 'neighbour', None), (14, 'go209', 'neighbour', None),
         (15, 'go1792', 'line', 7), (15, 'go2200', 'line', 8), (15, 'go625', 'line', 9), (15, 'go2090', 'optional', 10), (15, 'go397', 'line', 11), (15, 'go254', 'line', 12), (15, 'go1741', 'line', 13),
         (16, 'go2169', 'line', 14), (16, 'go1151', 'line', 15), (16, 'go2121', 'line', 16), (16, 'go1611', 'line', 17), (16, 'go2118', 'line', 18), (16, 'go4192', 'line', 19),
         (17, 'go2179', 'optional', 20),
@@ -242,6 +243,52 @@ class Maple:
 
 
 # ------------------------------------------------------------------------------------------------ Petrov
+def box_mesh():
+    V = np.array([[x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)], np.float32)
+    F = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]], np.int32)
+    return V, F
+
+
+def tube_mesh(n=12):
+    """A unit capsule's body along z: radius 1, z from -0.5 to 0.5, closed ends (scaled per collider: the hemispheres are left out)."""
+    a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    ring = np.c_[np.cos(a), np.sin(a)]
+    V = np.r_[np.c_[ring, np.full(n, -.5)], np.c_[ring, np.full(n, .5)], [[0, 0, -.5], [0, 0, .5]]].astype(np.float32)
+    F = []
+    for i in range(n):
+        j = (i + 1) % n
+        F += [[i, j, n + j], [i, n + j, n + i], [2 * n, j, i], [2 * n + 1, n + i, n + j]]
+    return V, np.array(F, np.int32)
+
+
+def scene_capsule(e, c):
+    """A CapsuleCollider's axis ends in world (the hemisphere centres, as the pack's rails_R3 gives them: exact on 3712) and its world radius."""
+    M = np.array(e['wm'], float).reshape(4, 4); ax = np.eye(3)[c['direction']]; cc = np.array(c['center'], float)
+    half = max(c['height'] / 2 - c['radius'], 0)
+    sc = np.linalg.norm(M[:3, :3], axis=0); r = c['radius'] * max(sc[i] for i in range(3) if i != c['direction'])
+    return (M @ np.r_[cc - ax * half, 1])[:3], (M @ np.r_[cc + ax * half, 1])[:3], float(r)
+
+
+def chain_up(caps, join=1.0):
+    """Capsules into chains in riding order: each chain grows from either end by the nearest free capsule end within `join` m."""
+    free = list(caps); chains = []
+    while free:
+        ch = [free.pop(0)]
+        while True:
+            best = None
+            for i, (a, b, r) in enumerate(free):
+                for end, (p, q) in (('tail', (a, b)), ('tail', (b, a)), ('head', (b, a)), ('head', (a, b))):
+                    ref = ch[-1][1] if end == 'tail' else ch[0][0]
+                    d = np.linalg.norm((p if end == 'tail' else q) - ref)
+                    if d <= join and (best is None or d < best[0]): best = (d, i, end, p, q)
+            if not best: break
+            _, i, end, p, q = best; r = free.pop(i)[2]
+            if end == 'tail': ch.append((p, q, r))
+            else: ch.insert(0, (p, q, r))
+        chains.append(ch)
+    return chains
+
+
 class Petrov:
     """Line features from the pack (line.json, kicker_placements_R1, rails_R3, baked world OBJs). Every ParkKickFeature08 also from the scene itself
     (petrov/scene_extract, tools/threelines/scene_extract.py on world_scenes_industrial.bundle): its COL's world matrix from the Transform chain.
@@ -279,8 +326,45 @@ class Petrov:
                     length_m=float(ss[i] - ss[0]), lip_height_m=float(h[i] - self.terrain.y(lip[0], lip[1])), v_real=None, flights=None,
                     source='derived from the COL (petrov/scene_extract), no pack take-off')
 
+    def from_scene(self, go, parts, O):
+        """A placement the pack has no meshes or rails for (WallRAIL 2881, Flat pipe 1721, RoofRail 209), straight from the scene: every active,
+        enabled, non-trigger collider at its world matrix (a box as a box, a capsule with a Rail script as a rail capsule, any other capsule as a solid
+        tube, a mesh collider as its mesh), and every renderer's own triangles (a static-batched one from its Combined Mesh) drawn."""
+        caps = []
+        for e in self.scene[go]:
+            if not e['active']: continue
+            M = np.array(e['wm'], float).reshape(4, 4); scripts = {c.get('script') for c in e['comps'] if c['type'] == 'MonoBehaviour'}
+            for c in e['comps']:
+                if c.get('enabled') is False or c.get('trigger'): continue
+                if c['type'] == 'BoxCollider':
+                    T = np.eye(4); T[:3, :3] = np.diag(c['size']); T[:3, 3] = c['center']
+                    parts.append(dict(role='roof', shape='mesh', mesh=O.mesh('pv:box', *box_mesh()), matrix=(M @ T).reshape(-1).tolist(), src_go=e['go']))
+                elif c['type'] == 'CapsuleCollider':
+                    a, b, r = scene_capsule(e, c)
+                    if 'Rail' in scripts: caps.append((a, b, r)); continue
+                    L = np.linalg.norm(b - a); z = (b - a) / L; x = np.cross([0, 1, 0], z); x = x / np.linalg.norm(x) if np.linalg.norm(x) > 1e-6 else np.array([1., 0, 0]); y = np.cross(z, x)
+                    T = np.eye(4); T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = x * r, y * r, z * L, (a + b) / 2
+                    parts.append(dict(role='roof', shape='mesh', mesh=O.mesh('pv:tube', *tube_mesh()), matrix=T.reshape(-1).tolist(), src_go=e['go']))
+                elif c['type'] == 'MeshCollider' and c.get('mesh') and not SKIP_VIS.search(c['mesh'][1]):
+                    z = np.load(f'{self.X}/{c["mesh"][0]}.npz')
+                    parts.append(dict(role='roof', shape='mesh', mesh=O.mesh('pvs:' + c['mesh'][0], z['v'], z['f']), matrix=M.reshape(-1).tolist(), src_go=e['go']))
+                elif c['type'] == 'MeshRenderer' and c.get('enabled') and not SKIP_VIS.search(e['name']) and not LOD_DUP.search(e['name']):
+                    if c.get('world_mesh'):
+                        z = np.load(f'{self.X}/{c["world_mesh"]}.npz')
+                        parts.append(dict(role='visual', shape='mesh', mesh=O.mesh('pvs:' + c['world_mesh'], z['v'], z['f']), matrix=np.eye(4).reshape(-1).tolist(), src_go=e['go']))
+                    else:
+                        mf = [x for x in e['comps'] if x['type'] == 'MeshFilter' and x.get('mesh')]
+                        if mf and not mf[0]['mesh'][1].startswith('Combined Mesh') and not LOD_DUP.search(mf[0]['mesh'][1]):
+                            z = np.load(f'{self.X}/{mf[0]["mesh"][0]}.npz')
+                            parts.append(dict(role='visual', shape='mesh', mesh=O.mesh('pvs:' + mf[0]['mesh'][0], z['v'], z['f']), matrix=M.reshape(-1).tolist(), src_go=e['go']))
+        for chi, ch in enumerate(chain_up(caps)):
+            for si, (a, b, r) in enumerate(ch):
+                parts.append(dict(role='rail', shape='capsule', chain=chi, segment_index=si, capsule=dict(a=a.tolist(), b=b.tolist(), r=r)))
+        return 'rail' if caps else 'roof'
+
     def record(self, go, O):
-        f = self.line.get(go) or dict(self.fur[go], kind=self.fur[go]['feature_kind'], wm=self.scene[go][0]['wm'])
+        f = self.line.get(go) or (dict(self.fur[go], kind=self.fur[go]['feature_kind'], wm=self.scene[go][0]['wm']) if go in self.fur else
+                                   dict(name=self.scene[go][0]['name'], kind='scene', wm=self.scene[go][0]['wm']))
         parts, kind = [], {'kicker': 'kicker'}.get(f['kind'], 'roof')
         baked = meshio.read_obj(f'{self.r}/{f["world_obj"]}') if f.get('world_obj') else {}
         E = self.pkf(go); rec_t = None
@@ -301,6 +385,8 @@ class Petrov:
                              v_real=(f.get('sim') or {}).get('speed_takeoff_m_s') or (f.get('sim') or {}).get('takeoff_speed_m_s'), flights=t.get('ballistic_landing'), source='petrov_datapack/kicker_placements_R1.json')
             else:
                 rec_t = self.derived_takeoff(go, meshio.apply(Mc, Vc), Fc)
+        elif not baked and go in self.scene:
+            kind = self.from_scene(go, parts, O)
         else:
             for g, (V, F) in baked.items():
                 if SKIP_VIS.search(g): continue

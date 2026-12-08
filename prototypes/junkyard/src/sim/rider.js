@@ -1175,6 +1175,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.takeoffKind = kind; // active-reload plan A4: no timing bar off a pipe push-off or wall hop
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
+    r.air.popped = !!pop; // (PARAMS.hopOnLineOnly: a neighbour rail is taken off a kicker only with a pop)
     r.bonked.clear();
     r.popAt = null;
     // a lip take-off off a mountain kicker with no pop: a tap just after it still pops (physics audit, RIDE-TEST.md 2, 6)
@@ -2808,12 +2809,15 @@ export function createRider({ spawn = SPAWN } = {}) {
   function kickRailAim() {
     if (!KICK_RAIL || r.air.target || r.air.off || !KICKER_BY_ID[r.takeoffFrom]) return;
     const K = KICK_RAIL, hs = hyp(r.vx, r.vz) || 1, ux = r.vx / hs, uz = r.vz / hs, g = AIR.GRAVITY;
+    // PARAMS.hopOnLineOnly: with no pop, a neighbour rail ahead is not the kicker's target (Petrov's kicker 2129 points along WallRAIL 2881)
+    const altOk = (id) => !HOP_ALT_TAP || r.air.popped || !HOP_ALT_TAP.has(id);
     const nat = predictAir(r, { rails: { ...r.air }, colliders: false });
-    if (nat.rail) { r.air.target = nat.rail.q.id; r.air.kick = true; return; } // the flight meets a rail already: it is the target (its wider window holds it)
+    if (nat.rail && altOk(nat.rail.q.id)) { r.air.target = nat.rail.q.id; r.air.kick = true; return; } // the flight meets a rail already: it is the target (its wider window holds it)
     const reach = Math.min(K.reach, (Number.isFinite(nat.time) ? hs * nat.time : K.reach) + K.past), cosA = Math.cos(K.angle);
     let best = null, bs = Infinity;
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
+      if (!altOk(q.id)) continue;
       if (r.x < q.x0 - reach || r.x > q.x1 + reach || r.z < q.z0 - reach || r.z > q.z1 + reach) continue;
       const ents = railEntries(q, true);
       for (let ei = 0; ei < ents.length; ei++) {
@@ -3088,7 +3092,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (PLAY?.railCatch && r.vy <= 0 && !r.air.off) { const ck = railCatch(PLAY.railCatch); if (ck) { startGrind(ck.q, ck.s, ck.dir, 'air'); return; } }
     if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
-    if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
+    // PARAMS.hopOnLineOnly: a neighbour rail the flight passes is locked onto only when it was chosen (a pop off the lip, or a tap's hop-on aimed at it)
+    const altSkip = lk && HOP_ALT_TAP && HOP_ALT_TAP.has(lk.q.id) && !r.air.popped && r.air.target !== lk.q.id;
+    if (lk && !altSkip) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
     if (r.predictIn <= 0) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     // control review L1: the ring's own touchdown, predicted every step near the end (it never sizes a trick)
