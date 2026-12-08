@@ -221,10 +221,21 @@ test('P7: the boundary fence stands on the region edge, with NO RUN boards facin
     assert.ok(f.signs.length >= 12);
     for (const [x, z, yaw] of f.signs) { const nx = Math.sin(yaw); void nx; assert.ok(Math.abs(x - regionAt(z)[side]) < 0.6); }
   }
-  assert.equal(L.FENCES.length, 24, 'the 24 faithful fences are not touched');
+  assert.equal(L.FENCES.length, 0, 'the 24 interior snow fences are gone: only the perimeter fence stands');
   assert.deepEqual(L.LIMIT_KEYS, { pz: [-130, 615.3, 1660.6, 1740], left: [-522.7, -740, -740, -466.4], right: [340, 340, 340, 340] });
   const reg = regionFences();
   assert.equal(reg[0].posts.length, fs[0].posts.length);
+});
+
+test('P8b: the perimeter is solid: a rider steering hard out from every 100 m of both edges never ends up outside it', () => {
+  for (const side of [0, 1]) for (let z0 = -100; z0 <= 1700; z0 += 100) {
+    const [l, r] = regionAt(z0), edge = side ? r : l, dir = side ? 1 : -1;
+    const rd = createRider({ spawn: { x: edge - dir * 10, z: z0, y: groundAt(edge - dir * 10, z0), heading: dir * 60 * Math.PI / 180 } });
+    rd.speed = 18;
+    let worst = -99;
+    for (let i = 0; i < 120 * 10; i++) { rd.step(1 / 120, { steer: dir }); const e = regionAt(rd.z); worst = Math.max(worst, side ? rd.x - e[1] : e[0] - rd.x); }
+    assert.ok(worst < 0.5, `side ${side} at ${z0}: ${worst.toFixed(1)} m outside the edge`);
+  }
 });
 
 test('P8: the soft guide steers a rider heading for the edge back inside (nothing solid; the rider is never stopped)', () => {

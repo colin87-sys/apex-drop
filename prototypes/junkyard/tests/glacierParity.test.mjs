@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 process.env.JJ_MAP = 'glacier';
+process.env.JJ_GLACIER_OPEN = '0'; // parity is of the faithful data: the 24 snow fences exist there (the playable map removes them: perimeter only)
+process.env.JJ_GLACIER_HARD = '0';
 const { runParity } = await import('../tools/glacier/parity.mjs');
 const keyOf = (r) => `${r.check}|${r.id}|${r.quantity}`;
 const KNOWN = new Map(JSON.parse(fs.readFileSync(new URL('./fixtures/glacier-known-parity-failures.json', import.meta.url), 'utf8')).rows.map((r) => [r.key, r]));

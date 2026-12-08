@@ -555,6 +555,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     lim = limitsAt(z);
     _E.l = lim[0]; _E.r = lim[1];
     _E.sl = l1 - l0; _E.sr = r1 - r0;
+    if (PLAY?.region?.hard) { // a solid perimeter: the play region's edge replaces the faithful edge where it lies inside it
+      const a = regionEdges(z - 0.5, _rg0), la = a[0], ra = a[1], b = regionEdges(z + 0.5, _rg1), lb = b[0], rb = b[1], m = regionEdges(z, _rgm);
+      if (m[0] > _E.l) { _E.l = m[0]; _E.sl = lb - la; }
+      if (m[1] < _E.r) { _E.r = m[1]; _E.sr = rb - ra; }
+    }
     _E.nl = hyp(1, _E.sl); _E.nr = hyp(1, _E.sr);
     return _E;
   }

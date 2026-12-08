@@ -8,9 +8,9 @@
 // `start` is this prototype's own crest start (play.js START), kept first as the default.
 export const GLACIER_SPAWNS = [
   { id: 'start', name: 'Start row', sub: 'our crest start (default)', px: -30, pz: -112, heading: 0, game: null },
-  { id: 'top', name: 'Glacier Top', sub: 'by the lift top station', px: 0.7, pz: -11.4, heading: -149.6, game: { go: 'SPAWN_GLACIER_TOP', caption: 'Side', i2: 'Spawns/Glacier/Top', world: [4024.11, 840.8, -2952.31], yaw: 136.7 } },
+  { id: 'top', name: 'Glacier Top', sub: 'by the lift top station', px: 0.7, pz: -11.4, heading: -159, game: { go: 'SPAWN_GLACIER_TOP', caption: 'Side', i2: 'Spawns/Glacier/Top', world: [4024.11, 840.8, -2952.31], yaw: 136.7 } },
   { id: 'pipe', name: 'Pipe', sub: 'top of the halfpipe ridge', px: -89.9, pz: -55.5, heading: 8.6, game: { go: 'SPAWN_GLACIER_PIPE', caption: 'Pipe', i2: 'Spawns/Park2024/Peak', world: [4041.14, 821.62, -3051.64], yaw: -65.1 } },
-  { id: 'bx', name: 'Boardercross', sub: 'the boardercross start', px: 146.0, pz: 352.5, heading: -50.1, game: { go: 'SPAWN_GLACIER_BOARDERCROSS', caption: 'Boardercross', i2: 'Spawns/Park2024/Boardercross', world: [3715.49, 590.66, -2710.99], yaw: -123.8 } },
+  { id: 'bx', name: 'Boardercross', sub: 'the boardercross start', px: 146.0, pz: 352.5, heading: 8, game: { go: 'SPAWN_GLACIER_BOARDERCROSS', caption: 'Boardercross', i2: 'Spawns/Park2024/Boardercross', world: [3715.49, 590.66, -2710.99], yaw: -123.8 } },
   { id: 'peak', name: 'Glacier Peak', sub: 'right side, above the mid park', px: 286.4, pz: 428.9, heading: 35.5, game: { go: 'SPAWN_GLACIER_PEAK', caption: 'Side', i2: 'Spawns/Glacier/Peak', world: [3681.45, 630.71, -2554.81], yaw: -38.2 } },
   { id: 'backcountry', name: 'Backcountry', sub: 'far left, low down', px: -767.1, pz: 1449.6, heading: 40.0, game: { go: 'SPAWN_GLACIER_BACKCOUNTRY', caption: 'Backcountry', i2: 'Spawns/Glacier/Backcountry', world: [2406.66, 522.01, -3280.48], yaw: -33.7 } },
 ];

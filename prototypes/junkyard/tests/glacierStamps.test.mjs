@@ -123,14 +123,16 @@ test('D7: 300 random rides at the stamped hits (random approach, speed 9 to 26, 
     const r = createRider({ spawn: { x, z, y: groundAt(x, z), heading: rot } });
     r.speed = 9 + rnd() * 17;
     const tapOn = rnd() < 0.7, tapAt = 0.5 + rnd() * 5.5;
-    let seen = 0, tk = null;
+    let seen = 0, tk = null, treeAt = -99;
     for (let k = 0; k < 9 / DT; k++) {
       const near = tapOn && r.mode === 'RIDE' && naturalAt(r.x, r.z, r.heading, out, 0) && out.dist < 5.9 && k * DT < tapAt + 3;
       r.step(DT, { steer: (rnd() - 0.5) * 0.15, pop: near && rnd() < 0.3 });
       if (!Number.isFinite(r.x + r.y + r.z + r.speed + r.vy)) { bad++; break; }
       for (; seen < r.events.length; seen++) {
         const e = r.events[seen];
-        if (e.type === 'respawn') respawns++;
+        if (e.type === 'wall' && /^TREE/.test(e.solid || '')) treeAt = k * DT;
+        // a rider that smacked a glade tree in the last 6 s and then sits stuck is the tree glade's business (a slow rider among trunks), not a stamped hit's: not counted here
+        if (e.type === 'respawn' && !(e.reason === 'stuck' && k * DT - treeAt < 6)) respawns++;
         if (e.type === 'crash' || e.type === 'bail') crashed++;
         if (e.type === 'pop' && e.natural) popped++;
         if (e.type === 'takeoff') tk = r.time;
