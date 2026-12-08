@@ -9,8 +9,10 @@
 import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { SCENERY } from './data/scenery.js';
+import { DRESS_SOLIDS } from './data/dressSolids.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
+import { makeHull, planPolygon } from '../../../sim/convex.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { exitOf, makeRotOf } from '../real/lib.js';
 import { ourSpeed, TL } from './adapt.js';
@@ -107,6 +109,9 @@ export function build(step = BUILT_STEP) {
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }
   for (const q of RAILS) trimInKicker(q, KICKERS);
+  // the same pipe twice (Petrov's R8 Pipe 2886 is WallRAIL 2881's own pipe, to the millimetre): one rail; the later is its double, drawn but not a rail
+  const same = (a, b) => a.pts.length === b.pts.length && a.pts.every((p, i) => hyp(p[0] - b.pts[i][0], p[1] - b.pts[i][1], p[2] - b.pts[i][2]) < 0.05);
+  for (let i = RAILS.length - 1; i > 0; i--) if (RAILS[i].role !== 'line' && RAILS.slice(0, i).some((o) => same(o, RAILS[i]))) { const m = MANIFEST.find((x) => RAILS[i].id === x.id || RAILS[i].id.startsWith(x.id + '.')); if (m) m.as += ' (its pipe the same as another rail)'; RAILS.splice(i, 1); }
   return { KICKERS, MESH_SURFACES, ROOFS, RAILS, VISUALS, MANIFEST, SOLIDS3D: [], SOFTS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [] };
 }
 
@@ -141,6 +146,54 @@ export function trimInKicker(q, KICKERS) {
   }
 }
 
+/** The convex pieces of a collider's triangles (map x, y, z, 9 per triangle): its connected parts (shared vertices), each one body when it is closed
+ *  and convex (every vertex on or behind every face, 5 cm), else the prism of its plan outline from its lowest to its highest point. */
+export function solidPieces(tri) {
+  const key = (i) => `${tri[i].toFixed(3)},${tri[i + 1].toFixed(3)},${tri[i + 2].toFixed(3)}`, ids = new Map(), verts = [], idx = [];
+  for (let i = 0; i < tri.length; i += 3) { const k = key(i); if (!ids.has(k)) { ids.set(k, verts.length); verts.push([tri[i], tri[i + 1], tri[i + 2]]); } idx.push(ids.get(k)); }
+  const par = verts.map((_, i) => i), find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+  for (let t = 0; t < idx.length; t += 3) { par[find(idx[t + 1])] = find(idx[t]); par[find(idx[t + 2])] = find(idx[t]); }
+  const groups = new Map();
+  for (let t = 0; t < idx.length; t += 3) { const g = find(idx[t]); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(idx[t], idx[t + 1], idx[t + 2]); }
+  const out = [];
+  for (const gi of groups.values()) {
+    const used = [...new Set(gi)], loc = new Map(used.map((v, i) => [v, i])), V = used.map((v) => verts[v]), I = gi.map((v) => loc.get(v));
+    const h = makeHull(V, I);
+    let convex = h.n >= 4;
+    for (let f = 0; f < h.n && convex; f++) for (const v of V) if (h.planes[f * 4] * v[0] + h.planes[f * 4 + 1] * v[1] + h.planes[f * 4 + 2] * v[2] - h.planes[f * 4 + 3] > 0.05) { convex = false; break; }
+    if (convex) { out.push({ verts: V, idx: I }); continue; }
+    // not convex (a statue, a roof corner): its plan outline (convex) from its lowest to its highest point, a prism
+    const P = planPolygon(V.map((v) => [v[0], v[2]])), y0 = Math.min(...V.map((v) => v[1])), y1 = Math.max(...V.map((v) => v[1])), n = P.length;
+    if (n < 3) continue;
+    const PV = [...P.map((q) => [q[0], y0, q[1]]), ...P.map((q) => [q[0], y1, q[1]])], PI = [];
+    for (let k = 1; k + 1 < n; k++) PI.push(0, k + 1, k, n, n + k, n + k + 1);
+    for (let k = 0; k < n; k++) { const a = k, b = (k + 1) % n; PI.push(a, b, n + b, a, n + b, n + a); }
+    out.push({ verts: PV, idx: PI });
+  }
+  return out;
+}
+
+/** A body sunk more than 1 m into our snow that stands less than 1.5 m out of it (a wall or block set flush in the real scene's terrain, where our
+ *  smoothed snow lies lower): no side, so the line's flights over it (Petrov 2129 over Wall_01_4x4m (74)) are not smacked; its top is still ridden. */
+function buriedStub(V) {
+  const xs = V.map((v) => v[0]), zs = V.map((v) => v[2]), ys = V.map((v) => v[1]);
+  const S = [[Math.min(...xs), Math.min(...zs)], [Math.max(...xs), Math.min(...zs)], [Math.min(...xs), Math.max(...zs)], [Math.max(...xs), Math.max(...zs)]].map(([x, z]) => hfAt(x, z));
+  return Math.min(...ys) < Math.min(...S) - 1 && Math.max(...ys) - Math.max(...S) < 1.5;
+}
+
+/** A low body (its top 1.8 m or less over the snow: a hop or a landing) within 2.5 m of a line's guide: the real line rides or flies over it (Petrov's
+ *  stair blocks after 3712, met in the air off the rail), so it keeps its rideable top and gets no side: a side there stops the line. */
+const GUIDE_PTS = Object.values(GUIDES).map((g) => g.pts);
+function lowOnLine(V) {
+  const xs = V.map((v) => v[0]), zs = V.map((v) => v[2]), x0 = Math.min(...xs) - 2.5, x1 = Math.max(...xs) + 2.5, z0 = Math.min(...zs) - 2.5, z1 = Math.max(...zs) + 2.5;
+  if (Math.max(...V.map((v) => v[1])) - hfAt((x0 + x1) / 2, (z0 + z1) / 2) > 1.8) return false;
+  for (const P of GUIDE_PTS) for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i];
+    for (let u = 0; u <= 1; u += 0.1) { const x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u; if (x > x0 && x < x1 && z > z0 && z < z1) return true; }
+  }
+  return false;
+}
+
 /** The rideable scenery (data/scenery.js, the scenes' own colliders beside each line: the owner's playtest found rails, pipes and buildings that could not
  *  be ridden). Rails: neighbour rails (a tap hops on), unless one already built from a pack runs within 0.5 m of it. Solids: box and mesh colliders,
  *  ridden on top and walls at the sides (drawn by the dressing, not again). Posts: tree trunks, lift poles and pillars. */
@@ -150,6 +203,12 @@ export function addScenery(B) {
   const rails = [], posts = [];
   for (const q of SCENERY.rails) {
     if (nearBuilt(q)) continue;
+    // the same pipe twice in the scene (Petrov's R8 Pipe 2886 is WallRAIL 2881's own collider again): one rail
+    if (rails.some((o) => q.pts.every((p) => { for (let i = 1; i < o.pts.length; i++) if (segD(p, o.pts[i - 1], o.pts[i]) < 0.5) return true; return false; }))) continue;
+    // under our snow, or over 6 m above it (the chairlift's cable colliders, named Rail in the scene): no rider ever meets it
+    { const h = q.pts.reduce((m, p) => m + p[2] - hfAt(p[0], p[1]), 0) / q.pts.length; if (h < -0.5 || h > 6) continue; }
+    // under our snow (the scene's terrain lies lower there than our smoothed snow): no rider ever meets it
+    if (q.pts.reduce((m, p) => m + p[2] - hfAt(p[0], p[1]), 0) / q.pts.length < -0.5) continue;
     // a rail at a kicker's lip (within 8 m of the launch point and 1.5 m of its height: the coping or a kick-to-rail of a feature the packs built
     // without it) would take the kicker's flight: left out
     if (B.KICKERS.some((k) => q.pts.some((p) => hyp(p[0] - k.c[0], p[1] - k.c[1]) < 8 && Math.abs(p[2] - k.lipY) < 1.5))) continue;
@@ -162,7 +221,32 @@ export function addScenery(B) {
   }
   if (!(typeof process !== "undefined" && process.env?.TL_NO_SC_RAILS)) B.RAILS.push(...rails);
   const env = (k) => typeof process !== 'undefined' && process.env?.[k];
-  if (!env('TL_NO_SC_SOLIDS')) for (const q of SCENERY.solids) { const tri = Float64Array.from(q.tri); B.ROOFS.push({ id: q.id, surface: makeMeshSurface({ id: q.id, tri, strict: true }), solid: true, tri, scenery: true }); }
+  if (!env('TL_NO_SC_SOLIDS')) SCENERY.solids.forEach((q, i) => {
+    const tri = Float64Array.from(q.tri);
+    B.ROOFS.push({ id: q.id, surface: makeMeshSurface({ id: q.id, tri, strict: true }), solid: true, tri, scenery: true });
+    // its sides: a solid body (a wall on the snow, a hit in the air), as indy540's colliders are: the owner's playtest rode through buildings whose top
+    // was the only collider. A box collider is one convex body; a mesh collider, one body for each of its convex pieces (solidPieces)
+    for (const [j, v] of solidPieces(tri).entries()) if (!buriedStub(v.verts) && !lowOnLine(v.verts)) B.SOLIDS3D.push({ id: `${q.id}#${i}.${j}`, name: q.name || q.id, cls: 'solid', body: { ...makeHull(v.verts, v.idx), verts: v.verts }, extra: { group: q.id } });
+  });
   if (!env('TL_NO_SC_POSTS')) for (const q of SCENERY.posts) posts.push({ ...q });
+  // the drawn scenery with no collider in the game data (data/dressSolids.js, tools/threelines/dress_solids.py): snow fences, walls, pipes, pillars,
+  // tanks and huts as prisms from their foot to their top (a wall at the side; a top 1.5 m or taller and 2 m2 or larger is ridden), poles and trunks as posts
+  if (!env('TL_NO_DRESS_SOLIDS')) {
+    DRESS_SOLIDS.prisms.forEach(([line, name, y0, y1, xz], i) => {
+      const n = xz.length / 2, P = Array.from({ length: n }, (_, k) => [xz[2 * k], xz[2 * k + 1]]);
+      const foot = Math.min(y0, ...P.map(([x, z]) => hfAt(x, z))) - 0.2, id = `${line.toUpperCase()}-ds${i}`;
+      const V = [...P.map(([x, z]) => [x, foot, z]), ...P.map(([x, z]) => [x, y1, z])], I = [];
+      for (let k = 1; k + 1 < n; k++) I.push(0, k + 1, k, n, n + k, n + k + 1);
+      for (let k = 0; k < n; k++) { const a = k, b = (k + 1) % n; I.push(a, b, n + b, a, n + b, n + a); }
+      B.SOLIDS3D.push({ id, name: `${id} ${name}`, cls: 'solid', body: { ...makeHull(V, I), verts: V }, extra: { group: id } });
+      let area = 0; for (let k = 0; k < n; k++) { const a = P[k], b = P[(k + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+      if (y1 - foot >= 1.5 && Math.abs(area) / 2 >= 2) {
+        const tri = new Float64Array((n - 2) * 9);
+        for (let k = 1; k + 1 < n; k++) tri.set([P[0][0], y1, P[0][1], P[k][0], y1, P[k][1], P[k + 1][0], y1, P[k + 1][1]], (k - 1) * 9);
+        B.ROOFS.push({ id, surface: makeMeshSurface({ id, tri, strict: true }), solid: true, tri, scenery: true });
+      }
+    });
+    DRESS_SOLIDS.posts.forEach(([line, name, x, z, y0, y1, r], i) => posts.push({ id: `${line.toUpperCase()}-dp${i}`, name, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: Math.min(y0, hfAt(x, z)) - 0.2, y1 }));
+  }
   return { rails: rails.length, solids: SCENERY.solids.length, posts };
 }

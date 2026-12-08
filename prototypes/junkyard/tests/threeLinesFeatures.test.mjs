@@ -26,7 +26,9 @@ test('G1: every built part is its own mesh or capsule chain; nothing generic', (
     const caps = r.parts.filter((p) => p.role === 'rail');
     // (a pipe that starts inside its kicker is ridden from 1 m past the lip, build.js trimInKicker: its capsules lie on the whole pipe, ptsFull)
     if (caps.length) {
-      const rails = L.RAILS.filter((q) => q.src === r.src && q.line === r.line);
+      let rails = L.RAILS.filter((q) => q.src === r.src && q.line === r.line);
+      // (a record whose pipe is another's to the millimetre, Petrov's R8 Pipe 2886 on WallRAIL 2881, is ridden as that rail: build.js keeps one)
+      if (!rails.length && L.MANIFEST.find((m) => m.id === r.id)?.as.includes('the same as another rail')) rails = L.RAILS.filter((q) => q.line === r.line);
       assert.ok(rails.length, `${r.id}: no rail`);
       for (const c of caps) {
         const a = B.toMap(...c.capsule.a), b = B.toMap(...c.capsule.b);

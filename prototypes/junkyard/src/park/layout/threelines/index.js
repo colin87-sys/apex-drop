@@ -23,8 +23,16 @@ const B = ACTIVE ? build() : EMPTY;
 export const BUILT = B;
 export const VISUALS = B.VISUALS;
 export const PARAMS = {
+  // a solid's sides are walls when its foot is on the snow under it (park/colliders.js): the scenes' buildings are ridden on top and bounced off at the side
+  wallFootOnSnow: true,
+  // a tap with a rail ahead hops onto it on a kicker's or spine's run too (sim/rider.js autoHopOn)
+  tapRailOnRun: true,
+  // a tap in the air picks a neighbour rail ahead (sim/rider.js): a rider launched by a hump short of a wall's pipe taps to grind it
+  tapRailInAir: true,
+  // a pipe or coping that sits on a wall or panel (Petrov's WallRAILs and R8 pipes, Peak's thin bar on Panel 03: the rail's top a few cm over the body's
+  // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
-  magnetTurnMax: 60 * DEG, play: PLAY,
+  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
@@ -232,6 +240,18 @@ if (ACTIVE) {
     LINES.petrov = bend(LINES.petrov, [k0.c[0] + Math.sin(r0) * 10, k0.c[1] + Math.cos(r0) * 10], [k1.c[0] - Math.sin(r1) * (k1.L + 8), k1.c[1] - Math.cos(r1) * (k1.L + 8)], r0, r1);
   }
 }
+// Maple Acres before the volcano: the butter pads built from the scene in step 17 fill the video's lane (141 and 142, 1.9 m ramps up to z 287; 67 west of
+// them; 139, a 2.8 m deck rising from z 298 across x 84 to 103). Off 141's end the rider lands 4 m short of 139's face and cannot turn west in time, so the
+// guide (and the paint) leaves the lane 30 m sooner, west of the pads on the flat snow, and keeps its speed into the volcano (the owner's playtest: "no flow")
+function detour(pts, via) {
+  const near = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  const [i0, d0] = near(via[0]), [i1, d1] = near(via[via.length - 1]);
+  if (i1 <= i0 || d0 > 1 || d1 > 1) return pts;
+  const mid = [];
+  for (let j = 1; j < via.length; j++) { const a = via[j - 1], b = via[j], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]))); for (let k = 1; k <= n; k++) mid.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+  return [...pts.slice(0, i0 + 1), ...mid.slice(0, -1), ...pts.slice(i1)];
+}
+if (ACTIVE) LINES.maple = detour(LINES.maple, [[90.7, 273.0], [86.5, 278.5], [81.5, 284.5], [80.0, 290.0], [79.6, 296.0], [78.5, 301.8]]);
 if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
 
 // ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----

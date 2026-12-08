@@ -1843,7 +1843,13 @@ export function createRider({ spawn = SPAWN } = {}) {
    *  Play assist (PARAMS.play.hop): the far end of a rail is an entry too (ridden the other way), the window widens (side, angle, range), a tap (`loose`)
    *  widens it again, per-rail `assist.hop` overrides apply, and the entry nearest the heading line wins (not the first in the list). */
   function autoHopOn(loose = false) {
-    if (kickerAt(r.x, r.z)) return false; // on a kicker's run-up the kicker launches the rider
+    // on a kicker's run-up the kicker launches the rider (PARAMS.tapRailOnRun: a tap with a rail just ahead still hops onto it, a rail mounted over a
+    // spine or kicker run: Maple's Street 02 (4) over the spine take-off 118)
+    const onRun = kickerAt(r.x, r.z);
+    if (onRun && !(loose && PARAMS?.tapRailOnRun)) return false;
+    // (only a rail that starts before the lip: a rail past the lip is the kicker's kick-to-rail, met off the lip)
+    const kRun = onRun ? KICKER_BY_ID[onRun] : null, kh = kRun ? (kRun.rot || 0) * Math.PI / 180 : 0;
+    const lipCap = kRun ? (kRun.c[0] - r.x) * Math.sin(kh) + (kRun.c[1] - r.z) * Math.cos(kh) - 0.5 : Infinity;
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
     // handrail and a side ledge) takes neither, unless one is much nearer (step 12)
@@ -1869,7 +1875,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const ox = a.x - r.x, oz = a.z - r.z;
         const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
         // (rails starting up to 2 m beyond the range count for the lane test only)
-        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5) continue;
+        if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5 || ahead > lipCap) continue;
         const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
         if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
         const th = hyp(tx, tz) || 1;
@@ -2874,6 +2880,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     let best = null, bd = Infinity;
     for (const q of railsNear(px, pz, _rc)) {
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      if (C.chosen && HOP_ALT_TAP && HOP_ALT_TAP.has(q.id) && !r.air.popped && r.air.target !== q.id) continue; // (chosen: a neighbour rail only when popped for or aimed at, as railLock)
       const n = nearestOnRail(q, px, pz, _rcn);
       if (n.d > C.side) continue;
       const dy = r.y - n.y;
@@ -3056,6 +3063,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const T = (vUp + Math.sqrt(vUp * vUp + 2 * ge * lw.drop)) / ge, inward = PIPE.REENTRY / T;
         r.vx += lw.N[0] * (lw.inward - inward); r.vz += lw.N[1] * (lw.inward - inward);
       }
+      r.air.popped = true; // (a late pop is a pop: hopOnLineOnly's neighbour rails take it)
       emit({ type: 'pop', perfect: false, zone: null, wall: lw.id, late: true });
       if (tricks.state.set) tricks.state.set.wallPop = true; // pipe plan P2: a late pop is still the pop point
       input = { ...input, pop: false, tap: false, grabTap: null };
@@ -3075,6 +3083,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.vx *= f; r.vz *= f;
       if (r.air.kick) { r.air.target = null; r.air.kick = false; kickRailAim(); } // (the late pop re-aims at the rail ahead)
       planAssist(); // (and the landing assist plans the higher air again)
+      r.air.popped = true; // (a late pop is a pop: hopOnLineOnly's neighbour rails take it)
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
       addMeter(BOOST.PER_PERFECT_POP);
       input = { ...input, pop: false, tap: false };
@@ -3178,6 +3187,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // physics audit C.4: the body against the park's colliders (taps, slides, wire taps, close calls, smacks)
     if (input.pop || input.tap) {
       r.tapAt = r.time;
+      // PARAMS.tapRailInAir: a tap in the air picks the neighbour rail ahead (its line within reach of the flight), as a pop for it would (hopOnLineOnly)
+      if (PARAMS?.tapRailInAir && HOP_ALT_TAP && !r.air.popped && !r.air.target) for (const ahead of [0.6, 1.5, 2.5, 3.5]) { const ck = railCatch({ below: 0.8, side: 1, ahead, angle: 30 * Math.PI / 180 }); if (ck) { r.air.target = ck.q.id; r.air.loose = true; break; } }
       const bt = jib.tap(r.time); // a tap just after a bonk taps it (W8); else remembered for a wall bonk (W5)
       if (bt && bt.type === 'bonk-tap') { emit({ type: 'bonk-tapped' }); tricks.touched(); }
     }
