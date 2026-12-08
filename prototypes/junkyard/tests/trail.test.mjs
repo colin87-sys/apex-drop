@@ -60,3 +60,43 @@ test('the trail module names no map', () => {
     assert.ok(!/three ?lines|peak park|maple acres|petrov|junkyard|glacier|frozen ?wood|indy ?540/i.test(s), `${f} names a map`);
   }
 });
+
+// ---- PR 2: the lane, the centre paint, the lip and landing lines ----
+import { nearestS } from '../src/park/trail/geom.js';
+test('PR2 paint: no gap over 6 m outside ramps, flights, rails and decks, from the hub lead-in to the finish', () => {
+  for (const k of LINES) {
+    const g = T.graph.lines[k], d = T.pieces[k].dashes, at = [];
+    for (let i = 0; i < d.length; i += 4) at.push([nearestS(g.R, d[i], d[i + 1]).s, nearestS(g.R, d[i + 2], d[i + 3]).s]);
+    at.sort((a, b) => a[0] - b[0]);
+    // every stretch of plain ground [a, b] longer than the paint's own lead is covered by dashes at most 6 m apart
+    for (const [a0, b] of g.ground) {
+      const a = Math.max(a0, T.P.start);
+      const inside = at.filter((q) => q[0] >= a - 1 && q[1] <= b + 1);
+      if (b - a < 2 * T.P.paint.lead) continue;
+      assert.ok(inside.length > 0, `${k}: ground [${a}, ${b}] has paint`);
+      assert.ok(inside[0][0] - a <= 6 + 1e-6, `${k}: paint starts within 6 m of ${a} (${inside[0][0]})`);
+      assert.ok(b - inside[inside.length - 1][1] <= 6 + 1e-6, `${k}: paint ends within 6 m of ${b}`);
+      for (let i = 1; i < inside.length; i++) assert.ok(inside[i][0] - inside[i - 1][1] <= 6, `${k}: gap ${(inside[i][0] - inside[i - 1][1]).toFixed(1)} m at ${inside[i][0].toFixed(0)}`);
+    }
+    // and none on a ramp, in a flight or on a rail
+    for (const [s0, s1] of at) for (const [a, b] of g.noLane) assert.ok(!(s0 > a + 1 && s1 < b - 1), `${k}: paint at ${s0.toFixed(0)} inside [${a}, ${b}]`);
+  }
+});
+test('PR2 lane: only on plain ground, narrowing before a feature, never wider than the setting', () => {
+  for (const k of LINES) {
+    const g = T.graph.lines[k];
+    for (const l of T.pieces[k].lane) {
+      assert.ok(g.ground.some(([a, b]) => l.s0 >= a - 1e-6 && l.s1 <= b + 1e-6), `${k}: lane [${l.s0}, ${l.s1}] is ground`);
+      for (const p of l.pts) assert.ok(p[2] <= T.P.lane.width + 1e-6 && p[2] >= T.P.lane.minWidth - 1e-6);
+    }
+  }
+});
+test('PR2 lines: a lip bar on every line kicker, a landing box on every line kicker', () => {
+  for (const k of LINES) {
+    const g = T.graph.lines[k], bars = T.pieces[k].bars;
+    for (const f of g.features.filter((q) => q.kind === 'kicker')) {
+      assert.equal(bars.filter((b) => b.kind === 'lip' && b.id === f.id).length, 1, `${f.id} lip bar`);
+      assert.equal(bars.filter((b) => b.kind === 'landing' && b.id === f.id).length, 3, `${f.id} landing box`);
+    }
+  }
+});

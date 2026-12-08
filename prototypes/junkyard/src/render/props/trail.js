@@ -1,0 +1,74 @@
+// TRAIL (map-neutral): draws a map's trail data (src/park/trail, the map's adapter) into the prop builders the map already has: flat ribbons merged per 160 m cell
+// and colour, so the trail adds no draw call of its own where a cell is already drawn. Drawn only: nothing here touches a collider or the ride. The sizes come
+// from the data; the colours below are the look (tuned in the PR pictures).
+import * as THREE from 'three';
+import { lin } from './builder.js';
+import { snowAt } from '../../park/terrain.js';
+
+const LOOK = {
+  laneCore: '#dfe5ee', laneEdge: '#f4f7fc', // the groomed lane: snow about 4 percent darker, a lighter feather
+  lift: { lane: 0.05, paint: 0.12, bar: 0.125 },
+};
+if (typeof globalThis !== 'undefined' && globalThis.__trailLook) Object.assign(LOOK, globalThis.__trailLook); // (a tuning hook for the picture tools)
+export const trailLook = LOOK;
+
+/** A per-(cell, colour) triangle collector. */
+function collector(pick) { // pick(line): the trail's own builder of that line (one mesh per line: its pieces are all that mesh holds; separate from the dressing's, so a trail piece never stretches the bounds of a prop cell and keeps it drawn)
+  const by = new Map();
+  const at = (line, x, z, hex, opts = {}) => { const key = `${line}:${hex}:${opts.sway || 0}`; let c = by.get(key); if (!c) by.set(key, c = { line, x, z, hex, opts, pos: [], col: hex === 'vertex' ? [] : null }); return c; };
+  const flush = () => {
+    for (const c of by.values()) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.computeVertexNormals();
+      // (a per-vertex colour list is read back in vertex order: PropBuilder asks for the colour of vertex 0, 1, 2 ... of the non-indexed copy)
+      let i = 0; const colour = c.col ? () => c.col[i++] : lin(c.hex);
+      pick(c.line).add(g, { colour, rust: 0, chip: 0.1, cap: 0, ink: false, ...c.opts });
+    }
+  };
+  return { at, flush };
+}
+const y = (x, z, lift) => snowAt(x, z) + lift;
+/** A ribbon quad strip along points with a per-point half width; the ribbon follows the snow. pts: [[x, z, w]] (w the full width). */
+function strip(out, pts, lift, widen = 0) {
+  const v = pts.map(([x, z, w], i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1, hw = (w + widen) / 2;
+    const nx = -tz / l * hw, nz = tx / l * hw;
+    return [[x + nx, y(x + nx, z + nz, lift), z + nz], [x - nx, y(x - nx, z - nz, lift), z - nz]];
+  });
+  const q = (a, b, c, d) => { for (const p of [a, b, c, a, c, d]) out.push(p[0], p[1], -p[2]); };
+  for (let i = 0; i + 1 < v.length; i++) q(v[i][0], v[i][1], v[i + 1][1], v[i + 1][0]);
+}
+/** The lane: five vertices across each point (outer, inner, centre, inner, outer: the centre keeps a wide lane's middle on the snow) so the feather is one gradient, no layered ribbons (layers fight in the depth buffer). */
+function lane(c, pts, feather, lift, core, edge) {
+  const v = pts.map(([x, z, w], i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1, ux = -tz / l, uz = tx / l;
+    return [-(w / 2 + feather), -w / 2, 0, w / 2, w / 2 + feather].map((o) => { const X = x + ux * o, Z = z + uz * o; return [X, y(X, Z, lift), Z]; });
+  });
+  const C = [edge, core, core, core, edge].map((h) => new THREE.Color(h));
+  const push = (p, ci) => { c.pos.push(p[0], p[1], -p[2]); c.col.push(C[ci]); };
+  for (let i = 0; i + 1 < v.length; i++) for (let k = 0; k < 4; k++) {
+    const a = v[i][k], b = v[i][k + 1], d = v[i + 1][k + 1], e = v[i + 1][k];
+    // (the winding of strip(): the higher-offset side first)
+    push(b, k + 1); push(a, k); push(e, k); push(b, k + 1); push(e, k); push(d, k + 1);
+  }
+}
+/** A straight bar a -> b of width w, cut every 2 m so it follows the snow. */
+function bar(out, a, b, w, lift) {
+  const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)), pts = [];
+  for (let i = 0; i <= n; i++) pts.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, w]);
+  strip(out, pts, lift);
+}
+
+/** Draws the ground pieces (lane, paint, lip and landing lines). pick(line): the trail's PropBuilder of that line. */
+export function drawTrail(pick, T) {
+  const C = collector(pick);
+  for (const [k, pc] of Object.entries(T.pieces)) {
+    const hex = T.graph.lines[k].hex;
+    for (const l of pc.lane) lane(C.at(k, l.pts[0][0], l.pts[0][1], 'vertex'), l.pts, T.P.lane.feather, LOOK.lift.lane, LOOK.laneCore, LOOK.laneEdge);
+    for (let i = 0; i < pc.dashes.length; i += 4) {
+      const d = pc.dashes, a = [d[i], d[i + 1]], b = [d[i + 2], d[i + 3]];
+      bar(C.at(k, a[0], a[1], hex).pos, a, b, T.P.paint.width, LOOK.lift.paint);
+    }
+    for (const b of pc.bars) bar(C.at(k, b.a[0], b.a[1], hex).pos, b.a, b.b, b.w, LOOK.lift.bar);
+  }
+  C.flush();
+}

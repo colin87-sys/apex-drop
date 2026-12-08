@@ -94,7 +94,8 @@ export function makeGuidance(L) {
   };
   const PAINT = names.map((k) => {
     const g = at(L.LINES[k], S[k], 22), lead = hermite([hs.x + fx * 2, hs.z + fz * 2], [fx, fz], g.p, g.t, 1);
-    const end = Math.max(30, firstFeat(k)), pts = [...lead];
+    // (the trail, src/park/trail, carries the paint on from 22 m: the hub's lead-in is all that is left here)
+    const end = L.trail ? 22 : Math.max(30, firstFeat(k)), pts = [...lead];
     for (let d = 23; d <= end; d += 1) pts.push(at(L.LINES[k], S[k], d).p);
     return { id: `TL-PAINT-${k}`, line: k, theme: k, colour: LINE_STYLE[k].hex, width: 0.7, pts: pts.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]) };
   });
