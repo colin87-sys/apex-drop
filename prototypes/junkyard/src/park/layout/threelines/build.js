@@ -197,6 +197,28 @@ function lowOnLine(V) {
 /** The rideable scenery (data/scenery.js, the scenes' own colliders beside each line: the owner's playtest found rails, pipes and buildings that could not
  *  be ridden). Rails: neighbour rails (a tap hops on), unless one already built from a pack runs within 0.5 m of it. Solids: box and mesh colliders,
  *  ridden on top and walls at the sides (drawn by the dressing, not again). Posts: tree trunks, lift poles and pillars. */
+/** A scene object of one line's block that stands in another line's strip (within 40 m of that line's guide and nearer to it than to its own): the
+ *  scenes' colliders are read 100 m either side of each line, and Petrov's (turned 90 degrees) reached over Maple Acres' top street set, where four
+ *  box colliders stood on Maple's guide at stair rail 134 (bot test, 8 Dec 2026: 11 of 48 runs hit one). The other block's real map is there instead. */
+const GUIDE_BY_LINE = Object.fromEntries(Object.entries(GUIDES).map(([k, g]) => [k, g.pts]));
+function foreign(line, x, z) {
+  const d = (P) => { let m = Infinity; for (let i = 0; i < P.length; i++) m = Math.min(m, hyp(P[i][0] - x, P[i][1] - z)); return m; };
+  const own = GUIDE_BY_LINE[line] ? d(GUIDE_BY_LINE[line]) : Infinity;
+  for (const [k, P] of Object.entries(GUIDE_BY_LINE)) if (k !== line) { const o = d(P); if (o < 40 && o < own) return true; }
+  return false;
+}
+/** Within `r` m of any line's guide (its segments). The drawn scenery with no collider in the game data (snow fences, poles) is not made solid there:
+ *  Shredders lets a rider through them, and Maple Acres' finish had a snow fence 0.2 m and two poles 1.4 and 1.7 m off the guide (bot test, 8 Dec 2026:
+ *  a smack in nearly every run in the last 60 m). */
+function onGuide(x, z, r) {
+  for (const P of GUIDE_PTS) for (let i = 1; i < P.length; i++) {
+    const a = P[i - 1], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2));
+    if (hyp(x - a[0] - dx * u, z - a[1] - dz * u) < r) return true;
+  }
+  return false;
+}
+const centre = (tri) => { let x = 0, z = 0, n = 0; for (let i = 0; i < tri.length; i += 3) { x += tri[i]; z += tri[i + 2]; n++; } return [x / n, z / n]; };
+
 export function addScenery(B) {
   const segD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return hyp(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u, p[2] - (a[2] + (b[2] - a[2]) * u)); };
   const nearBuilt = (q) => B.RAILS.some((r) => { const R = r.ptsFull || r.pts; return q.pts.every((p) => { for (let i = 1; i < R.length; i++) if (segD(p, R[i - 1], R[i]) < 0.5) return true; return false; }); }); // (a trimmed rail: its whole pipe)
@@ -205,6 +227,7 @@ export function addScenery(B) {
     if (nearBuilt(q)) continue;
     // the same pipe twice in the scene (Petrov's R8 Pipe 2886 is WallRAIL 2881's own collider again): one rail
     if (rails.some((o) => q.pts.every((p) => { for (let i = 1; i < o.pts.length; i++) if (segD(p, o.pts[i - 1], o.pts[i]) < 0.5) return true; return false; }))) continue;
+    { const m = q.pts[Math.floor(q.pts.length / 2)]; if (foreign(q.line, m[0], m[1])) continue; }
     // under our snow, or over 6 m above it (the chairlift's cable colliders, named Rail in the scene): no rider ever meets it
     { const h = q.pts.reduce((m, p) => m + p[2] - hfAt(p[0], p[1]), 0) / q.pts.length; if (h < -0.5 || h > 6) continue; }
     // under our snow (the scene's terrain lies lower there than our smoothed snow): no rider ever meets it
@@ -223,17 +246,20 @@ export function addScenery(B) {
   const env = (k) => typeof process !== 'undefined' && process.env?.[k];
   if (!env('TL_NO_SC_SOLIDS')) SCENERY.solids.forEach((q, i) => {
     const tri = Float64Array.from(q.tri);
+    { const [cx, cz] = centre(tri); if (foreign(String(q.id).split('-')[0].toLowerCase(), cx, cz)) return; }
     B.ROOFS.push({ id: q.id, surface: makeMeshSurface({ id: q.id, tri, strict: true }), solid: true, tri, scenery: true });
     // its sides: a solid body (a wall on the snow, a hit in the air), as indy540's colliders are: the owner's playtest rode through buildings whose top
     // was the only collider. A box collider is one convex body; a mesh collider, one body for each of its convex pieces (solidPieces)
     for (const [j, v] of solidPieces(tri).entries()) if (!buriedStub(v.verts) && !lowOnLine(v.verts)) B.SOLIDS3D.push({ id: `${q.id}#${i}.${j}`, name: q.name || q.id, cls: 'solid', body: { ...makeHull(v.verts, v.idx), verts: v.verts }, extra: { group: q.id } });
   });
-  if (!env('TL_NO_SC_POSTS')) for (const q of SCENERY.posts) posts.push({ ...q });
+  if (!env('TL_NO_SC_POSTS')) for (const q of SCENERY.posts) if (!foreign(String(q.id).split('-')[0].toLowerCase(), (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)) posts.push({ ...q });
   // the drawn scenery with no collider in the game data (data/dressSolids.js, tools/threelines/dress_solids.py): snow fences, walls, pipes, pillars,
   // tanks and huts as prisms from their foot to their top (a wall at the side; a top 1.5 m or taller and 2 m2 or larger is ridden), poles and trunks as posts
   if (!env('TL_NO_DRESS_SOLIDS')) {
     DRESS_SOLIDS.prisms.forEach(([line, name, y0, y1, xz], i) => {
       const n = xz.length / 2, P = Array.from({ length: n }, (_, k) => [xz[2 * k], xz[2 * k + 1]]);
+      if (foreign(line, P.reduce((m, p) => m + p[0], 0) / n, P.reduce((m, p) => m + p[1], 0) / n)) return;
+      if (P.some(([x, z]) => onGuide(x, z, 2.5))) return;
       const foot = Math.min(y0, ...P.map(([x, z]) => hfAt(x, z))) - 0.2, id = `${line.toUpperCase()}-ds${i}`;
       const V = [...P.map(([x, z]) => [x, foot, z]), ...P.map(([x, z]) => [x, y1, z])], I = [];
       for (let k = 1; k + 1 < n; k++) I.push(0, k + 1, k, n, n + k, n + k + 1);
@@ -246,7 +272,7 @@ export function addScenery(B) {
         B.ROOFS.push({ id, surface: makeMeshSurface({ id, tri, strict: true }), solid: true, tri, scenery: true });
       }
     });
-    DRESS_SOLIDS.posts.forEach(([line, name, x, z, y0, y1, r], i) => posts.push({ id: `${line.toUpperCase()}-dp${i}`, name, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: Math.min(y0, hfAt(x, z)) - 0.2, y1 }));
+    DRESS_SOLIDS.posts.forEach(([line, name, x, z, y0, y1, r], i) => !foreign(line, x, z) && !onGuide(x, z, 2.5) && posts.push({ id: `${line.toUpperCase()}-dp${i}`, name, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: Math.min(y0, hfAt(x, z)) - 0.2, y1 }));
   }
   return { rails: rails.length, solids: SCENERY.solids.length, posts };
 }
