@@ -52,3 +52,16 @@ test('with no crouch, a swipe up just off the lip is still the backflip it was (
   assert.equal(pops, 0);
   assert.equal(flips, tried);
 });
+
+test('Throw and Hold: a swipe up with no room for a flip is nothing, not a 180 that lands the rider switch (the old scheme keeps its 180)', async () => {
+  const { createTricks } = await import('../src/sim/tricks.js');
+  const { TRICK } = await import('../src/config.js');
+  for (const thr of [true, false]) {
+    const ev = [], r = { time: 0 }, t = createTricks(r, (e) => ev.push(e));
+    t.takeoff(null, {}); t.state.throw = thr; t.state.air0 = 0.6;
+    t.flick('up', TRICK.FLIP_MIN * 0.8);
+    const starts = ev.filter((e) => e.type === 'trick-start');
+    if (thr) assert.equal(starts.length, 0, 'throw: no trick');
+    else assert.equal(starts[0] && starts[0].name, 'FS 180', 'classic: the 180');
+  }
+});

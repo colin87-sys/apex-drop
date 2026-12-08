@@ -260,3 +260,15 @@ test('throw side: a thumb kept down from a pop up on the snow can still throw a 
   s2.air = true;
   assert.ok(r2.windAt(), 'the diagonal pop winds in the air');
 });
+
+test('throw side: on a kicker\'s run a swipe up 28 degrees off the vertical is a plain pop; a clear diagonal (45) still pops into a spin', () => {
+  for (const [deg, want] of [[28, 'up'], [-28, 'up'], [45, 'up-right'], [-45, 'up-left']]) {
+    const s = { air: false, mode: 'RIDE' };
+    const r = createRecognizer({ inAir: () => s.air, mode: () => s.mode, screen: SCREEN, crouchZone: () => true });
+    r.down(1, TH[0], TH[1], 0);
+    const a = (-90 + deg) * Math.PI / 180;
+    stroke(r, 1, TH[0], TH[1], 80 * Math.cos(a), 80 * Math.sin(a), 90, 0);
+    const f = r.drain().filter((e) => e.type === 'flick');
+    assert.equal(f[0] && f[0].dir, want, `${deg} deg`);
+  }
+});

@@ -223,7 +223,11 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
     const airThrow = throwOn() && f.side === 'throw' && inAir();
-    const dir = flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
+    let dir = flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
+    // the pop on a kicker's run (or out of a duck): a thumb's swipe up drifts 20 degrees or more off the vertical, and
+    // a diagonal there pops into a spin. Only a clear diagonal (the air throw's narrow sector) does (coin, 8 Dec: a plain
+    // pop kept starting a spin, a 180 on a small air, and the rider landed switch)
+    if (throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) dir = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR);
     if (downPress(f, dir)) {
       // air plan A1: the press starts now and the anchor stays where the stroke began, so keeping the finger low
       // holds it (a flick would reset the anchor and leave the finger dead)

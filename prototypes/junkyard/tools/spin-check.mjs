@@ -22,9 +22,9 @@ const swipe = async (f, h, deg, len = 72, ms = 95, moves = 5) => { await f.flick
 const S = [];
 const add = (id, name, play) => S.push({ id, name, play });
 // T: the take-off time of this kicker (probe). Each play gets (h, p, T).
-const crouchPop = async (h, p, T, at0, { popAt = -0.08, keep = true } = {}) => {
+const crouchPop = async (h, p, T, at0, { popAt = -0.08, keep = true, popDeg = -90 } = {}) => {
   await at(p, T - 0.7); const f = await h.down(...at0); await h.run(14); await swipe(f, h, 90, 60, 110); // swipe down: crouch, kept
-  await at(p, T + popAt); await swipe(f, h, -90, 90, 95); // swipe up: pop (finger kept down)
+  await at(p, T + popAt); await swipe(f, h, popDeg, 90, 95); // swipe up: pop (finger kept down)
   if (!keep) await f.up();
   return f;
 };
@@ -56,6 +56,11 @@ add('g-slow', 'L crouch-pop kept down; then L slides left 40 px over 0.35 s (a s
 add('g-short', 'R crouch-pop (lift); L swipe right, short (18 px)', async (h, p, T) => { await crouchPop(h, p, T, R, { keep: false }); await afterTO(p, T, 0.2); const f = await h.down(...L); await h.run(14); await swipe(f, h, 0, 18, 80); await h.run(500); await f.up(); });
 add('g-mid', 'R crouch-pop (lift); L swipe left from the screen middle-left (x 330)', async (h, p, T) => { await crouchPop(h, p, T, R, { keep: false }); await afterTO(p, T, 0.2); const f = await h.down(330, 260); await h.run(14); await swipe(f, h, 180, 40, 100); await h.run(500); await f.up(); });
 add('g-late', 'R crouch-pop (lift); L swipe down 0.7 s before landing', async (h, p, T) => { await crouchPop(h, p, T, R, { keep: false }); await tick(p, 'r.mode==="AIR" && r.landView && r.landView().left <= 0.7', 900); const f = await h.down(...L); await h.run(14); await swipe(f, h, 90, 40, 100); await h.run(400); await f.up(); });
+// stance (coin, 8 Dec: the stance flips at the pop): a crouch, then a swipe up off the vertical by `off` degrees, nothing else
+for (const off of [0, 12, 20, 28, -20]) add(`s-up${off}`, `R crouch, swipe up ${off} deg off vertical, lift; no other input`, async (h, p, T) => { await crouchPop(h, p, T, R, { keep: false, popDeg: -90 + off }); });
+add('s-steer', 'R crouch, then a sideways steering stroke while crouched, then swipe up', async (h, p, T) => { await at(p, T - 0.7); const f = await h.down(...R); await h.run(14); await swipe(f, h, 90, 60, 110); await at(p, T - 0.35); await f.glide(f.x + 40, f.y, 120, 3); await at(p, T - 0.08); await swipe(f, h, -90, 90, 95); await f.up(); });
+add('s-flick', 'R crouch, a quick sideways flick while crouched, then swipe up', async (h, p, T) => { await at(p, T - 0.7); const f = await h.down(...R); await h.run(14); await swipe(f, h, 90, 60, 110); await at(p, T - 0.35); await swipe(f, h, 0, 60, 80); await at(p, T - 0.08); await swipe(f, h, -90, 90, 95); await f.up(); });
+add('s-Lsteer', 'L thumb steers on the run-in (slides), R crouch-pop', async (h, p, T) => { await at(p, T - 1.0); const l = await h.down(...L); await l.glide(L[0] + 50, L[1], 250, 5); await l.glide(L[0] - 30, L[1], 250, 5); await crouchPop(h, p, T, R, { keep: false }); await l.up(); });
 add('g-Lcrouch', 'L crouch-pop, L kept down, then the same L finger swipes left (grab?)', async (h, p, T) => { const f = await crouchPop(h, p, T, L); await afterTO(p, T, 0.2); await swipe(f, h, 180, 40, 100); await h.run(500); await f.up(); });
 
 const srv = await serve(); const origin = `http://127.0.0.1:${srv.address().port}`;
@@ -84,15 +89,18 @@ for (const sid of spotIds) {
   for (const sc of S) {
     if (only && !only.includes(sc.id)) continue;
     const { ctx, page, h, errs } = await open(SPOTS[sid].t);
+    const sw0 = await page.evaluate(() => window.__game.rider.switch);
+    await page.evaluate(() => { const g = window.__game, r = g.rider; window.__sw = []; const fr = g.frame; let last = r.switch; g.frame = (dt, pt) => { fr(dt, pt); if (r.switch !== last) { window.__sw.push(`${last ? 'SW' : 'REG'}->${r.switch ? 'SW' : 'REG'}@${r.mode[0]}${r.time.toFixed(2)}`); last = r.switch; } }; });
     try { await sc.play(h, page, T); } catch (e) { errs.push('script: ' + e.message); }
     await h.liftAll(); await tick(page, 'r.mode!=="AIR"', 1500); await h.run(300);
     const r = await collect(page);
+    const sw = await page.evaluate(() => window.__sw);
     const ev = r.events.filter((e) => ['takeoff', 'pop', 'trick-start', 'trick-extend', 'trick-refused', 'trick-queued', 'trick-check', 'trick-counter', 'grab', 'grab-latch', 'land', 'bail', 'carve', 'prewind', 'trick-flourish'].includes(e.type));
     const land = ev.find((e) => e.type === 'land');
     const gs = r.gestures.filter((x) => !['down', 'up'].includes(x.type)).map((x) => `${x.type}${x.dir ? ':' + x.dir : ''}${x.n ? '#' + x.n : ''}@${x.side || ''}/${x.mode[0]}${x.t}`);
-    const row = { spot: sid, id: sc.id, name: sc.name, tricks: land ? land.tricks : null, grade: land && land.grade, gestures: gs, events: ev.map((e) => `${e.type}${e.name ? ':' + e.name : ''}${e.why ? ':' + e.why : ''}${e.kind ? '/' + e.kind : ''}${e.from ? '<' + e.from : ''}@${e.t ?? ''}`), errs };
+    const row = { spot: sid, sw: sw.join(' '), id: sc.id, name: sc.name, tricks: land ? land.tricks : null, grade: land && land.grade, gestures: gs, events: ev.map((e) => `${e.type}${e.name ? ':' + e.name : ''}${e.why ? ':' + e.why : ''}${e.kind ? '/' + e.kind : ''}${e.from ? '<' + e.from : ''}@${e.t ?? ''}`), errs };
     out.push(row);
-    console.log(`${sc.id.padEnd(9)} ${(land ? land.tricks.join(', ') || '(none)' : 'NO LAND').padEnd(28)} ${sc.name}\n          gestures: ${gs.join(' ')}\n          events: ${row.events.join(' ')}${errs.length ? '\n          ERR ' + errs.join(' | ') : ''}`);
+    console.log(`${sc.id.padEnd(9)} ${(land ? land.tricks.join(', ') || '(none)' : 'NO LAND').padEnd(28)} ${sc.name}  [stance: ${sw.join(' ') || 'unchanged'}]\n          gestures: ${gs.join(' ')}\n          events: ${row.events.join(' ')}${errs.length ? '\n          ERR ' + errs.join(' | ') : ''}`);
     await ctx.close();
   }
 }
