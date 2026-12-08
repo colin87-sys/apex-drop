@@ -4,7 +4,7 @@
 // this only points, it never steers.
 import { nearestS, sampleAt } from './geom.js';
 
-export const POINTER_DEFAULTS = { off: 20, back: 16, hold: 1.5, hubR: 40, period: 0.25, afterLanding: 5, misalign: 0.6, alignHold: 1, lookAhead: 45 };
+export const POINTER_DEFAULTS = { off: 20, back: 16, hold: 1.5, hubR: 40, period: 0.25, afterLanding: 5, misalign: 0.6, alignHold: 1, lookAhead: 45, climb: 1.5 };
 
 export function createPointer(T, over = {}) {
   const P = { ...POINTER_DEFAULTS, ...(T.P.pointer || {}), ...over };
@@ -30,7 +30,9 @@ export function createPointer(T, over = {}) {
       const n = nearest(rider.x, rider.z);
       const hub = lines.some(([, g]) => Math.hypot(rider.x - g.R.x[0], rider.z - g.R.z[0]) < P.hubR);
       if (hub || !n) { st.show = false; st.offFor = 0; st.misFor = 0; return st; }
-      const g = n.g, next = g.features.find((f) => f.sEntry > n.s + 4);
+      const g = n.g, hAt = T.input?.hAt, me = hAt ? hAt(rider.x, rider.z) : 0;
+      // (the next feature ahead that is not above the rider: a rider cannot ride up to one that is)
+      const next = g.features.find((f) => f.sEntry > n.s + 4 && (!hAt || hAt(f.entry[0], f.entry[1]) <= me + P.climb));
       // the way on: the next feature's foot, or a point `lookAhead` m further along the line when that is nearer (so a bend is followed, not cut across)
       const sA = Math.min(g.len, n.s + P.lookAhead), pa = sampleAt(g.R, sA);
       let tx = next ? next.entry[0] : g.R.x[g.R.n - 1], tz = next ? next.entry[1] : g.R.z[g.R.n - 1], viaLine = false;

@@ -13,7 +13,7 @@ export const TRAIL_DEFAULTS = {
   chevron: { n: 3, gap: 5, width: 2.4, bar: 0.35, skew: 25 },
   board: { post: 1.5, nBend: 3, nSharp: 5, sharpDeg: 45, out: 8, gap: 8 },
   fence: { start: 12, end: 8, length: 45, pole: 1.2, span: 5.5, boardEvery: 16.5, after: 8 },
-  ret: { perZone: 2, apart: 40, rejoinMin: 25, rejoinMax: 40, banner: 3 },
+  ret: { perZone: 2, apart: 40, rejoinMin: 25, rejoinMax: 40, banner: 3, climb: 1.5, reach: 200 }, // climb: the most a return path may rise anywhere (a rider cannot ride up); reach: how far down the line it may rejoin
   fork: { before: 18, arrive: 6, maxWays: 3, groupWithin: 15, sign: 12, reachMin: 0.6, optMin: 2.5, optMax: 25 },
   sight: { addAhead: [20, 25, 30, 15, 35, 12, 40, 45, 50, 10, 55], offsets: [7, 9, 11, 5, 13], range: 60, cone: 60, eye: 1.6 },
   census: { letGo: 6, steer: 0.3, leaveDist: 15, mergeWithin: 45 },

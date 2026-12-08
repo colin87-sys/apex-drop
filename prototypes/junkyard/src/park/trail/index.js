@@ -8,6 +8,7 @@
 //          keepOut: [{ id, a: [x, z], b: [x, z], r, centre? }]  every feature's footprint (a marker keeps 3 m off every one but its own),
 //          census: the ridden census (tools/trail/census.mjs): { landings: { featureId: [x, z] }, zones: { line: [{ features, side, sFeature, ends: [{ end, heading, dist }] }] } },
 //          solids: [{ id, bbox, tri }]  decks, stairs and roofs (the lane and paint stop over them),
+//          standsOn(x, z) (optional): true where a pole would stand on another ridden surface (a landing, a hip, a pad) the keep-out list does not cover,
 //          hAt(x, z) the snow height, bounds: [x0, z0, x1, z1], census: { landings, zones } (the ridden census: tools/trail/census.mjs) }
 import { trailParams } from './params.js';
 import { buildGraph, graphJSON, makeKeepOut, makeOnSolid } from './graph.js';

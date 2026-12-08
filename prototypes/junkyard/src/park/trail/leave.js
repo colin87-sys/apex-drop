@@ -9,7 +9,7 @@ export function addLeave(T) {
   const { P, graph, input } = T;
   const clear = makeClear(T);
   for (const [k, g] of Object.entries(graph.lines)) {
-    const pc = T.pieces[k]; pc.chevrons = []; pc.boards = []; pc.fences = []; pc.returns = []; pc.ends = [];
+    const pc = T.pieces[k]; pc.chevrons = []; pc.boards = []; pc.fences = []; pc.returns = []; pc.ends = []; pc.noFence = [];
     const onGround = (s, m = 2) => g.ground.some(([a, b]) => s >= a + m && s <= b - m);
     // ---- bends ----
     for (const b of g.bends) {
@@ -56,7 +56,7 @@ export function addLeave(T) {
         }
         pc.fences.push({ features: z.features, side: z.side, sFeature: z.sFeature, posts, boards });
         pc.boards.push(...boards);
-      }
+      } else pc.noFence.push({ features: z.features, side: z.side, sFeature: z.sFeature }); // (the drift side is taken by other features: no room for a fence; the return path still shows the way)
       // the return paths: from each end (merged when within 25 m of one already drawn)
       const done = [];
       for (const e of [...z.ends].sort((a, b) => b.dist - a.dist)) {
@@ -64,11 +64,16 @@ export function addLeave(T) {
         const sEnd = nearestS(g.R, e.end[0], e.end[1]).s;
         const nextF = g.features.find((f) => f.sEntry > sEnd - 5);
         const lim = nextF ? nextF.sEntry - 20 : g.len - 10;
-        const sBack = Math.max(Math.min(sEnd + (P.ret.rejoinMin + P.ret.rejoinMax) / 2, lim), Math.min(sEnd + 10, g.len - 6));
-        const q = sampleAt(g.R, sBack), h0 = e.heading, curve = hermite(e.end, [Math.sin(h0), Math.cos(h0)], [q.x, q.z], [q.tx, q.tz], 1);
+        const h0 = e.heading, path = (sb) => { const q = sampleAt(g.R, sb); return hermite(e.end, [Math.sin(h0), Math.cos(h0)], [q.x, q.z], [q.tx, q.tz], 1); };
+        // (a rider cannot ride up: the path must not climb more than ret.climb m anywhere. The preferred rejoin is 25 to 40 m on, before the next run-in; if that
+        // climbs, the first rejoin further down the line, within ret.reach m, that does not; if none, the one that climbs least)
+        const climbOf = (c) => { if (!input.hAt) return 0; let lo = Infinity, m = 0; for (let i = 0; i < c.length; i += 2) { const h = input.hAt(c[i][0], c[i][1]); lo = Math.min(lo, h); m = Math.max(m, h - lo); } return m; };
+        const pref = Math.max(Math.min(sEnd + (P.ret.rejoinMin + P.ret.rejoinMax) / 2, lim), Math.min(sEnd + 10, g.len - 6));
+        let sBack = pref, curve = path(pref), best = climbOf(curve);
+        for (let sb = Math.min(sEnd + 10, g.len - 6); best > P.ret.climb && sb <= Math.min(g.len - 6, sEnd + P.ret.reach); sb += 5) { const c = path(sb), m = climbOf(c); if (m < best - 1e-6) { best = m; sBack = sb; curve = c; } }
         // dashes 2 m long every 4 m
         const dashes = []; for (let i = 0; i + 2 < curve.length; i += 4) dashes.push(r2(curve[i][0]), r2(curve[i][1]), r2(curve[i + 2][0]), r2(curve[i + 2][1]));
-        pc.returns.push({ features: z.features, from: [r2(e.end[0]), r2(e.end[1])], heading: r2(h0), sBack: r2(sBack), dashes });
+        pc.returns.push({ features: z.features, from: [r2(e.end[0]), r2(e.end[1])], heading: r2(h0), sBack: r2(sBack), climb: r2(best), dashes });
         // the banner at the path's start: 8 to 22 m ahead of where the rider ended up, the way they were going, in view from there
         const f = [Math.sin(h0), Math.cos(h0)], r = [f[1], -f[0]]; let placed = false;
         for (const min of P.banner.clearances) for (const dl of [10, 14, 18, 22, 8]) for (const lat of [0, 4, -4, 7, -7]) {

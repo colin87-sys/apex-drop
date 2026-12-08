@@ -1,14 +1,27 @@
 // THREE LINES: the trail adapter. Fills the map-neutral trail module's input (src/park/trail) from this map's own exports: the guide paths, the kickers and rails, the
 // roofs, the audit's reach rates and the ridden census. Built on first use (the render, the tools and the tests ask for it), never at load, and nothing in it feeds the ride.
-import { LINES, KICKERS, RAILS, ROOFS, LIFT_GATES } from './index.js';
+import { LINES, KICKERS, RAILS, ROOFS, LIFT_GATES, MESH_SURFACES } from './index.js';
 import { BOUNDS } from './data/features.real.js';
 import { LINE_STYLE } from './guide.js';
-import { snowAt } from '../../terrain.js';
+import { snowAt, baseAt } from '../../terrain.js';
+import { meshAddAt } from '../../meshSurface.js';
 import { makeTrail } from '../../trail/index.js';
 import REACH from './data/trail_reach.js';
 import CENSUS from './data/trail_census.js';
 
 const DEG = Math.PI / 180, NAMES = ['peak', 'maple', 'petrov'];
+// every other ridden surface (landings, hips, pads, spines, quarter take-offs, the park molding): no pole stands on one or within 1.5 m of where it rises
+// out of the snow. Kickers have their own keep-out (the trail's keepOut list).
+const kickIds = new Set(KICKERS.map((k) => k.id));
+const RIDDEN = MESH_SURFACES.filter((o) => !kickIds.has(String(o.id).split('.')[0]));
+const RING = [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [1.06, 1.06], [-1.06, 1.06], [1.06, -1.06], [-1.06, -1.06]];
+function standsOn(x, z) {
+  for (const o of RIDDEN) {
+    if (x < o.x0 - 2 || x > o.x1 + 2 || z < o.z0 - 2 || z > o.z1 + 2) continue;
+    for (const [dx, dz] of RING) if (meshAddAt(o, x + dx, z + dz, baseAt(x + dx, z + dz)) > 0.15) return true;
+  }
+  return false;
+}
 const lowRail = (q) => q.pts[0][2] - snowAt(q.pts[0][0], q.pts[0][1]) < 2.5;
 
 /** The trail module's input for this map. */
@@ -43,7 +56,7 @@ export function trailInput() {
   return {
     map: 'threelines',
     lines: Object.fromEntries(NAMES.map((k) => [k, { pts: LINES[k], hex: LINE_STYLE[k].hex, name: LINE_STYLE[k].name }])),
-    features, keepOut, solids, hAt: snowAt, bounds: BOUNDS, census: CENSUS,
+    features, keepOut, solids, hAt: snowAt, bounds: BOUNDS, census: CENSUS, standsOn,
   };
 }
 

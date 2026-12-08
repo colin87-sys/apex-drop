@@ -12,7 +12,8 @@ export function makeClear(T) {
   const otherGuide = (k, x, z) => { let m = 96; for (const [o, f] of Object.entries(guides)) if (o !== k) m = Math.min(m, f(x, z, 96)); return m; };
   // (ownMin: no marker stands on its own line's path: 1.4 m off it at a feature's own banners, 4 m for an option's banner, a beacon or a gate)
   const lands = Object.values(graph.lines).flatMap((g) => g.features.filter((f) => f.kind === 'kicker' && f.land).map((f) => f.land)); // (a landing box is 8 m square: nothing stands in it)
-  const clear = (k, x, z, except, min = 3, ownMin = 4) => keepOut(x, z, except) >= min && !(onSolid && onSolid(x, z)) && otherGuide(k, x, z) > 12 && guides[k](x, z, 12) >= ownMin && lands.every((l) => Math.hypot(x - l[0], z - l[1]) > 6.2);
+  const standsOn = T.input.standsOn; // (a map's own test for any other ridden surface: a landing, a hip, a pad)
+  const clear = (k, x, z, except, min = 3, ownMin = 4) => keepOut(x, z, except) >= min && !(onSolid && onSolid(x, z)) && !(standsOn && standsOn(x, z)) && otherGuide(k, x, z) > 12 && guides[k](x, z, 12) >= ownMin && lands.every((l) => Math.hypot(x - l[0], z - l[1]) > 6.2);
   return clear;
 }
 
