@@ -59,12 +59,27 @@ export function createChaseCamera(camera) {
   };
   const want = new THREE.Vector3(), tmp = new THREE.Vector3(), _ap = new THREE.Vector3();
 
+  /** Turns the aim point `at` (world) about the camera's vertical axis so the rider's hips (park x, y, z) sit at most
+   *  `share` of the half screen width off centre. */
+  function frameRider(at, hx, hy, hz, share) {
+    const px = camera.position.x, pz = camera.position.z;
+    const ax = at.x - px, az = at.z - pz, rx = hx - px, rz = -hz - pz;
+    const la = Math.hypot(ax, az), lr = Math.hypot(rx, rz);
+    if (la < 1e-3 || lr < 0.5) return;
+    const halfH = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * (camera.aspect || 1));
+    const lim = Math.atan(share * Math.tan(halfH));
+    const d = wrap(Math.atan2(ax, az) - Math.atan2(rx, rz));
+    if (Math.abs(d) <= lim) return;
+    const a = Math.atan2(rx, rz) + Math.sign(d) * lim;
+    at.x = px + Math.sin(a) * la; at.z = pz + Math.cos(a) * la;
+  }
+
   function travelYaw(r) { return r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading; }
 
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.offV = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
     onLand(drop = 0, { portrait = st.portrait } = {}) {
       const F = CAMERA.FLOW;
@@ -98,8 +113,23 @@ export function createChaseCamera(camera) {
       const F0 = CAMERA.FLOW, flow = !!(F0 && F0.ON);
       const F = flow ? (portrait ? { ...F0, ...F0.PORTRAIT } : F0) : null;
       const yawT = travelYaw(r);
-      const yawHL = flow && r.mode !== 'AIR' ? F.YAW_HL : CAMERA.DIR_HALF_LIFE;
+      let yawHL = flow && r.mode !== 'AIR' ? F.YAW_HL : CAMERA.DIR_HALF_LIFE;
+      // carve framing: past YAW_LAG_SOFT of YAW_LAG_MAX the yaw catches up faster, and it never trails more than the max
+      const LAG = flow && r.mode !== 'GRIND' ? F.YAW_LAG_MAX || 0 : 0;
+      if (LAG && st.yaw !== null) {
+        const u = clamp((Math.abs(wrap(yawT - st.yaw)) / LAG - F.YAW_LAG_SOFT) / (1 - F.YAW_LAG_SOFT), 0, 1);
+        yawHL *= 1 - (1 - F.YAW_CATCH) * u * u * (3 - 2 * u);
+      }
       st.yaw = st.yaw === null ? yawT : wrap(st.yaw + wrap(yawT - st.yaw) * follow(yawHL, dt));
+      if (LAG) st.yaw = wrap(yawT - clamp(wrap(yawT - st.yaw), -2 * LAG, 2 * LAG)); // (a hard stop well past the soft catch-up)
+      let yawV = st.yaw;
+      // the view's whole yaw off the travel (the lag, and a ride profile's look-into-turn) stays within YAW_OFF_MAX
+      if (flow && F.YAW_OFF_MAX && r.mode !== 'GRIND') {
+        // a soft limit (tanh): no step in the view's turn rate as the limit is reached
+        const off = F.YAW_OFF_MAX * Math.tanh(wrap(yawV - yawT) / F.YAW_OFF_MAX);
+        st.offV = off;
+        yawV = wrap(yawT + off);
+      } else st.offV = null;
       const air = r.mode === 'AIR' ? 1 : 0, rail = r.mode === 'GRIND' ? 1 : 0;
       st.blend += clamp(air - st.blend, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       st.rail += clamp(rail - st.rail, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
@@ -132,14 +162,21 @@ export function createChaseCamera(camera) {
       if (RA && ra && r.mode !== 'GRIND' && ra.eta <= RA.TIME) { st.apHold = RA.HOLD; st.apX = ra.mx; st.apY = ra.my; st.apZ = ra.mz; } else st.apHold -= dt;
       const apT = RA && r.mode !== 'GRIND' && st.apHold > 0 ? 1 : 0;
       st.approach += (apT - st.approach) * (RA ? follow(RA.HL, dt) : 1);
-      const ap = RA ? smooth(st.approach) * (1 - rb) : 0;
+      // the approach fades as the rail's point turns off the travel (a carve away from the rail lets the view go)
+      let apAlign = 1;
+      if (RA && RA.ALIGN_OFF && st.approach > 0) {
+        const bear = Math.abs(wrap(Math.atan2(st.apX - r.x, st.apZ - r.z) - yawT));
+        apAlign = 1 - smooth((bear - RA.ALIGN_FULL) / (RA.ALIGN_OFF - RA.ALIGN_FULL));
+      }
+      st.apAlign = (st.apAlign ?? apAlign) + (apAlign - (st.apAlign ?? apAlign)) * follow(0.08, dt);
+      const ap = RA ? smooth(st.approach) * st.apAlign * (1 - rb) : 0;
       // swing toward the open side of the park (the centre line), on rails and the tow, and on a rail approach
       const open = r.x > 0 ? -1 : 1; // which way the centre lies, as a turn direction (+1 = to the right)
       const side = open * Math.sign(Math.cos(st.yaw) || 1);
       const swingT = r.mode === 'GRIND' ? CAMERA.RAIL.swing * side : ap > 0 ? RA.SWING * side * ap : 0;
       st.swing += (swingT - st.swing) * follow(0.3, dt);
-      const dx = Math.sin(st.yaw), dz = Math.cos(st.yaw);
-      const sx = Math.sin(st.yaw - st.swing), sz = Math.cos(st.yaw - st.swing);
+      const dx = Math.sin(yawV), dz = Math.cos(yawV);
+      const sx = Math.sin(yawV - st.swing), sz = Math.cos(yawV - st.swing);
       // in the air, "the feet" for framing is the rider itself; the camera height is above that
       const fx = r.x, fz = r.z, fy = r.y;
       // landing dip: down over LAND_DIP_TIME, back over twice that
@@ -261,6 +298,7 @@ export function createChaseCamera(camera) {
         if (ap > 0) tmp.lerp(_ap.set(st.apX - fx, st.apY - fy, -(st.apZ - fz)), RA.AIM * ap); // feel pass R2: toward the rail
         if (!st.lookInit || !st.lookFlow) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(F.AIM_HL, dt));
         tmp.set(fx + st.look.x, fy + st.look.y, -fz + st.look.z);
+        if (F.FRAME_MAX) frameRider(tmp, fx, fy + F.HIP, fz, F.FRAME_MAX);
         camera.lookAt(tmp);
       } else {
         const ahead = CAMERA.LOOK_AHEAD + (CAMERA.RAIL.ahead - CAMERA.LOOK_AHEAD) * rb;
