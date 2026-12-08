@@ -4,7 +4,7 @@
 // this only points, it never steers.
 import { nearestS, sampleAt } from './geom.js';
 
-export const POINTER_DEFAULTS = { off: 20, back: 16, hold: 1.5, hubR: 40, period: 0.25 };
+export const POINTER_DEFAULTS = { off: 20, back: 16, hold: 1.5, hubR: 40, period: 0.25, climb: 1.5 };
 
 export function createPointer(T, over = {}) {
   const P = { ...POINTER_DEFAULTS, ...(T.P.pointer || {}), ...over };
@@ -29,7 +29,9 @@ export function createPointer(T, over = {}) {
       if (hub || !n || n.d <= (st.show ? P.back : P.off)) { st.show = false; st.offFor = 0; return st; }
       st.offFor += step;
       if (st.offFor >= P.hold) {
-        const g = n.g, next = g.features.find((f) => f.sEntry > n.s + 4), tx = next ? next.entry[0] : g.R.x[g.R.n - 1], tz = next ? next.entry[1] : g.R.z[g.R.n - 1];
+        const g = n.g, hAt = T.input?.hAt, me = hAt ? hAt(rider.x, rider.z) : 0;
+        // (the next feature ahead that is not above the rider: a rider cannot ride up to one that is)
+        const next = g.features.find((f) => f.sEntry > n.s + 4 && (!hAt || hAt(f.entry[0], f.entry[1]) <= me + P.climb)), tx = next ? next.entry[0] : g.R.x[g.R.n - 1], tz = next ? next.entry[1] : g.R.z[g.R.n - 1];
         st.show = true; st.line = n.k; st.s = n.s; st.dist = n.d; st.hex = g.hex;
         st.toNext = Math.hypot(tx - rider.x, tz - rider.z); st.bearing = Math.atan2(tx - rider.x, tz - rider.z); // (a heading: 0 = +z, clockwise)
         st.next = next ? next.id : 'finish';
