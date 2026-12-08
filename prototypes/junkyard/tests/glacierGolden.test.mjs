@@ -6,6 +6,8 @@
 // SKETCHY only (L1), a park rail gives back its lock speed (S2). With those switched off (AIR.LAND_KEEP and GRIND.KEEP false,
 // CLEAN_E 0.35, the old rotation cost) the merged tree gives the previous fixture bit for bit; SIM.WORLD_RATE 1 against
 // sqrt(10 / 15) changes nothing (the world clock is not in the simulation).
+// Re-recorded on the landing pass: only the seed-1 fall ride moves (115.55 -> 115.025 s; terrain and every list hash are
+// unchanged), from the landing assist (AIR.ASSIST); with AIR.ASSIST.ON false the tree gives the previous fixture.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

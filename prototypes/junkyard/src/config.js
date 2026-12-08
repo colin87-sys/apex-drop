@@ -13,7 +13,9 @@ export const SIM = {
   // more hang time: real s = sim s / WORLD_RATE, real m/s = sim m/s x WORLD_RATE, real m/s^2 = sim x WORLD_RATE^2.
   // Every number in this file, the layouts, the tests and the tools is in SIM units unless it is wrapped in simTime(),
   // simSpeed() or simAccel(). 1 switches the clock off (today's game).
-  WORLD_RATE: Math.sqrt(10 / 15),
+  // Landing pass (owner: "way too floaty"): 12.5 real m/s^2, not 10. The air is 9.5% longer than before the feel pass
+  // (was 22%); every jump still lands where it did (the clock only changes time). Shredders' 10 would be sqrt(10 / 15).
+  WORLD_RATE: Math.sqrt(12.5 / 15),
 };
 /** Sim seconds to the seconds the player lives through. */
 export const realTime = (t) => t / SIM.WORLD_RATE;
@@ -230,6 +232,15 @@ export const FIDELITY = {
 export const AIR = {
   // 15 in sim units = 10 real (m/s^2), see SIM.WORLD_RATE
   GRAVITY: 15,
+  // The landing assist (src/sim/landAssist.js, the landing pass): an air off a kicker that would fly past the end of its
+  // landing slope trims its horizontal speed toward the one that lands MARGIN m (at most MARGIN_SHARE of the slope)
+  // short of that end, easing with time constant TAU (sim s), never by more than MAX_CUT of the take-off's horizontal
+  // speed. The landing slope: from the end of the kicker's shape, snow falling FALL degrees or more and at least KEEP
+  // of the steepest fall met (falls capped at CAP: a terrace's step is a wall), LEN m or longer, within SEARCH m, read
+  // every STEP m; a dip under BRIDGE m does not end it. TOL m past the aim is left alone, and so is a touchdown past
+  // the slope on snow still falling FLAT degrees or more (a run-out landing: only a flat, an uphill or a feature is an
+  // overshoot). ON false: no assist (the feel pass).
+  ASSIST: { ON: true, FLAT: 5, LEN: 3, FALL: 12, KEEP: 0.45, CAP: 35, SEARCH: 70, STEP: 0.5, BRIDGE: 2, MARGIN: 4, MARGIN_SHARE: 0.25, TOL: 0.5, TAU: 0.25, MAX_CUT: 0.4 },
   GAP_CARRY_PAST: 1.5, // step 12: a PERFECT POP off K1 or K4 clears the box by this far past its far side
   GAP_CARRY_ABOVE: 0.6, // and this high above its top there
   GAP_CARRY_MAX_GAIN: 4, // m/s: at most this much extra ground speed
