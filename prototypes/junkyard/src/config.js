@@ -64,9 +64,26 @@ export const CROUCH = {
   ANY_THUMB: true, // E: the crouch comes from whichever finger strokes down (one crouch at a time: the first owns it), and a finger kept down from the air is reset at touchdown
   NO_RIDE_HOLD: true, // E: a finger on the snow never turns into a 'hold' (it blocked the next duck and made a stroke down the SLASH)
   CANCEL_LIFT: true, // F: the system taking the touch (pointercancel, lost capture) off a crouched finger is the lift: it pops
-  SECTORS: true, // G (the earlier duck-and-hop thread's finding): on plain snow, out of no crouch, a stroke up counts to +-32 degrees off vertical, down to +-26 (more would make a low steering thumb a duck), left or right to +-25 (a thumb aiming straight drifts 14 degrees)
+  SECTORS: true, // G (the earlier duck-and-hop thread's finding): on plain snow, out of no crouch, a stroke up counts to SNOW_UP_DEG off vertical, down to SNOW_DOWN_DEG (32 made a low steering thumb a duck), left or right to +-25 (a thumb aiming straight drifts 14 degrees)
   BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
   BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
+  // review pass (8 Dec): the rest of the earlier duck-and-hop thread's measured fixes, each with its switch (?pop=old turns
+  // them off too). tools/hop-check.mjs, n=400: hops that pop 78% -> 91%, ducks 73% -> 89%, held brakes 56% -> 83%,
+  // steering with no false action 93.6% -> 99.1%. Left out: a 22 px slow-drag duck and a short dab as a tap (each gave
+  // under 1 point and the 22 px one made a low steering thumb duck)
+  RIDE_HOLD_OFF: true, // H: on the snow a kept thumb never becomes a 'hold' (only a SLASH or a butter kept down does). The hold blocked the swipe-up brake and the next duck
+  GATE_RECHECK: true, // I: a gated stroke up or down is re-judged for speed while it carries on (not only at its first 34 px)
+  KICK_UP_UNGATED: true, // I: on a kicker's run a stroke up is never gated (the swipe-up brake is off there)
+  LIFT_POP_MS: 250, // I: a stroke up the gate dropped that lifts within this many ms (before the brake has held BRAKE_ON_MS) pops
+  BRAKE_ON_MS: 120,
+  SHORT_PX: 24, // J: on the snow a straight stroke up or down qualifies at this many px (0: GESTURE.FLICK_PX)
+  GUARD_VERT: true, // K: a stroke that is mostly vertical (20 px and 1.5 x its sideways travel) is not held back by the steering guard
+  SNOW_UP_DEG: 32, // G: degrees off vertical a stroke up on plain snow still counts as up (36 turned a diagonal pop on a kicker's approach into a straight one)
+  SNOW_DOWN_DEG: 28, // G: and a stroke down as down (the PR had 26; 32 failed snow-steer-low-thumb)
+  KICK_SIDE_WIDE: true, // M: on a kicker's run left and right widen to KICK_SIDE_DEG: a steering sway that rose a little was read as an up-diagonal, which pops there (12% of steering-only runs on a kicker's run-in popped)
+  KICK_SIDE_DEG: 30, // M: degrees off horizontal that still count as left or right there
+  KICK_DOWN_DEG: 26, // M: and down to this many degrees off vertical (the duck)
+  REARM_TURN: 50, // L: degrees: on the snow a thumb that turns this far re-arms at once (0: off)
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
@@ -1721,3 +1738,16 @@ export const SLED = {
 // reason codes of `r.sled.reason` (0 = ready)
 export const SLED_WHY = { READY: 0, MODE: 1, FAST: 2, STEEP: 3, CLOSE: 4, COOLDOWN: 5, EDGE: 6, BUSY: 7 };
 export const SLED_WHY_TEXT = ['', '', 'TOO FAST', 'TOO STEEP', 'TOO CLOSE', 'WAIT', 'TOO NEAR THE EDGE', ''];
+
+/**
+ * Rails 2 (?rails=2, plan "Rail spin-on and rail tricks"): every rail the air commits to is a promised lock, and the stance comes from the flight.
+ * Off by default: nothing changes until the phone check passes. Maps override COMMIT with PARAMS.play.railCommit.
+ */
+export const RAILS2 = {
+  ON: false,
+  COMMIT: 1.5, // m: a rail the predicted path passes within this is the air's target, and the lock on it is promised (today 0.5 m, 0.8 m on a hop)
+  LOCK_ABOVE: 0.55, LOCK_BELOW: 0.7, // m: the lock window's height for a committed rail
+  SPEED_KEEP: 0.7, // the speed along the rail is never under this share of the arrival speed
+  MIN_LEFT: 0.5, // m of rail needed ahead of the lock point
+};
+export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }

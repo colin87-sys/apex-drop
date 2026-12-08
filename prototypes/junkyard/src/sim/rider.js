@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK, TARGETS } from '../config.js';
+import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK, TARGETS, RAILS2 } from '../config.js';
 import { MAP_ID } from '../park/map.js';
 import { deflect, knockOf, freeGraze } from './deflect.js';
 import { pathMiss, predictScore } from './approachPredict.js';
@@ -1128,7 +1128,22 @@ export function createRider({ spawn = SPAWN } = {}) {
   const _ce = [0, 0, false, 0];
 
   // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
-  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true, assist: assistNow() });
+  // rails 2 (?rails=2): a rail the predicted path passes within the commit distance becomes the air's target, and the lock on it is promised (the wide window, no angle limit, an uncapped pull)
+  const _wide = { side: 1.5, above: 0.55, below: 0.7 };
+  const commitWide = () => { _wide.side = PARAMS?.play?.railCommit ?? RAILS2.COMMIT; _wide.above = RAILS2.LOCK_ABOVE; _wide.below = RAILS2.LOCK_BELOW; return _wide; };
+  const railsOpts = () => {
+    const o = { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null };
+    if (RAILS2.ON && !r.air.off) { o.wide = commitWide(); o.wideAll = !r.air.target; }
+    return o;
+  };
+  const predict = () => {
+    const p = predictAir(r, { rails: railsOpts(), colliders: true, assist: assistNow() });
+    if (RAILS2.ON && p.rail && !r.air.target && !r.air.off) {
+      const q = p.rail.q, n = nearestOnRail(q, p.x, p.z, _rn);
+      r.air.target = q.id; r.air.committed = true; r.air.miss = n.d; r.air.ang = 0; r.air.loose = false;
+    }
+    return p;
+  };
   /** The landing assist's target speed now: off on an air aimed at a rail (a kicker's flight trued onto one). */
   const assistNow = () => (r.assistV > 0 && !r.air.target ? r.assistV : 0);
   const _slopes = [];
@@ -2906,6 +2921,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const n = nearestOnRail(q, px, pz, _rn);
         T = timeToHeight(r.y, r.vy, n.y);
         if (!Number.isFinite(T)) return false;
+        if (RAILS2.ON && T <= 0) return false; // (rails 2: the rider is already under the line it reads: the lock window decides, no pull from a nonsense time)
         px = r.x + r.vx * T; pz = r.z + r.vz * T;
       }
       const n = nearestOnRail(q, px, pz, _rn);
@@ -2917,7 +2933,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (!sideOnly || d <= (am ? am.range : RAIL_MAGNET_RANGE)) {
         r.railEta = r.time + T; // the trick director sizes to the rail the magnet is pulling onto
         const T2 = Math.max(0.08, T);
-        const a = Math.min(am ? am.accel : AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
+        // rails 2: the pull onto the committed rail is not capped: it is sized to arrive exactly (a miss far past the commit distance keeps the cap)
+        const exact = RAILS2.ON && q === tq && !sideOnly && d <= 2 * (PARAMS?.play?.railCommit ?? RAILS2.COMMIT);
+        const a = exact ? (2 * d) / (T2 * T2) : Math.min(am ? am.accel : AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
         if (d > 1e-4) { ax += (ex / d) * a; az += (ez / d) * a; }
         return true;
       }
@@ -3159,7 +3177,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // so a rider who comes off the deck a little low rides the rail instead of smacking the box's end. Checked before the contacts; nothing else changes.
     if (PLAY?.railCatch && r.vy <= 0 && !r.air.off) { const ck = railCatch(PLAY.railCatch); if (ck) { startGrind(ck.q, ck.s, ck.dir, 'air'); return; } }
     if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
-    const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
+    const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, RAILS2.ON ? railsOpts() : { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
     if (r.predictIn <= 0) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }

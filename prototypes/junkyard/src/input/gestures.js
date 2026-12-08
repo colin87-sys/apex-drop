@@ -72,13 +72,13 @@ export function flickDirection(dx, dy, diag = GESTURE.DIAG_SECTOR) {
 }
 
 /** CROUCH.SECTORS: plain snow's wider straight directions (up and down +-32 degrees, left and right +-25); the rest are the diagonals. */
-export function flickDirectionSnow(dx, dy) {
+export function flickDirectionSnow(dx, dy, up = 32, down = 26, side = 25) {
   const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
   const near = (c, w) => Math.abs(((deg - c + 540) % 360) - 180) <= w;
-  if (near(90, 26)) return 'down';
-  if (near(270, 32)) return 'up';
-  if (near(0, 25)) return 'right';
-  if (near(180, 25)) return 'left';
+  if (near(90, down)) return 'down';
+  if (near(270, up)) return 'up';
+  if (near(0, side)) return 'right';
+  if (near(180, side)) return 'left';
   return flickDirection(dx, dy);
 }
 
@@ -111,6 +111,10 @@ export function flickDirectionSnow(dx, dy) {
 export function createRecognizer({ inAir = () => false, mode = null, screen = null, kickerRun = null, crouchZone = null, wallNear = null } = {}) {
   const zoneNow = () => !!(crouchZone ? crouchZone() : kickerRun && kickerRun());
   // CROUCH.SECTORS: plain snow only: not a kicker's run, not on or just before a locking wall (where a diagonal up pops into a spin)
+  // M: on a kicker's run only the sideways directions widen (a steering sway that rises a little is a carve, not a
+  // diagonal pop); up and down keep their narrow sectors, so the diagonal spin pops keep theirs
+  const kickWide = () => CROUCH.KICK_SIDE_WIDE && !inAir() && mode && mode() === 'RIDE' && zoneNow();
+  const dirOf = (f, dx, dy) => (snowWide(f) ? flickDirectionSnow(dx, dy, CROUCH.SNOW_UP_DEG, CROUCH.SNOW_DOWN_DEG) : kickWide() ? flickDirectionSnow(dx, dy, 17.5, CROUCH.KICK_DOWN_DEG, CROUCH.KICK_SIDE_DEG) : flickDirection(dx, dy));
   const snowWide = (f) => CROUCH.SECTORS && !inAir() && mode && mode() === 'RIDE' && !zoneNow() && !(wallNear && wallNear()) && f.pressDir !== 'down';
   const fingers = new Map(); // id -> finger
   let airStart = inAir() ? -Infinity : null; // when the rider left the snow (ms), null on the snow
@@ -135,12 +139,15 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   const emit = (e) => events.push(sides.has(e.id) ? { ...e, side: sides.get(e.id) } : e);
   const primary = () => { let best = null; for (const f of fingers.values()) if (!best || f.t0 < best.t0) best = f; return best; };
 
+  /** Review pass: on the snow (RIDE, on the ground) */
+  const onSnow = () => !inAir() && !!mode && mode() === 'RIDE';
+
   /** The dwell-and-release state machine behind pressDir, for finger f at time t. */
   function pressState(f, t, downOnly = false) {
     const dy = f.y - f.ay;
     if (f.holding) {
       // rule E: a thumb that turned into a hold on the snow (a side flick, then still) and then strokes down wants the crouch: the hold ends
-      if (CROUCH.NO_RIDE_HOLD && mode && mode() === 'RIDE' && !inAir() && dy > GESTURE.PRESS_PX) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
+      if (CROUCH.NO_RIDE_HOLD && mode && mode() === 'RIDE' && !inAir() && dy > GESTURE.PRESS_PX) { f.holding = false; f.flicked = false; emit({ type: 'hold-end', id: f.id, t }); } // (flicked off: the hold must not start again next tick)
       else { f.pressDir = null; f.pdWant = null; return; }
     }
     // the diagonal assist on a rail: a finger already a lean to the side presses at PRESS_DIAG_PX
@@ -167,7 +174,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (f.pdWant !== want) { f.pdWant = want; f.pdSince = t; }
     // air plan A1: a steering thumb that drifted low is not a press. While it steers past the press distance, no
     // press starts, and once it has it takes a fresh push of GUARD_PUSH_PX the press's way (or a return to centre)
-    if (!diag && steerGuard(f, t)) { if (want === 'down' && f === primary()) ilog.attempt(f.id, t, 'steer-guard'); f.pdBlock = f.y; f.pdSince = t; return; }
+    const vert = CROUCH.GUARD_VERT && Math.abs(f.y - f.ay) >= 20 && Math.abs(f.y - f.ay) >= 1.5 * Math.abs(f.x - f.ax); // K: a mostly vertical stroke is not steering
+    if (!diag && !vert && steerGuard(f, t)) { if (want === 'down' && f === primary()) ilog.attempt(f.id, t, 'steer-guard'); f.pdBlock = f.y; f.pdSince = t; return; }
     if (f.pdBlock != null) {
       if ((f.y - f.pdBlock) * (want === 'down' ? 1 : -1) < JIB.GUARD_PUSH_PX) { f.pdSince = t; return; }
       f.pdBlock = null; f.pdSince = t;
@@ -264,11 +272,11 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
     const airThrow = throwOn() && f.side === 'throw' && inAir();
-    let dir = !airThrow && snowWide(f) ? flickDirectionSnow(dx, dy) : flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
+    let dir = airThrow ? flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR) : dirOf(f, dx, dy);
     // the pop on a kicker's run (or out of a duck): a thumb's swipe up drifts 20 degrees or more off the vertical, and
     // a diagonal there pops into a spin. Only a clear diagonal (the air throw's narrow sector) does (coin, 8 Dec: a plain
     // pop kept starting a spin, a 180 on a small air, and the rider landed switch)
-    if (throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) dir = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR);
+    if (throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) { const d2 = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR); if (d2.startsWith('up')) dir = d2; }
     // rule E: one crouch at a time: a second finger's stroke down while another is crouched is ignored (it is no slash)
     if (CROUCH.ANY_THUMB && dir === 'down' && !inAir() && mode && mode() === 'RIDE' && crouchedOther(f)) { f.armed = false; f.samples = [[t, f.x, f.y]]; return; }
     if (downPress(f, dir)) {
@@ -277,10 +285,10 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       // (its own event, not a flick: nothing that reads flicks should see a press as one)
       emit({ type: 'press-kick', id: f.id, dir, dx, dy, t, press: f.pressDir || null, toPress: true });
       ilog.crouch(f.id, t);
-      if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); } // (rule E: a hold on the snow gives way to the crouch)
+      if (f.holding) { f.holding = false; f.flicked = false; emit({ type: 'hold-end', id: f.id, t }); } // (rule E: a hold on the snow gives way to the crouch)
       if (f.pressDir !== 'down') { f.pressDir = 'down'; f.pressT0 = t; }
       f.pdWant = 'down'; f.pdSince = t;
-      f.armed = false;
+      f.armed = false; f.head = Math.atan2(dy, dx);
       f.samples = [[t, f.x, f.y]];
       return;
     }
@@ -292,11 +300,12 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       else if (downish && (dir === 'down-left' || dir === 'down-right')) ilog.attempt(f.id, t, 'diagonal');
     }
     if (f.pressDir === 'down') { ilog.lift('lift', t, f.id); f.crouchEnd = t; } // a flick out of the crouch ends it (the pop, if any, comes from control)
+    const press0 = f.pressDir || null;
     emit({ type: 'flick', id: f.id, dir, dx, dy, t, press: f.pressDir || null, quiet });
     f.pressDir = null; f.pdWant = null;
     // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
     if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
-    f.flicked = true; f.armed = false; f.flickT = t;
+    f.flicked = true; f.armed = false; f.flickT = t; f.flickDir = dir; f.flickPress = press0; f.head = Math.atan2(dy, dx);
     f.ax = f.x; f.ay = f.y; // the anchor resets to the finger
     f.samples = [[t, f.x, f.y]];
     // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one.
@@ -353,7 +362,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   }
 
   R.down = (id, x, y, t) => {
-    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity, steerHist: [], upFastT: -Infinity, crouchEnd: -Infinity, zoneSlow: null };
+    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity, steerHist: [], upFastT: -Infinity, crouchEnd: -Infinity, zoneSlow: null, dropUpT: -Infinity, head: null, flickDir: null };
     if (throwOn()) { f.side = holdSide(x) ? 'hold' : 'throw'; sides.set(id, f.side); }
     fingers.set(id, f);
     emit({ type: 'down', id, x, y, t });
@@ -380,9 +389,22 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       f.busy = t;
     }
     if (!f.armed && speed < GESTURE.FLICK_REARM_SPEED) { f.armed = true; f.samples = [[t, x, y]]; }
+    // L: on the snow a thumb that turns sharply into a stroke up or down (out of a steering stroke) is a new stroke at once
+    else if (!f.armed && CROUCH.REARM_TURN && !f.pend && f.head != null && onSnow() && t - ref[0] >= 15 && speed >= GESTURE.FLICK_REARM_SPEED) {
+      const h = Math.atan2(y - ref[2], x - ref[1]);
+      const turn = Math.abs(((h - f.head) * 180 / Math.PI + 540) % 360 - 180);
+      const d = flickDirectionSnow(x - ref[1], y - ref[2]);
+      if (turn >= CROUCH.REARM_TURN && (d === 'up' || d === 'down')) { f.armed = true; f.samples = f.samples.filter((sm) => sm[0] >= ref[0]); }
+    }
     // flick: FLICK_PX of travel inside FLICK_MS, counted while the finger is still down. Its direction is read over
     // a little more of the stroke (to FLICK_DIR_PX, or FLICK_DIR_MS later, or the lift), so the bow of a thumb's
     // arc at the start does not tip a diagonal into a straight direction
+    if (f.pend && f.pend.recheck && CROUCH.GATE_RECHECK && onSnow()) {
+      // I: the gate was judged while the stroke was still speeding up: judge it again as it carries on
+      let q = null;
+      for (const sm of f.samples) if (t - sm[0] <= JIB.FLICK_FAST_MS_SNOW + 1e-6) { q = sm; break; }
+      if (q && Math.hypot(x - q[1], y - q[2]) >= f.pend.qpx) { f.pend = { ...f.pend, gated: false, recheck: false, px: GESTURE.FLICK_DIR_PX, ms: GESTURE.FLICK_DIR_MS, t }; }
+    }
     if (f.pend) {
       if (Math.hypot(x - f.pend.x, y - f.pend.y) >= f.pend.px || (f.pend.cross && (y - f.ay) * f.pend.cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
       else if (t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
@@ -401,10 +423,14 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       let o = null;
       for (const sm of f.samples) if (t - sm[0] <= win + 1e-6) { o = sm; break; }
       const upOut = crouched && y < o?.[2] && Math.abs(x - o[1]) < o[2] - y; // (o: the oldest sample inside the window)
-      if (o && Math.hypot(x - o[1], y - o[2]) >= (upOut ? Math.min(px, CROUCH.STROKE_UP_PX) : px)) {
+      // J: on the snow a straight stroke up or down qualifies sooner (the gate below still wants FLICK_PX at speed, or a lift)
+      const sd = o && CROUCH.SHORT_PX && m === 'RIDE' && !f.holding && !(wallNear && wallNear()) ? dirOf(f, x - o[1], y - o[2]) : null; // (not toward a wall: the pipe's diagonal pops keep their distance)
+      const short = sd === 'up' || sd === 'down';
+      const qpx = upOut ? Math.min(px, CROUCH.STROKE_UP_PX) : short ? Math.min(px, CROUCH.SHORT_PX) : px;
+      if (o && Math.hypot(x - o[1], y - o[2]) >= qpx) {
         // trick depth: the confirm gate (a slower stroke that stops short is a stance or press drag)
         let gated = false, cross = 0;
-        const pdir = !air && m === 'RIDE' && snowWide(f) ? flickDirectionSnow(x - o[1], y - o[2]) : flickDirection(x - o[1], y - o[2]);
+        const pdir = !air && m === 'RIDE' ? dirOf(f, x - o[1], y - o[2]) : flickDirection(x - o[1], y - o[2]);
         // Throw and Hold C6: the hold thumb on a rail or wall ride flicks only straight up (pop) or down (switch up); a
         // sideways stroke is a lean, it never fires and never resets the anchor
         if (rail && throwOn() && f.side === 'hold' && pdir !== 'up' && pdir !== 'down') { /* a lean, not a flick */ } else {
@@ -413,14 +439,14 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
         if (m && f.pressDir && pdir === (f.pressDir === 'down' ? 'up' : 'down')) cross = f.pressDir === 'down' ? -1 : 1;
         if (upOut && cross) cross = 0; // rule D: a quick stroke up out of a crouch is a flick, gate or no gate
         if (cross) gated = true;
-        else if (JIB.FLICK_GATE && !upOut && (rail || (m === 'RIDE' && (pdir === 'up' || (pdir === 'down' && !downPress(f, pdir)))))) {
+        else if (JIB.FLICK_GATE && !upOut && (rail || (m === 'RIDE' && ((pdir === 'up' && !(CROUCH.KICK_UP_UNGATED && zoneNow())) || (pdir === 'down' && !downPress(f, pdir)))))) {
           const fast = rail ? JIB.FLICK_FAST_MS_RAIL : JIB.FLICK_FAST_MS_SNOW;
           let q = null;
           for (const sm of f.samples) if (t - sm[0] <= fast + 1e-6) { q = sm; break; }
           gated = !(q && Math.hypot(x - q[1], y - q[2]) >= px);
         }
         f.pend = gated
-          ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross }
+          ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross, pdir, qpx: px, recheck: m === 'RIDE' && !cross }
           : { x: o[1], y: o[2], t, t0: o[0], px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
         if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px || (cross && (y - f.ay) * cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
         }
@@ -437,6 +463,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   /** A gated stroke that stopped short: not a flick. It must slow down before another stroke can qualify. */
   function dropPend(f) {
     if (f.pressDir === 'down' && f.pend && f.pend.cross === -1) ilog.note('stroke-up-dropped');
+    if (f.pend && f.pend.pdir === 'up' && !f.pend.cross) f.dropUpT = f.pend.t; // I: a lift soon after still pops
     f.pend = null; f.armed = false;
   }
 
@@ -464,6 +491,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       if (f.flicked) start = t - f.flickT >= GESTURE.HOLD_MS;
       else if (air && f.airAt >= 0) start = t - f.airAt >= GESTURE.AIR_HOLD_MS;
       if (start && air && throwOn()) start = false; // Throw and Hold C5: no hold in the air (the left thumb is the stick)
+      // H: on the snow a kept thumb is not a hold (it blocked the next duck and the brake): only a SLASH or a butter kept down is
+      if (start && !air && CROUCH.RIDE_HOLD_OFF && mode && mode() === 'RIDE' && f.flickDir !== 'down' && !f.flickPress) start = false; // (a butter's flick, from a press, still holds: the bigger butter)
       if (start) {
         f.holding = true; f.holdT = t;
         // the drag that picks the grab counts from where the finger went down in the air (or was at the take-off)
@@ -482,6 +511,11 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (x !== undefined) { f.x = x; f.y = y; f.moved = Math.max(f.moved, Math.hypot(x - f.sx, y - f.sy)); }
     if (f.pend) fire(f, t);
     if (f === primary() || CROUCH.ANY_THUMB) pressState(f, t);
+    // I: a stroke up the gate dropped, then lifted at once (before the brake had really started), is the hop
+    if (CROUCH.GATE_RECHECK && onSnow() && t - f.dropUpT <= CROUCH.LIFT_POP_MS && !(f.pressDir === 'up' && t - f.pressT0 >= CROUCH.BRAKE_ON_MS) && f.pressDir !== 'down') {
+      emit({ type: 'flick', id, dir: 'up', dx: f.x - f.sx, dy: f.y - f.sy, t, press: null, quiet: false });
+      f.pressDir = null; f.flicked = true;
+    }
     if (f.pressDir) emit({ type: 'release', id, dir: f.pressDir, ms: t - f.pressT0, t });
     ilog.lift('lift', t, id);
     // a quick still touch is a tap, even when the in-air hold had just begun (its grab never shows)
