@@ -417,11 +417,47 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
             }
           }
         }
+        #ifdef JJ_MOTTLE
+        // review pass 2: old board tracks crossing the snow you ride on (the real frames are full of them): three families of thin wavy grooves
+        // mostly down the fall line, broken into runs, each a soft blue line with a bright lip on the sun side. Sines only (no noise, no texture);
+        // faded out by 55 m and wherever a groove gets thinner than a pixel (no shimmer). Tier low: off.
+        {
+          float tw = (1.0 - smoothstep(25.0, 55.0, length(vWorld - cameraPosition))) * (1.0 - body);
+          if (tw > 0.01) {
+            vec2 p = vec2(vWorld.x, -vWorld.z);
+            float groove = 0.0, lip = 0.0;
+            for (int k = 0; k < 3; k++) {
+              float fk = float(k), sp = 6.5 + fk * 2.3;
+              float u = (p.x + (3.2 + 1.3 * fk) * sin(p.y * (0.17 + fk * 0.045) + fk * 2.1) + 2.0 * sin(p.y * 0.053 + fk) + p.y * (fk - 1.0) * 0.22) / sp; // S-turns about 30 m long
+              float cell = floor(u), d = (fract(u) - 0.5) * sp;            // metres across from this groove's centre
+              float runs = smoothstep(0.0, 0.4, sin(p.y * (0.085 + 0.015 * fk) + cell * 2.7 + fk * 4.0));
+              float aa = fwidth(d) + 1e-4, w = 0.07;
+              float vis = 1.0 - smoothstep(0.03, 0.09, aa);             // thinner than a pixel: gone
+              groove = max(groove, (1.0 - smoothstep(w, w + aa, abs(d))) * runs * vis);
+              lip = max(lip, (1.0 - smoothstep(0.0, aa + 0.03, abs(d - w - 0.05))) * runs * vis);
+            }
+            col = mix(col, uSnowShadow, groove * 0.38 * tw);
+            col = mix(col, uSnowSun * 1.04, lip * 0.25 * tw * sun);
+          }
+        }
+        #endif
         // rock where the real slope is too steep to hold snow (look.js; the smoothstep stays at 0 on a map without a profile): lit and shade tones, broken by the grain
         {
           float steep = 1.0 - n.y;
           float rk = smoothstep(uRockSlope.x, uRockSlope.y, steep + (grain - 0.5) * 0.015);
           vec3 rockCol = mix(uRockShade, uRock, clamp(tone * sun, 0.0, 1.0)) * (0.9 + 0.2 * grain);
+          #ifdef JJ_SNOWLOOK
+          {
+            // review pass 2: crisp faceted rock instead of soft dark smudges: the facet's own normal (screen derivatives, no texture) decides
+            // where the rock is and how it is lit, in three flat toon tones, with a narrow edge
+            vec3 fn = normalize(cross(dFdx(vWorld), dFdy(vWorld))); if (fn.y < 0.0) fn = -fn;
+            float fsteep = 1.0 - fn.y;
+            rk = smoothstep(uRockSlope.x - 0.02, uRockSlope.x + 0.02, max(steep, fsteep) + (grain - 0.5) * 0.04);
+            float fl = dot(fn, uSunDir) * sun;
+            float band = fl > 0.35 ? 1.0 : fl > 0.08 ? 0.55 : 0.0;
+            rockCol = mix(uRockShade * 0.85, uRock * 1.15, band) * (0.94 + 0.12 * grain);
+          }
+          #endif
           #ifdef DOUBLE_FACE
           rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...
           // ... but not a flat lavender slab: layered, cut snow (horizontal strata, a few dirty flecks), darker toward the foot like the cut walls of the Glacier's kickers
