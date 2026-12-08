@@ -262,7 +262,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: (SN && tier !== 'low' ? SN.sparkleFade : LIGHT.SPARKLE_FADE).toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: (LIGHT.GROOM_CONTRAST * (SN ? SN.cordContrast : 1)).toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
-      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1), ...(tier === 'high' ? { MOT_FINE: 1 } : {}) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -328,7 +328,8 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
           float aa = 1.0 - smoothstep(GROOM_SPACING * 0.18, GROOM_SPACING * 0.55, fw);
           float xs = vWorld.x / GROOM_SPACING;
           #ifdef JJ_SNOWLOOK
-          xs += CORD_WOBBLE * 3.0 * (jjNoise3(vec3(vWorld.x * 0.09, 0.0, vWorld.z * 0.03)) - 0.5) * aa; // the spacing drifts: not a ruler
+          // the spacing drifts: not a ruler (two incommensurate sines, no noise call: the snow shader's budget is +1 noise on medium, spent on the mottling)
+          xs += CORD_WOBBLE * 1.5 * (sin(vWorld.x * 0.21 + vWorld.z * 0.05) * 0.6 + sin(vWorld.x * 0.083 - vWorld.z * 0.031 + 1.7) * 0.4) * aa;
           #endif
           float ph = fract(xs);
           // rounded ridge with a narrow groove
@@ -343,8 +344,13 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
           float mw = (1.0 - built) * (1.0 - smoothstep(MOT_FADE * 0.35, MOT_FADE, dcam));
           if (mw > 0.002) {
             float m1 = jjNoise3(vec3(vWorld.x / (MOT_BIG * 3.0), 0.0, vWorld.z / MOT_BIG)) - 0.5;
+            float tilt = m1 * MOT_TBIG;
+            #ifdef MOT_FINE
+            // the fine track scale: tier high only (medium's budget is one noise call)
             float m2 = jjNoise3(vec3(vWorld.x / (MOT_SMALL * 3.0), 3.7, vWorld.z / MOT_SMALL)) - 0.5;
-            float tilt = (m1 * MOT_TBIG + m2 * MOT_TSMALL * (1.0 - smoothstep(MOT_FADE * 0.1, MOT_FADE * 0.4, dcam))) * 2.0 * mw;
+            tilt += m2 * MOT_TSMALL * (1.0 - smoothstep(MOT_FADE * 0.1, MOT_FADE * 0.4, dcam));
+            #endif
+            tilt *= 2.0 * mw;
             nl = normalize(nl + vec3(0.0, 0.0, tilt) + vec3(0.0, tilt * 0.4, 0.0));
           }
         }
