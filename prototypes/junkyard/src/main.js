@@ -17,7 +17,7 @@ const fpsEl = document.getElementById('fps');
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || 'look';
 // Rails 2 (plan "Rail spin-on and rail tricks"): ?rails=2 makes every rail the air commits to a promised lock (more steps follow behind the same flag)
-setRails2(params.get('rails') === '2');
+setRails2(params.get('rails') === '2' || globalThis.JJ_RAILS2 === true); // (a hosted page has no query string: a build can set window.JJ_RAILS2 before the module loads)
 
 // Throw and Hold (PLAN-popular-tricks A2): ?controls=classic|throw, ?lefty=1|0 and ?pace=game|sandbox, kept in localStorage
 // when given and read from it when absent (before the game is created).
