@@ -183,3 +183,26 @@ function railRide1(id, vReal, { before = 10, tap = false } = {}) {
   }
   return { id, vReal, rails, own: rails.find((g) => g.rail === id) || null };
 }
+
+/** PLAN 9.4, Maple Acres whole line: the autopilot from the hub (no taps) to the lift gate. Returns each feature met (kicker take-offs and rails by id,
+ *  terrain air by where it took off), with real seconds from the start, and the lift time. */
+export function mapleLine({ maxT = 70 } = {}) {
+  const sp = L.SPAWNS.find((q) => q.line === 'maple');
+  const r = createRider({ spawn: sp }), ap = createAutopilot({ line: 'maple' });
+  let t = 0, seen = 0, lift = null;
+  const events = [];
+  while (t < maxT && !lift) {
+    r.step(DT, ap.input(r)); t += DT;
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen], tr = t * ADAPT.SPEED_FACTOR, v = (r.mode === 'RIDE' ? r.speedNow : hyp3(r)) / ADAPT.SPEED_FACTOR;
+      if (e.type === 'grind') events.push({ type: 'rail', id: e.rail, t: tr, vReal: r.speedNow / ADAPT.SPEED_FACTOR, x: r.x, z: r.z });
+      if (e.type === 'takeoff' && e.from && e.kind !== 'rail-end') events.push({ type: 'air', id: e.from, t: tr, vReal: v, x: r.x, z: r.z });
+      if (e.type === 'takeoff' && !e.from && e.kind === 'lip') events.push({ type: 'terrain', t: tr, vReal: v, x: r.x, z: r.z });
+      if (e.type === 'land' && events.length && events[events.length - 1].type !== 'rail' && events[events.length - 1].airReal === undefined && !e.rail) events[events.length - 1].airReal = e.airTime * ADAPT.SPEED_FACTOR;
+      if (e.type === 'respawn') events.push({ type: 'respawn', t: tr, why: e.reason });
+      if (e.type === 'lift') lift = { t: tr };
+    }
+    if (!lift && Math.hypot(r.x, r.z) < 3 && t > 10) lift = { t: t * ADAPT.SPEED_FACTOR, by: 'back at the hub' };
+  }
+  return { events, lift };
+}

@@ -15,7 +15,7 @@ import { exitOf, makeRotOf } from '../real/lib.js';
 import { ourSpeed, TL } from './adapt.js';
 
 /** The last plan step built (PLAN 8). 1: the bare map (no features). */
-export const BUILT_STEP = 11;
+export const BUILT_STEP = 12;
 const { instanceTriangles } = makeMeshes({ MESHES, PATCHES: {} });
 const DEG = Math.PI / 180;
 const Y0 = FRAME.y0;
