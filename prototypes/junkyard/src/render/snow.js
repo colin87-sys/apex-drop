@@ -459,10 +459,10 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
           }
           #endif
           #ifdef ROCK_NOT_BUILT
-          rk *= 1.0 - built; // the Yard: kickers, quarters and pipe walls are built snow, never cliff rock
+          rk *= 1.0 - smoothstep(0.3, 0.7, vGroom); // the Yard: rock only off the groomed park (kickers, quarters, pipe walls and the piste stay snow)
           #endif
           #ifdef ROCK_PATCH
-          rk *= smoothstep(0.38, 0.62, jjNoise3(vec3(vWorld.x * 0.028, vWorld.y * 0.05, vWorld.z * 0.028))); // the Yard: long cut walls break into outcrops and snow
+          rk *= smoothstep(0.47, 0.5, jjNoise3(vec3(vWorld.x * 0.045, vWorld.y * 0.09, vWorld.z * 0.045)) * 0.75 + grain * 0.25); // the Yard: long cut walls break into outcrops and snow
           #endif
           #ifdef DOUBLE_FACE
           rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...

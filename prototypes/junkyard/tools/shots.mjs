@@ -65,7 +65,7 @@ export const SETS = {
   ],
   // the Yard look pass (map 1): Y1 to Y6 free cameras without HUD, and three ride frames with the HUD on
   ylook: [
-    ...Object.entries(YLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 2500 }))),
+    ...Object.entries(YLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 6000 }))),
     ...[['a', 8], ['b', 30], ['c', 60]].map(([k, t]) => ({ name: `Y7${k}-ride-landscape`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view: 'landscape', dpr: 1, wait: '__shotReady', settle: 1500 })),
   ],
   // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf as a cliff from the top of the face, its card,
