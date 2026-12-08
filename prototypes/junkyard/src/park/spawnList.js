@@ -29,7 +29,7 @@ export function spawnsOf(mapId, { layoutSpawns = [], park = null } = {}) {
       if (out.some((o) => Math.hypot(o.px - s.x, o.pz - s.z) < 3)) continue;
       let id = out.length ? slug(s.label) : 'start';
       while (out.some((o) => o.id === id)) id += '-2';
-      out.push({ id, name: out.length ? spawnName(s.label) : 'Start', sub: out.length ? '' : 'the default start', px: s.x, pz: s.z, heading: s.heading || 0 });
+      out.push({ id, name: out.length ? spawnName(s.label) : (s.name || 'Start'), sub: out.length ? (s.sub || '') : 'the default start', px: s.x, pz: s.z, heading: s.heading || 0 });
     }
     return out;
   }

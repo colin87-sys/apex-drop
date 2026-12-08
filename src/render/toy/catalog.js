@@ -1,6 +1,6 @@
 // APEX DROP — which toy part files a rider outfit uses. Themes map here as their toy parts land;
 // anything not mapped yet falls back to the base helmet / hoodie / cargo / boots.
-import { animV2Enabled } from '../anim/flags.js';
+import { animV2Enabled, TOY_OPT_OUT_KEY } from '../anim/flags.js';
 
 export const TOY_BASE_PATH = './assets/toy/';
 
@@ -26,24 +26,24 @@ export const TOY_THEMES = {
   pirate_captain: { head: 'head_viking', top: 'top_viking_armor', bottom: 'bottom_viking_breeches', feet: 'feet_viking_boots' },
 };
 
-/** Opt in with ?toy=1 (remembered) and out with ?toy=0 while the toy themes are being built; a build can default it on. */
+/** Toy riders are on by default; opt out with ?toy=0 (remembered until ?toy=1). A build can default them off. */
 export function toyRidersEnabled() {
-  // the new animator (?anim=2) is built on the toy rig, so it brings the toy riders with it
+  // the new animator (the default, see anim/flags.js) is built on the toy rig, so it brings the toy riders with it
   if (animV2Enabled()) return true;
   try {
     const q = new URLSearchParams(globalThis.location?.search || '');
     if (q.has('toy')) {
       const on = q.get('toy') !== '0';
-      globalThis.localStorage?.setItem('apexToyRiders', on ? '1' : '0');
+      if (on) globalThis.localStorage?.removeItem(TOY_OPT_OUT_KEY);
+      else globalThis.localStorage?.setItem(TOY_OPT_OUT_KEY, '1');
       return on;
     }
-    const saved = globalThis.localStorage?.getItem('apexToyRiders');
-    if (saved) return saved === '1';
+    if (globalThis.localStorage?.getItem(TOY_OPT_OUT_KEY) === '1') return false;
   } catch {
     // storage blocked: fall through to the build default
   }
-  // preview builds can turn toy riders on by default: VITE_TOY_RIDERS=1 npx vite build
-  return import.meta.env?.VITE_TOY_RIDERS === '1';
+  // a build can turn toy riders off by default: VITE_TOY_RIDERS=0 npx vite build
+  return import.meta.env?.VITE_TOY_RIDERS !== '0';
 }
 
 /** Display names for sets and pieces whose toy theme replaced the original one (same ids, so saves keep working). */

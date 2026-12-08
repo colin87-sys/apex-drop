@@ -8,6 +8,9 @@
 // sqrt(10 / 15) changes nothing (the world clock is not in the simulation).
 // Re-recorded on the landing pass: only the seed-1 fall ride moves (115.55 -> 115.025 s; terrain and every list hash are
 // unchanged), from the landing assist (AIR.ASSIST); with AIR.ASSIST.ON false the tree gives the previous fixture.
+// Re-recorded on the ground hug (RIDE.HUG): only the seed-1 fall ride moves (115.025 -> 112.383 s, 43 -> 30 take-offs, the
+// same 5 feature landings, 0 respawns; terrain and every list hash are unchanged); with JJ_GLACIER_HUG=0 the tree gives the
+// previous fixture bit for bit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

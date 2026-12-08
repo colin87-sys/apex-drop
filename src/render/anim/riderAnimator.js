@@ -24,6 +24,8 @@ import { VEHICLE_RIGS } from './vehicleRigs.js';
 import { loadVehicleRigGeometry, VehicleRig } from './vehicleRig.js';
 import { personalityFor } from './personality.js';
 import { RiderPolish } from './polish.js';
+import { FlowLayer } from './flow.js';
+import { predictAirRemaining } from '../../sim/airTrick.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const damp = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));
@@ -140,6 +142,7 @@ export class RiderAnimator {
     this._outfitKey = null;
     this.debug = null;           // { clip, t } (pose sheet harness): force one clip
     this.polish = new RiderPolish(this); // reactions, look-at, breathing, bumps, wind, idle
+    this.flow = new FlowLayer(); // weight channels: crouch, pop, prepare-to-land, absorb, recover
     this.goofyMirror = false;
     this.active = false;         // true once a pack drives the joints
     this.joints = Object.fromEntries(TOY_BONES.map((b) => [b, rig[TOY_JOINT_PROPS[b]]]));
@@ -273,6 +276,9 @@ export class RiderAnimator {
     // ---- layer 2: procedural vehicle motion ----
     this._procedural(inp, dt, set);
 
+    // ---- flow: stretch / pitch / arm-lift channels with their own settle times (feet IK below keeps the boots on) ----
+    if (!this.debug) this._flow(inp, game, dt);
+
     // ---- layer 3: IK (in the authored, regular-stance space) ----
     if (set.feet && !this.debug) {
       const lock = this._footLock(inp);
@@ -301,6 +307,21 @@ export class RiderAnimator {
     else this.wing.open = 0;
     this._membraneUpdate(game, flying);
     this.events.length = 0;
+  }
+
+  _flow(inp, game, dt) {
+    const fi = {
+      mode: inp.mode, speed: inp.speed, steer: inp.steer, carve: inp.carve, crouch: inp.crouch, vy: inp.vy, h: inp.h,
+      flip: Math.abs(this.flipRate), kind: this._landKind, long: this._longPop,
+    };
+    const floated = Boolean(game.airFloat);
+    const predict = game._predictAirBound || predictAirRemaining;
+    this.flow.step(fi, dt, (i, airT) => predict(i.h, i.vy, airT, floated));
+    // the clip layer already carries a lot of body motion on action clips; scale the flow channels to stay additive
+    let busy = 0;
+    for (const tr of this.tracks) busy = Math.max(busy, tr.w);
+    const wing = inp.vehicle === 'wing' || inp.mode === 'rail' || inp.mode === 'wipeout';
+    this.flow.apply(this.out, wing ? 0 : 1 - 0.35 * busy);
   }
 
   _copyRider(src, dst) {
@@ -411,6 +432,7 @@ export class RiderAnimator {
         let kind = 'soft';
         if (ev.has('landSketchy')) kind = 'sketchy';
         else if (ev.has('stomp') || p.vy < -16 || (inp.vehicle === 'bike' && ev.has('bikePump'))) kind = 'hard';
+        this._landKind = kind;
         this.play(set.land[kind], { from: 'contact', fadeIn: 0.05, fadeOut: 0.2 });
       } else if (mode === 'rail') {
         this.play(set.railEnter, { fadeIn: 0.06, fadeOut: 0.12 });

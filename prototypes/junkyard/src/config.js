@@ -44,6 +44,30 @@ export const CHECK = {
 export const CROUCH = {
   ON: true, // false: the crouch exists on a kicker's own ramp only (today)
   AHEAD: 1.2, // s of travel: a kicker (or a locking wall) this close ahead makes any thumb-down the crouch
+  // coin (7 Dec): a swipe down kept is the crouch anywhere on the snow (no tail manual there any more): it tucks
+  // (less air drag, a small push) and charges the pop, and lifting the thumb pops with that charge. A box or a pad's
+  // top keeps the tail press; rails keep theirs. false: the crouch only near a kicker, as before
+  ANYWHERE: true,
+  TUCK_DRAG: 0.7, // the tuck's air drag share (terminal speed x 1.2: 18 m/s on 12 degrees becomes 21.5)
+  TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
+  GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
+  RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  // Make duck and pop never miss (plan, 8 Dec): once the rider is drawn crouching, the crouch ends in a pop when the
+  // thumb leaves it. Each rule has its switch (all on; ?pop=old turns them off for a side by side on the phone)
+  TOUCH_TIME: true, // B: the shortest crouch whose lift pops is judged in touch time (the lift's own ms), not in simulation steps
+  RELEASE_MS: 60, // ms of crouch (touch time) a lift needs to pop (a shorter graze still does nothing); the charge scales from zero, so a quick duck is a small pop
+  LATCH: true, // C: a crouch ends quietly only by a slow slide back to within JIB.PRESS_RELEASE_PX of its start; a fast roll back up stays latched, so the lift after it pops
+  SLOW_RETURN_MS: 150, // ms a thumb must have been without a fast stroke up before it re-enters that zone for the return to count as slow
+  STROKE_UP: true, // D: a quick stroke up out of a crouch pops at once (no crossing the anchor, no 96 px), and the held thumb cannot brake for BRAKE_GRACE ms after
+  STROKE_UP_PX: 24, // px of stroke up, inside GESTURE.FLICK_MS, that pops out of a crouch
+  BRAKE_GRACE: 300, // ms after a crouch ends before a thumb held up may start the swipe-up brake
+  ANY_THUMB: true, // E: the crouch comes from whichever finger strokes down (one crouch at a time: the first owns it), and a finger kept down from the air is reset at touchdown
+  NO_RIDE_HOLD: true, // E: a finger on the snow never turns into a 'hold' (it blocked the next duck and made a stroke down the SLASH)
+  CANCEL_LIFT: true, // F: the system taking the touch (pointercancel, lost capture) off a crouched finger is the lift: it pops
+  SECTORS: true, // G (the earlier duck-and-hop thread's finding): on plain snow, out of no crouch, a stroke up counts to +-32 degrees off vertical, down to +-26 (more would make a low steering thumb a duck), left or right to +-25 (a thumb aiming straight drifts 14 degrees)
+  BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
+  BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
+  UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
 export const RIDE = {
@@ -107,6 +131,13 @@ export const RIDE = {
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
   LEAVE_GROUND_GAP: 0.001, // was 0.02: the rider now flies off any roll-over that falls away faster than gravity
+  // Ground hug (the "small bumps launch me" pass): on plain snow (no kicker, feature, quarter, terrain roller or natural
+  // hit under the rider, on a map in MAPS) the board stays on the snow over a roll-over whose flight would
+  // never rise more than GAP m above the snow, as Shredders' legs soak up about 1 m (PhysicsSettings MaxLegStretch 1,
+  // the ground hold in RidePhysics.FixedUpdate / PhysicsCalculator.LimitTargetVelocityY). A real drop, a lip with
+  // upward speed or a crest that falls away fast still flies, and so does a ledge (the snow more than STEP m below this
+  // step's flight: a step down, not a roll). ON false: today's glue rule only.
+  HUG: { ON: true, GAP: 1.0, STEP: 0.1, MAPS: ['glacier'] }, // the Glacier only: the Yard, 540 Indy and Frozen Wood keep today's glue
   POP_UP: 3.0,
   POP_ZONE_LEN: 3.0, // last metres of every kicker, or POP_ZONE_TIME seconds at the kicker's design speed v
   POP_ZONE_TIME: 0.30,
@@ -1388,6 +1419,7 @@ export const LAUNCH = {
   WALL_COOLDOWN: 0.6, // s
   POP_AT_LIP: 0.4, // m: a pop on a mountain kicker's run further than this short of its lip goes at the lip
   POP_KEEP: 0.8, // s: and is kept at most this long
+  LATE_POP_RELEASE: 0.18, // s after a kicker's lip the lift of a crouch still pops (CROUCH.BUFFER; a tap keeps LATE_POP)
   LATE_POP: 0.12, // s after a kicker's lip a tap still pops (RIDE-TEST.md 2: the tap is read when the finger lifts)
   CASE_SLOPE: 25, // degrees: a landing on a face rising faster than this along the travel is a case (L3)
 };
@@ -1756,3 +1788,16 @@ export const SLED = {
 // reason codes of `r.sled.reason` (0 = ready)
 export const SLED_WHY = { READY: 0, MODE: 1, FAST: 2, STEEP: 3, CLOSE: 4, COOLDOWN: 5, EDGE: 6, BUSY: 7 };
 export const SLED_WHY_TEXT = ['', '', 'TOO FAST', 'TOO STEEP', 'TOO CLOSE', 'WAIT', 'TOO NEAR THE EDGE', ''];
+
+/**
+ * Rails 2 (?rails=2, plan "Rail spin-on and rail tricks"): every rail the air commits to is a promised lock, and the stance comes from the flight.
+ * Off by default: nothing changes until the phone check passes. Maps override COMMIT with PARAMS.play.railCommit.
+ */
+export const RAILS2 = {
+  ON: false,
+  COMMIT: 1.5, // m: a rail the predicted path passes within this is the air's target, and the lock on it is promised (today 0.5 m, 0.8 m on a hop)
+  LOCK_ABOVE: 0.55, LOCK_BELOW: 0.7, // m: the lock window's height for a committed rail
+  SPEED_KEEP: 0.7, // the speed along the rail is never under this share of the arrival speed
+  MIN_LEFT: 0.5, // m of rail needed ahead of the lock point
+};
+export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }

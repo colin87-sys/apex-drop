@@ -5,10 +5,11 @@ import { hfAt, mapToWorld, worldToMap, HF } from '../../heightfield.js';
 import { build, rotOf, makeZoneAt } from './build.js';
 import { treeSolids } from './trees.js';
 import { RUN_LINES } from './data/lines.real.js';
+import { FLOW_LINES, FLOW_ROUTES } from './data/flow.real.js';
 import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from '../real/respawns.js';
 import { FW, ADAPT, LIMIT_KEYS } from './adapt.js';
-import { EVENT, ZONES as SPEC_ZONES, LIFTS as SPEC_LIFTS } from './data/features.real.js';
+import { EVENT, ZONES as SPEC_ZONES, LIFTS as SPEC_LIFTS, FEATURES as SPEC_FEATURES } from './data/features.real.js';
 import { PLAY } from './play.js';
 import { HOLES } from './data/holes.real.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
@@ -26,6 +27,11 @@ export const TREE_ROWS = TR.rows; // [ax, ay, az, bx, by, bz, r] per tree in the
 export const PARAMS = {
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: PLAY,
+  // the medals, by config MEDALS' own rule (the main line's autopilot showcase at about 1.44 x GOLD, as map 1's main and Glacier's): a run ends at a lift's
+  // bottom station (FINISH.atLift); main is the Cosy Park line and its exit to LIFT (2). `runLane('main', ...)` of tools/medals.mjs with JJ_MAP=frozenwood
+  // (2026-12-07, feel pass + target layer merged): showcase 931k -> GOLD 645k (1.44 x), one trick an air 400k SILVER, no input 24k none.
+  // Pops and stomps 49k (under BRONZE): few gold zones, as Glacier
+  medals: [['GOLD', 645000], ['SILVER', 322000], ['BRONZE', 129000]],
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the capture radius of every rail is 0.9 m: a rider inside it locks, outside it (the air magnet's reach is the same) rides snow (PLAN C7b)
   railNearest: true, // the engine's own rail windows, but of the rails inside them the nearest locks (sim/predict.js), never the first in a list
@@ -70,8 +76,18 @@ export const COPING = B.COPING;
 export const kickerSpan = (k) => ({ z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after });
 
 export const GARDEN = { DZ: 0, DY: -200, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
-const DS = EVENT.frame_map?.default_spawn_map || [0, 0, 0];
-const START = { px: DS[0], pz: DS[1], heading: (EVENT.frame_map?.default_spawn_rot_deg ?? 0) * DEG };
+// FLOW_r1: the default start is the top of the Cosy Park line (29 features in about 900 m), not the summit (245 m of open slope before the first feature).
+// The game has no spawn objects; every start here is ours, at the top of one of the real map's chained lines (data/flow.real.js).
+const FLOW_ORDER = ['cosy', 'bigpark', 'kings_low', 'village_park', 'hotels', 'chalets', 'kings_up', 'softpeak_park', 'midpeak_rocks', 'bigpark2', 'kings_up2'];
+export const FLOW = [...FLOW_LINES].sort((a, b) => (FLOW_ORDER.indexOf(a.id) + 1 || 99) - (FLOW_ORDER.indexOf(b.id) + 1 || 99));
+export { FLOW_ROUTES };
+// the line arrows keep off every rideable record (its position, 3 m) and every rail (1.2 m): [[px, pz, r], ...] points and [[ax, az, bx, bz, r], ...] segments
+export const FLOW_AVOID = ACTIVE ? {
+  pts: SPEC_FEATURES.filter((f) => f.rideable).map((f) => [f.map[0], f.map[1], 3]),
+  segs: B.RAILS.flatMap((r) => r.pts.slice(1).map((p, i) => [r.pts[i][0], r.pts[i][1], p[0], p[1], 1.2])),
+} : { pts: [], segs: [] };
+const S0 = FLOW[0];
+const START = { px: S0.start[0], pz: S0.start[1], heading: S0.heading };
 export const PARK = { PZ_MIN: -155.54, PZ_MAX: 1896.63, SPAWN: START, GARDEN_SPAWN: START, LENGTH: 2052, DROP: 373.2 };
 const FLAT = [[-1000, 0], [4000, 0]];
 export const MAIN_KNOTS = FLAT, RIDGE_KNOTS = [], TROUGH_KNOTS = [];
@@ -111,17 +127,31 @@ export const LIFT = null;
 export const PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES, FLAGS = B.FLAGS, DECALS = B.DECALS;
 export const MANIFEST = B.MANIFEST;
 
-// ---- free ride: no finish line (PARAMS freeRide: the arch is absent and pz 1e9 is never reached); a run ends by a lift tow or a map change ----
-export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true };
+// ---- free ride: no finish line (the arch is absent and pz 1e9 is never reached); a run ends at a lift's bottom station (atLift: the finish card, then the tow) ----
+export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true, atLift: true };
 
 // ---- lifts: the four chairlifts. The bottom station is a tow gate (event.tows: within 8 m of station B); the rider arrives at the lift's top spawn ----
 const m2 = (x, z) => { const t = [0, 0]; worldToMap(x, z, t); return t; };
 const spawnOf = (s) => { const p = m2(s.x, s.z); return { label: s.label, x: +p[0].toFixed(3), z: +p[1].toFixed(3), heading: +(((s.heading_deg - 180 + 540) % 360) - 180).toFixed(4) * DEG, y: s.y - HF.y0, slope: s.slope_deg }; };
+// FLOW_r1: the line starts first (the default is the first: Cosy Park), then the four lift tops. The zone-centre starts (a QSection is a zone's region box, not a start;
+// several sat mid-park or on 40-53 degree faces, and Midline / Midpeak hold no park) are gone.
+const lineSpawn = (l) => ({ label: l.label, sub: `top of a ${l.ids.length}-feature line`, line: l.id, x: l.start[0], z: l.start[1], heading: l.heading, y: hfAt(l.start[0], l.start[1]) });
 export const SPAWNS = ACTIVE ? [
-  { ...spawnOf(EVENT.default_spawn), label: 'default' },
+  { ...lineSpawn(FLOW[0]), label: 'default', name: FLOW[0].label },
+  ...FLOW.slice(1).map(lineSpawn),
   ...EVENT.lift_top_spawns.map(spawnOf),
-  ...EVENT.zone_spawns.map(spawnOf),
 ] : [];
+// the zone-centre points (QSection world position on the terrain): no longer starts, kept for the tests that stand on them
+// the pause screen's trail map (src/ui/trailMap.js): zone outlines and names, every rideable record by class, the rails, the lifts (map coordinates)
+const TRAIL_NAMES = { BIGPARK: 'Big Park', CHALETS: 'Chalets', COSY: 'Cosy Park', HOTELS: 'Hotels', KINGS_LOW: 'Kings Lower', KINGS_UP: 'Kings Upper', MIDLINE: 'Midline piste', MIDPEAK: 'Midpeak', MIDPEAK_ROCKS: 'Midpeak Rocks', PARKING: 'Parking', SOFTPEAK_PARK: 'Softpeak Park', SOFTPEAK_TOP: 'Softpeak Top', TOPPARK: 'Top Park', VILLAGE_PARK: 'Village Park' };
+export const TRAIL = ACTIVE ? {
+  range: FIELD_RANGE,
+  zones: SPEC_ZONES.map((z) => ({ id: z.id, name: TRAIL_NAMES[z.id] || z.id, poly: z.polygon_map.map((q) => [q[0], q[1]]) })),
+  features: SPEC_FEATURES.filter((f) => f.rideable && f.cls !== 'RL').map((f) => [f.cls, +f.map[0].toFixed(1), +f.map[1].toFixed(1)]),
+  rails: B.RAILS.map((r) => r.pts.map((p) => [+p[0].toFixed(1), +p[1].toFixed(1)])),
+  kickers: B.KICKERS.map((k) => [+k.c[0].toFixed(1), +k.c[1].toFixed(1), k.rot]),
+} : null;
+export const ZONE_CENTRES = ACTIVE ? EVENT.zone_spawns.map(spawnOf) : [];
 export const LIFT_GATES = ACTIVE ? EVENT.tows.map((t, i) => {
   const p = m2(t.from_station_B[0], t.from_station_B[2]), top = EVENT.lift_top_spawns.find((s) => s.label === t.arrive_spawn);
   const to = spawnOf(top);
@@ -134,7 +164,14 @@ export const LIFT_LINES = ACTIVE ? SPEC_LIFTS.map((l) => ({
 })) : [];
 
 // ---- lines (the autopilot's polylines, map coordinates). tools/realmap/lines.mjs writes data/lines.real.js ----
-export const LINES = ACTIVE ? Object.fromEntries(Object.entries(RUN_LINES).map(([k, v]) => [k, v.pts])) : {};
+// FLOW_r1: main is the default start's line (Cosy Park); every flow line and lift route is a line too (the autopilot's, the respawn rule's, the guide's)
+export const LINES = ACTIVE ? {
+  ...Object.fromEntries(Object.entries(RUN_LINES).map(([k, v]) => [k, v.pts])),
+  // each flow line runs on through its exit into a lift's bottom station (the run's end: FINISH.atLift)
+  main: [FLOW[0].start, ...FLOW[0].pts, ...(FLOW[0].exit?.pts || [])],
+  ...Object.fromEntries(FLOW.map((l) => [`flow_${l.id}`, [l.start, ...l.pts, ...(l.exit?.pts || [])]])),
+  ...Object.fromEntries(Object.entries(FLOW_ROUTES).map(([k, v]) => { const l = FLOW.find((q) => q.id === v.line); return [`route_${k.replace(/[^0-9]/g, '')}`, [...v.pts, ...(l?.pts || []), ...(l?.exit?.pts || [])]]; })),
+} : {};
 if (ACTIVE && !LINES.main) LINES.main = [[START.px, START.pz], [START.px + Math.sin(START.heading) * 200, START.pz + Math.cos(START.heading) * 200]];
 export const START_PAD = { id: 'S0', name: 'Start', px0: -6, px1: 6, pz0: -8, pz1: -4 };
 export const CHECKPOINTS = [];
