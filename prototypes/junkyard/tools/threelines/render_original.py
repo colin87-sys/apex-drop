@@ -154,12 +154,12 @@ def render(line, eye, look, fov, out):
     cnt = 0
     for name, V, F in world_meshes(line):
         c = V.mean(0)
-        if np.linalg.norm(c - o) > 220: continue
+        if np.linalg.norm(c - o) > 130: continue
         if ((V - o) @ f).max() < 0.3: continue
         col = [70, 110, 235] if re.search('Takeoff|Kick|QP|Jump', name) else [200, 60, 60] if re.search('Rail|rail|Pipe|Tanker', name) else [150, 120, 90]
         raster(V, F, col); cnt += 1
     for a, b, r in rails(line):
-        if np.linalg.norm((a + b) / 2 - o) > 220: continue
+        if np.linalg.norm((a + b) / 2 - o) > 130: continue
         V, F = tube(a, b, max(r, 0.03)); raster(V, F, [235, 30, 30])
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
     im.save(out)

@@ -58,7 +58,9 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
       r.step(DT, passive ? { steer: 0 } : ap.input(r)); t += DT;
       for (; seen < r.events.length; seen++) {
         const e = r.events[seen];
-        if (e.type === 'takeoff' && !took) took = { from: e.from, x: prev.x, y: prev.y, z: prev.z, v: Math.hypot(r.vx, r.vy, r.vz), vReal: Math.hypot(r.vx, r.vy, r.vz) / ADAPT.SPEED_FACTOR, t };
+        // the first take-off from this kicker (a terrain hop on the way, from null, is not it; another kicker first is reported)
+        if (e.type === 'takeoff' && !took && e.from && e.from !== id) { took = { wrong: e.from }; }
+        if (e.type === 'takeoff' && !took && e.from === id) took = { from: e.from, x: prev.x, y: prev.y, z: prev.z, v: Math.hypot(r.vx, r.vy, r.vz), vReal: Math.hypot(r.vx, r.vy, r.vz) / ADAPT.SPEED_FACTOR, t };
         if (e.type === 'land' && took && !land) land = { x: e.x, z: e.z, grade: e.grade, air: e.airTime, airReal: e.airTime * ADAPT.SPEED_FACTOR, t, surface: r.surface ?? null };
         if (e.type === 'respawn') after = after || { respawn: e.reason };
         if (e.type === 'grind') grinds.push({ rail: e.rail, t, vReal: r.speedNow / ADAPT.SPEED_FACTOR });
@@ -66,8 +68,8 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
       }
       if (land && t > land.t + (passive ? 6 : afterT)) break;
     }
-    const out = { id, vReal, before, grinds, popped, end: { mode: r.mode, speedReal: r.speedNow / ADAPT.SPEED_FACTOR, y: r.y, ground: groundAt(r.x, r.z), respawned: r.events.some((e) => e.type === 'respawn') }, took: took && took.from === id ? took : took ? { wrong: took.from } : null, land };
-    if (took && land) {
+    const out = { id, vReal, before, grinds, popped, end: { mode: r.mode, speedReal: r.speedNow / ADAPT.SPEED_FACTOR, y: r.y, ground: groundAt(r.x, r.z), respawned: r.events.some((e) => e.type === 'respawn') }, took: took && took.from === id ? took : took ? { wrong: took.wrong } : null, land };
+    if (took && took.from === id && land) {
       const sx = Math.sin(k.rot * DEG), sz = Math.cos(k.rot * DEG);
       out.dist = (land.x - k.c[0]) * sx + (land.z - k.c[1]) * sz; // from the launch point, along the heading, as the pack measures
       out.ref = reference(k, took.vReal);
