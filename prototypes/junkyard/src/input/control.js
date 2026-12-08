@@ -50,8 +50,9 @@
 // Pipe plan P4 (2.6): on the way up a wall, a flick away from it (on a wall on the rider's left: right or down-right;
 // on the right: left or down-left) or straight down is `push` (that direction), one step: the push-off (down: a
 // cutback). It is not a carve, a pre-wind or a slash there.
-import { BOOST, SET, AIRFLOW, PIPE, CONTROLS } from '../config.js';
+import { BOOST, SET, AIRFLOW, PIPE, CONTROLS, CROUCH } from '../config.js';
 import { placeOf } from './gestures.js';
+import { ilog } from './inputlog.js';
 
 export function createControl(source) {
   const actions = [];
@@ -67,7 +68,7 @@ export function createControl(source) {
       let stickUp = false;
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false, sled = false;
       const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
-      let switchUp = false, railSpin = null, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
+      let releaseMs, airRelease = false, switchUp = false, railSpin = null, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
       // (or just back off its lip from a lip slash, or just past a carve's top, within LATE_POP: a flick read just after
       // still pushes)
       const wr = r.mode === 'RIDE' ? r.wallRide : null;
@@ -84,7 +85,13 @@ export function createControl(source) {
         if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
         if (e.type === 'sled') { sled = true; continue; } // S3: the T key (the HUD button sets `sled` in game.js)
-        if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
+        if (e.type === 'release') {
+          if (r.mode !== 'AIR') { release = e.dir; releaseMs = e.ms; }
+          // (make duck and pop never miss, rule A: the lift of a real crouch read in the air is passed on, to be kept; the rider decides)
+          else if (e.dir === 'down' && CROUCH.BUFFER && !(e.ms < CROUCH.RELEASE_MS)) airRelease = true;
+          else if (e.dir === 'down') ilog.note('airborne', `${Math.round((r.airTime || 0) * 1000)} ms into the air`);
+          continue;
+        }
         // fun pass 1d: a second tap within BOOST.DOUBLE_TAP_MS is the burst, not a pop or a shifty
         if (e.type === 'tap') {
           const at = Number.isFinite(e.t) ? e.t : r.time * 1000;
@@ -132,7 +139,7 @@ export function createControl(source) {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost, sled,
         press: source.press ? source.press() : false,
         pressDir: pd,
-        popPress, switchUp, railSpin, butter, preFlick, release, pressKick, grabTap, push,
+        popPress, switchUp, railSpin, airRelease, releaseMs, butter, preFlick, release, pressKick, grabTap, push,
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding && !(throwMode && r.mode === 'AIR') ? source.holding() : false,
         grab: source.grab ? source.grab() : null,

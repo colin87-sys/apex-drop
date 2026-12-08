@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -31,6 +31,8 @@ import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
+import { ilog } from './input/inputlog.js';
+import { createInputLogView } from './ui/inputlogView.js';
 import { createHud, configurePopups, speedFlashOf } from './ui/hud.js';
 import { createGuide } from './ui/guide.js';
 import { createHints, HINT_MS } from './ui/hints.js';
@@ -117,6 +119,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
+  if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
   const anim = createPoseAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
@@ -299,7 +302,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   document.body.appendChild(wipe);
 
   // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, ...(clock ? { now: clock, eventTime: false } : {}) });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, wallNear: () => !!rider.wallRide || !!rider.wallAhead, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => {
     hud.touch(e.clientX, e.clientY, e.timeStamp);
     // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
@@ -330,6 +333,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     throwOn: () => true,
   };
   const control = createControl(source);
+  if (params.get('inputlog') === '1') { ilog.enable(true); createInputLogView(ilog); } // the missed-input log (src/input/inputlog.js): listens only
 
   const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
@@ -449,7 +453,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
     // scoring runs with the simulation (deterministic for fast-forwards)
     const ev = rider.events;
-    for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
+    for (; game.scoreSeen < ev.length; game.scoreSeen++) { ilog.rider(ev[game.scoreSeen]); score.event(ev[game.scoreSeen], rider); }
     score.step(dt, rider);
     // look plan L0: ?flow=1 holds FLOW on (shots and A/B of the FLOW look)
     if (holdFlow) { score.flowOn = true; score.flowT = SCORE.FLOW_TIME; score.flow = 100; }

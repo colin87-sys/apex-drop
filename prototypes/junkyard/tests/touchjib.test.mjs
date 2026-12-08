@@ -126,14 +126,15 @@ row('rail-spin-out-270', 20, (seed) => {
   return n.name === 'FS 270 OUT' ? true : n.name;
 });
 
-// the return here is quick (150 ms): from a press, a stroke back to the anchor is not a flick unless it crosses it
+// the return here is slow (700 ms): from a press, a slow slide back to the anchor stands the rider up, no flick and no pop (a quick
+// stroke up out of the press pops: popReliable.test.mjs, rule D)
 row('manual', 20, (seed) => {
   const { h, jib, st, log, jit } = rig(seed, 'RIDE');
   const guard = createLineGuard();
   let frozen = 0;
   const f = h.slide(jit.deg('down'), { len: jit.len(40), ms: jit.ms(200), keep: 0, bow: jit.bow() });
   for (let i = 0; i < 90; i++) { h.run(1000 / 60); if (guard.frozen(DT, !!jib.ground)) frozen += DT; }
-  h.stroke(f, 560 - f.x, 230 - f.y, 150);
+  h.stroke(f, 560 - f.x, 230 - f.y, 700);
   h.run(100);
   const e = log.find((x) => x.type === 'press');
   if (st.pops.length) return 'popped';
@@ -261,8 +262,9 @@ row('snow-slide-down-keep', 20, (seed) => {
   return pressAt >= 0 && pressAt <= 150 && !slashes && held ? true : `press at ${pressAt} ms, slashes ${slashes}, held ${held}`;
 });
 
-row('snow-slide-down-turning-slashes', 20, (seed) => {
-  // steering hard (0.7) and then sliding down: still the SLASH
+row('snow-slide-down-turning-is-the-crouch', 20, (seed) => {
+  // steering hard (0.7) and then sliding down: the crouch (make duck and pop never miss, rule E: the steering thumb had turned into
+  // a 'hold' 200 ms after its side flick, which made this stroke the SLASH; with CROUCH.ANYWHERE a stroke down is the crouch)
   const { h, jit } = rig(seed, 'RIDE');
   const f = h.down(560, 200); h.run(14);
   h.stroke(f, 55, 0, 160, { profile: PROFILE.minjerk });
@@ -270,7 +272,7 @@ row('snow-slide-down-turning-slashes', 20, (seed) => {
   const from = h.frames.length;
   h.stroke(f, Math.cos(jit.deg('down') * Math.PI / 180) * 70, Math.sin(jit.deg('down') * Math.PI / 180) * 70, 140, { profile: PROFILE.flick, bow: jit.bow() });
   h.run(200);
-  return h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : `slash ${h.seen('slash', from).length}`;
+  return h.seen('slash', from).length === 0 && h.seen('pressKick', from).length === 1 ? true : `slash ${h.seen('slash', from).length}, press-kick ${h.seen('pressKick', from).length}`;
 });
 
 row('snow-fast-down-off-zone-is-slash', 20, (seed) => {
