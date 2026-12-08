@@ -14,7 +14,6 @@ export const FEATURE_CARDS = M.FEATURE_CARDS;
 export const FEATURE_ROCKS = M.FEATURE_ROCKS;
 export const FINISH = M.FINISH;
 export const FOREST = M.FOREST;
-export const EDGE_TREE_PLANTER = M.plantEdgeTrees || null; // glacier only, render only (glacier/scenery.js)
 export const GAPS = M.GAPS;
 export const GARDEN = M.GARDEN;
 export const GARDEN_DECK = M.GARDEN_DECK;
