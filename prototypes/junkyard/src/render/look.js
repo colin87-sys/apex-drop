@@ -82,10 +82,10 @@ const YARD_LOOK = {
     far: { from: 7000, to: 14000, y: 380, yNoise: 220 },
   },
   camera: { FAR: 16000 },
-  haze: { len: 5200, scale: 1500, base: -900, max: 0.92, col: '#B4BEE0', sunCol: '#E2E2F0' },
+  haze: { len: 7000, scale: 1500, base: -900, max: 0.9, col: '#B4BEE0', sunCol: '#E2E2F0' },
   edgeTrees: true, // render/yardScenery.js: render-only stands outside the hard edges
   tshadowRange: [-320, -60, 320, 2400], // the terrain shadow's bake rect (map 1 has no FIELD_RANGE)
-  snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.4, tiltSmall: 0.22, fade: 120 }, pack: '#BCD8EC', packMix: 0.1, sparkleFade: 60 },
+  snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.45, tiltSmall: 0.24, fade: 130 }, pack: '#BCD8EC', packMix: 0.1, sparkleFade: 60 },
 };
 // per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off.
 // `?look=v1` puts the glacier and map 1 back to their old looks whole (for comparison stills).

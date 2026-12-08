@@ -10,7 +10,7 @@ export const YARD_EDGE = {
   STANDS: 70, PER_STAND: [8, 20], STAND_R: 14, SPACING: 3.4,
   PZ: [30, 2300], OUT: 110, // along the hill; how far past CLEAR a stand centre can sit
   MAX_SLOPE: 0.75, // rise over run: none on the cut walls
-  FIR: 0.55, FIR_SCALE: 1.8, BIRCH_SCALE: 1.5, VARIATION: 0.18,
+  FIR_SCALE: 1.8, BIRCH_SCALE: 1.5, VARIATION: 0.18,
 };
 
 /** [{ px, pz, kind: 'fir' | 'birch', scale, rot, solid: false }] */
@@ -32,11 +32,11 @@ export function plantYardEdgeTrees(avoid = []) {
     const side = r() < 0.5 ? -1 : 1, cz = E.PZ[0] + r() * (E.PZ[1] - E.PZ[0]);
     limitsAt(cz, lim);
     const off = E.CLEAR + 6 + E.OUT * Math.pow(r(), 1.6), cx = side < 0 ? lim[0] - off : lim[1] + off;
-    const want = E.PER_STAND[0] + Math.round(r() * (E.PER_STAND[1] - E.PER_STAND[0])), firStand = r() < 0.6;
+    const want = E.PER_STAND[0] + Math.round(r() * (E.PER_STAND[1] - E.PER_STAND[0])), firStand = r() < 0.75; // mostly firs: a far birch draws as a pale card
     for (let i = 0, n = 0; n < want && i < want * 12; i++) {
       const a = r() * Math.PI * 2, d = E.STAND_R * Math.sqrt(r()), px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
       if (!ok(px, pz)) continue;
-      const kind = r() < (firStand ? E.FIR + 0.3 : 0.2) ? 'fir' : 'birch', base = kind === 'fir' ? E.FIR_SCALE : E.BIRCH_SCALE;
+      const kind = r() < (firStand ? 0.92 : 0.55) ? 'fir' : 'birch', base = kind === 'fir' ? E.FIR_SCALE : E.BIRCH_SCALE;
       out.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind, scale: +(base * (1 - E.VARIATION + 2 * E.VARIATION * r())).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), solid: false });
       n++;
     }
