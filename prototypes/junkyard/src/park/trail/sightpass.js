@@ -50,7 +50,7 @@ export function addSightMarkers(T) {
       T._markers = null;
       if (visibleMarkers(T, f.land[0], f.land[1], hd, { line: k }).length && Math.abs(turn) < P.landingBoard.turnDeg * DEG) continue;
       const fw = [Math.sin(hd), Math.cos(hd)], rt = [fw[1], -fw[0]], sp = { x: f.land[0], z: f.land[1], h: hd }; let done = false;
-      for (const tall of [false, true]) for (const min of P.banner.clearances) for (const dl of P.landingBoard.ahead) for (const lat of P.landingBoard.lateral) {
+      for (const tall of [false, true]) for (const min of [...P.banner.clearances, 0.6]) for (const dl of P.landingBoard.ahead) for (const lat of P.landingBoard.lateral) {
         if (done) break;
         const x = sp.x + fw[0] * dl + rt[0] * lat, zz = sp.z + fw[1] * dl + rt[1] * lat, h = tall ? P.banner.line : P.landingBoard.h;
         if (!clear(k, x, zz, null, min, 0) || !inCone(sp, x, zz) || !seen(T, sp.x, sp.z, { x, z: zz, h })) continue;
