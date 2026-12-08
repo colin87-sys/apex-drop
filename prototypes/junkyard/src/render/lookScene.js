@@ -80,7 +80,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see
   // shadows.js)
-  const snowMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
+  const snowMat = createSnowMaterial({ tier: tierName, sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
   // perf plan stage 3.2: tiles built in a worker while playing; tools driving frames (?drive=1) keep the
   // deterministic time-sliced path unless &tileworker=1, and ?tileworker=0 turns the worker off anywhere
   const tileWorker = params.get('tileworker') === '1' || (params.get('tileworker') !== '0' && params.get('drive') !== '1');
@@ -109,7 +109,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
   // 540 INDY's elevated snow (bodies, bridges, roofs, pillows): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
   if (MAP_ID === 'indy540') {
-    const roofMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
+    const roofMat = createSnowMaterial({ tier: tierName, sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
     for (const { name, geo } of (await import('./props/indy540.js')).buildIndySnowRoofs()) {
       const m = new THREE.Mesh(geo, roofMat);
       m.name = `snowroof:${name}`;
