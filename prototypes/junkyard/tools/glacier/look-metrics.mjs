@@ -30,7 +30,7 @@ const b64 = (f) => fs.readFileSync(f).toString('base64');
 const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent('<canvas id=c></canvas>');
-const measure = (src, tile = null) => page.evaluate(async ([src, tile]) => {
+const measure = (src, tile = null, isReal = false) => page.evaluate(async ([src, tile, isReal]) => {
   const img = new Image(); img.src = 'data:image/png;base64,' + src; await img.decode();
   const tw = tile ? img.width / 4 : img.width, th = tile ? img.height / 4 : img.height;
   const c0 = document.createElement('canvas'); c0.width = tw; c0.height = th;
@@ -43,12 +43,17 @@ const measure = (src, tile = null) => page.evaluate(async ([src, tile]) => {
   const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c0, 0, y0, img.width, y1 - y0, 0, 0, W, H);
   const d = g.getImageData(0, 0, W, H).data, L = new Float32Array(W * H);
   let sum = 0, dark = 0, sat = 0; const hist = new Uint32Array(256);
+  // the engine's fps/draw-call pill (bottom centre of every shot) is not scene: its pixels are left out of the luminance numbers
+  const inPill = (i) => { const x = i % W, y = (i / W) | 0; return !isReal && y > H * 0.9 && x > W * 0.38 && x < W * 0.62; };
+  let counted = 0;
   for (let i = 0; i < W * H; i++) {
+    if (inPill(i)) { L[i] = L[i - 1] || 0.7; continue; }
+    counted++;
     const r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255, l = 0.299 * r + 0.587 * gg + 0.114 * b;
     L[i] = l; sum += l; if (l < 0.35) dark++; hist[Math.min(255, Math.round(l * 255))]++;
     const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); sat += mx > 0 ? (mx - mn) / mx : 0;
   }
-  const n = W * H; let acc = 0, p5 = 0; for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= 0.05 * n) { p5 = k / 255; break; } }
+  const n = counted; let acc = 0, p5 = 0; for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= 0.05 * n) { p5 = k / 255; break; } }
   const top = Math.floor(H * 0.4); let e = 0, ec = 0;
   for (let y = 0; y < top; y++) for (let x = 0; x < W - 1; x++) { const i = y * W + x, dx = L[i + 1] - L[i], dy = L[i + W] - L[i]; e += Math.hypot(dx, dy); ec++; }
   const half = Math.floor(H / 2); let plain = 0, pc = 0;
@@ -58,13 +63,13 @@ const measure = (src, tile = null) => page.evaluate(async ([src, tile]) => {
     pc++; if (hi - lo < 0.03 && b - r > 0.03) plain++;
   }
   return { w: W, h: H, meanLum: sum / n, dark: dark / n, p5, edgeTop40: e / ec, plainSky: plain / pc, meanSat: sat / n };
-}, [src, tile]);
+}, [src, tile, isReal]);
 const r4 = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(4) : v]));
 
 const result = { label, files: {}, real: {}, realClip: {} };
 const sheetFile = path.join(real, 'real_glacier_contact_sheet.png');
-if (fs.existsSync(sheetFile)) for (let k = 0; k < 15; k++) result.realClip[`tile${k}`] = r4(await measure(b64(sheetFile), [k % 4, Math.floor(k / 4)]));
-for (const f of reals) result.real[path.basename(f)] = r4(await measure(b64(f)));
+if (fs.existsSync(sheetFile)) for (let k = 0; k < 15; k++) result.realClip[`tile${k}`] = r4(await measure(b64(sheetFile), [k % 4, Math.floor(k / 4)], true));
+for (const f of reals) result.real[path.basename(f)] = r4(await measure(b64(f), null, true));
 for (const f of ours) result.files[path.basename(f)] = r4(await measure(b64(f)));
 const med = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
 const KEYS = ['meanLum', 'dark', 'p5', 'edgeTop40', 'plainSky', 'meanSat'];
