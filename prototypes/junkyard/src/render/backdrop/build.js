@@ -8,6 +8,10 @@ import { SHARED, GLSL_HAZE, withShared } from '../shaderLib.js';
 import { LOOK } from '../look.js';
 import { createBackdrop, COMP } from './generate.js';
 import { buildBackdropMesh } from './mesh.js';
+import { buildTown, forestCards } from './town.js';
+import { buildSpindrift } from './spindrift.js';
+import { cardGeometry } from '../trees.js';
+import { createJunkMaterial } from '../junk.js';
 
 /** The play tile rect (the seam): the tiles' own extent. */
 export function tileRect() {
@@ -19,12 +23,12 @@ export function backdropEnabled() {
   return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('backdrop') === '0');
 }
 
-export function buildBackdrop() {
+export function buildBackdrop({ tier = 'medium' } = {}) {
   const comp = { ...COMP, ...(LOOK.backdrop || {}) };
   const B = createBackdrop({ groundAt, rect: tileRect(), comp });
   // the sun in park axes (pz = -world z): see shaderLib.sunDirection
   const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH;
-  const { layers } = buildBackdropMesh(B, { sun: [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], colours: { snowSun: PALETTE.snowSun, snowAway: PALETTE.snowAway, snowShadow: PALETTE.snowShadow, rock: PALETTE.mountainRock } });
+  const { layers } = buildBackdropMesh(B, { sun: [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], colours: { snowSun: PALETTE.snowSun, snowAway: PALETTE.snowAway, snowShadow: PALETTE.snowShadow, rock: PALETTE.mountainRock, ...(LOOK?.backdrop || {}) } });
   const mat = new THREE.ShaderMaterial({
     name: 'Backdrop', vertexColors: true, side: THREE.DoubleSide, fog: false,
     uniforms: withShared(),
@@ -51,7 +55,18 @@ export function buildBackdrop() {
     m.name = `backdrop-${L.name}`; m.renderOrder = -8; m.frustumCulled = false; m.matrixAutoUpdate = false;
     group.add(m);
   }
-  group.userData.stats = { tris: layers.reduce((s, l) => s + l.tris, 0), layers: layers.map((l) => [l.name, l.tris]) };
+  // PR 5: the valley town and the far lift lines (one merged mesh, the same material), the near forest cards (one instanced mesh), the spindrift (one mesh)
+  const tn = buildTown(B);
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tn.merged.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(tn.merged.col, 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(-128, -400, -2000), 20000);
+    const m = new THREE.Mesh(g, mat); m.name = 'backdrop-town'; m.renderOrder = -7; m.frustumCulled = false; m.matrixAutoUpdate = false; group.add(m); }
+  const cards = forestCards(B, 2500);
+  { const geo = cardGeometry(4.0, 8.2, 0.6, PALETTE.firGreen), im = new THREE.InstancedMesh(geo, createJunkMaterial({ capThreshold: 0.42, name: 'Forest cards' }), cards.length);
+    const q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    cards.forEach((t, i) => { q.setFromAxisAngle(up, t.rot); sc.setScalar(t.scale); p.set(t.px, t.y - 1.5, -t.pz); im.setMatrixAt(i, new THREE.Matrix4().compose(p, q, sc)); });
+    im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.name = 'backdrop-forest'; im.frustumCulled = false; group.add(im); }
+  if (tier !== 'low') group.add(buildSpindrift(B));
+  group.userData.stats = { tris: layers.reduce((s, l) => s + l.tris, 0) + tn.merged.tris + cards.length * 2, town: tn.merged.tris, cards: cards.length, chalets: tn.chalets, layers: layers.map((l) => [l.name, l.tris]) };
   return group;
 }
 void SHARED;

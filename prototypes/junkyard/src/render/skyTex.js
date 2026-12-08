@@ -34,6 +34,10 @@ export function cirrusPixels(W = 512, H = 256, seed = 20261207) {
   return out;
 }
 
+let shared = null;
+/** One cirrus texture for the sky dome and the spindrift (render/backdrop/spindrift.js): painted once. */
+export function sharedCirrus() { return shared || (shared = cirrusTexture()); }
+
 export function cirrusTexture() {
   const t = new THREE.DataTexture(cirrusPixels(), 512, 256, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

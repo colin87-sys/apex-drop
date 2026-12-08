@@ -14,6 +14,8 @@ import { createTerrain } from './tiles.js';
 import { createJunkMaterial } from './junk.js';
 import { createOutlineMaterial } from './outline.js';
 import { LOOK } from './look.js';
+import { computeTerrainShadow } from './terrainShadow.js';
+import { FIELD_RANGE } from '../park/layout.js';
 import { buildBackdrop, backdropEnabled } from './backdrop/build.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
@@ -60,15 +62,25 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // sky
   scene.add(buildSkyDome({ cirrus: tierName !== 'low' }));
-  if (backdropEnabled()) scene.add(buildBackdrop()); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
+  if (backdropEnabled()) scene.add(buildBackdrop({ tier: tierName })); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
   else for (const m of buildMountains()) scene.add(m);
   const clouds = buildClouds();
   if (new URLSearchParams(location.search).get('clouds') === '0') clouds.visible = false; // comparison stills
   scene.add(clouds);
 
+  // PR 6: the terrain's own cast shadow, baked once (glacier only; ?tshadow=0 turns it off)
+  if (LOOK?.haze && new URLSearchParams(location.search).get('tshadow') !== '0') {
+    const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH, R = FIELD_RANGE;
+    const ts = computeTerrainShadow(groundAt, { x0: R[0], z0: R[1], x1: R[2], z1: R[3] }, [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]);
+    const tex = new THREE.DataTexture(ts.data, ts.nx, ts.nz, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.unpackAlignment = 1; tex.needsUpdate = true;
+    SHARED.uTShadow.value = tex;
+    SHARED.uTShadowRect.value.set(R[0], R[1], 1 / (ts.nx * ts.cell), 1 / (ts.nz * ts.cell));
+  }
+
   // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see
   // shadows.js)
-  const snowMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
+  const snowMat = createSnowMaterial({ tier: tierName, sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
   // perf plan stage 3.2: tiles built in a worker while playing; tools driving frames (?drive=1) keep the
   // deterministic time-sliced path unless &tileworker=1, and ?tileworker=0 turns the worker off anywhere
   const tileWorker = params.get('tileworker') === '1' || (params.get('tileworker') !== '0' && params.get('drive') !== '1');
@@ -97,7 +109,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
   // 540 INDY's elevated snow (bodies, bridges, roofs, pillows): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
   if (MAP_ID === 'indy540') {
-    const roofMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
+    const roofMat = createSnowMaterial({ tier: tierName, sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
     for (const { name, geo } of (await import('./props/indy540.js')).buildIndySnowRoofs()) {
       const m = new THREE.Mesh(geo, roofMat);
       m.name = `snowroof:${name}`;

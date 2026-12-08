@@ -47,6 +47,9 @@ export const SHARED = {
   uStripe: { value: new THREE.Vector2(0, 0) },
   // look plan L3: the props' saturation (junk.js): the world is pale and quiet, the rider is the saturated thing
   uPropSat: { value: 0.8 },
+  // PR 6: the baked terrain shadow (terrainShadow.js): r = metres of shadow ceiling over the ground, 0..16; rect = origin px, origin pz, 1 / width, 1 / depth (park axes)
+  uTShadow: { value: null },
+  uTShadowRect: { value: new THREE.Vector4(0, 0, 1, 1) },
   // depth haze (look.js `haze`): inert on a map without it (the materials only call jjHaze under JJ_HAZE)
   uHazeCol: { value: C(LOOK?.haze?.col || '#ffffff') },
   uHazeSunCol: { value: C(LOOK?.haze?.sunCol || '#ffffff') },
@@ -175,6 +178,19 @@ float jjShadow(vec3 world, vec3 n, vec3 sunDir) {
 #endif
 }
 `;
+
+/** The terrain's own cast shadow (PLAN.md PR 6): 1 lit, 0 shadow. One bilinear read; world-fixed, so it never swims. */
+export const GLSL_TSHADOW = /* glsl */ `
+uniform sampler2D uTShadow;
+uniform vec4 uTShadowRect;
+float jjTerrainShadow(vec3 world) {
+  vec2 uv = vec2((world.x - uTShadowRect.x) * uTShadowRect.z, (-world.z - uTShadowRect.y) * uTShadowRect.w);
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+  float m = texture2D(uTShadow, uv).r * ${16.0.toFixed(1)};
+  float lit = 1.0 - smoothstep(0.06, 0.16 + 0.06 * m, m);          // a longer throw gets a softer edge
+  float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  return mix(1.0, lit, smoothstep(0.0, 0.01, e));                  // gone at the texture's border
+}`;
 
 /** Merge the shared uniforms with a material's own (the shared ones are referenced, not copied). */
 export function withShared(own = {}) {
