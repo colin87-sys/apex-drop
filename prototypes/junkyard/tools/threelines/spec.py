@@ -26,6 +26,10 @@ SELECT = {
         (6, 'go7763', 'neighbour', None), (6, 'go7766', 'neighbour', None), (6, 'go8158', 'neighbour', None), (6, 'go8159', 'neighbour', None), (6, 'go9657', 'neighbour', None),
         (6, 'go9658', 'neighbour', None), (6, 'go5805', 'neighbour', None), (6, 'go7984', 'neighbour', None), (6, 'go7981', 'neighbour', None), (6, 'go5847', 'neighbour', None),
         (7, 'go1071', 'neighbour', None), (7, 'go9934', 'line', 10), (7, 'go9937', 'neighbour', None), (7, 'go4859', 'neighbour', None), (7, 'go7750', 'line', 11),
+        # the owner's playtest ("way too much empty space"): every other placement the pack can build within 45 m of the line (landings, the molding, the
+        # other ParkKickFeature08s, hip, quarter-pipe take-off, spine, pads, rail platforms, bars and pipes), built as neighbours. Left out: Helipad (4) at the
+        # hub and the RailPlacer helper.
+        (17, 'go6648', 'neighbour', None), (17, 'go3227', 'neighbour', None), (17, 'go3221', 'neighbour', None), (17, 'go3228', 'neighbour', None), (17, 'go785', 'neighbour', None), (17, 'go1044', 'neighbour', None), (17, 'go2276', 'neighbour', None), (17, 'go1106', 'neighbour', None), (17, 'go7773', 'neighbour', None), (17, 'go3222', 'neighbour', None), (17, 'go3274', 'neighbour', None), (17, 'go7587', 'neighbour', None), (17, 'go3223', 'neighbour', None), (17, 'go9148', 'neighbour', None), (17, 'go3224', 'neighbour', None), (17, 'go1091', 'neighbour', None), (17, 'go1053', 'neighbour', None), (17, 'go4844', 'neighbour', None), (17, 'go1077', 'neighbour', None), (17, 'go1094', 'neighbour', None), (17, 'go1055', 'neighbour', None), (17, 'go7982', 'neighbour', None), (17, 'go9606', 'neighbour', None), (17, 'go4158', 'neighbour', None), (17, 'go3276', 'neighbour', None), (17, 'go1074', 'neighbour', None), (17, 'go1103', 'neighbour', None), (17, 'go1075', 'neighbour', None), (17, 'go9607', 'neighbour', None), (17, 'go7983', 'neighbour', None), (17, 'go6612', 'neighbour', None), (17, 'go4159', 'neighbour', None), (17, 'go7802', 'neighbour', None), (17, 'go2277', 'neighbour', None), (17, 'go9848', 'neighbour', None), (17, 'go9747', 'neighbour', None), (17, 'go1059', 'neighbour', None), (17, 'go9655', 'neighbour', None),
     ],
     'maple': [
         (8, 'cat138', 'line', 1), (8, 'cat136', 'optional', None), (8, 'cat134', 'line', 2), (8, 'cat84', 'neighbour', None), (8, 'cat81', 'neighbour', None), (8, 'cat82', 'neighbour', None),
@@ -93,7 +97,7 @@ class Peak:
 
     def record(self, go, O):
         name = (self.lf.get(go) or self.r2.get(go) or self.r1.get(go) or self.r3.get(go) or self.pall.get(go))['name']
-        wm = (self.lf.get(go) or self.r2.get(go) or self.r1.get(go) or self.r3.get(go) or self.pall.get(go))['wm']
+        wm = next(src[go]['wm'] for src in (self.lf, self.r2, self.r1, self.r3, self.pall) if go in src and 'wm' in src[go]) # (rails_R3 rows carry none)
         parts, kind = [], 'shape'
         wobj = self.world_obj(go)
         baked = meshio.read_obj(wobj) if wobj else {}
