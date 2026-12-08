@@ -12,7 +12,7 @@ const { KICKERS } = await import('../src/park/layout/index.js');
 const { rotFrame, toWorldFrame } = await import('../src/park/footprints.js');
 const { groundAt } = await import('../src/park/terrain.js');
 
-export { ilog, KICKERS };
+export { ilog, KICKERS, groundAt };
 export const SCREEN = { w: 390, h: 844 };
 export const X = 300, Y = 600; // where the pop thumb goes down
 const RATE = Math.sqrt(12.5 / 15); // the tools' clock: simulated seconds per frame second (as tools/touch-check)

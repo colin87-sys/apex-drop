@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -119,6 +119,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
+  if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
   const anim = createPoseAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)

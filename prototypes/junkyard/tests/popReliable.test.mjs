@@ -4,7 +4,7 @@
 // Replays go through the real recogniser, control and rider on Glacier (tests/popHarness.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { run, duck, stroke, kickerRuns, kickerDuck, X, Y } from './popHarness.mjs';
+import { run, duck, stroke, kickerRuns, kickerDuck, groundAt, X, Y } from './popHarness.mjs';
 
 const KNOWN = process.env.POP_ALL ? false : true; // POP_ALL=1: run the known failures as real failures (tools/pop-check.mjs)
 const row = (name, fn, fixedBy) => test(name, { todo: KNOWN && fixedBy ? `fixed by ${fixedBy}` : false }, fn);
@@ -25,18 +25,27 @@ test('works today: steering alone is no crouch and no pop (slow S turns, a fast 
   }
 });
 
-row('row 1: ducks on a kicker run and lets go 20 to 160 ms after the lip: the late pop (12 of 12 kickers missed)', () => {
+test('row 1: ducks on a kicker run and lets go 20 to 160 ms after the lip: the late pop (12 of 12 kickers missed)', () => {
   for (const kr of kickers) for (const off of [20, 60, 100, 160]) assert.ok(kickerDuck(kr, off).pops.length > 0, `${kr.k.id} at +${off} ms`);
-}, 'PR 2 (the pop buffer)');
+});
 
-row('row 2: a bump throws the rider just before the thumb lifts on open snow: the buffered pop', () => {
-  // (the rider is thrown 60 ms before the lift, so the release is read in the air)
-  const s = [[200, 'down', 1, X, Y], ...stroke(1, X, Y, X, Y + 70, 200, 280), [700, 'up', 1, X, Y + 70]];
-  let thrown = false;
-  const o = run(s, { dur: 1600, hook: (t, r) => { if (!thrown && t >= 640 && r.mode === 'RIDE') { thrown = true; r.vy = 3; r.y += 0.1; } } });
-  assert.ok(o.modes.has('AIR'), 'the bump took the rider into the air');
-  assert.ok(o.pops.length > 0, 'a pop');
-}, 'PR 2 (the pop buffer)');
+test('row 2: a bump throws the rider; the thumb lifts 100 ms before touchdown on open snow: the lift is kept and pops on touchdown', () => {
+  // (the bump: the rider is lifted 20 cm at 640 ms and the snow is brought back up under it `air` ms later, as a roller
+  // that threw the rider would; the thumb lifts 100 ms before that touchdown, or 270 ms before it)
+  const play = (lift) => {
+    let thrown = false, air = false;
+    const s = [[200, 'down', 1, X, Y], ...stroke(1, X, Y, X, Y + 70, 200, 280), [lift, 'up', 1, X, Y + 70]];
+    return run(s, { dur: 2200, hook: (t, r) => {
+      if (!thrown && t >= 640 && r.mode === 'RIDE') { thrown = true; r.vy = 0; r.y += 0.3; }
+      if (r.mode === 'AIR') air = true;
+      if (thrown && t >= 640 + 300 && r.mode === 'AIR') r.y = groundAt(r.x, r.z) - 0.5; // touchdown at 940 ms
+    } });
+  };
+  const a = play(840);
+  assert.ok(a.modes.has('AIR'), 'the bump took the rider into the air');
+  assert.ok(a.pops.length > 0 && a.pops[0].t >= 900, `a pop on touchdown (${a.pops[0]?.t})`);
+  assert.equal(play(680).pops.length, 0, 'a lift 270 ms before touchdown is outside the window: no pop, as today');
+});
 
 row('row 3: a quick duck (swipe down, lift 60 to 140 ms after the stroke) pops', () => {
   for (const hold of [60, 80, 100, 120, 140]) assert.ok(duck({ hold, fps: 60 }).pops.length > 0, `lift ${hold} ms after the stroke`);

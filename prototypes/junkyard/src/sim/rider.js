@@ -429,6 +429,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
     burstT: 0, // the burst's time left (s)
     snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
+    popBuf: null, // time a crouch's lift was read in the air (kept CROUCH.BUFFER_S for the touchdown)
     popAt: null, // a pop kept for the kicker's lip: { up, perfect, t, dir, loaded }
     // control review C1: the take-off set (config.js SET)
     crouchZone: false, // controls plan: a kicker's run, or a kicker or locking wall within CROUCH.AHEAD s ahead: a thumb down is the crouch
@@ -2563,6 +2564,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (gr.pop && gr.pop.release) input = { ...input, pop: true };
     // coin (7 Dec): lifting the thumb off a crouch pops, with the crouch's charge (a short dip is no pop)
     else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) input = { ...input, pop: true };
+    else if (r.popBuf !== null && !r.wallRide && crouchHere) { if (r.time - r.popBuf <= CROUCH.BUFFER_S) input = { ...input, pop: true }; r.popBuf = null; }
     else if (input.release === 'down' && ilog.on) ilog.note(r.wallRide ? 'wall' : !crouchHere ? 'box-top' : r.duckT < SET.RELEASE_DUCK ? 'too-short' : 'unknown'); // (the missed-input log only)
     r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
@@ -2969,6 +2971,13 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function stepAir(dt, input) {
+    // make duck and pop never miss, rule A: the lift of a crouch read in the air. Just after an unpopped lip it is the late
+    // pop (a tap's pop, for LAUNCH.LATE_POP_RELEASE); otherwise it is kept for the touchdown (stepRide, CROUCH.BUFFER_S)
+    if (input.airRelease) {
+      if (r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP_RELEASE) input = { ...input, pop: true, releasePop: true };
+      else { r.popBuf = r.time; ilog.note('airborne', 'kept for the touchdown'); }
+    }
+    const latePopWin = input.releasePop ? LAUNCH.LATE_POP_RELEASE : LAUNCH.LATE_POP;
     // air plan G1: the top of the air (while rising it is ahead; once falling it stays where it was)
     if (r.vy > 0 || r.airTop == null) r.airTop = r.airTime + Math.max(0, r.vy) / AIR.GRAVITY;
     // control review L1: a finger going down, or a grab let go, is a landing touch; inside the live ARM the first one
@@ -2994,7 +3003,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         }
       }
       if (r.landTouch !== null || r.landJam) {
-        if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP)) input = { ...input, pop: false, tap: false, grabTap: null };
+        if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= latePopWin)) input = { ...input, pop: false, tap: false, grabTap: null };
         if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
       }
     }
@@ -3021,7 +3030,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       input = { ...input, pop: false, tap: false, grabTap: null };
       r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
     }
-    if ((input.pop || input.tap || input.grabTap) && !input.flick && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
+    if ((input.pop || input.tap || input.grabTap) && !input.flick && r.latePop && r.time - r.latePop.t <= latePopWin) {
       input = { ...input, grabTap: null };
       const k = r.latePop.k;
       r.latePop = null;

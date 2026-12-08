@@ -52,6 +52,11 @@ export const CROUCH = {
   TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
   GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
   RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  // Make duck and pop never miss (plan, 8 Dec): once the rider is drawn crouching, the crouch ends in a pop when the
+  // thumb leaves it. Each rule has its switch (all on; ?pop=old turns them off for a side by side on the phone)
+  RELEASE_MS: 150, // ms of crouch (touch time) a lift needs to pop (rule B lowers it to 60)
+  BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
+  BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 
@@ -1337,6 +1342,7 @@ export const LAUNCH = {
   WALL_COOLDOWN: 0.6, // s
   POP_AT_LIP: 0.4, // m: a pop on a mountain kicker's run further than this short of its lip goes at the lip
   POP_KEEP: 0.8, // s: and is kept at most this long
+  LATE_POP_RELEASE: 0.18, // s after a kicker's lip the lift of a crouch still pops (CROUCH.BUFFER; a tap keeps LATE_POP)
   LATE_POP: 0.12, // s after a kicker's lip a tap still pops (RIDE-TEST.md 2: the tap is read when the finger lifts)
   CASE_SLOPE: 25, // degrees: a landing on a face rising faster than this along the travel is a case (L3)
 };
