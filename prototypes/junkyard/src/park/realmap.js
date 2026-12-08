@@ -17,13 +17,7 @@ const CFG = {
   indy540: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag }),
   frozenwood: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag }),
 };
-// the big data of a map is in text files next to its modules (blob.js), fetched here once for the chosen map (the page and the tile worker share the assets)
-const BLOB_FILES = {
-  frozenwood: {
-    'fw.heightfield': new URL('./layout/frozenwood/data/heightfield.b64.txt', import.meta.url), 'fw.features': new URL('./layout/frozenwood/data/features.b64.txt', import.meta.url),
-    'fw.meshes': new URL('./layout/frozenwood/data/meshes.json', import.meta.url), 'fw.trees': new URL('./layout/frozenwood/data/trees.json', import.meta.url),
-  },
-};
+import { BLOB_FILES } from './blobFiles.js';
 await loadBlobs(BLOB_FILES[MAP_ID] || {});
 const mod = LOAD[MAP_ID] ? await LOAD[MAP_ID]() : null;
 // map 1: the Glacier's frame only (a few hundred bytes); its samples (2 MB) are never read there, so they are not loaded (an empty string: a read there would fail loudly, not return a height)

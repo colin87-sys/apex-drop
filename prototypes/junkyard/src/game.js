@@ -2,7 +2,7 @@
 // between the last two steps. On load the title card shows over a slow orbit (40 m out, 18 m up) of the rider
 // riding on autopilot; the first touch (or key) hands the board to the player at once, wherever the rider is,
 // and the camera snaps to the chase pose. With no input after that, the rider cruises and the line magnet and
-// edge assist do the rest. The pause menu resumes, lists the spots and restarts from the start pad.
+// edge assist do the rest. The pause menu resumes, lists the spots, and RESTART (like EXIT TO MAPS) opens the map menu to pick the spawn.
 //
 // Query parameters: &t=<seconds> fast-forwards the simulation before the first frame (screenshots),
 // &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -26,10 +26,13 @@ import { createPoseAnim } from './render/poseAnim/index.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { buildNaturalCues } from './render/naturalCue.js';
+import { buildFlowGuide, guideOn, GUIDE_KEY } from './render/flowGuide.js';
 import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
+import { ilog } from './input/inputlog.js';
+import { createInputLogView } from './ui/inputlogView.js';
 import { createHud, configurePopups, speedFlashOf } from './ui/hud.js';
 import { createGuide } from './ui/guide.js';
 import { createHints, HINT_MS } from './ui/hints.js';
@@ -63,6 +66,8 @@ import { MAPS, infoOf, setMapAndReload } from './park/map.js';
 import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
 import { createMapMenu } from './ui/mapMenu.js';
 import { createSpawnMap } from './ui/spawnMap.js';
+import { createTrailMap } from './ui/trailMap.js';
+import { TRAIL, FLOW, FLOW_ROUTES, LIFT_LINES } from './park/layout.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
@@ -114,6 +119,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
+  if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
   const anim = createPoseAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
@@ -125,6 +131,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(wallZones.mesh);
   const naturalCues = buildNaturalCues(); // S4: the white-blue chevrons before every natural lip (Glacier only; one draw call)
   if (naturalCues) scene.add(naturalCues.mesh);
+  const flowGuide = buildFlowGuide(); // FLOW_r1: the line arrows on the snow (Frozen Wood only; one draw call; ?guide=0 or the map menu turns them off)
+  if (flowGuide) { flowGuide.mesh.visible = guideOn({ search: location.search, storage }); scene.add(flowGuide.mesh); }
   const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
@@ -187,7 +195,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), onMaps: () => openMaps(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => openMaps(), onGuide: () => openGuide(), onMaps: () => openMaps(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
@@ -204,6 +212,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     onMap: (id) => setMapAndReload(id),
     onClose: () => { if (game.paused) hud.showPause(true); },
     onMapView: spawnMap ? () => spawnMap.open(spawnId) : null,
+    toggle: flowGuide ? { label: 'LINE ARROWS', sub: 'arrows on the snow to the next feature',
+      get on() { return flowGuide.mesh.visible; },
+      set on(v) { flowGuide.mesh.visible = !!v; try { storage?.setItem(GUIDE_KEY, v ? '1' : '0'); } catch (e) { /* private mode */ } } } : null,
   });
   /** Pick a spawn: saved for this map, used by RESTART from now on, and the rider goes there now (the run starts if it had not). */
   function pickSpawn(id) {
@@ -215,6 +226,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (!game.playing) start();
     restart();
     setPaused(false);
+  }
+  // the pause screen's trail map (Frozen Wood): every line, feature, lift and the rider; RESUME rides on, MENU shows the pause panel, a number drops you in
+  const trailMap = createTrailMap({ trail: TRAIL, flow: FLOW, routes: FLOW_ROUTES, lifts: LIFT_LINES, spawns: SPAWN_LIST,
+    where: () => ({ x: rider.x, z: rider.z, heading: rider.heading }),
+    onPick: (id) => pickSpawn(id), onResume: () => setPaused(false), onMenu: () => { /* the pause panel is under it */ } });
+  if (trailMap) { // a TRAIL MAP button on the pause panel opens it again
+    const btns = hud.root.querySelector('.paused .buttons'), b = document.createElement('button');
+    b.className = 'trailmapbtn'; b.textContent = 'TRAIL MAP'; b.style.background = '#19D3F3';
+    b.addEventListener('click', (e) => { e.stopPropagation(); trailMap.open(spawnId); });
+    btns.insertBefore(b, btns.children[1] || null);
   }
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
@@ -281,7 +302,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   document.body.appendChild(wipe);
 
   // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, ...(clock ? { now: clock, eventTime: false } : {}) });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, wallNear: () => !!rider.wallRide || !!rider.wallAhead, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => {
     hud.touch(e.clientX, e.clientY, e.timeStamp);
     // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
@@ -312,6 +333,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     throwOn: () => true,
   };
   const control = createControl(source);
+  if (params.get('inputlog') === '1') { ilog.enable(true); createInputLogView(ilog); } // the missed-input log (src/input/inputlog.js): listens only
 
   const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
@@ -364,6 +386,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function setPaused(on) {
     game.paused = on;
     if (!on) guide.hide();
+    if (trailMap) { if (on) trailMap.open(spawnId); else trailMap.close(); }
     hud.showPause(on, SPOTS.filter((p) => SPOT_IDS.includes(p.id)).map((p) => ({ label: p.label, done: score.spots[p.id] })));
     // air plan S1: what the one multiplier is made of
     if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
@@ -430,7 +453,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
     // scoring runs with the simulation (deterministic for fast-forwards)
     const ev = rider.events;
-    for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
+    for (; game.scoreSeen < ev.length; game.scoreSeen++) { ilog.rider(ev[game.scoreSeen]); score.event(ev[game.scoreSeen], rider); }
     score.step(dt, rider);
     // look plan L0: ?flow=1 holds FLOW on (shots and A/B of the FLOW look)
     if (holdFlow) { score.flowOn = true; score.flowT = SCORE.FLOW_TIME; score.flow = 100; }
@@ -760,6 +783,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
     if (naturalCues) naturalCues.update(rider, dt);
+    if (flowGuide && flowGuide.mesh.visible) flowGuide.update(rider, dt);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     if (sledView) sledView.update(rider, p);

@@ -35,6 +35,7 @@ import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, spanLe
 import { hyp } from './hyp.js';
 import { entryScore } from './entryChoice.js';
 import { createSled } from './sled.js';
+import { ilog } from '../input/inputlog.js';
 import { NAT, NAT_IDS, naturalAt, isBackcountry } from '../park/natural.js';
 
 // collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
@@ -429,6 +430,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
     burstT: 0, // the burst's time left (s)
     snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
+    popBuf: null, // time a crouch's lift was read in the air (kept CROUCH.BUFFER_S for the touchdown)
     popAt: null, // a pop kept for the kicker's lip: { up, perfect, t, dir, loaded }
     // control review C1: the take-off set (config.js SET)
     crouchZone: false, // controls plan: a kicker's run, or a kicker or locking wall within CROUCH.AHEAD s ahead: a thumb down is the crouch
@@ -536,6 +538,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.RIDE) return;
     for (const g of LIFT_GATES) {
       if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
+      // a free-ride map (FINISH.atLift, Frozen Wood) has no finish line: riding into a lift's bottom station ends the run, its card first, then the tow
+      if (FINISH.atLift && !r.run.finished) { r.run.finished = true; emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns, gate: g.id }); }
       const T = g.to || SPAWN; // a map with several lifts names each gate's arrival (`to`); the others return to the one spawn
       r.x = T.x; r.z = T.z; r.y = groundTopAt(T.x, T.z);
       r.heading = T.heading || 0;
@@ -2499,6 +2503,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     return k.c[1] - v;
   }
 
+  // make duck and pop never miss, rule B: how long a crouch must have been on for its lift to pop. In touch time (the
+  // lift's own `ms`, so a late frame or a different frame rate cannot shorten it); input with no ms (tools, tests) counts
+  // simulation steps as before
+  const longEnough = (input) => (CROUCH.TOUCH_TIME && Number.isFinite(input.releaseMs) ? input.releaseMs >= CROUCH.RELEASE_MS : r.duckT >= SET.RELEASE_DUCK);
+
   function stepRide(dt, input) {
     r.dt = dt;
     const garden = inGarden(r.x, r.z);
@@ -2561,7 +2570,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     // decision 3: lifting the finger off a charged press pops (a flick up or a tap pops through the path below)
     if (gr.pop && gr.pop.release) input = { ...input, pop: true };
     // coin (7 Dec): lifting the thumb off a crouch pops, with the crouch's charge (a short dip is no pop)
-    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) input = { ...input, pop: true };
+    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && longEnough(input)) input = { ...input, pop: true };
+    else if (r.popBuf !== null && !r.wallRide && crouchHere) { if (r.time - r.popBuf <= CROUCH.BUFFER_S) input = { ...input, pop: true }; r.popBuf = null; }
+    else if (input.release === 'down' && ilog.on) ilog.note(r.wallRide ? 'wall' : !crouchHere ? 'box-top' : !longEnough(input) ? 'too-short' : 'unknown'); // (the missed-input log only)
     r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
@@ -2636,6 +2647,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) { r.popAt = { up: popUp, perfect, t: r.time, dir: popDir, charge }; r.popDir = null; emit({ type: 'pop-armed', perfect, charge }); }
       else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
     }
+    else if (input.pop && r.popAt && ilog.on) ilog.note('one-pop-per-takeoff'); // (the missed-input log only)
     // a kept pop that never met its lip (the rider rode off the kicker's side): it pops where the rider is
     if (r.popAt && (r.time - r.popAt.t > LAUNCH.POP_KEEP || !kickerAt(r.x, r.z))) {
       const p = r.popAt; r.popAt = null;
@@ -2966,6 +2978,13 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function stepAir(dt, input) {
+    // make duck and pop never miss, rule A: the lift of a crouch read in the air. Just after an unpopped lip it is the late
+    // pop (a tap's pop, for LAUNCH.LATE_POP_RELEASE); otherwise it is kept for the touchdown (stepRide, CROUCH.BUFFER_S)
+    if (input.airRelease) {
+      if (r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP_RELEASE) input = { ...input, pop: true, releasePop: true };
+      else { r.popBuf = r.time; ilog.note('airborne', 'kept for the touchdown'); }
+    }
+    const latePopWin = input.releasePop ? LAUNCH.LATE_POP_RELEASE : LAUNCH.LATE_POP;
     // air plan G1: the top of the air (while rising it is ahead; once falling it stays where it was)
     if (r.vy > 0 || r.airTop == null) r.airTop = r.airTime + Math.max(0, r.vy) / AIR.GRAVITY;
     // control review L1: a finger going down, or a grab let go, is a landing touch; inside the live ARM the first one
@@ -2991,7 +3010,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         }
       }
       if (r.landTouch !== null || r.landJam) {
-        if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP)) input = { ...input, pop: false, tap: false, grabTap: null };
+        if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= latePopWin)) input = { ...input, pop: false, tap: false, grabTap: null };
         if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
       }
     }
@@ -3023,7 +3042,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // (only out of a crouch: the crouch says the swipe up was the pop; with none it is still a flip off the lip)
     const lateUp = !!(input.flick && input.flick.startsWith('up') && r.latePop && r.latePop.duck && r.time - r.latePop.t <= LAUNCH.LATE_POP);
     if (lateUp) input = { ...input, flick: input.flick === 'up' ? null : input.flick === 'up-left' ? 'left' : 'right' };
-    if ((lateUp || ((input.pop || input.tap || input.grabTap) && !input.flick)) && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
+    if ((lateUp || ((input.pop || input.tap || input.grabTap) && !input.flick)) && r.latePop && r.time - r.latePop.t <= Math.max(latePopWin, lateUp ? LAUNCH.LATE_POP : 0)) {
       input = { ...input, grabTap: null };
       const k = r.latePop.k;
       r.latePop = null;
