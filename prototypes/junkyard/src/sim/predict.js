@@ -3,7 +3,7 @@
 // the simulation when an airborne rider lands on a rail, so a predicted rail landing is the one the rider makes.
 // Pure: no three.js, no DOM.
 import { assistStep } from './landAssist.js';
-import { AIR } from '../config.js';
+import { AIR, RAILS2 } from '../config.js';
 import { PARAMS } from '../park/layout.js';
 import { groundAt, snowAt, setRoofRef } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
@@ -49,6 +49,19 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     if (committed && !isT) continue;
     if (!isT && (opts.off || vy > 0)) continue;
     const n = nearestOnRail(q, x, z, _n);
+    // rails 2: a committed rail (the air's target; every rail when the commit is being predicted) is a promised lock: the commit distance to the side, a wide height window, no angle limit
+    const W = opts.wide, wq = !!W && (isT || opts.wideAll);
+    if (wq) {
+      if (n.d > Math.max(q.lockSide, W.side)) continue;
+      const wdy = y - n.y;
+      if (wdy > W.above || wdy < -W.below) continue;
+      const wa = railAt(q, n.s, _a), wth = hyp(wa.tx, wa.tz) || 1, whs = hyp(vx, vz) || 1;
+      const wc = (vx * wa.tx + vz * wa.tz) / (wth * whs);
+      // along the rail the way the rider is moving across it; a dead-square crossing goes downhill
+      let wdir = Math.abs(wc) < 0.05 ? (wa.ty > 0 ? -1 : 1) : wc > 0 ? 1 : -1;
+      if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { wdir = -wdir; if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) continue; }
+      return { q, s: n.s, dir: wdir };
+    }
     const ov = PL ? PLF?.[q.id]?.lock : null;
     if (n.d > (PL ? Math.max(q.lockSide, ov?.side ?? PL.side, isT ? PL.targetSide : 0) : isT ? Math.max(q.lockSide, AIR.RAIL_TARGET_SIDE) : q.lockSide)) continue;
     const dy = y - n.y;
