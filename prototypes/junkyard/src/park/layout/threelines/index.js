@@ -195,7 +195,8 @@ function onKickers(name, pts) {
 // 8 m before its entry to its exit. Maple Acres' top-deck rail (138) runs west along the top of the stair sets, 65 degrees off the fall line the guide comes
 // down: a rider following the guide straight to the entry arrives across it and the air aim takes the donkey rail that starts at the same point instead
 function onRails(name, pts) {
-  const rs = B.RAILS.filter((q) => q.line === name && !q.alt);
+  // (Maple Acres' 136 runs into 134, one stair rail with a kink: the guide goes on as for 134 alone, along their shared axis)
+  const rs = B.RAILS.filter((q) => q.line === name && !q.alt && q.id !== 'MAPLE-cat136');
   let out = pts, lock = 0; // (lock: the end of the last axis put in; a later lead-in never reaches back into it)
   const near = (px, pz) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - pz); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
   for (const q of rs) {
@@ -239,18 +240,24 @@ if (ACTIVE) {
     LINES.petrov = bend(LINES.petrov, [k0.c[0] + Math.sin(r0) * 10, k0.c[1] + Math.cos(r0) * 10], [k1.c[0] - Math.sin(r1) * (k1.L + 8), k1.c[1] - Math.cos(r1) * (k1.L + 8)], r0, r1);
   }
 }
-// Maple Acres before the volcano: the butter pads built from the scene in step 17 fill the video's lane (141 and 142, 1.9 m ramps up to z 287; 67 west of
-// them; 139, a 2.8 m deck rising from z 298 across x 84 to 103). Off 141's end the rider lands 4 m short of 139's face and cannot turn west in time, so the
-// guide (and the paint) leaves the lane 30 m sooner, west of the pads on the flat snow, and keeps its speed into the volcano (the owner's playtest: "no flow")
-function detour(pts, via) {
+// Maple Acres from Jump Takeoff 02 (147) to the volcano (186): the video rides it lip to lip in 9.2 s (VIDEO_CHECK.md, V4 to V5). The volcano's lip
+// faces west-north-west (290 degrees), so the rider swings east of it and turns back left onto its axis. The guide leaves 147's axis 10 m past its
+// lip and joins the volcano's axis 16 m before its lip, by arcs of 13 m (Dubins' shortest arc-line-arc): 133 m and about 10.5 s for the bots. It
+// replaces the 156 m detour east to x 91 (12.5 s, a 110-degree corner at the foot of the run-in) and keeps west of the butter pads 141 and 142 (the
+// owner's playtest: "no flow"), which the detour was for.
+function volcanoLead(pts) {
+  const k0 = B.KICKERS.find((k) => k.id === 'MAPLE-cat147'), k1 = B.KICKERS.find((k) => k.id === 'MAPLE-cat186');
+  if (!k0 || !k1) return pts;
+  const R = 13, back = 16, r0 = k0.rot * DEG, r1 = k1.rot * DEG;
+  const a = [k0.c[0] + Math.sin(r0) * 10, k0.c[1] + Math.cos(r0) * 10], b = [k1.c[0] - Math.sin(r1) * back, k1.c[1] - Math.cos(r1) * back];
   const near = (p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
-  const [i0, d0] = near(via[0]), [i1, d1] = near(via[via.length - 1]);
-  if (i1 <= i0 || d0 > 1 || d1 > 1) return pts;
-  const mid = [];
-  for (let j = 1; j < via.length; j++) { const a = via[j - 1], b = via[j], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]))); for (let k = 1; k <= n; k++) mid.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
-  return [...pts.slice(0, i0 + 1), ...mid.slice(0, -1), ...pts.slice(i1)];
+  const [i0, d0] = near(a), [i1, d1] = near([k1.c[0] + Math.sin(r1) * 10, k1.c[1] + Math.cos(r1) * 10]);
+  const lead = arcLineArc(a, r0, b, r1, R);
+  if (!lead || i1 <= i0 || d0 > 3 || d1 > 3) return pts;
+  const axis = []; for (let t = -back; t <= 10; t += 1) axis.push([k1.c[0] + Math.sin(r1) * t, k1.c[1] + Math.cos(r1) * t]);
+  return [...pts.slice(0, i0 + 1), ...lead, ...axis, ...pts.slice(i1 + 1)];
 }
-if (ACTIVE) LINES.maple = detour(LINES.maple, [[90.7, 273.0], [86.5, 278.5], [81.5, 284.5], [80.0, 290.0], [79.6, 296.0], [78.5, 301.8]]);
+if (ACTIVE) LINES.maple = volcanoLead(LINES.maple);
 if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
 
 // ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----
