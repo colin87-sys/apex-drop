@@ -12,6 +12,7 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { CHECK, CROUCH, RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK, TARGETS } from '../config.js';
+import { MAP_ID } from '../park/map.js';
 import { deflect, knockOf, freeGraze } from './deflect.js';
 import { pathMiss, predictScore } from './approachPredict.js';
 import { barLayout } from './timingBar.js';
@@ -79,6 +80,8 @@ const RAIL_OUT = () => ({ x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 });
 const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _nearX = [], _mg = [0, 0];
 // Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
 const PLAY = PARAMS?.play || null;
+// the ground hug (RIDE.HUG) is on for this map; JJ_GLACIER_HUG=0 turns it off (A/B, the bit-for-bit golden rides)
+const HUG_MAP = !!RIDE.HUG?.MAPS?.includes(MAP_ID) && (typeof process === 'undefined' || process.env?.JJ_GLACIER_HUG !== '0');
 const RAIL_MAGNET_RANGE = PARAMS?.rail?.magnetRange ?? AIR.RAIL_MAGNET_RANGE; // a map names its own air magnet reach (PARAMS.rail, Frozen Wood); the others keep the engine's
 // PARAMS.railTransfer (Frozen Wood, PLAN C7b rule 4 and 5): a rider that leaves a rail (a pop, or the end of the rail) with another rail within `reach` of it, ahead, is aimed at the nearest of
 // those (PARAMS.railTransfer.aimed, Frozen Wood: only one the rider steers toward or one that continues its line within `autoTurn`, never against the steer): the travel turns to that rail's direction (up to `turnMax`) and it is the target of the next lock, so rails that join, cross or sit side by side hand the rider on. Null elsewhere.
@@ -2740,9 +2743,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       // down on the same run is glued too: the rider rides on to the lip (and its gold zone) instead
       const sameRun = k && k.zone !== 'garden' && p.surface === 'snow' && kickerAt(p.x, p.z) === k.id && toLip(k, p.x, p.z) > 0.3;
       // S4: inside a natural hit's 6 m (3 before the lip, 3 after) the glue is off: a roll-over flies
+      const nat = NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near);
+      // ground hug: plain snow keeps the board down over a roll-over whose flight stays within the legs' reach
+      const hug = RIDE.HUG?.ON && HUG_MAP && !garden && !nat && !k && p.maxAbove < RIDE.HUG.GAP && yb - g1 < RIDE.HUG.STEP && !takeoffIdAt(ox, oz) && !takeoffIdAt(nx, nz);
       // PARAMS.terrainGlue (Three Lines): off the kickers, a longer, higher hop is glued too (the real terrain's creases and step edges are not launches)
       const gT = !k && TERRAIN_GLUE ? TERRAIN_GLUE.time : RIDE.GLUE_TIME, gH = !k && TERRAIN_GLUE ? TERRAIN_GLUE.height : RIDE.GLUE_HEIGHT;
-      if ((!(p.time < gT && p.maxAbove < gH) || (NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near))) && !sameRun) {
+      if ((!(p.time < gT && p.maxAbove < gH) || nat) && !hug && !sameRun) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {

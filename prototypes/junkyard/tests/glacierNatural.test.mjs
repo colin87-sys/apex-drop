@@ -67,11 +67,11 @@ test('N2: JJ_GLACIER_NAT=0 and JJ_GLACIER_BC=0 give the earlier ride bit for bit
   // the feel pass (claude/project-thread-7p3xxf), whose S1, L1 and S2 change every ride: with those switched off the merged tree
   // still gives the three hashes above bit for bit
   const want = { A: '673e221770120c2d0bae1047407343563e989cb11454fe255d1a38ad6d4ab659', Vnat0: 'c289444613ffa8b7ab53acdcd0b5664a630558acdb4c7b79159a740f0eab13ad', Vbc0: 'abb8742111f7329505268c6b5d8bc7346de6dfff706ec22cce10f8e3ac4d973c' };
-  const old = { JJ_GLACIER_BC_TREES: '0', JJ_GLACIER_GOV: '0' }; // the later switches (S5 glade, S6 governor) off too
+  const old = { JJ_GLACIER_BC_TREES: '0', JJ_GLACIER_GOV: '0', JJ_GLACIER_HUG: '0' }; // the later switches (S5 glade, S6 governor, the ground hug) off too
   assert.equal(run({ JJ_GLACIER_NAT: '0', ...old }, 'A').hash, want.A);
-  assert.equal(run({ JJ_GLACIER_BC: '0' }, 'A').hash, want.A);
+  assert.equal(run({ JJ_GLACIER_BC: '0', JJ_GLACIER_HUG: '0' }, 'A').hash, want.A);
   assert.equal(run({ JJ_GLACIER_NAT: '0', ...old }, 'V').hash, want.Vnat0);
-  assert.equal(run({ JJ_GLACIER_BC: '0' }, 'V').hash, want.Vbc0);
+  assert.equal(run({ JJ_GLACIER_BC: '0', JJ_GLACIER_HUG: '0' }, 'V').hash, want.Vbc0);
   assert.notEqual(run({}, 'V').hash, want.Vnat0, 'with the natural layer on the bowl ride differs');
 });
 

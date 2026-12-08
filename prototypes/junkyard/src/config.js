@@ -107,6 +107,13 @@ export const RIDE = {
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
   LEAVE_GROUND_GAP: 0.001, // was 0.02: the rider now flies off any roll-over that falls away faster than gravity
+  // Ground hug (the "small bumps launch me" pass): on plain snow (no kicker, feature, quarter, terrain roller or natural
+  // hit under the rider, on a map in MAPS) the board stays on the snow over a roll-over whose flight would
+  // never rise more than GAP m above the snow, as Shredders' legs soak up about 1 m (PhysicsSettings MaxLegStretch 1,
+  // the ground hold in RidePhysics.FixedUpdate / PhysicsCalculator.LimitTargetVelocityY). A real drop, a lip with
+  // upward speed or a crest that falls away fast still flies, and so does a ledge (the snow more than STEP m below this
+  // step's flight: a step down, not a roll). ON false: today's glue rule only.
+  HUG: { ON: true, GAP: 1.0, STEP: 0.1, MAPS: ['glacier'] }, // the Glacier only: the Yard, 540 Indy and Frozen Wood keep today's glue
   POP_UP: 3.0,
   POP_ZONE_LEN: 3.0, // last metres of every kicker, or POP_ZONE_TIME seconds at the kicker's design speed v
   POP_ZONE_TIME: 0.30,
