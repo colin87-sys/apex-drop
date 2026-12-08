@@ -8,6 +8,8 @@ import { meshAddAt } from '../../meshSurface.js';
 import { makeTrail } from '../../trail/index.js';
 import REACH from './data/trail_reach.js';
 import CENSUS from './data/trail_census.js';
+import BAKED from './data/trail_baked.js';
+import { reviveRuntime } from '../../trail/bake.js';
 
 const DEG = Math.PI / 180, NAMES = ['peak', 'maple', 'petrov'];
 // every other ridden surface (landings, hips, pads, spines, quarter take-offs, the park molding): no pole stands on one or within 1.5 m of where it rises
@@ -63,3 +65,7 @@ export function trailInput() {
 let memo = null;
 /** The Three Lines trail (the module's output), built once. */
 export function getTrail(over) { return (memo ||= makeTrail(trailInput(), over)); }
+
+let rt = null;
+/** The trail as the game reads it (render and pointer): the baked file (tools/trail/bake.mjs), no building at load. getTrail() builds the full trail fresh: tools and tests. */
+export function getTrailRuntime() { return (rt ||= reviveRuntime(BAKED, { hAt: snowAt })); }

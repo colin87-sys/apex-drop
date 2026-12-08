@@ -124,16 +124,16 @@ export function drawMarkers(pick, T) {
       });
     }
     for (const b of pc.banners || []) {
-      pole(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.h);
+      pole(C.at(k, b.x, b.z, NAVY).pos, b.x, b.z, b.h, 0.11); // (bold: a thin pole is a hair on a phone)
       const u = [Math.sin(b.heading), Math.cos(b.heading)], out = [u[1] * b.side, -u[0] * b.side]; // outward: away from the lane
       const h = b.h;
-      if (b.kind === 'flag') cloth(C.at(k, b.x, b.z, b.hex, { sway: 0.7 }).pos, b.x, b.z, out[0], out[1], [[0, h], [0.9, h - 0.25], [0, h - 0.6]]);
-      else cloth(C.at(k, b.x, b.z, b.hex, { sway: 0.7 }).pos, b.x, b.z, out[0], out[1], [[0, h], [0.7, h * 0.96], [1.0, h * 0.72], [0.55, h * 0.5], [0, h * 0.4]]);
+      if (b.kind === 'flag') cloth(C.at(k, b.x, b.z, b.hex, { sway: 0.7 }).pos, b.x, b.z, out[0], out[1], [[0, h], [1.5, h - 0.4], [0, h - 1.0]]);
+      else cloth(C.at(k, b.x, b.z, b.hex, { sway: 0.7 }).pos, b.x, b.z, out[0], out[1], [[0, h], [1.2, h * 0.96], [1.7, h * 0.7], [0.9, h * 0.45], [0, h * 0.3]]);
     }
     for (const g of pc.gates || []) {
-      pole(C.at(k, g.x, g.z, NAVY).pos, g.x, g.z, 2.3, 0.045);
+      pole(C.at(k, g.x, g.z, NAVY).pos, g.x, g.z, 2.3, 0.07);
       const q = T.graph.lines[k].R, i = Math.min(q.n - 1, Math.round(g.s)), out = [q.tz[i] * g.side, -q.tx[i] * g.side];
-      cloth(C.at(k, g.x, g.z, g.hex, { sway: 0.7 }).pos, g.x, g.z, -out[0], -out[1], [[0, 2.25], [0.9, 2.0], [0, 1.7]]); // (the cloth points toward the line)
+      cloth(C.at(k, g.x, g.z, g.hex, { sway: 0.7 }).pos, g.x, g.z, -out[0], -out[1], [[0, 2.25], [1.3, 1.9], [0, 1.4]]); // (the cloth points toward the line)
     }
   }
   C.flush();

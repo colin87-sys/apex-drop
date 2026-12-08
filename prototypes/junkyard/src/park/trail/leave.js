@@ -1,7 +1,7 @@
 // TRAIL: bends and leave points (plan, PR 4). Chevrons painted on the snow and arrow boards on the outside of every bend (3 boards, 5 over 45 degrees); a rope catch fence on
 // the drift side of every leave zone of the ridden census, 12 m off the line closing to 8 m, with an arrow board every 15 m pointing back in; and a paler dashed return
 // path from where a drifting rider ends up, curving back onto the line before the next feature's run-in, with one tall banner at its start. Draw-only: the fence is not solid.
-import { sampleAt, nearestS, hermite, pale, r2, DEG, wrap } from './geom.js';
+import { sampleAt, nearestS, hermite, pale, r2, DEG, wrap, alongPath } from './geom.js';
 import { makeClear } from './markers.js';
 import { seen } from './sight.js';
 
@@ -70,9 +70,12 @@ export function addLeave(T) {
         const climbOf = (c) => { if (!input.hAt) return 0; let lo = Infinity, m = 0; for (let i = 0; i < c.length; i += 2) { const h = input.hAt(c[i][0], c[i][1]); lo = Math.min(lo, h); m = Math.max(m, h - lo); } return m; };
         const pref = Math.max(Math.min(sEnd + (P.ret.rejoinMin + P.ret.rejoinMax) / 2, lim), Math.min(sEnd + 10, g.len - 6));
         let sBack = pref, curve = path(pref), best = climbOf(curve);
-        for (let sb = Math.min(sEnd + 10, g.len - 6); best > P.ret.climb && sb <= Math.min(g.len - 6, sEnd + P.ret.reach); sb += 5) { const c = path(sb), m = climbOf(c); if (m < best - 1e-6) { best = m; sBack = sb; curve = c; } }
-        // dashes 2 m long every 4 m
-        const dashes = []; for (let i = 0; i + 2 < curve.length; i += 4) dashes.push(r2(curve[i][0]), r2(curve[i][1]), r2(curve[i + 2][0]), r2(curve[i + 2][1]));
+        // (the way back as ridden: the census steered a real rider from this end to the line; its path, 1 m apart, is the curve. The Hermite curve above is the fallback for an end that had no ridden way back)
+        const ridden = e.ret && e.ret.path && e.ret.path.length > 2 ? e.ret : null;
+        if (ridden) { curve = alongPath(ridden.path, 1); sBack = ridden.s ?? sEnd + 25; best = climbOf(curve); }
+        for (let sb = Math.min(sEnd + 10, g.len - 6); !ridden && best > P.ret.climb && sb <= Math.min(g.len - 6, sEnd + P.ret.reach); sb += 5) { const c = path(sb), m = climbOf(c); if (m < best - 1e-6) { best = m; sBack = sb; curve = c; } }
+        // dashes 2 m long every `ret.period` m, for at most `ret.maxLen` m (the phone budget)
+        const dashes = []; for (let i = 0; i + 2 < Math.min(curve.length, P.ret.maxLen); i += P.ret.period) dashes.push(r2(curve[i][0]), r2(curve[i][1]), r2(curve[i + 2][0]), r2(curve[i + 2][1]));
         pc.returns.push({ features: z.features, from: [r2(e.end[0]), r2(e.end[1])], heading: r2(h0), sBack: r2(sBack), climb: r2(best), dashes });
         // the banner at the path's start: 8 to 22 m ahead of where the rider ended up, the way they were going, in view from there
         const f = [Math.sin(h0), Math.cos(h0)], r = [f[1], -f[0]]; let placed = false;

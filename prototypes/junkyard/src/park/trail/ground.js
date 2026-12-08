@@ -22,10 +22,10 @@ export function addGround(T) {
       if (b - (a + Math.floor((b - a) / P.lane.step) * P.lane.step) > 0.5) { const q = sampleAt(R, b); pts.push([r2(q.x), r2(q.z), r2(endW)]); }
       pc.lane.push({ s0: r2(a), s1: r2(b), pts });
       // the centre paint: dashes `dash` long every `period`, none within `lead` of a stretch's ends (the hub's own paint runs to `start`)
-      for (let s = a + (a0 < P.start ? 2 : P.paint.lead / 2); s + P.paint.dash <= b - P.paint.lead / 2; s += P.paint.period) {
-        const p0 = sampleAt(R, s), p1 = sampleAt(R, s + P.paint.dash);
-        pc.dashes.push(r2(p0.x), r2(p0.z), r2(p1.x), r2(p1.z));
-      }
+      const dash = (s) => { const p0 = sampleAt(R, s), p1 = sampleAt(R, s + P.paint.dash); pc.dashes.push(r2(p0.x), r2(p0.z), r2(p1.x), r2(p1.z)); };
+      const sFirst = a + (a0 < P.start ? 2 : P.paint.lead / 2), sLast = b - P.paint.lead / 2 - P.paint.dash; let sPrev = -Infinity;
+      for (let s = sFirst; s <= sLast + 1e-9; s += P.paint.period) { dash(s); sPrev = s; }
+      if (sLast - sPrev > 1.5 && sLast >= sFirst) dash(sLast); // (the last dash stands where the lead ends, so a longer period never leaves the stretch's end bare)
     }
     // a line kicker: the take-off bar across its lip and an open box where it is landed (centred on the ridden landing, along the line there)
     for (const f of g.features) {

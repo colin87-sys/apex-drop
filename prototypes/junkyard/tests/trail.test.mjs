@@ -8,7 +8,7 @@ process.env.JJ_MAP = 'threelines';
 const { getTrail, trailInput } = await import('../src/park/layout/threelines/trail.js');
 const { makeTrail, graphJSON } = await import('../src/park/trail/index.js');
 const CENSUS = (await import('../src/park/layout/threelines/data/trail_census.js')).default;
-const T = getTrail(), LINES = ['peak', 'maple', 'petrov'];
+const T = getTrail(), LINES = ['peak', 'maple', 'petrov'], DEG = Math.PI / 180;
 
 test('graph: the same on every run', () => {
   const a = JSON.stringify(graphJSON(T.graph)), b = JSON.stringify(graphJSON(makeTrail(trailInput()).graph));
@@ -123,12 +123,11 @@ test('PR3 no marker stands on a landing, a run-in or a feature: gates 3 m clear 
     }
   }
 });
-// KNOWN GAP (reported in the PR): Peak Park's garden kicker go7775 stands among ten options; every spot near it is inside another feature's footprint, so it has no banner and no gate or beacon shows it from 25 m before.
-const KNOWN_GAPS = new Set(['PEAK-go7775']);
+// (Peak Park's garden kicker go7775 stands among ten options: no banner fits, so a beacon stands within 30 m of its foot, with the keep-out margin down to 0.6 m.)
 test('PR3 every line kicker has a banner (or a gate or beacon shows the way); every line rail has flags or the way is shown', () => {
   for (const k of LINES) for (const f of T.graph.lines[k].features) {
-    const own = T.pieces[k].banners.filter((b) => b.id === f.id).length;
-    if (own > 0 || KNOWN_GAPS.has(f.id)) continue;
+    const own = T.pieces[k].banners.filter((b) => b.id === f.id || b.id.endsWith(`@${f.id}`)).length; // (a beacon standing within 30 m of a kicker no banner fits by counts)
+    if (own > 0) continue;
     // (a rail entered from another feature's flight: the fallen tree is tapped onto from the lip before it: that kicker's banners show it)
     if (T.graph.lines[k].features.some((o) => o !== f && f.sEntry >= o.sEntry && f.sEntry <= o.sExit)) continue;
     const before = sampleAt(T.graph.lines[k].R, Math.max(0, f.sEntry - 25));
@@ -136,16 +135,17 @@ test('PR3 every line kicker has a banner (or a gate or beacon shows the way); ev
   }
   assert.ok(LINES.every((k) => T.pieces[k].banners.filter((b) => b.kind === 'banner').length >= 2));
 });
-test('PR3 from every landing a tall marker of the way ahead is in view (trail rule 3)', () => {
-  // KNOWN GAP: PEAK-go7759 lands at the foot of Landing 04 (3) (go3222, built in the 38 placements), whose face hides everything ahead until the rider is on it.
-  // (Before the keep-out covered every ridden surface, a gate standing in that landing hid this.)
-  const BLIND_LANDINGS = ['PEAK-go7759'];
+test('PR3 from every landing, facing the way the rider lands, a tall marker is in view; where the way on is off that heading an arrow board shows it (trail rule 3)', () => {
+  // (the rider lands facing the kicker's heading, not the line's: Peak go1087 faces a rock wall, go7759 lands at the foot of a landing face that hides everything ahead)
+  let boards = 0;
   for (const k of LINES) for (const f of T.graph.lines[k].features) if (f.kind === 'kicker' && f.land) {
-    const q = sampleAt(T.graph.lines[k].R, f.sExit + 4);
-    const ok = visibleMarkers(T, f.land[0], f.land[1], q.h, { line: k }).length > 0;
-    if (BLIND_LANDINGS.includes(f.id)) { if (ok) console.log(`${f.id}'s landing is no longer blind: take it off the list`); continue; }
-    assert.ok(ok, `${k}: from ${f.id}'s landing no marker is in view`);
+    const ok = visibleMarkers(T, f.land[0], f.land[1], f.heading, { line: k }).length > 0;
+    assert.ok(ok, `${k}: from ${f.id}'s landing, facing ${f.heading.toFixed(2)}, no marker is in view`);
+    const q = sampleAt(T.graph.lines[k].R, Math.min(T.graph.lines[k].len - 1, f.sExit + 25)), turn = Math.abs(Math.atan2(Math.sin(q.h - f.heading), Math.cos(q.h - f.heading)));
+    if (turn > T.P.landingBoard.turnDeg * DEG) { const b = T.pieces[k].landingBoards.find((q2) => q2.for === f.id); if (b) boards++; else assert.ok(T.pieces[k].banners.some((q2) => q2.id === `beacon@land:${f.id}`), `${k}: ${f.id}'s way on turns ${(turn / DEG) | 0} degrees: an arrow board or a beacon shows it`); }
   }
+  for (const id of ['PEAK-go1087', 'PEAK-go7759']) assert.ok(T.pieces.peak.landingBoards.concat(T.pieces.peak.banners).some((b) => (b.for || b.id).includes(id)), `${id}: a board or beacon at its landing`);
+  assert.ok(boards >= 3, `${boards} arrow boards at landings`);
 });
 test('PR3 gates: a pair every 40 m on straights, 20 m in a bend and after a landing, none on a ramp, flight, rail or deck', () => {
   for (const k of LINES) {
@@ -169,7 +169,7 @@ test('PR4 rule 2: from every 10 m of plain ground (clear of a feature) a tall ma
     }
   }
   // KNOWN GAPS reported in the PR (crests that hide every gate, the garden): held at what is measured so a regression shows
-  assert.ok(blind.length <= 12, `${blind.length} blind checkpoints: ${blind.join(' ')}`);
+  assert.ok(blind.length <= 7, `${blind.length} blind checkpoints: ${blind.join(' ')}`);
   console.log('blind checkpoints:', blind.join(' ') || 'none');
 });
 test('PR4 rule 2: from every place a drifting rider ends up in the census a marker is in view', () => {
@@ -283,4 +283,26 @@ test('PR6 pointer: after a landing it shows for 5 s on the trail, and later only
   assert.equal(run({ x: x0, z: z0, mode: 'RIDE', heading: toward }, 6).show, false, 'facing the way on, 7 s later: hidden');
   const s = run({ x: x0, z: z0, mode: 'RIDE', heading: toward + 2.2 }, 2);
   assert.equal(s.show, true, 'facing away: shown'); assert.equal(s.why, 'turn');
+});
+
+// Load time: the game reads the baked trail, not a fresh build
+const { getTrailRuntime } = await import('../src/park/layout/threelines/trail.js');
+const { runtimeOf } = await import('../src/park/trail/bake.js');
+test('baked: the committed trail file is what a fresh build gives (node tools/trail/bake.mjs threelines when this fails)', () => {
+  const fresh = runtimeOf(T), baked = getTrailRuntime();
+  for (const k of ['P', 'pieces', 'lines']) assert.deepEqual(JSON.parse(JSON.stringify(baked[k])), fresh[k], `${k} is stale`);
+  for (const k of LINES) {
+    const a = baked.graph.lines[k], b = fresh.graph.lines[k];
+    assert.deepEqual({ ...a, R: { ...a.R, h: undefined } }, { ...b, R: { ...b.R, h: undefined } }, `${k} graph is stale`);
+    assert.equal(a.R.h.length, a.R.n);
+  }
+});
+test('baked: loading it takes a fraction of building the trail (budget 30 ms at 4x slowed CPU: under 7 ms here)', async () => {
+  const { reviveRuntime } = await import('../src/park/trail/bake.js');
+  const data = JSON.parse(JSON.stringify(runtimeOf(T)));
+  reviveRuntime(data, {}); // (warm)
+  const t0 = performance.now(); for (let i = 0; i < 5; i++) reviveRuntime(JSON.parse(JSON.stringify(data)), {}); const ms = (performance.now() - t0) / 5;
+  const t1 = performance.now(); makeTrail(trailInput()); const build = performance.now() - t1;
+  console.log(`revive ${ms.toFixed(1)} ms (with a JSON round trip), fresh build ${build.toFixed(0)} ms`);
+  assert.ok(ms < 7, `${ms.toFixed(1)} ms`);
 });

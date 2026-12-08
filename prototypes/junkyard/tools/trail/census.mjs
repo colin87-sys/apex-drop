@@ -21,7 +21,25 @@ const P = T.P.census, DT = 1 / 120;
 const lines = args.slice(1).filter((a) => M.lines.includes(a)); if (!lines.length) lines.push(...M.lines);
 const r2 = (v) => Math.round(v * 100) / 100;
 
-function simulate(line, G, upTo, steer, track) {
+
+/** From the let-go end: steer for the line (a point RET.ahead m further down it) for up to RET.secs s, recording the path every 0.25 s, until the rider is within RET.rejoin m of the line on the ground. */
+const RET = { secs: 14, ahead: 22, rejoin: 3, gain: 1.6, sign: Number(process.env.RET_SIGN || 1) };
+function rideBack(r, R, from) {
+  const path = [[r2(r.x), r2(r.z)]]; let bi = from, ok = false, ended = null;
+  for (let step = 0; step < RET.secs * 120; step++) {
+    let bd = Infinity, bj = bi; for (let i = Math.max(0, bi - 60); i < Math.min(R.n, bi + 200); i++) { const d = (R.x[i] - r.x) ** 2 + (R.z[i] - r.z) ** 2; if (d < bd) { bd = d; bj = i; } } bi = bj;
+    if (Math.sqrt(bd) < RET.rejoin && r.mode === 'RIDE') { ok = true; ended = bi; break; }
+    const t = Math.min(R.n - 1, bi + RET.ahead), want = Math.atan2(R.x[t] - r.x, R.z[t] - r.z), h = r.mode === 'RIDE' ? r.heading : Math.atan2(r.vx, r.vz);
+    const err = Math.atan2(Math.sin(want - h), Math.cos(want - h));
+    r.step(DT, { steer: Math.max(-1, Math.min(1, RET.sign * RET.gain * err)) });
+    if (r.events.some((e) => e.type === 'respawn')) break;
+    if (step % 30 === 29) path.push([r2(r.x), r2(r.z)]);
+  }
+  path.push([r2(r.x), r2(r.z)]);
+  return { ok, s: ended === null ? null : r2(ended * R.step), path };
+}
+
+function simulate(line, G, upTo, steer, track, ret = false) {
   const sp = L.SPAWNS.find((q) => q.line === line);
   const r = createRider({ spawn: sp }), ap = createAutopilot({ line });
   const R = G.R, kickers = new Set(G.features.filter((f) => f.kind === 'kicker').map((f) => f.id)); let bi = 0, seen = 0, step = 0, lastTake = null, free = null, respawned = false;
@@ -46,7 +64,11 @@ function simulate(line, G, upTo, steer, track) {
       if (upTo && step >= upTo) free = step;
     } else {
       if (track && (step - free) % 30 === 0) track.push([r2(r.x), r2(r.z)]);
-      if (step - free >= P.letGo * 120) return { landings, trig, step, respawned, end: [r.x, r.z], heading: Math.atan2(r.vx, r.vz), free, mode: r.mode };
+      if (step - free >= P.letGo * 120) {
+        const o = { landings, trig, step, respawned, end: [r.x, r.z], heading: Math.atan2(r.vx, r.vz), free, mode: r.mode };
+        if (ret) o.ret = rideBack(r, R, bi); // (the way back, ridden: the rider steers for a point on the line and the path it takes is drawn)
+        return o;
+      }
     }
   }
   return { landings, trig, step, respawned, end: [r.x, r.z], free };
@@ -60,14 +82,14 @@ for (const line of lines) {
     const at = whole.trig[f.id]; if (at === undefined) { runs.push({ feature: f.id, skipped: 'the rider is not on the ground past it' }); continue; }
     const ends = [];
     for (const steer of [0, P.steer, -P.steer]) {
-      const track = [], o = simulate(line, G, at, steer, track);
+      const track = [], o = simulate(line, G, at, steer, track, true);
       const n = nearestS(G.R, o.end[0], o.end[1]), lat = lateral(G.R, n.s, o.end[0], o.end[1]);
-      const run = { feature: f.id, steer, end: [r2(o.end[0]), r2(o.end[1])], dist: r2(n.d), s: r2(n.s), side: lat >= 0 ? 'right' : 'left', heading: r2(o.heading ?? 0), respawned: !!o.respawned, track };
+      const run = { feature: f.id, steer, end: [r2(o.end[0]), r2(o.end[1])], dist: r2(n.d), s: r2(n.s), side: lat >= 0 ? 'right' : 'left', heading: r2(o.heading ?? 0), respawned: !!o.respawned, track, ret: o.ret };
       runs.push(run); if (n.d > P.leaveDist) ends.push(run);
     }
     if (ends.length) {
       const far = ends.reduce((a, b) => (b.dist > a.dist ? b : a));
-      const z = { features: [f.id], side: far.side, sFeature: r2(f.sExit), dist: far.dist, ends: ends.map(({ steer, end, dist, s, side, heading, respawned }) => ({ steer, end, dist, s, side, heading, respawned })) };
+      const z = { features: [f.id], side: far.side, sFeature: r2(f.sExit), dist: far.dist, ends: ends.map(({ steer, end, dist, s, side, heading, respawned, ret }) => ({ steer, end, dist, s, side, heading, respawned, ret: ret && ret.ok ? { s: ret.s, path: ret.path } : null })) };
       // features close together on the same side share one zone (one fence, one return path): the zone keeps the farthest end of each side
       const prev = zones[zones.length - 1];
       if (prev && prev.side === z.side && z.sFeature - prev.sFeature < P.mergeWithin) { prev.features.push(f.id); prev.ends.push(...z.ends); prev.dist = Math.max(prev.dist, z.dist); } else zones.push(z);

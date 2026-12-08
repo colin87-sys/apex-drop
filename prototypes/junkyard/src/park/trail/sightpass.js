@@ -23,21 +23,56 @@ export function addSightMarkers(T) {
       if (visibleMarkers(T, sp.x, sp.z, sp.h, { line: k }).length) continue;
       let done = false;
       // first a gate (2.3 m) ahead; where the ground hides every gate (a crest), a tall beacon banner (4.5 m, the line's paler colour) that shows over it
-      for (const min of P.banner.clearances) for (const tall of [false, true]) for (const dl of P.sight.addAhead) {
+      for (const min of P.banner.clearances) for (const tall of [false, true, 'mast']) for (const dl of P.sight.addAhead) {
         if (done) break;
         const s2 = sp.s + dl; if (s2 > g.len - 6 || !g.ground.some(([a, b]) => s2 >= a + 3 && s2 <= b - 3)) continue;
-        const q = sampleAt(g.R, s2), nx = q.tz, nz = -q.tx, h = tall ? P.banner.line : 2.3;
+        const q = sampleAt(g.R, s2), nx = q.tz, nz = -q.tx, h = tall === 'mast' ? P.banner.mast : tall ? P.banner.line : 2.3;
         for (const sd of [-1, 1]) for (const off of P.sight.offsets) {
           if (done) break;
           const x = q.x + nx * off * sd, z = q.z + nz * off * sd;
           if (!clear(k, x, z, null, min) || !inCone(sp, x, z) || !seen(T, sp.x, sp.z, { x, z, h })) continue;
-          if (tall) pc.banners.push({ id: `beacon@${r2(s2)}`, kind: 'beacon', x: r2(x), z: r2(z), h, side: -sd, heading: r2(q.h), hex: pale(g.hex), line: false });
+          if (tall) pc.banners.push({ id: `${tall === 'mast' ? 'mast' : 'beacon'}@${r2(s2)}`, kind: 'beacon', x: r2(x), z: r2(z), h, side: -sd, heading: r2(q.h), hex: pale(g.hex), line: false });
           else pc.gates.push({ x: r2(x), z: r2(z), side: sd, s: r2(s2), hex: g.hex, sight: true });
           done = true;
         }
       }
     }
     pc.gates.sort((a, b) => a.s - b.s || a.side - b.side);
+  }
+  // ---- a landing, as the rider faces it: a rider lands facing the kicker's heading, which is not always the way the line goes (a rock wall, a crest, a turn). From each landing, facing the
+  // kicker's heading, a tall marker is in view; where none is, a bold arrow board (2.6 m) stands 8 to 26 m ahead pointing the way the line goes, or, where nothing can be seen standing
+  // on the ground there, a tall beacon ----
+  for (const [k, g] of Object.entries(graph.lines)) {
+    const pc = T.pieces[k]; pc.landingBoards = pc.landingBoards || [];
+    for (const f of g.features) {
+      if (f.kind !== 'kicker' || !f.land) continue;
+      const hd = f.heading, lineH = sampleAt(g.R, Math.min(g.len - 1, f.sExit + 25)).h, turn = Math.atan2(Math.sin(lineH - hd), Math.cos(lineH - hd));
+      T._markers = null;
+      if (visibleMarkers(T, f.land[0], f.land[1], hd, { line: k }).length && Math.abs(turn) < P.landingBoard.turnDeg * DEG) continue;
+      const fw = [Math.sin(hd), Math.cos(hd)], rt = [fw[1], -fw[0]], sp = { x: f.land[0], z: f.land[1], h: hd }; let done = false;
+      for (const tall of [false, true]) for (const min of P.banner.clearances) for (const dl of P.landingBoard.ahead) for (const lat of P.landingBoard.lateral) {
+        if (done) break;
+        const x = sp.x + fw[0] * dl + rt[0] * lat, zz = sp.z + fw[1] * dl + rt[1] * lat, h = tall ? P.banner.line : P.landingBoard.h;
+        if (!clear(k, x, zz, null, min, 0) || !inCone(sp, x, zz) || !seen(T, sp.x, sp.z, { x, z: zz, h })) continue;
+        if (tall) pc.banners.push({ id: `beacon@land:${f.id}`, kind: 'beacon', x: r2(x), z: r2(zz), h, side: 1, heading: r2(hd), hex: pale(g.hex), line: false });
+        else pc.landingBoards.push({ x: r2(x), z: r2(zz), heading: r2(hd), dir: turn >= 0 ? 1 : -1, h, kind: 'landing', for: f.id });
+        done = true;
+      }
+    }
+    pc.boards.push(...pc.landingBoards);
+  }
+  // ---- a line kicker no banner could be put by (a crowded cluster): a beacon within 30 m of its foot, seen from 25 m before it, with the keep-out margin down to 0.6 m ----
+  for (const [k, g] of Object.entries(graph.lines)) {
+    const pc = T.pieces[k];
+    for (const f of g.features) {
+      if (f.kind !== 'kicker' || pc.banners.some((b) => b.id === f.id || b.id.endsWith(f.id))) continue;
+      const q0 = sampleAt(g.R, Math.max(30, f.sEntry - 25)); let done = false;
+      for (const rad of [6, 9, 12, 16, 20, 26]) for (let a = 0; a < 16 && !done; a++) {
+        const th = (a * Math.PI) / 8, x = f.entry[0] + Math.sin(th) * rad, zz = f.entry[1] + Math.cos(th) * rad;
+        if (!clear(k, x, zz, null, 0.6, 0) || !seen(T, q0.x, q0.z, { x, z: zz, h: P.banner.line })) continue;
+        pc.banners.push({ id: `beacon@${f.id}`, kind: 'beacon', x: r2(x), z: r2(zz), h: P.banner.line, side: 1, heading: r2(f.heading), hex: pale(g.hex), line: false }); done = true;
+      }
+    }
   }
   // ---- every census end point: where a rider who let go ends up. Markers 10 to 30 m ahead of them, the way they were going ----
   for (const [k, g] of Object.entries(graph.lines)) {

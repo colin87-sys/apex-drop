@@ -67,3 +67,14 @@ export function pointGrid(points, cell = 32) {
     return m;
   };
 }
+/** A polyline [[x, z]...] resampled every `step` m along its length (first and last points kept). */
+export function alongPath(pts, step = 1) {
+  const out = [pts[0].slice()]; let carry = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!len) continue;
+    for (let d = step - carry; d <= len + 1e-9; d += step) out.push([a[0] + ((b[0] - a[0]) * d) / len, a[1] + ((b[1] - a[1]) * d) / len]);
+    carry = (carry + len) % step;
+  }
+  const l = pts[pts.length - 1], q = out[out.length - 1]; if (Math.hypot(l[0] - q[0], l[1] - q[1]) > step * 0.3) out.push(l.slice());
+  return out;
+}

@@ -7,7 +7,7 @@ import { ROOFS } from '../../park/layout.js';
 import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
 import { snowAt } from '../../park/terrain.js';
 import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
-import { getTrail } from '../../park/layout/threelines/trail.js';
+import { getTrailRuntime } from '../../park/layout/threelines/trail.js';
 import { trailOn } from '../../park/trail/params.js';
 import { drawTrail, drawMarkers } from './trail.js';
 
@@ -50,7 +50,7 @@ export function buildThreeLinesProps() {
     pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
   }
   // the trail (src/park/trail, ?trail=0 hides it): drawn only, merged into these same cell builders
-  if (trailOn()) { const tp = (line) => (builders[`trail:${line}`] ||= new PropBuilder()), tr = getTrail(); drawTrail(tp, tr); drawMarkers(tp, tr); }
+  if (trailOn()) { const tp = (line) => (builders[`trail:${line}`] ||= new PropBuilder()), tr = getTrailRuntime(); drawTrail(tp, tr); drawMarkers(tp, tr); }
   const frame = (c, heading, half, y0, y1, hex) => {
     const rx = Math.cos(heading), rz = -Math.sin(heading), y = snowAt(c[0], c[1]), pb = pick(c[0], c[1]);
     for (const s of [-1, 1]) {
