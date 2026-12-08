@@ -359,6 +359,9 @@ export function createTricks(r, emit) {
     let D = left - descent();
     if (D < TRICK.SHIFTY_MIN) D = Math.max(D, Math.min(must, TRICK.CHAIN_MIN));
     if (must < TRICK.SHIFTY_BELOW) { refuse('late'); return; }
+    // Throw and Hold: up and down are the flips; with no room for one it is nothing, not a 180 that lands the rider
+    // switch (coin, 8 Dec: a swipe up to pop, read in the air, turned the rider round)
+    if (st.throw && (dir === 'up' || dir === 'down') && must < TRICK.FLIP_MIN) { refuse('flip'); return; }
     const { kind, axis, sign } = asks(dir, D, must, thrown);
     const c = committed(axis);
     if (SET.COMMIT && c && sign !== c) { if (shifty(left, dir)) emit({ type: 'trick-counter', dir }); return; }

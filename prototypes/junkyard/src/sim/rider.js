@@ -396,6 +396,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     switch: false,
     time: 0,
     airTime: 0,
+    grabWait: null, // a grab asked for before AIRFLOW.GRAB_FROM s of air, waiting for it
     assistV: 0, // the landing assist: the horizontal speed this air eases toward (m/s), 0 off (landAssist.js)
     landing: null, // the last air prediction
     predictIn: 0,
@@ -1176,6 +1177,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
+    r.grabWait = null;
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
     r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
@@ -1218,7 +1220,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.popAt = null;
     // a lip take-off off a mountain kicker with no pop: a tap just after it still pops (physics audit, RIDE-TEST.md 2, 6)
     const lk = kind === 'lip' && !pop ? KICKER_BY_ID[r.takeoffFrom] : null;
-    r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
+    r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk, duck: r.duckT > 0 } : null; // (duck: the rider was crouched for the pop)
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
     r.hoop = ringFrom(r.takeoffFrom, perfect); // the ring this take-off arms (sim/objects.js; a GOLD ring only on a PERFECT POP), or null
@@ -3053,7 +3055,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       input = { ...input, pop: false, tap: false, grabTap: null };
       r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
     }
-    if ((input.pop || input.tap || input.grabTap) && !input.flick && r.latePop && r.time - r.latePop.t <= latePopWin) {
+    // a swipe up just off an unpopped lip, out of a crouch, is the pop it was meant to be, not a backflip (coin, 8 Dec: down, up, right off
+    // the lip turned into a backflip with no pop, and the spin waited behind it); a diagonal one pops into that spin
+    // (only out of a crouch: the crouch says the swipe up was the pop; with none it is still a flip off the lip)
+    const lateUp = !!(input.flick && input.flick.startsWith('up') && r.latePop && r.latePop.duck && r.time - r.latePop.t <= LAUNCH.LATE_POP);
+    if (lateUp) input = { ...input, flick: input.flick === 'up' ? null : input.flick === 'up-left' ? 'left' : 'right' };
+    if ((lateUp || ((input.pop || input.tap || input.grabTap) && !input.flick)) && r.latePop && r.time - r.latePop.t <= Math.max(latePopWin, lateUp ? LAUNCH.LATE_POP : 0)) {
       input = { ...input, grabTap: null };
       const k = r.latePop.k;
       r.latePop = null;
@@ -3075,6 +3082,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.wind) for (const ax of input.wind) tricks.wind(ax, airLeft()); // Throw and Hold: the winding thumb
     // air plan G1: a tap with a place latches that quarter's grab (from GRAB_FROM s after the take-off); near the top
     // of the air it is PEAKED
+    // a grab asked for in the first GRAB_FROM s waits for it, not dropped (coin, 8 Dec: a grab swiped straight off the lip
+    // did nothing); a newer one replaces it
+    if (input.grabTap && r.airTime < AIRFLOW.GRAB_FROM - 1e-9) { r.grabWait = input.grabTap; input = { ...input, grabTap: null }; }
+    else if (!input.grabTap && r.grabWait && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) { input = { ...input, grabTap: r.grabWait }; r.grabWait = null; }
+    else if (input.grabTap) r.grabWait = null;
     if (input.grabTap && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) {
       const pk = peakOf();
       // active-reload plan R2: judged at the finger's down (the tap lifts ~60 ms later); PERFECT GRAB in the lime block

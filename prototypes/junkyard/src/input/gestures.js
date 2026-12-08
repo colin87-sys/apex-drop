@@ -4,7 +4,7 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB, CHECK, CONTROLS, CROUCH } from '../config.js';
+import { GESTURE, JIB, CHECK, CONTROLS, CROUCH, LAUNCH } from '../config.js';
 import { ilog } from './inputlog.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -117,6 +117,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   const dirOf = (f, dx, dy) => (snowWide(f) ? flickDirectionSnow(dx, dy, CROUCH.SNOW_UP_DEG, CROUCH.SNOW_DOWN_DEG) : kickWide() ? flickDirectionSnow(dx, dy, 17.5, CROUCH.KICK_DOWN_DEG, CROUCH.KICK_SIDE_DEG) : flickDirection(dx, dy));
   const snowWide = (f) => CROUCH.SECTORS && !inAir() && mode && mode() === 'RIDE' && !zoneNow() && !(wallNear && wallNear()) && f.pressDir !== 'down';
   const fingers = new Map(); // id -> finger
+  let airStart = inAir() ? -Infinity : null; // when the rider left the snow (ms), null on the snow
   const events = [];
   // Throw and Hold (PLAN-popular-tricks C): with CONTROLS.THROW and a screen the right 60% throws and the left 40% holds
   // (mirrored by CONTROLS.LEFTY); every event carries its finger's `side`. Without a screen it is today's recogniser.
@@ -271,7 +272,11 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
     const airThrow = throwOn() && f.side === 'throw' && inAir();
-    const dir = airThrow ? flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR) : dirOf(f, dx, dy);
+    let dir = airThrow ? flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR) : dirOf(f, dx, dy);
+    // the pop on a kicker's run (or out of a duck): a thumb's swipe up drifts 20 degrees or more off the vertical, and
+    // a diagonal there pops into a spin. Only a clear diagonal (the air throw's narrow sector) does (coin, 8 Dec: a plain
+    // pop kept starting a spin, a 180 on a small air, and the rider landed switch)
+    if (throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) { const d2 = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR); if (d2.startsWith('up')) dir = d2; }
     // rule E: one crouch at a time: a second finger's stroke down while another is crouched is ignored (it is no slash)
     if (CROUCH.ANY_THUMB && dir === 'down' && !inAir() && mode && mode() === 'RIDE' && crouchedOther(f)) { f.armed = false; f.samples = [[t, f.x, f.y]]; return; }
     if (downPress(f, dir)) {
@@ -303,8 +308,14 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.flicked = true; f.armed = false; f.flickT = t; f.flickDir = dir; f.flickPress = press0; f.head = Math.atan2(dy, dx);
     f.ax = f.x; f.ay = f.y; // the anchor resets to the finger
     f.samples = [[t, f.x, f.y]];
-    // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one
-    if (throwOn() && f.side === 'throw') {
+    // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one.
+    // On the snow only a diagonal pop (a pop into a spin) winds: a straight pop, a slash or a carve starts no trick, and
+    // a winding thumb cannot flick, so a thumb kept down from the pop could never throw a spin (coin, 8 Dec: down, up,
+    // then right was a straight air)
+    // (nor does a straight swipe up in the first LAUNCH.LATE_POP s of the air: that is the late pop, not a flip)
+    if (inAir() && airStart === null) airStart = t;
+    const latePop = dir === 'up' && inAir() && t - airStart <= LAUNCH.LATE_POP * 1000;
+    if (throwOn() && f.side === 'throw' && ((inAir() && !latePop) || dir === 'up-left' || dir === 'up-right')) {
       f.wind = { axis: dir.includes('up') || dir.includes('down') ? 'pitch' : 'yaw', head: (Math.atan2(dy, dx) * 180) / Math.PI, hx: f.x, hy: f.y, turn: 0, n: 0, air: inAir() };
     }
   }
@@ -459,6 +470,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   let wasAir = false;
   R.tick = (t) => {
     const air = inAir();
+    if (!air) airStart = null; else if (airStart === null) airStart = t;
     // rule E: at touchdown a finger kept down from the air starts over: no hold, no wind, no stick, its anchor at the thumb
     if (CROUCH.ANY_THUMB && wasAir && !air) {
       for (const f of fingers.values()) {

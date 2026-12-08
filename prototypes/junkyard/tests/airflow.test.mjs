@@ -6,7 +6,7 @@ import { createControl } from '../src/input/control.js';
 import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
-import { AIRFLOW, SET } from '../src/config.js';
+import { AIRFLOW, SET, LAUNCH } from '../src/config.js';
 import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
@@ -148,4 +148,23 @@ test('G1: the showcase autopilot taps a grab on every other held grab, and every
   assert.ok(latches >= 2, `${latches} latches`);
   assert.ok(grabs >= latches, `${grabs} grabs`);
   assert.ok(SET.GRACE_K > 0);
+});
+
+test('G1: a grab asked for in the first GRAB_FROM s of the air waits for it, it is not dropped (coin, 8 Dec)', () => {
+  const r = createRider();
+  const ap = createAutopilot({ line: 'main' });
+  let asked = 0, latched = 0, phase = 0;
+  for (let t = 0; t < 60; t += DT) {
+    const inp = ap.input(r);
+    if (r.mode === 'AIR') {
+      // (after LATE_POP: inside it a touch off an unpopped lip is the late pop)
+      if (phase === 0 && r.airTime > LAUNCH.LATE_POP + 0.005 && r.airTime < AIRFLOW.GRAB_FROM - 0.005 && r.landView && r.landView() && r.landView().T > 1.0) { inp.grabTap = { stick: 'left' }; phase = 1; asked++; }
+    } else phase = 0;
+    r.step(DT, inp);
+    for (const e of r.events) if (e.type === 'grab-latch') latched++;
+    r.events.length = 0;
+  }
+  assert.ok(AIRFLOW.GRAB_FROM > LAUNCH.LATE_POP + 0.02);
+  assert.ok(asked >= 3, `${asked} airs`);
+  assert.equal(latched, asked, 'every early grab latched once its time came');
 });
