@@ -5,7 +5,8 @@
 // Per-vertex `junk` attribute (vec3): x = rust amount, y = chipped paint amount, z = snow cap allowed (0..1).
 // Optional decal mode (map): the texture's colour replaces the base where its alpha is set (graffiti).
 import * as THREE from 'three';
-import { GLSL_COMMON, GLSL_SHADOW, GLSL_MOVE, withShared } from './shaderLib.js';
+import { GLSL_COMMON, GLSL_SHADOW, GLSL_HAZE, GLSL_MOVE, withShared } from './shaderLib.js';
+import { LOOK } from './look.js';
 
 const VERT = /* glsl */ `
   attribute vec3 junk;
@@ -53,6 +54,7 @@ const FRAG = /* glsl */ `
   #include <fog_pars_fragment>
   ${GLSL_COMMON}
   ${GLSL_SHADOW}
+  ${GLSL_HAZE}
   void main() {
     vec3 n = normalize(vNormal);
     if (!gl_FrontFacing) n = -n;
@@ -101,7 +103,11 @@ const FRAG = /* glsl */ `
     vec3 snowCol = mix(uSnowShadow, mix(uSnowAway, uSnowSun * 0.985, tone), sh * smoothstep(-0.02, 0.06, ndl));
     vec3 col = mix(lit, snowCol, cap);
     gl_FragColor = vec4(col, alpha);
+    #ifdef JJ_HAZE
+    gl_FragColor.rgb = jjHaze(gl_FragColor.rgb, vWorld);
+    #else
     #include <fog_fragment>
+    #endif
     #include <colorspace_fragment>
   }`;
 
@@ -116,8 +122,9 @@ export function createJunkMaterial({ map = null, capThreshold = 0.72, side = THR
     vertexShader: VERT,
     fragmentShader: FRAG,
   });
+  m.defines = { ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}) };
   if (map) {
-    m.defines = { USE_DECAL: 1 };
+    m.defines.USE_DECAL = 1;
     m.transparent = true;
     m.depthWrite = false;
     m.polygonOffset = true;
