@@ -22,6 +22,18 @@ def world(tid):
     if t.m_Father.path_id: M = world(t.m_Father.path_id) @ M
     cache[tid] = M; return M
 meshes = {}
+combined = {}
+def batched(pp, first, count):
+    """A static-batched renderer's own triangles: submeshes first .. first + count - 1 of its Combined Mesh (world space), saved as npz."""
+    m = pp.read(); ck = f'{m.m_Name}__{pp.path_id}'
+    if ck not in combined:
+        h = MeshHandler(m); h.process(); combined[ck] = (np.array(h.m_Vertices, float).reshape(-1, 3), h.get_triangles())
+    V, subs = combined[ck]
+    F = np.concatenate([np.array(subs[i], np.int64).reshape(-1, 3) for i in range(first, first + count)])
+    used = np.unique(F); remap = -np.ones(len(V), np.int64); remap[used] = np.arange(len(used))
+    key = f'{ck}__sub{first}x{count}'
+    np.savez(f'{out}/{key}.npz', v=V[used], f=remap[F]); meshes[key] = len(used)
+    return key
 def mesh_of(pp):
     m = pp.read(); key = f'{m.m_Name}__{pp.path_id}'
     if key not in meshes and not m.m_Name.startswith('Combined Mesh'):
@@ -43,9 +55,18 @@ def walk(tid, path, acc):
             elif tn == 'MeshRenderer':
                 r = pp.read(); sb = getattr(r, 'm_StaticBatchInfo', None); e['enabled'] = bool(r.m_Enabled)
                 if sb is not None: e['static_batch'] = [sb.firstSubMesh, sb.subMeshCount]
+                mf = [x for x in g.m_Component if (x.component if hasattr(x, 'component') else x[1]).type.name == 'MeshFilter']
+                if sb is not None and sb.subMeshCount and mf:
+                    mm = (mf[0].component if hasattr(mf[0], 'component') else mf[0][1]).read().m_Mesh
+                    if mm.path_id and mm.read().m_Name.startswith('Combined Mesh'): e['world_mesh'] = batched(mm, sb.firstSubMesh, sb.subMeshCount)
+            elif tn == 'CapsuleCollider':
+                c = pp.read(); e.update(center=[c.m_Center.x, c.m_Center.y, c.m_Center.z], radius=c.m_Radius, height=c.m_Height, direction=c.m_Direction,
+                                        enabled=bool(c.m_Enabled), trigger=bool(c.m_IsTrigger))
+            elif tn == 'MonoBehaviour':
+                b = pp.read(); e['script'] = b.m_Script.read().m_ClassName if b.m_Script.path_id else None; e['enabled'] = bool(b.m_Enabled)
                 e['sbroot'] = getattr(getattr(r, 'm_StaticBatchRoot', None), 'path_id', None)
             elif tn == 'BoxCollider':
-                b = pp.read(); e['center'] = [b.m_Center.x, b.m_Center.y, b.m_Center.z]; e['size'] = [b.m_Size.x, b.m_Size.y, b.m_Size.z]; e['enabled'] = bool(b.m_Enabled)
+                b = pp.read(); e['center'] = [b.m_Center.x, b.m_Center.y, b.m_Center.z]; e['size'] = [b.m_Size.x, b.m_Size.y, b.m_Size.z]; e['enabled'] = bool(b.m_Enabled); e['trigger'] = bool(b.m_IsTrigger)
         except Exception as ex: e['err'] = str(ex)[:100]
         ent['comps'].append(e)
     acc.append(ent)

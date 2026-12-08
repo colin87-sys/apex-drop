@@ -25,6 +25,24 @@
 <body>
   <canvas id="game"></canvas>
   <div id="fps">-- fps</div>
+  <script>
+    // a map that fails to start leaves only the sky colour on screen: show what failed and offer the default map
+    (function () {
+      function fail(msg) {
+        if (window.__ready || document.getElementById('jj-fail')) return;
+        var d = document.createElement('div'); d.id = 'jj-fail';
+        d.style.cssText = 'position:fixed;inset:auto 16px 40% 16px;padding:14px;border-radius:10px;background:rgba(27,31,59,.85);font:14px/1.4 system-ui,sans-serif;text-align:center;z-index:9';
+        d.textContent = 'This map did not start: ' + String(msg).slice(0, 160);
+        var b = document.createElement('button'); b.textContent = 'Play Junkyard instead';
+        b.style.cssText = 'display:block;margin:12px auto 0;padding:10px 16px;font:600 15px system-ui,sans-serif;border:0;border-radius:8px';
+        b.onclick = function () { try { localStorage.setItem('junkyard-jam-map', 'junkyard'); } catch (e) {} location.reload(); };
+        d.appendChild(b); document.body.appendChild(d);
+      }
+      window.addEventListener('error', function (e) { fail(e.message || 'script error'); });
+      window.addEventListener('unhandledrejection', function (e) { fail((e.reason && e.reason.message) || e.reason || 'load error'); });
+      setTimeout(function () { if (!window.__ready) fail('still loading after 60 s'); }, 60000);
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
