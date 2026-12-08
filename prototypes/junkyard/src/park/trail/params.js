@@ -1,0 +1,29 @@
+// TRAIL (map-neutral): every size and spacing in one place (PARAMS.trail of a map overrides any of these; plan: "Trail markers plan: Three Lines"). Metres and degrees.
+// `on` is the one switch: ?trail=0 in the address (or JJ_TRAIL=0 in the environment of a tool or test) draws no trail at all.
+export const TRAIL_DEFAULTS = {
+  landingRun: 8,        // plain snow resumes this far after a kicker's landing point
+  bendDeg: 20, bendWindow: 40, // a bend: the heading changes this much within this many metres
+  lane: { width: 8, feather: 1.5, narrowOver: 20, minWidth: 4 },
+  paint: { width: 0.7, dash: 2, period: 4, lead: 6 },       // lead: no dash within this of a stretch's ends
+  lip: { bar: 0.5, over: 0.3 },                              // the take-off bar: thickness; how far it runs past the ramp's edges
+  landing: { width: 8, length: 8, line: 0.35 },              // the open landing box
+  banner: { line: 4.5, option: 3, out: 1.5, railFlag: 2.3 }, // heights and the distance outside a ramp's edge
+  gate: { straight: 40, bend: 20, afterLanding: 20, afterFor: 60, side: 7, offsets: [7, 9, 11] },
+  chevron: { n: 3, gap: 5, width: 2.4, bar: 0.35, skew: 25 },
+  board: { post: 1.5, nBend: 3, nSharp: 5, sharpDeg: 45, out: 8, gap: 8 },
+  fence: { start: 12, end: 8, length: 45, pole: 1.2, span: 4, boardEvery: 15, after: 8 },
+  ret: { rejoinMin: 25, rejoinMax: 40, banner: 3 },
+  fork: { before: 18, arrive: 6, maxWays: 3, groupWithin: 15, sign: 12, reachMin: 0.6, optMin: 2.5, optMax: 25 },
+  sight: { range: 60, cone: 60, eye: 1.6 },
+  census: { letGo: 6, steer: 0.3, leaveDist: 15, mergeWithin: 45 },
+};
+export const trailParams = (over = {}) => {
+  const o = {}; for (const k of Object.keys(TRAIL_DEFAULTS)) o[k] = TRAIL_DEFAULTS[k] && typeof TRAIL_DEFAULTS[k] === 'object' && !Array.isArray(TRAIL_DEFAULTS[k]) ? { ...TRAIL_DEFAULTS[k], ...(over[k] || {}) } : (over[k] ?? TRAIL_DEFAULTS[k]);
+  return o;
+};
+/** The switch: JJ_TRAIL=0 in the environment, or ?trail=0 in the address, turns the trail off. */
+export function trailOn() {
+  try { if (typeof process !== 'undefined' && process.env && process.env.JJ_TRAIL === '0') return false; } catch (e) { /* no process */ }
+  try { if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('trail') === '0') return false; } catch (e) { /* no location */ }
+  return true;
+}
