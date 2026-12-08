@@ -54,6 +54,15 @@ function makeNoise(seed) {
 }
 
 export function createBackdrop({ groundAt, rect, comp = COMP }) {
+  // comp.flipZ: the play area falls toward -pz (Three Lines' Peak Park), so the composition is built in a mirrored frame (pz -> -pz) and read back
+  if (comp.flipZ) {
+    const I = createBackdrop({ groundAt: (x, z) => groundAt(x, -z), rect: { x0: rect.x0, x1: rect.x1, z0: -rect.z1, z1: -rect.z0 }, comp: { ...comp, flipZ: false } });
+    const c = I.comp, mz = ([x, z]) => [x, -z];
+    const comp2 = { ...c, peaks: c.peaks.map((p) => ({ ...p, z: -p.z })), lifts: (c.lifts || []).map((l) => ({ ...l, a: mz(l.a), b: mz(l.b) })), town: { ...c.town, z: -c.town.z, lake: { ...c.town.lake, dz: -c.town.lake.dz } } };
+    return { heightAt: (x, z) => I.heightAt(x, -z), edgeAt: (x, z) => I.edgeAt(x, -z), macro: (x, z) => I.macro(x, -z), outside: (x, z) => I.outside(x, -z), comp: comp2, rect,
+      forestAt: (x, y, z, s, j, f) => I.forestAt(x, y, -z, s, j, f), region: (x, z) => I.region(x, -z), floorY: (z) => I.floorY(-z), axisX: (z) => I.axisX(-z),
+      townCentre: () => { const t = I.townCentre(); return [t[0], -t[1], t[2]]; }, nearLift: (x, z, w) => I.nearLift(x, -z, w), noise: I.noise };
+  }
   const noise = makeNoise(comp.seed);
   const cx = (rect.x0 + rect.x1) / 2, halfW = (rect.x1 - rect.x0) / 2;
   const ridged = (x, z, oct = 5) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < oct; i++) { const n = 1 - Math.abs(2 * noise(x * f, z * f) - 1); s += n * n * a; f *= 2.05; a *= 0.5; } return s; }; // 0..~1

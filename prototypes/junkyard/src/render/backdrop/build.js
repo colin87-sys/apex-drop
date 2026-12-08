@@ -19,12 +19,12 @@ export function tileRect() {
 }
 
 export function backdropEnabled() {
-  if (!LOOK || LOOK.v1 || !LOOK.haze) return false;
+  if (!LOOK || LOOK.v1 || !LOOK.haze || LOOK.ranges === false) return false; // ranges: false keeps a map on sky.js's rings (or another far layer)
   return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('backdrop') === '0');
 }
 
 export function buildBackdrop({ tier = 'medium' } = {}) {
-  const comp = { ...COMP, ...(LOOK.backdrop || {}) };
+  const comp = { ...COMP, ...(LOOK.backdrop || {}), ...(LOOK.comp || {}) }; // LOOK.comp: composition overrides (flipZ, valley, peaks)
   const B = createBackdrop({ groundAt, rect: tileRect(), comp });
   // the sun in park axes (pz = -world z): see shaderLib.sunDirection
   const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH;

@@ -79,7 +79,8 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
       const strata = Math.sin(py * 0.045 + hash(Math.floor(px / 400), Math.floor(pz / 400)) * 6.0);
       const outD = B.outside(px, pz), jf = hash(px * 0.37 + 1, pz * 0.37);
       // a crisp but not hard edge; the play terrain draws its own rock, so the shell's first 300 m only keep the steepest faces (no smudges at the seam)
-      const rockAmt = clamp(smooth(0.16, 0.25, slope + 0.05 * strata) + smooth(0.035, 0.1, convex) * smooth(0.07, 0.15, slope), 0, 1) * (0.35 + 0.65 * smooth(80, 400, outD));
+      const RS = B.comp.rockSlope || [0.16, 0.25]; // a map's composition may keep more of its faces snow (Three Lines: [0.24, 0.34])
+      const rockAmt = clamp(smooth(RS[0], RS[1], slope + 0.05 * strata) + smooth(0.035, 0.1, convex) * smooth(0.07, 0.15, slope), 0, 1) * (0.35 + 0.65 * smooth(80, 400, outD));
       const inShadow = ndl > 0 && shadowed(px, pz, py);
       const lit = inShadow ? 0 : smooth(0.0, 0.3, ndl);
       // snow: away tone to the lit tone along the sun, the cast shadow its own deeper tone

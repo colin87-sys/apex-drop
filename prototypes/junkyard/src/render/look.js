@@ -52,15 +52,43 @@ const GLACIER_LOOK = {
 // Three Lines (Maple Acres, Peak Park, Petrov): matched to the official Shredders screenshots (Steam store, 23 shots) and the BWLZ Maple Acres run.
 // The real snow in sun is near white (#EEEDF2 to #F8F7FA sampled), the shade a soft grey-lavender (#A4A8BC to #BFC2D0), not the Glacier's deep blue;
 // the sky a deep blue at the top going to a pale haze at the horizon; the firs a dark green; the sun higher and warm; corduroy barely there.
+// Three Lines (Peak Park first, Maple Acres, Petrov): built on the Glacier's look (visual pass 3), the best-matched map, and re-tuned against the real
+// Shredders Peak Park clip (78F5948C...mp4): the same near-white lit snow (#E8E5ED sampled) and clear blue sky (#537AB9 overhead to #7F9CD4 lower),
+// a higher sun ahead of a rider going down Peak Park (Peak runs toward -pz, so the azimuth is turned half round from the Glacier's), soft light-blue
+// shade, snow-loaded trees. The far ranges are the Glacier's generator mirrored (comp.flipZ) so its valley runs out past Peak Park's bottom.
 const THREELINES_LOOK = {
-  palette: {
-    snowSun: '#EEF1FA', snowAway: '#AEC0E4', snowShadow: '#7F98CF', track: '#DDE3F2',
-    skyTop: '#3F7AD6', skyMid: '#7AA7E4', skyHorizon: '#DFE8F6', haze: '#C8D8F0', sun: '#FFF3DC',
-    mountainRock: '#6B7088', firGreen: '#3D5C4E', cloudShade: '#C9D2EA',
+  ...GLACIER_LOOK,
+  // the clip's shade on Peak Park is a light lavender-blue (#B8BCD8 to #C9CBE0 sampled in the rider's shadow and on away faces), lighter than the Glacier's
+  palette: { ...GLACIER_LOOK.palette, track: '#E4E6F2', snowAway: '#C6CAE6', snowShadow: '#A2A8D2', skyTop: '#4A76C4', skyMid: '#86A2D6' },
+  zoneGrade: { snowShadow: '#A2A8D2', snowAway: '#C6CAE6', fog: 0.0006 },
+  // the clip's sky overhead is clean blue; its clouds are big white masses low around the peaks, not brush streaks
+  sky: { ...GLACIER_LOOK.sky, cirrus: 0.05, mass: 0.75 },
+  // the clip's sun is high (about 40 degrees) and the snow toward it stays bright: Peak's walls otherwise lay long lavender shadows over the park
+  snow: { ...GLACIER_LOOK.snow, against: 0.06 },
+  light: { SUN_ELEVATION: 42 * DEG, SUN_AZIMUTH: 168 * DEG, SUN_COLOUR: '#FFF2EC', FOG_DENSITY: 0.0009, GROOM_CONTRAST: 0.02 },
+  // Peak Park's ground is real 1 m park terrain (kicker walls, cut banks): the Glacier's rock edge (slope 0.30) greyed those; the clip shows them white
+  rock: { colour: '#858CA0', shade: '#666E82', slope: [0.5, 0.6] },
+  backdrop: { ...GLACIER_LOOK.backdrop, rock: '#3C4254' },
+  haze: { ...GLACIER_LOOK.haze, len: 4200 },
+  // the composition, in the mirrored frame (flipZ: +z here runs down Peak Park, past its bottom at about 1370): peaks pushed further out than the
+  // Glacier's so the sky keeps the top of a phone frame, lower shoulders, and more of each face held in snow (rockSlope)
+  comp: {
+    flipZ: true, rockSlope: [0.24, 0.34],
+    valley: { startZ: 1300, floorDrop: 320, dropOver: 2600, bendZ: 2200, bend: 0.0001 },
+    shoulder: { from: 900, to: 2200, rise: 170, riseNoise: 90 },
+    peaks: [
+      { name: 'North Tower', x: -5200, z: -1200, h: 980, r: 2100, sharp: 1.5 },
+      { name: 'Twin Horn', x: 4300, z: -600, h: 900, r: 1900, sharp: 1.5 },
+      { name: 'West Wall', x: -5600, z: 2400, h: 940, r: 2200, sharp: 1.7 },
+      { name: 'East Dent', x: 4700, z: 2600, h: 860, r: 1900, sharp: 1.5 },
+      { name: 'Grey Saddle', x: -4600, z: 5200, h: 800, r: 2000, sharp: 1.3 },
+      { name: 'Sun Point', x: 3800, z: 5600, h: 860, r: 1900, sharp: 1.6 },
+      { name: 'Hub Dome', x: -400, z: -4200, h: 760, r: 2200, sharp: 1.2 },
+      { name: 'Valley Horn', x: -900, z: 8600, h: 1150, r: 2400, sharp: 2.0 },
+    ],
+    town: { z: 4800, r: 430, dx: 0, lake: { dx: 330, dz: 120, r: 190 } },
+    lifts: [{ a: [1500, 1500], b: [2100, 600], n: 9 }],
   },
-  light: { SUN_ELEVATION: 34 * DEG, SUN_AZIMUTH: 40 * DEG, SUN_COLOUR: '#FFF1DC', FOG_DENSITY: 0.0011, GROOM_CONTRAST: 0.025 },
-  mountains: { peak: 1.5, base: 1.4, haze: 0.15, cols: 0.6 }, // Peak visual pass round 1: taller, more jagged ranges behind Peak Park
-  rock: { colour: '#7E879A', shade: '#5E677A', slope: [0.42, 0.5] }, // Peak visual pass round 1: the Steam shots' rock is a blue grey, showing only on near-vertical faces
 };
 const wantV1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'v1';
 const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, indy540: { ...REAL_LOOK_V1 }, frozenwood: { ...REAL_LOOK_V1 }, threelines: THREELINES_LOOK };
