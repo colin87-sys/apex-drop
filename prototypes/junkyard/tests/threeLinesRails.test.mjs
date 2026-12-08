@@ -56,9 +56,10 @@ test('R1: each rail is ridden end to end at the Shredders rail law', () => {
   }
 });
 
-test('R2: Maple Acres from the hub: the top-deck rail 138 from its entry, then the stair rail 134', () => {
+// (the video's order, VIDEO_CHECK.md V1 and V2: 138, then the stair rail 136 into 134. A pop at 138's end aims at 136: the autopilot's railPops)
+test('R2: Maple Acres from the hub: the top-deck rail 138 from its entry, then the stair rail 136 into 134', () => {
   const sp = L.SPAWNS.find((s) => s.line === 'maple');
-  const r = createRider({ spawn: sp }), ap = createAutopilot({ line: 'maple' });
+  const r = createRider({ spawn: sp }), ap = createAutopilot({ line: 'maple', railPops: true });
   const grinds = []; let t = 0, seen = 0;
   while (t < 14) {
     r.step(1 / 120, ap.input(r)); t += 1 / 120;
@@ -71,7 +72,8 @@ test('R2: Maple Acres from the hub: the top-deck rail 138 from its entry, then t
   assert.ok(grinds.length >= 2, JSON.stringify(grinds));
   assert.equal(grinds[0].rail, 'MAPLE-cat138');
   assert.ok(grinds[0].at < 0.5 && grinds[0].v >= 8 && grinds[0].v <= 9.5, JSON.stringify(grinds[0]));
-  assert.equal(grinds[1].rail, 'MAPLE-cat134');
+  assert.equal(grinds[1].rail, 'MAPLE-cat136');
+  assert.equal(grinds[2]?.rail, 'MAPLE-cat134');
 });
 
 // PLAN 7.4: the big volcano (186) is ridden on heading 290 as the real mesh; a rider arriving at 12 to 13 m/s gets 2 to 2.5 s of air (the video: about

@@ -28,6 +28,9 @@ const tmp = [0, 0];
 export const toMap = (x, y, z) => { worldToMap(x, z, tmp); return [tmp[0], y - Y0, tmp[1]]; };
 const hyp = Math.hypot;
 export const tri64 = (p) => instanceTriangles(p.mesh, p.matrix, new Float64Array(MESHES[p.mesh].nt * 9));
+// Maple Acres' stair rail 136 is the line, not an option: the video rides the top-deck rail 138, then down 136 into 134, 1.5 s apart (VIDEO_CHECK.md, V1
+// and V2; 136 ends 0.2 m above 134's start, one rail with a kink). As an option it was never hopped onto (PARAMS.hopOnLineOnly): 1 bot run in 48 rode it
+for (const r of RECORDS) if (r.id === 'MAPLE-cat136') { r.role = 'line'; r.order = 1.5; }
 export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step);
 
 /** Along the heading from c: how far the surface stands above the snow (s > 0 ahead, s < 0 behind), to its first gap. */
@@ -105,6 +108,10 @@ export function build(step = BUILT_STEP) {
     const chains = new Map();
     for (const p of r.parts) if (p.role === 'rail') { if (!chains.has(p.chain)) chains.set(p.chain, []); chains.get(p.chain).push(p); }
     for (const [ci, segs] of chains) RAILS.push(rail(r, ridden(r, segs.sort((a, b) => a.segment_index - b.segment_index)), ci));
+    // Maple Acres' 138 into 136 (the video's V1 to V2): a pop at 138's end aims at 136 (gapTo), 6 m on and 90 degrees round, and 136 takes the rider
+    // aimed at it up to 85 degrees off its direction (Shredders snaps a rail take-off up to 2 rad off: ctor_defaults, RailTakeoffPrediction MaxAngleDiff)
+    if (r.id === 'MAPLE-cat138') for (const q of RAILS) if (q.id.startsWith('MAPLE-cat138')) q.gapTo = 'MAPLE-cat136';
+    if (r.id === 'MAPLE-cat136') for (const q of RAILS) if (q.id.startsWith('MAPLE-cat136')) q.targetAngle = 85 * Math.PI / 180;
     if (r.takeoff && surface) KICKERS.push(kicker(r, surface));
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }

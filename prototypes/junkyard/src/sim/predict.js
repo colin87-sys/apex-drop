@@ -57,7 +57,8 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const a = railAt(q, n.s, _a);
     const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
     const c = (vx * a.tx + vz * a.tz) / (th * hs);
-    const cl = PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
+    // (a rail's own targetAngle: the wider window it is caught in when aimed at, as Three Lines' Maple 136 off 138's end, about 80 degrees round)
+    const cl = isT && q.rail?.targetAngle ? Math.cos(q.rail.targetAngle) : PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
     if (!dir) continue;
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;

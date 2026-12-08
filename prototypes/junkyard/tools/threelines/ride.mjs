@@ -196,7 +196,7 @@ export const mapleLine = (o) => lineRide('maple', o);
 /** Any line from the hub, the autopilot with no taps: features met in order, real seconds from the start. */
 export function lineRide(line, { maxT = 70, until = null } = {}) {
   const sp = L.SPAWNS.find((q) => q.line === line);
-  const r = createRider({ spawn: sp }), ap = createAutopilot({ line });
+  const r = createRider({ spawn: sp }), ap = createAutopilot({ line, railPops: true });
   // a line feature with no take-off or rail (stairs, a wallride: ROOFS) is met when the rider comes within 3 m of its built footprint
   const boxes = (L.ROOFS || []).filter((q) => String(q.id).startsWith(line.toUpperCase() + '-')).reduce((m, q) => {
     const id = String(q.id).split('.')[0], b = m[id] || (m[id] = [1e9, 1e9, -1e9, -1e9]);
