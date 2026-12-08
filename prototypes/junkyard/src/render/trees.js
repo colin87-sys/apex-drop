@@ -15,10 +15,9 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './props/builder.js';
 import { createJunkMaterial } from './junk.js';
-import { TREES, TALL_TREES, FOREST, EDGE_TREE_PLANTER } from '../park/layout.js';
-import { LOOK } from './look.js';
+import { TREES, TALL_TREES, FOREST } from '../park/layout.js';
 import { buildRocks } from './rocks.js';
-import { snowAt, groundAt } from '../park/terrain.js';
+import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
 import { CAST_LAYER } from './shadows.js';
 import { OBJECT_TREES } from './props/objects.js';
@@ -177,17 +176,10 @@ export function cardGeometry(w, h, y0, colour) {
   return pb.build().geo;
 }
 
-/** Glacier look PR 8: the render-only scenery trees outside the playable region (glacier/scenery.js); none on other maps, `?look=v1` or `?scenery=0`. */
-export function sceneryTrees() {
-  if (!EDGE_TREE_PLANTER || !LOOK?.haze || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('scenery') === '0')) return [];
-  return EDGE_TREE_PLANTER(groundAt, [...TREES, ...FOREST, ...OBJECT_TREES]);
-}
-
 export function buildTrees() {
   // the world objects' trees (the Lone Birch, the firs to pass and the fir gates) join the instancing
-  const edge = sceneryTrees(); // outside the play region, never solid
-  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch'), ...edge.filter((t) => t.kind === 'birch')];
-  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir'), ...edge.filter((t) => t.kind === 'fir')];
+  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
+  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
   const make = (geo, list, mat, name) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
