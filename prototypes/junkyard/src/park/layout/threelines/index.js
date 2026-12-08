@@ -44,7 +44,7 @@ export const PARAMS = {
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
   railNearest: true,
   railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1, aimed: true, aimReach: 3.0, aimAbove: 1.6, arrive: 40 * DEG, vyMin: 0.8, vyMax: 7, steerMin: 0.3, sideMin: 0.1, autoTurn: 15 * DEG },
-  kickRail: { reach: 30, past: 3, side: 1.0, angle: 25 * DEG, into: 1.0, up: 3.0, down: 4.0 },
+  kickRail: { reach: 30, past: 3, side: 1.0, angle: 25 * DEG, into: 1.0, up: 3.0, down: 7.0 },
   bin2d: 16,
 };
 

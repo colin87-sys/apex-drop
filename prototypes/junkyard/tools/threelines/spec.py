@@ -45,6 +45,7 @@ SELECT = {
         (14, 'go2129', 'line', 4), (14, 'go2126', 'line', 5), (14, 'go3712', 'line', 6), (14, 'go2881', 'neighbour', None), (14, 'go1721', 'neighbour', None),
         (14, 'go2111', 'neighbour', None), (14, 'go2089', 'neighbour', None), (14, 'go2117', 'neighbour', None), (14, 'go2161', 'neighbour', None), (14, 'go209', 'neighbour', None),
         (15, 'go1792', 'line', 7), (15, 'go2200', 'line', 8), (15, 'go625', 'neighbour', None), (15, 'go2203', 'optional', None), (15, 'go2090', 'line', 10), (15, 'go627', 'neighbour', None), (15, 'go397', 'neighbour', None), (15, 'go254', 'line', 12), (15, 'go1741', 'line', 13),
+        (16, 'go2147', 'neighbour', None), (16, 'go2184', 'neighbour', None), (16, 'go2177', 'neighbour', None), (16, 'go3112', 'neighbour', None),
         (16, 'go2169', 'line', 14), (16, 'go1151', 'line', 15), (16, 'go2121', 'line', 16), (16, 'go1611', 'line', 17), (16, 'go2118', 'line', 18), (16, 'go4192', 'line', 19),
         (17, 'go2179', 'optional', 20),
     ],
@@ -318,8 +319,14 @@ class Petrov:
         pack axis gives; centreline at mid width; lip at the profile's top; angle over the last 3 m). On 2077 and 2107 this lands within 0.4 m and
         1.6 degrees of the pack's own numbers."""
         R = lambda g: (lambda M: M / np.linalg.norm(M, axis=0))(np.array(self.scene[g][0]['wm'], float).reshape(4, 4)[:3, :3])
-        ax = R(go) @ (R(2077).T @ np.array([-0.3633, 0, 0.9317]))
-        a = np.array([ax[0], ax[2]]); a /= np.linalg.norm(a); n = np.array([-a[1], a[0]])
+        if self.pkf(go):
+            ax = R(go) @ (R(2077).T @ np.array([-0.3633, 0, 0.9317])); a = np.array([ax[0], ax[2]])
+        else:  # another kicker (ShortStraightKicker 3112): the riding axis is up its top's slope (a plane fitted to the top over a 0.25 m grid)
+            lo, hi = W[:, [0, 2]].min(0), W[:, [0, 2]].max(0)
+            G = [(x, z, meshio.top_at(W, F, x, z)) for x in np.arange(lo[0], hi[0], 0.25) for z in np.arange(lo[1], hi[1], 0.25)]
+            G = np.array([g for g in G if not np.isnan(g[2])])
+            a = np.linalg.lstsq(np.c_[G[:, 0], G[:, 1], np.ones(len(G))], G[:, 2], rcond=None)[0][:2]
+        a = a / np.linalg.norm(a); n = np.array([-a[1], a[0]])
         xz = W[:, [0, 2]]; pn, pa = xz @ n, xz @ a; cn = (pn.min() + pn.max()) / 2
         ss = np.arange(pa.min() - 0.1, pa.max() + 0.1, 0.05)
         h = np.array([meshio.top_at(W, F, *(a * s + n * cn)) for s in ss]); ok = ~np.isnan(h); ss, h = ss[ok], h[ok]
@@ -351,7 +358,7 @@ class Petrov:
                     parts.append(dict(role='roof', shape='mesh', mesh=O.mesh('pv:tube', *tube_mesh()), matrix=T.reshape(-1).tolist(), src_go=e['go']))
                 elif c['type'] == 'MeshCollider' and c.get('mesh') and not SKIP_VIS.search(c['mesh'][1]):
                     z = np.load(f'{self.X}/{c["mesh"][0]}.npz')
-                    parts.append(dict(role='roof', shape='mesh', mesh=O.mesh('pvs:' + c['mesh'][0], z['v'], z['f']), matrix=M.reshape(-1).tolist(), src_go=e['go']))
+                    parts.append(dict(role='ground' if re.search('Kicker', e['name']) else 'roof', shape='mesh', mesh=O.mesh('pvs:' + c['mesh'][0], z['v'], z['f']), matrix=M.reshape(-1).tolist(), src_go=e['go']))
                 elif c['type'] == 'MeshRenderer' and c.get('enabled') and not SKIP_VIS.search(e['name']) and not LOD_DUP.search(e['name']):
                     if c.get('world_mesh'):
                         z = np.load(f'{self.X}/{c["world_mesh"]}.npz')
@@ -364,7 +371,7 @@ class Petrov:
         for chi, ch in enumerate(chain_up(caps)):
             for si, (a, b, r) in enumerate(ch):
                 parts.append(dict(role='rail', shape='capsule', chain=chi, segment_index=si, capsule=dict(a=a.tolist(), b=b.tolist(), r=r)))
-        return 'rail' if caps else 'roof'
+        return 'rail' if caps else 'kicker' if any(p['role'] == 'ground' for p in parts) else 'roof'
 
     def record(self, go, O):
         f = self.line.get(go) or (dict(self.fur[go], kind=self.fur[go]['feature_kind'], wm=self.scene[go][0]['wm']) if go in self.fur else
@@ -391,6 +398,9 @@ class Petrov:
                 rec_t = self.derived_takeoff(go, meshio.apply(Mc, Vc), Fc)
         elif not baked and go in self.scene:
             kind = self.from_scene(go, parts, O)
+            if kind == 'kicker':
+                gp = [p for p in parts if p['role'] == 'ground'][0]; V, F = O.meshes[gp['mesh']]
+                rec_t = self.derived_takeoff(go, meshio.apply(np.array(gp['matrix'], float).reshape(4, 4), V.astype(float)), F)
         else:
             for g, (V, F) in baked.items():
                 if SKIP_VIS.search(g): continue

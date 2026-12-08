@@ -4,7 +4,8 @@
 //   P2 kicker take-off speeds within 2 m/s of the pack's simulation (PLAN 9.4); rail entry speeds are reported (the pack's simulation loses 2 to 3 m/s
 //      on each landing, our landing keeps the speed along the ground as Shredders does, PARAMS.landTangent)
 //   N1 each neighbour kicker (no pack take-off: its lip is read from its own COL), ridden straight up its axis at 8, 11 and 14 m/s with no input, lands
-//      clean with no respawn; at 8 and 11 m/s a landing on the snow is within 2 m of Shredders' flight from that lip (at 14 m/s, or on another feature, reported)
+//      clean with no respawn; at 8 and 11 m/s a landing on the snow is within 2 m of Shredders' flight from that lip (at 14 m/s, or on another feature, reported).
+//      The block-house kickers (PLAN 7.5: 2147, 2184, 2177, 3112) are ridden and reported only: where each lands is the question the plan asks
 import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.JJ_MAP = 'threelines';
@@ -15,18 +16,20 @@ const L = await import('../src/park/layout.js');
 const LINE = B.builtRecords().filter((r) => r.line === 'petrov' && r.role === 'line').sort((a, b) => a.order - b.order);
 const last = LINE[LINE.length - 1];
 const run = R.lineRide('petrov', { maxT: 120, until: last.id });
-const first = (id) => run.events.find((e) => e.id === id);
+// met: a take-off or a rail at the feature; a stairs or wallride with neither, when the rider comes within 3 m of its footprint ('pass'), which may
+// come up to 1 s before the kicker in front of it (Row B's kickers stand at the top of their stairs)
+const first = (id) => run.events.find((e) => e.id === id && e.type !== 'pass' || e.id && e.id.split('.')[0] === id && e.type === 'rail') || run.events.find((e) => e.id === id);
 const rows = LINE.map((r) => {
   const e = first(r.id), s = r.pack_sim || {};
   const ref = r.kind === 'kicker' ? s.takeoff_speed_m_s : s.speed_entry_m_s;
-  return { id: r.id, name: r.name, t: e?.t, tPack: s.t_entry_s, v: e?.vReal, vPack: ref };
+  return { id: r.id, name: r.name, t: e?.t, how: e?.type, tPack: s.t_entry_s, v: e?.vReal, vPack: ref };
 });
-console.log('Petrov from rest (real s, m/s):', JSON.stringify(rows.map((q) => [q.id, +(q.t ?? NaN).toFixed(2), q.tPack, +(q.v ?? NaN).toFixed(2), q.vPack])));
+console.log('Petrov from rest (real s, m/s):', JSON.stringify(rows.map((q) => [q.id, q.how, +(q.t ?? NaN).toFixed(2), q.tPack, +(q.v ?? NaN).toFixed(2), q.vPack])));
 
 test('P1: from the Petrov start, every built line feature in order, no respawn', () => {
   assert.ok(!run.events.some((e) => e.type === 'respawn'), JSON.stringify(run.events.filter((e) => e.type === 'respawn')));
   rows.forEach((q) => assert.ok(q.t !== undefined, `${q.id} not met`));
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].t > rows[i - 1].t, `${rows[i].id} before ${rows[i - 1].id}`);
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].t > rows[i - 1].t - (rows[i].how === 'pass' ? 1 : 0), `${rows[i].id} before ${rows[i - 1].id}`);
 });
 
 test('P2: kicker take-off speeds within 2 m/s of the pack simulation', () => {
@@ -34,17 +37,38 @@ test('P2: kicker take-off speeds within 2 m/s of the pack simulation', () => {
 });
 
 const NEIGHBOURS = B.builtRecords().filter((r) => r.line === 'petrov' && r.role !== 'line' && r.takeoff && /COL/.test(r.takeoff.source));
+const BLOCK_HOUSE = new Set(['PETROV-go2147', 'PETROV-go2184', 'PETROV-go2177', 'PETROV-go3112']);
 test('N1: neighbour kickers land clean; on the snow at 8 and 11 m/s within 2 m of Shredders\' flight', () => {
   assert.ok(NEIGHBOURS.length >= 3);
   for (const r of NEIGHBOURS) {
     const k = L.KICKERS.find((q) => q.id === r.id);
     for (const v of [8, 11, 14]) {
       const o = R.takeoffRide(r.id, v, { onAxis: true, before: Math.min(28, k.L + 8) });
+      if (BLOCK_HOUSE.has(r.id)) {
+        console.log(`N1 block house ${r.id} at ${v}: ` + (o.took?.wrong ? `the run up its axis from the snow meets ${o.took.wrong} first (it stands on a roof)` : o.land ? `lands ${o.dist.toFixed(1)} m on (${o.land.x.toFixed(1)}, ${o.land.z.toFixed(1)}) on ${o.land.surface}, ${o.land.grade}${o.rideAway?.respawn ? ', then respawns: ' + o.rideAway.respawn : ''}` : 'no take-off'));
+        continue;
+      }
       assert.ok(o.took && !o.took.wrong && o.land, `${r.id} at ${v}: ${JSON.stringify(o.took)}`);
       const snow = !o.land.surface || o.land.surface === 'snow';
       console.log(`N1 ${r.id} at ${v}: ${o.dist.toFixed(1)} m against ${o.ref.dist.toFixed(1)}, on ${o.land.surface}, ${o.land.grade}`);
       if (v < 14 && snow) assert.ok(Math.abs(o.dist - o.ref.dist) <= 2, `${r.id} at ${v}: ${o.dist.toFixed(2)} against ${o.ref.dist.toFixed(2)}`);
       assert.ok(!o.rideAway.respawn && o.land.grade !== 'BAIL', `${r.id} at ${v}: ${JSON.stringify(o.land)} ${JSON.stringify(o.rideAway)}`);
     }
+  }
+});
+
+// PLAN 7.1: Row B's kicker-into-rail combos. At the pack speed and plus and minus 1 and 2 m/s, three ways: no input, a tap pop on the lip, a charged pop.
+// Accept when the pops lock onto the stair rail in at least 9 of the 10 popped runs; the no-input result is reported (Shredders' own is unknown).
+const COMBOS = [['PETROV-go2169', 'PETROV-go1151'], ['PETROV-go2121', 'PETROV-go1611'], ['PETROV-go2118', 'PETROV-go4192']].filter(([k]) => L.KICKERS.some((q) => q.id === k));
+test('K1: kicker into rail, popped: 9 of 10 runs lock onto the rail', () => {
+  for (const [kid, rid] of COMBOS) {
+    const k = L.KICKERS.find((q) => q.id === kid), got = { none: [], tap: [], charged: [] };
+    for (const dv of [-2, -1, 0, 1, 2]) for (const how of Object.keys(got)) {
+      const o = R.takeoffRide(kid, k.vReal + dv, how === 'tap' ? { pop: true } : how === 'charged' ? { charge: true } : {});
+      got[how].push(!!o.grinds[0] && o.grinds[0].rail.split('.')[0] === rid);
+    }
+    const n = (a) => a.filter(Boolean).length;
+    console.log(`K1 ${kid} into ${rid}: no input ${n(got.none)}/5, tap ${n(got.tap)}/5, charged ${n(got.charged)}/5`);
+    assert.ok(n(got.tap) + n(got.charged) >= 9, `${kid}: ${JSON.stringify(got)}`);
   }
 });

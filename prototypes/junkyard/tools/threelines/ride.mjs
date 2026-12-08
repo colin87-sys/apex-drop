@@ -50,7 +50,7 @@ export function takeoffRide(id, vReal, opts = {}) {
   }
   return o;
 }
-function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop = false, after: afterT = 3, v0 = vReal, onAxis = false } = {}) {
+function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop = false, after: afterT = 3, v0 = vReal, onAxis = false, charge = false } = {}) {
   const k = L.KICKERS.find((q) => q.id === id);
   const gz = GOV_ZONES.find((g) => g.id === id);
   const keep = [k.v, gz.v];
@@ -73,6 +73,11 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
       prev = { x: r.x, y: r.y, z: r.z, speed: r.speedNow };
       // no steering in the air (the pack's flights have none): the autopilot steers on the ground only
       const inp = passive || onAxis ? { steer: 0 } : ap.input(r); if (r.mode === 'AIR') inp.steer = 0;
+      // charge: a charged pop (PLAN 7.1): the duck held from 10 m before the launch point, released 1.5 m before it
+      if (charge && r.mode === 'RIDE' && !popped) {
+        const d = Math.hypot(r.x - k.c[0], r.z - k.c[1]);
+        if (d <= 1.5) { inp.release = 'down'; popped = true; } else if (d < 10) inp.pressDir = 'down';
+      }
       r.step(DT, inp); t += DT;
       for (; seen < r.events.length; seen++) {
         const e = r.events[seen];
