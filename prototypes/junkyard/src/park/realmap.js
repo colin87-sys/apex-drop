@@ -29,6 +29,7 @@ const BLOB_FILES = {
   threelines: {
     'tl.heightfield': new URL('./layout/threelines/data/heightfield.b64.txt', import.meta.url), 'tl.diag': new URL('./layout/threelines/data/diag.b64.txt', import.meta.url),
     'tl.features': new URL('./layout/threelines/data/features.b64.txt', import.meta.url), 'tl.meshes': new URL('./layout/threelines/data/meshes.json', import.meta.url),
+    'tl.dress': new URL('./layout/threelines/data/dress.b64.txt', import.meta.url),
   },
 };
 await loadBlobs(BLOB_FILES[MAP_ID] || {});

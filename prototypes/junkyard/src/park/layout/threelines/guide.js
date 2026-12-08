@@ -8,7 +8,7 @@
 //  - EXIT_ARCHES: a banner arch over each line's run-in at the pad's rim, in the line's colour.
 //  - PAINT: a dashed lane line in each line's colour from the start to its first feature (layout PAINT_PATHS, drawn by render/props/mainline.js).
 //  - ROUTE_FLAGS: piste markers in the line's colour along the whole line, a pair every 30 m, 7 m left and right of the guide.
-//  - FOREST, ROCKS: fir stands and boulders that frame each line's corridor (render only, 18 m or more from every guide; they stand clear of every feature,
+//  - FOREST, ROCKS, MAPLES: fir stands (Maple Acres: its own autumn maples) and boulders that frame each line's corridor (render only, 18 m or more from every guide; they stand clear of every feature,
 //    every guide and the hub). Decoration, not Shredders data: the detail pass replaces what the scenes hold (Peak Park's Rock01 and Rock07, fences, flags).
 const DEG = Math.PI / 180;
 
@@ -115,7 +115,7 @@ export function makeGuidance(L) {
   }
 
   // ---- the corridor frame: fir stands from 18 to 64 m off every guide (denser near), boulders from 14 to 24 m; seeded ----
-  const FOREST = [], ROCKS = [];
+  const FOREST = [], ROCKS = [], MAPLES = [];
   const r = rng(0x3311);
   const tooClose = (list, px, pz, m) => { for (let i = Math.max(0, list.length - 400); i < list.length; i++) { const t = list[i]; if (Math.abs(t.px - px) < m && Math.hypot(t.px - px, t.pz - pz) < m) return true; } return false; };
   // clumps seeded along each line's flanks so the stands read as walls of forest beside the run, with gaps
@@ -133,8 +133,10 @@ export function makeGuidance(L) {
           if (guideDist(px, pz) < 18 || featDist(px, pz) < 10) continue;
           const sl = L.slopeAt(px, pz);
           if (!(sl < 42)) continue;
-          if (tooClose(FOREST, px, pz, 3.2)) continue;
-          FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.8 + r() * 0.9).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'TL-FRAME', solid: false, approx: true });
+          if (tooClose(k === 'maple' ? MAPLES : FOREST, px, pz, k === 'maple' ? 6 : 3.2)) continue;
+          // Maple Acres' stands are its own autumn maples (the game's Maple_17m, drawn from the dressing's templates: render/props/threelines.js)
+          if (k === 'maple') MAPLES.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: ['maple_red', 'maple_orange', 'maple_yellow'][Math.floor(r() * 3)], scale: +(0.55 + r() * 0.6).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3) });
+          else FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.8 + r() * 0.9).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'TL-FRAME', solid: false, approx: true });
         }
       }
       // a boulder now and then at the run's edge
@@ -154,5 +156,5 @@ export function makeGuidance(L) {
     if (!inBounds(px, pz) || guideDist(px, pz) < 22 || featDist(px, pz) < 10 || !(L.slopeAt(px, pz) < 42) || tooClose(FOREST, px, pz, 3.5)) continue;
     FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.9 + r() * 0.8).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'TL-HUB', solid: false, approx: true });
   }
-  return { HUB_SIGN, EXIT_ARCHES, PAINT, ROUTE_FLAGS, FOREST, ROCKS };
+  return { HUB_SIGN, EXIT_ARCHES, PAINT, ROUTE_FLAGS, FOREST, ROCKS, MAPLES };
 }

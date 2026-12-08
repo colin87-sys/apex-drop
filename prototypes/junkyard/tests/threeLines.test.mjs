@@ -96,3 +96,15 @@ test('T5: hub guidance: the sign reads left to right as the exits lie; every lin
   for (const f of G.ROUTE_FLAGS) assert.ok(!near(f.px, f.pz, 5), `flag at ${f.px},${f.pz}`);
   assert.ok(G.FOREST.length < 2500 && G.ROUTE_FLAGS.length > 40);
 });
+
+// the detail pass (tools/threelines/scene_dress.py, dress_pack.py): the real scene dressing decodes, every line has some, and none of it is a collider
+test('T6: the scene dressing: decoded, on all three lines, render only', async () => {
+  const D = await import('../src/park/layout/threelines/data/dress.js');
+  const d = D.dressData();
+  assert.equal(d.inst.length, D.DRESS_META.instances);
+  for (const k of ['peak', 'maple', 'petrov']) assert.ok(D.DRESS_META.lines[k].kept > 100, k);
+  for (const k of ['maple_red', 'maple_orange', 'maple_yellow']) assert.ok(D.DRESS_META.templates[k], k);
+  const C = await import('../src/park/colliders.js');
+  const all = C.COLLIDERS || C.default || [];
+  assert.ok(!JSON.stringify(all.map?.((c) => c.id) || []).includes('DRESS'));
+});

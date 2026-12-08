@@ -6,10 +6,12 @@ import { PropBuilder, lin } from './builder.js';
 import { ROOFS } from '../../park/layout.js';
 import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
 import { snowAt } from '../../park/terrain.js';
+import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
 
 const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
 const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
 const CELL = 160;
+const m2 = (hex) => ({ colour: lin(hex), rust: 0, chip: 0.05, cap: 0, ink: false });
 function geo(tri) {
   const n = tri.length, pos = new Float32Array(n);
   for (let i = 0; i < n; i += 3) { pos[i] = tri[i]; pos[i + 1] = tri[i + 1]; pos[i + 2] = -tri[i + 2]; }
@@ -53,6 +55,35 @@ export function buildThreeLinesProps() {
   };
   if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, (S.panels.length * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); }
   for (const a of G.EXIT_ARCHES) frame(a.c, a.heading, a.span / 2, 3.6, 5.0, a.hex);
+  // the real scene dressing (data/dress.js: trees, fences, buildings, lift, flags from the game's scenes), one mesh per instance in its material's colour
+  const D = dressData(), hex = (c) => '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  // guide.js's maples: the dressing's tree templates (bark and leaves) at each spot, turned and scaled (a Unity-frame 3x4, as the dressing's own)
+  // guide.js's maples: a low-poly maple (a trunk and three crown clumps, about 70 triangles) in the bark and leaf colours of the game's own Maple_17m
+  // of that colour (the dressing's templates); the real trees beside the line keep their real meshes
+  const clump = new THREE.IcosahedronGeometry(1, 0);
+  for (const t of G.MAPLES) {
+    const T = DRESS_META.templates[t.kind]; if (!T) continue;
+    const bark = hex(D.palette[T.parts[0][1]]), leaf = hex(D.palette[T.parts[T.parts.length - 1][1]]);
+    const H = 15 * t.scale, y = snowAt(t.px, t.pz), pb = pick(t.px, t.pz);
+    pb.rod(V(t.px, y - 0.3, t.pz), V(t.px, y + H * 0.55, t.pz), 0.18 * t.scale + 0.1, m2(bark), 5, 0.08);
+    for (const [ox, oy, oz, r] of [[0, 0.62, 0, 0.3], [0.17, 0.5, 0.1, 0.22], [-0.14, 0.52, -0.12, 0.23]]) {
+      const a = t.rot, X = t.px + (ox * Math.cos(a) - oz * Math.sin(a)) * H, Z = t.pz + (ox * Math.sin(a) + oz * Math.cos(a)) * H;
+      const g = clump.clone(); g.scale(r * H, r * H * 0.85, r * H); g.rotateY(a); g.translate(X, y + oy * H, -Z);
+      pb.add(g, m2(leaf));
+    }
+  }
+  for (const it of D.inst) {
+    const { v, f } = D.meshes[it.mesh], m = it.m, n = f.length, pos = new Float32Array(n * 3);
+    let cx = 0, cz = 0;
+    for (let i = 0; i < n; i++) {
+      const j = f[i] * 3, x = v[j], y = v[j + 1], z = v[j + 2];
+      const X = m[0] * x + m[1] * y + m[2] * z + m[3], Y = m[4] * x + m[5] * y + m[6] * z + m[7], Zm = m[8] * x + m[9] * y + m[10] * z + m[11];
+      pos[i * 3] = X; pos[i * 3 + 1] = Y; pos[i * 3 + 2] = -Zm; cx += X; cz += Zm;
+    }
+    // (Unity's clockwise front faces come out counter-clockwise with z flipped, as three.js wants: no re-winding)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+    pick(cx / n, cz / n).add(g, m2(hex(it.colour)));
+  }
   for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
   return { builders, extras: buildGuideFaces() };
 }

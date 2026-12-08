@@ -204,7 +204,7 @@ export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], ST
 export const RAILS = B.RAILS;
 // the route guidance (guide.js): the hub sign and arches, the painted lanes, the piste markers and the forest that frames each line
 const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
-export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [] };
+export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [] };
 // the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
 export const OBSTACLES = [];
 if (ACTIVE) {

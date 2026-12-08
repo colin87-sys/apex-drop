@@ -33,6 +33,18 @@ export function cams(L, set) {
     }
     return out;
   }
+  // the detail pass: the rider's view at the points of the source footage frames (maple-lower/video-check) and along Petrov and Peak Park
+  if (set === 'dress') {
+    for (const line of ['peak', 'maple', 'petrov']) {
+      const pts = L.LINES[line], S = [0]; for (let i = 1; i < pts.length; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const at = (d) => { const i = S.findIndex((v) => v >= d); return pts[i < 0 ? pts.length - 1 : i]; };
+      for (let d = 40; d < S[S.length - 1] - 40; d += 100) {
+        const e = at(d), l = at(d + 40), ye = groundAt(e[0], e[1]), yl = groundAt(l[0], l[1]);
+        add(`dress_${line}_${d}`, [e[0], ye + 3.5, e[1]], [l[0], yl + 1, l[1]], 65);
+      }
+    }
+    return out;
+  }
   // per feature: the point is the kicker's launch point or the rail's entry, the heading its riding direction; the ground under the camera from the map
   const ids = set.split(',');
   for (const id of ids) {
