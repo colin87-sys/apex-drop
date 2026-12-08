@@ -14,10 +14,22 @@ const R = await import('../tools/threelines/ride.mjs');
 const { createRider } = await import('../src/sim/rider.js');
 const { createAutopilot } = await import('../src/sim/autopilot.js');
 const { ADAPT } = await import('../src/park/layout/threelines/adapt.js');
+const { hfAt } = await import('../src/park/heightfield.js');
 
 // pack speeds into a rail (maple_lower_datapack/line.json speed_in_mps)
 const PACK_V = { 'MAPLE-cat138': 8.0, 'MAPLE-cat134': 9.41 };
 const rails = L.RAILS.filter((q) => q.line === 'maple');
+/** Plan metres at the end of a rail's chain whose top is under the snow + 0.05 m. */
+function buriedTail(id) {
+  const P = L.RAILS.find((o) => o.id === id).pts, rr = L.RAILS.find((o) => o.id === id).r;
+  let d = 0;
+  for (let i = P.length - 1; i > 0; i--) {
+    const a = P[i - 1], b = P[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let u = 1; u >= 0; u -= 0.05) { const x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u, y = a[2] + (b[2] - a[2]) * u; if (y + rr > hfAt(x, z) + 0.05) return d + l * (1 - u); }
+    d += l;
+  }
+  return d;
+}
 
 test('R1: each rail is ridden end to end at the Shredders rail law', () => {
   assert.ok(rails.length > 0);
@@ -29,7 +41,8 @@ test('R1: each rail is ridden end to end at the Shredders rail law', () => {
     assert.ok(g.atEntry < 3.5, `${q.id}: locked ${g.atEntry.toFixed(1)} m along`);
     for (const h of o.rails) {
       assert.equal(h.how, 'end', `${h.rail}: left by ${h.how}`);
-      assert.ok(h.toExit < 0.5, `${h.rail}: left ${h.toExit.toFixed(2)} m before its end`);
+      // (the end: its last point, or where the chain goes into the snow, top under the snow + 0.05 m, as C rail 149's last 1.2 m does)
+      assert.ok(h.toExit < 0.5 + buriedTail(h.rail), `${h.rail}: left ${h.toExit.toFixed(2)} m before its end`);
       assert.ok(Math.abs((h.vOut - h.vIn) - (h.ref - h.vIn)) <= 1, `${h.rail}: ${h.vIn.toFixed(2)} -> ${h.vOut.toFixed(2)}, Shredders ${h.ref.toFixed(2)}`);
     }
     if (q.id === 'MAPLE-cat136') assert.deepEqual(o.rails.map((h) => h.rail), ['MAPLE-cat136', 'MAPLE-cat134'], '136 hands over to 134');

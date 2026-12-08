@@ -30,7 +30,7 @@ SELECT = {
     'maple': [
         (8, 'cat138', 'line', 1), (8, 'cat136', 'optional', None), (8, 'cat134', 'line', 2), (8, 'cat84', 'neighbour', None), (8, 'cat81', 'neighbour', None), (8, 'cat82', 'neighbour', None),
         (8, 'cat83', 'neighbour', None), (8, 'cat41', 'neighbour', None), (8, 'cat42', 'neighbour', None), (8, 'cat108', 'neighbour', None), (8, 'cat65', 'neighbour', None),
-        (9, 'cat158', 'line', 3), (9, 'cat147', 'line', 4), (9, 'cat149', 'neighbour', None),
+        (9, 'cat123', 'line', 3), (9, 'cat147', 'line', 4), (9, 'cat158', 'neighbour', None), (9, 'cat149', 'neighbour', None), (9, 'cat58', 'neighbour', None), (9, 'cat33', 'neighbour', None),
         (10, 'cat186', 'line', 5), (10, 'cat18', 'neighbour', None),
         (11, 'cat155', 'line', 6), (11, 'cat22', 'neighbour', None), (11, 'cat88', 'neighbour', None), (11, 'cat49', 'line', 8), (11, 'cat156', 'optional', None),
         (12, 'cat161', 'neighbour', None), (12, 'cat164', 'neighbour', None), (12, 'cat167', 'neighbour', None), (12, 'cat0', 'neighbour', None),
@@ -207,6 +207,9 @@ class Maple:
             V, F = meshio.one_mesh(f'{self.r}/{m["file"]}')
             key = O.mesh('ma:' + os.path.basename(m['file'])[:-4], V, F)
             role = 'ground' if kind in ('kicker', 'shape') else 'roof'
+            # PLAN 7.6: a mesh with a MeshTerrainMolder is not a ride surface (Rail Platform 01 (158): its top lies 5.9 m under to 2.1 m over the
+            # terrain the rider rides); it is drawn only. (A parametric kicker's COL, from kicker_placements_R1, is not affected.)
+            if 'MeshTerrainMolder' in (q.get('components') or []) and q['kind'] != 'kicker_param': role = 'visual'
             parts.append(dict(role=role, shape='mesh', mesh=key, matrix=m['world_matrix']))
         if ci in self.r3:
             kind = 'rail'
@@ -217,6 +220,8 @@ class Maple:
         colfiles = {m['file'] for m in cols}
         for m in q['meshes']:
             if m['role'] != 'render' or not m.get('file') or m['file'] in colfiles or SKIP_VIS.search(m.get('name') or '') or not m.get('active', True): continue
+            # a deformed rail's undeformed spline template (the shared RailSectionTube mesh: 53 m long at 149's matrix); its baked Tube_Deformed copy is drawn
+            if re.search(r'RailSectionTube', m['file']): continue
             V, F = meshio.one_mesh(f'{self.r}/{m["file"]}')
             key = O.mesh('ma:' + os.path.basename(m['file'])[:-4], V, F)
             parts.append(dict(role='visual', shape='mesh', mesh=key, matrix=m['world_matrix']))
