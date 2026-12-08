@@ -302,8 +302,8 @@ export function build() {
     row(l, { as: l.kind, ref: l.id, approx: approxOf(l), notes: l.kind === 'lift_cable_spline' ? `cable polyline, ${l.polyline_map.length} vertices (drawn, not grindable)` : l.kind === 'lift_support' ? `solid tower from the impostor box ${l.size.height_m} x ${l.size.width_m} m (the shape is batched)` : 'transform exact; mesh size placeholder' });
   }
   LIFT.supports.sort((a, b) => a.pz - b.pz);
-  const FENCES = byCls.FENCE.map((f) => ({ id: f.id, posts: f.posts.map(([x, y, z]) => [...m2(x, z), y - Y0]), length: f.length_m, H: f.size.panel_height_m, panel: f.size.panel_length_m })); // panel 1.00 m high, 3.04 m long (R11)
-  for (const f of byCls.FENCE) row(f, { as: 'snow fence', ref: f.id, approx: false, notes: 'every post position exact; panel 1.00 x 3.04 m (R11)' });
+  const FENCES = GLACIER.OPEN_INTERIOR && GLACIER.PLAY_ASSIST ? [] : byCls.FENCE.map((f) => ({ id: f.id, posts: f.posts.map(([x, y, z]) => [...m2(x, z), y - Y0]), length: f.length_m, H: f.size.panel_height_m, panel: f.size.panel_length_m })); // panel 1.00 m high, 3.04 m long (R11)
+  for (const f of byCls.FENCE) row(f, { as: 'snow fence', ref: f.id, approx: false, notes: GLACIER.OPEN_INTERIOR && GLACIER.PLAY_ASSIST ? 'removed: an interior barrier (the play region fence is the perimeter)' : 'every post position exact; panel 1.00 x 3.04 m (R11)', ...(GLACIER.OPEN_INTERIOR && GLACIER.PLAY_ASSIST ? { status: 'not built' } : {}) });
   const TREE_LIST = byCls.TREE.map((t) => ({ id: t.id, px: t.map[0], pz: t.map[1], py: t.map[2], kind: 'fir', scale: PLACEHOLDER.TREE_SCALE, solid: true }));
   for (const t of byCls.TREE) row(t, { as: 'tree', ref: t.id, approx: true, notes: 'position exact; species and size are placeholders (9 m fir)' });
   const PROPS = byCls.PROP.filter((p) => !isObstacle(p) && !mainChain(p)).map((p) => ({ id: p.id, kind: p.kind, name: p.scene_name, px: p.map[0], pz: p.map[1], py: p.map[2], rot: p.rot_deg ?? 0 }));

@@ -15,6 +15,6 @@ import { execFileSync } from 'node:child_process';
 
 test('glacier golden: terrain, RAILS / KICKERS / COLLIDERS / MANIFEST hashes and the seed-1 fall ride are bit-identical to the pre-map-3 code', () => {
   const want = JSON.parse(fs.readFileSync(new URL('./fixtures/glacier-golden.json', import.meta.url), 'utf8'));
-  const out = execFileSync(process.execPath, [new URL('../tools/realmap/glacier-golden.mjs', import.meta.url).pathname], { env: { ...process.env, JJ_MAP: 'glacier' }, maxBuffer: 1 << 24 }).toString();
+  const out = execFileSync(process.execPath, [new URL('../tools/realmap/glacier-golden.mjs', import.meta.url).pathname], { env: { ...process.env, JJ_MAP: 'glacier', JJ_GLACIER_OPEN: '0', JJ_GLACIER_HARD: '0' } /* the faithful map: the interior snow fences and the soft edge (the perimeter-only change is on by default) */, maxBuffer: 1 << 24 }).toString();
   assert.deepEqual(JSON.parse(out), want);
 });

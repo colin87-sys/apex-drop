@@ -62,7 +62,7 @@ test('N1: the data is the tool run again; every hit clear of placed features, in
 });
 
 test('N2: JJ_GLACIER_NAT=0 and JJ_GLACIER_BC=0 give the earlier ride bit for bit (2,000 steps of line A, 3,600 steps of line V)', () => {
-  const run = (env, line) => JSON.parse(execFileSync(process.execPath, [new URL('../tools/glacier/ride-hash.mjs', import.meta.url).pathname, line], { env: { ...process.env, ...env }, maxBuffer: 1 << 24 }).toString());
+  const run = (env, line) => JSON.parse(execFileSync(process.execPath, [new URL('../tools/glacier/ride-hash.mjs', import.meta.url).pathname, line], { env: { JJ_GLACIER_OPEN: '0', JJ_GLACIER_HARD: '0', ...process.env, ...env }, maxBuffer: 1 << 24 }).toString()); // (the earlier ride had the interior fences and the soft edge)
   // recorded on the code before S4 (commit 5da2d3e): A 6feaaee1..., Vnat0 de8305e3..., Vbc0 451c5c74...; re-recorded on the merge into
   // the feel pass (claude/project-thread-7p3xxf), whose S1, L1 and S2 change every ride: with those switched off the merged tree
   // still gives the three hashes above bit for bit

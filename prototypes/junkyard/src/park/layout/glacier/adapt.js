@@ -42,6 +42,12 @@ export const GLACIER = {
   GOV: flag('JJ_GLACIER_GOV', true),
   /** S2c: the capture rule (play.js PLAY.capture: automatic reach 1.5 m, tap 2.5 m, never beyond 3.0 / 4.5 m). Off (JJ_GLACIER_CAPTURE=0): the D17 to D19 windows as before (A/B for the audit). */
   CAPTURE: flag('JJ_GLACIER_CAPTURE', true),
+  /** Open interior (thread: perimeter only): the 24 snow fences (FN01 to FN24, solid net colliders and posts) wind through the middle of the map and stop a rider crossing between lines.
+   *  On: they are not built (no collider, no drawing); only the play region's perimeter fence stands. Needs the play layer (the perimeter). Off (JJ_GLACIER_OPEN=0): the faithful fences. */
+  OPEN_INTERIOR: flag('JJ_GLACIER_OPEN', true),
+  /** The perimeter is solid: the play region's edge is a sliding wall like the faithful hard edges (the rider is turned along it, never stopped), so nothing leaves it, on the ground or in the air.
+   *  Off (JJ_GLACIER_HARD=0): the soft guide only (a rider steering out can leave, up to the faithful band). Needs the play layer. */
+  HARD_PERIMETER: flag('JJ_GLACIER_HARD', true),
   /** The snowmobile (S3): the tow button, the sim and the sled. Off (JJ_GLACIER_SLED=0): no `PARAMS.sled`, no button. */
   SLED: flag('JJ_GLACIER_SLED', true),
 };

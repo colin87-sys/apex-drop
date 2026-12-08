@@ -87,7 +87,7 @@ export const PLAY = {
   capture: !GLACIER.CAPTURE ? null : { auto: 1.5, tap: 2.5, never: 3.0, neverTap: 4.5, angle: 40 * DEG, angleTap: 55 * DEG, tie: 0.3, magnetMiss: 3.0, pipe: 0.5, transfer: { dist: 14, miss: 1.5, none: 1.0 } },
   /** The soft guide at the region's edge (rider.edgeAssist): the heading eases back inside from `range` m before the edge, to full steer at it, as at the hard edges. The fence
    *  (regionFences, drawn by render/props/glacier.js) stands on the same line. Nothing is solid and nothing is removed. */
-  region: { range: 18, REGION },
+  region: { range: 18, REGION, hard: GLACIER.HARD_PERIMETER },
   regionAt, // (the same edges, for the guide)
   fences: regionFences(4.5, 150).map((f) => ({ ...f, H: 1.5 })),
   /** S4 (backcountry flow): the natural hits of the real terrain (data/natural.real.js, tools/glacier/natural-hits.mjs) and the faster snow away from every placed feature. Null when JJ_GLACIER_BC=0.

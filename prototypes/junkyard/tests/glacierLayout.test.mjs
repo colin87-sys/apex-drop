@@ -21,7 +21,7 @@ test('G0: the glacier layout exports every name map 1 does, reports its id, and 
   assert.equal(L.MAP_ID, 'glacier');
   for (const k of Object.keys(J)) assert.ok(k in L, `missing export ${k}`);
   for (const k of ['HEIGHTFIELD', 'PROFILES', 'POLES', 'GATES', 'FENCES', 'LIFT', 'PROPS', 'MARKERS', 'STAMP_LINES', 'PARAMS']) assert.ok(L[k], `missing ${k}`);
-  assert.equal(L.POLES.length, 28); assert.equal(L.GATES.length, 14); assert.equal(L.FENCES.length, 24);
+  assert.equal(L.POLES.length, 28); assert.equal(L.GATES.length, 14); assert.equal(L.FENCES.length, G.GLACIER.OPEN_INTERIOR && G.GLACIER.PLAY_ASSIST ? 0 : 24); // (the interior snow fences are removed by default: perimeter only; JJ_GLACIER_OPEN=0 keeps the 24)
   assert.equal(L.TREES.length, 30); assert.equal(L.PROPS.length, 25); assert.equal(L.STAMP_LINES.length, 110);
   assert.equal(L.LIFT.supports.length, 8); assert.equal(L.LIFT.stations.length, 2); assert.equal(L.LIFT.cables.length, 4);
 });
@@ -59,7 +59,8 @@ test('D10: manifest rows per class and grade equal the spec\'s counts exactly; t
   // is not the collider mesh, (the 15 jointed rails were regraded for a lossy polyline until S2a built them from their capsules); each carries its reason in the manifest
   assert.deepEqual(regraded.map((r) => r.split(' ')[0]).sort(), ['LC1', 'LH2', 'LH3', 'LJ6', 'LP1', 'MH1', 'MP1', 'UP1', 'UP2']); // (S2a: the 15 jointed rails are EXACT again, built from their capsules' own ends)
   for (const r of G.MANIFEST.filter((x) => x.grade !== x.specGrade)) assert.ok(r.approx && r.reason.length > 40, `${r.id}: regraded without approx or a reason`);
-  assert.deepEqual(G.MANIFEST.filter((r) => r.status !== 'built').map((r) => r.id).sort(), ['O017', 'O032', 'O035', 'O036', 'O055', 'O056', 'XR1', 'XR2']);
+  const FN = G.GLACIER.OPEN_INTERIOR && G.GLACIER.PLAY_ASSIST ? Array.from({ length: 24 }, (_, i) => `FN${String(i + 1).padStart(2, '0')}`) : [];
+  assert.deepEqual(G.MANIFEST.filter((r) => r.status !== 'built').map((r) => r.id).sort(), [...FN, 'O017', 'O032', 'O035', 'O036', 'O055', 'O056', 'XR1', 'XR2'].sort());
   for (const id of ['O017', 'O035', 'O036']) assert.equal(G.MANIFEST.find((r) => r.id === id).status, 'marker'); // the 3 snowmobiles
   // 37 flags and 2 signs from their visual mesh, no collider
   assert.equal(L.SCENERY_MESHES.length, 39);
