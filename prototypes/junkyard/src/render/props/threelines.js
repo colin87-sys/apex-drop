@@ -7,6 +7,9 @@ import { ROOFS } from '../../park/layout.js';
 import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
 import { snowAt } from '../../park/terrain.js';
 import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
+import { PEAK_STAMPS } from '../../park/layout/threelines/data/peakStamps.js';
+import { toMap } from '../../park/layout/threelines/build.js';
+import { stroke } from './paint.js';
 
 const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
 const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
@@ -34,6 +37,13 @@ export function buildThreeLinesProps() {
   };
   for (const r of ROOFS) if (r.tri && !r.scenery) draw(Array.from(r.tri), COL.roof, { cap: 0.4, ink: true });
   for (const v of VISUALS) draw(Array.from(v.tri), COL.visual, { cap: 0.3, ink: true });
+  // Peak Park's painted stamps (tools/threelines/peak_stamps.py): the take-off paint on every Jump Takeoff, the landing lines and the shape stamps, along their
+  // connections as on the Glacier (render/props/glacier.js stamps(); the same colours: Shredders' paint colour is not in the pack)
+  const STAMP_COL = { takeoff: '#E0359E', landing: '#3E7BE0', shape: '#E8EEF7', park: '#E0359E' };
+  for (const st of PEAK_STAMPS) {
+    const pts = st.nodes.map((q) => { const m3 = toMap(q[0], q[1], q[2]); return [m3[0], m3[2]]; });
+    for (const [a, b] of st.conn) stroke(pick(pts[a][0], pts[a][1]), pts[a], pts[b], 0.2, STAMP_COL[st.kind], false);
+  }
   // the route guidance (layout/threelines/guide.js): the piste markers, the arches' and the sign's frames (the faces are textured, buildGuideFaces)
   const G = GUIDANCE, V = (x, y, z) => new THREE.Vector3(x, y, -z), steel = m('#3b4150', { cap: 0, ink: true });
   for (const f of G.ROUTE_FLAGS) {
