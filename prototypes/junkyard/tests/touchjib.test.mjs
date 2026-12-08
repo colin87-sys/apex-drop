@@ -262,8 +262,9 @@ row('snow-slide-down-keep', 20, (seed) => {
   return pressAt >= 0 && pressAt <= 150 && !slashes && held ? true : `press at ${pressAt} ms, slashes ${slashes}, held ${held}`;
 });
 
-row('snow-slide-down-turning-slashes', 20, (seed) => {
-  // steering hard (0.7) and then sliding down: still the SLASH
+row('snow-slide-down-turning-is-the-crouch', 20, (seed) => {
+  // steering hard (0.7) and then sliding down: the crouch (make duck and pop never miss, rule E: the steering thumb had turned into
+  // a 'hold' 200 ms after its side flick, which made this stroke the SLASH; with CROUCH.ANYWHERE a stroke down is the crouch)
   const { h, jit } = rig(seed, 'RIDE');
   const f = h.down(560, 200); h.run(14);
   h.stroke(f, 55, 0, 160, { profile: PROFILE.minjerk });
@@ -271,7 +272,7 @@ row('snow-slide-down-turning-slashes', 20, (seed) => {
   const from = h.frames.length;
   h.stroke(f, Math.cos(jit.deg('down') * Math.PI / 180) * 70, Math.sin(jit.deg('down') * Math.PI / 180) * 70, 140, { profile: PROFILE.flick, bow: jit.bow() });
   h.run(200);
-  return h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : `slash ${h.seen('slash', from).length}`;
+  return h.seen('slash', from).length === 0 && h.seen('pressKick', from).length === 1 ? true : `slash ${h.seen('slash', from).length}, press-kick ${h.seen('pressKick', from).length}`;
 });
 
 row('snow-fast-down-off-zone-is-slash', 20, (seed) => {

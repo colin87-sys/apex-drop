@@ -122,9 +122,13 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   const primary = () => { let best = null; for (const f of fingers.values()) if (!best || f.t0 < best.t0) best = f; return best; };
 
   /** The dwell-and-release state machine behind pressDir, for finger f at time t. */
-  function pressState(f, t) {
+  function pressState(f, t, downOnly = false) {
     const dy = f.y - f.ay;
-    if (f.holding) { f.pressDir = null; f.pdWant = null; return; }
+    if (f.holding) {
+      // rule E: a thumb that turned into a hold on the snow (a side flick, then still) and then strokes down wants the crouch: the hold ends
+      if (CROUCH.NO_RIDE_HOLD && mode && mode() === 'RIDE' && !inAir() && dy > GESTURE.PRESS_PX) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
+      else { f.pressDir = null; f.pdWant = null; return; }
+    }
     // the diagonal assist on a rail: a finger already a lean to the side presses at PRESS_DIAG_PX
     const diag = mode && mode() === 'GRIND' && Math.abs(f.x - f.ax) - GESTURE.DEAD_ZONE_PX >= JIB.LEAN_IN * GESTURE.STEER_PX;
     if (f.pressDir) {
@@ -143,7 +147,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       return;
     }
     const want = dy > (diag ? JIB.PRESS_DIAG_PX : GESTURE.PRESS_PX) ? 'down' : -dy > (diag ? JIB.PRESS_DIAG_PX : JIB.PRESS_UP_PX) ? 'up' : null;
-    if (!want) { f.pdWant = null; f.pdBlock = null; return; }
+    if (!want || (downOnly && want === 'up')) { f.pdWant = null; f.pdBlock = null; return; }
     // rule D: a thumb held up after a crouch ended (the stroke up that popped) is not the swipe-up brake for BRAKE_GRACE ms
     if (want === 'up' && CROUCH.STROKE_UP && t - f.crouchEnd < CROUCH.BRAKE_GRACE) { f.pdWant = null; return; }
     if (f.pdWant !== want) { f.pdWant = want; f.pdSince = t; }
@@ -176,10 +180,15 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   const steerOf = (f) => { const dx = f.x - f.ax, m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX); return m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0; };
   /** Air plan A1: a stroke down by the steering finger on plain snow, not steering hard, is a tail press. */
   // controls plan v3 (CHECK.ON): in the crouch zone a fast stroke down is the crouch at any steer; outside it, a SLASH
-  const downPress = (f, dir) => JIB.DOWN_FLICK_PRESS && dir === 'down' && !f.holding && !inAir() && mode && mode() === 'RIDE'
-    && f === primary() && (CROUCH.ANYWHERE || (CHECK.ON ? zoneNow() : Math.abs(steerOf(f)) <= JIB.SLASH_STEER));
+  const downPress = (f, dir) => JIB.DOWN_FLICK_PRESS && dir === 'down' && (!f.holding || CROUCH.NO_RIDE_HOLD) && !inAir() && mode && mode() === 'RIDE'
+    && (f === primary() || (CROUCH.ANY_THUMB && !crouchedOther(f))) && (CROUCH.ANYWHERE || (CHECK.ON ? zoneNow() : Math.abs(steerOf(f)) <= JIB.SLASH_STEER));
   // (coin, 7 Dec: with CROUCH.ANYWHERE a stroke down is the crouch everywhere, at once; a flick down that lifts straight
   // off is the SLASH, read by the rider from the quick release)
+
+  /** Rule E: another finger is crouched (pressDir 'down'): it owns the crouch. */
+  const crouchedOther = (f) => { for (const g of fingers.values()) if (g !== f && g.pressDir === 'down') return g; return null; };
+  /** Rule E: the finger whose crouch counts: the first to duck, any thumb. */
+  function crouchOwner() { let best = null; for (const g of fingers.values()) if (g.pressDir === 'down' && (!best || g.pressT0 < best.pressT0)) best = g; return best; }
 
   function update(t) {
     const f = primary();
@@ -191,7 +200,11 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     }
     if (Number.isFinite(t)) f.lastT = t;
     pressState(f, f.lastT);
-    R.pressDir = f.pressDir;
+    // rule E: any other finger can start the crouch too (a stroke down or a slow drag down; never the swipe-up brake), while
+    // no other finger owns one. The crouch is read from its owner; steering stays with the oldest finger
+    if (CROUCH.ANY_THUMB) for (const g of fingers.values()) if (g !== f && !g.holding && !crouchedOther(g)) pressState(g, t, true);
+    const owner = CROUCH.ANY_THUMB ? crouchOwner() : null;
+    R.pressDir = owner ? owner.pressDir : f.pressDir;
     R.ax = f.ax; R.ay = f.ay; // (controls plan v3: the thumb's anchor, where the rail pad sits)
     const dx = f.x - f.ax;
     const m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX);
@@ -204,7 +217,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       R.push = ok ? Math.max(0, Math.min(1, (-dy - GESTURE.PULL_FROM_PX) / GESTURE.PULL_SPAN_PX)) : 0; }
     // press: dragged down from the anchor and kept there
     // (with `mode`, the trick-depth press: pressDir 'down', so the dwell and the steering guard apply to it too)
-    R.press = mode ? f.pressDir === 'down' : f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
+    R.press = mode ? (owner || f).pressDir === 'down' : f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
     R.holding = [...fingers.values()].some((g) => g.holding);
     // the grab: where the holding finger sits relative to where the hold began
     R.grab = null; R.holdAt = null; R.grabCell = null; R.grabDir = null; R.grabPlace = null;
@@ -238,12 +251,15 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
     const airThrow = throwOn() && f.side === 'throw' && inAir();
     const dir = flickDirection(dx, dy, airThrow ? CONTROLS.DIAG_SECTOR_AIR : undefined);
+    // rule E: one crouch at a time: a second finger's stroke down while another is crouched is ignored (it is no slash)
+    if (CROUCH.ANY_THUMB && dir === 'down' && !inAir() && mode && mode() === 'RIDE' && crouchedOther(f)) { f.armed = false; f.samples = [[t, f.x, f.y]]; return; }
     if (downPress(f, dir)) {
       // air plan A1: the press starts now and the anchor stays where the stroke began, so keeping the finger low
       // holds it (a flick would reset the anchor and leave the finger dead)
       // (its own event, not a flick: nothing that reads flicks should see a press as one)
       emit({ type: 'press-kick', id: f.id, dir, dx, dy, t, press: f.pressDir || null, toPress: true });
       ilog.crouch(f.id, t);
+      if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); } // (rule E: a hold on the snow gives way to the crouch)
       if (f.pressDir !== 'down') { f.pressDir = 'down'; f.pressT0 = t; }
       f.pdWant = 'down'; f.pdSince = t;
       f.armed = false;
@@ -253,7 +269,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (!inAir() && mode && mode() === 'RIDE') {
       // (the missed-input log: a stroke down that did not become the crouch, and why)
       const downish = dy >= JIB.PRESS_RELEASE_PX && Math.abs(dx) < dy * 1.2;
-      if (dir === 'down' && f !== primary()) ilog.attempt(f.id, t, 'not-oldest-finger');
+      if (dir === 'down' && f !== primary() && !CROUCH.ANY_THUMB) ilog.attempt(f.id, t, 'not-oldest-finger');
       else if (dir === 'down' && f.holding) ilog.attempt(f.id, t, 'holding-finger');
       else if (downish && (dir === 'down-left' || dir === 'down-right')) ilog.attempt(f.id, t, 'diagonal');
     }
@@ -400,8 +416,18 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.pend = null; f.armed = false;
   }
 
+  let wasAir = false;
   R.tick = (t) => {
     const air = inAir();
+    // rule E: at touchdown a finger kept down from the air starts over: no hold, no wind, no stick, its anchor at the thumb
+    if (CROUCH.ANY_THUMB && wasAir && !air) {
+      for (const f of fingers.values()) {
+        if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
+        f.wind = null; f.sk = null; f.airAt = -1; f.flicked = false; f.pend = null;
+        f.ax = f.x; f.ay = f.y; f.pressDir = null; f.pdWant = null; f.pdBlock = null; f.samples = [[t, f.x, f.y]];
+      }
+    }
+    wasAir = air;
     for (const f of fingers.values()) {
       if (f.pend && t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
       if (air && !f.pend && throwOn() && f.side === 'hold') stickStep(f, t); // Throw and Hold C4: the press comes with time
@@ -430,7 +456,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (!f) return;
     if (x !== undefined) { f.x = x; f.y = y; f.moved = Math.max(f.moved, Math.hypot(x - f.sx, y - f.sy)); }
     if (f.pend) fire(f, t);
-    if (f === primary()) pressState(f, t);
+    if (f === primary() || CROUCH.ANY_THUMB) pressState(f, t);
     if (f.pressDir) emit({ type: 'release', id, dir: f.pressDir, ms: t - f.pressT0, t });
     ilog.lift('lift', t, id);
     // a quick still touch is a tap, even when the in-air hold had just begun (its grab never shows)
@@ -447,7 +473,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const f = fingers.get(id);
     if (!f) return;
     if (f.holding) emit({ type: 'hold-end', id });
-    ilog.lift('cancel', f.lastT, id);
+    if (CROUCH.CANCEL_LIFT && f.pressDir === 'down') { emit({ type: 'release', id, dir: 'down', ms: f.lastT - f.pressT0, t: f.lastT }); ilog.lift('lift', f.lastT, id); }
+    else ilog.lift('cancel', f.lastT, id);
     fingers.delete(id);
     sides.delete(id);
     update();

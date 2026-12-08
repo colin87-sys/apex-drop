@@ -61,6 +61,9 @@ export const CROUCH = {
   STROKE_UP: true, // D: a quick stroke up out of a crouch pops at once (no crossing the anchor, no 96 px), and the held thumb cannot brake for BRAKE_GRACE ms after
   STROKE_UP_PX: 24, // px of stroke up, inside GESTURE.FLICK_MS, that pops out of a crouch
   BRAKE_GRACE: 300, // ms after a crouch ends before a thumb held up may start the swipe-up brake
+  ANY_THUMB: true, // E: the crouch comes from whichever finger strokes down (one crouch at a time: the first owns it), and a finger kept down from the air is reset at touchdown
+  NO_RIDE_HOLD: true, // E: a finger on the snow never turns into a 'hold' (it blocked the next duck and made a stroke down the SLASH)
+  CANCEL_LIFT: true, // F: the system taking the touch (pointercancel, lost capture) off a crouched finger is the lift: it pops
   BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
   BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
