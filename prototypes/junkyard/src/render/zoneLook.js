@@ -6,6 +6,7 @@
 // identity cards keep the shifts small so that this does not show.
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
+import { LOOK as PROFILE } from './look.js';
 import { DEFAULT_GRADE } from '../park/layout/identity.js';
 import { ZONE_IDENTITY } from '../park/layout.js';
 import { zoneBlend } from '../park/zones.js';
@@ -20,6 +21,7 @@ export const LOOK = {
 };
 
 const C = (hex) => new THREE.Color(hex);
+const BASE = PROFILE?.zoneBase ? { s: C(PROFILE.zoneBase.snowShadow), a: C(PROFILE.zoneBase.snowAway), d0s: C(DEFAULT_GRADE.snowShadow), d0a: C(DEFAULT_GRADE.snowAway) } : null;
 const gradeOf = (z) => (z && z.grade) || DEFAULT_GRADE;
 
 /** The look to draw at (px, pz): the blend of the zone the point is in and its nearest neighbour. Pure. */
@@ -31,6 +33,7 @@ export function lookAt(px, pz, out = { shadow: new THREE.Color(), away: new THRE
   const ga = gradeOf(a), gb = gradeOf(b || a);
   out.shadow.set(ga.snowShadow).lerp(C(gb.snowShadow), k);
   out.away.set(ga.snowAway).lerp(C(gb.snowAway), k);
+  if (BASE) { out.shadow.sub(BASE.d0s).add(BASE.s); out.away.sub(BASE.d0a).add(BASE.a); } // a look profile's base (look.js zoneBase): the zone's tint kept as an offset
   out.fog = ga.fog + (gb.fog - ga.fog) * k;
   out.flurry = (ga.flurry || 0) + ((gb.flurry || 0) - (ga.flurry || 0)) * k;
   out.zone = a || null;
