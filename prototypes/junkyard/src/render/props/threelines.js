@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { ROOFS } from '../../park/layout.js';
-import { VISUALS } from '../../park/layout/threelines/index.js';
+import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
+import { snowAt } from '../../park/terrain.js';
 
 const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
 const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
@@ -29,6 +30,83 @@ export function buildThreeLinesProps() {
   };
   for (const r of ROOFS) if (r.tri) draw(Array.from(r.tri), COL.roof, { cap: 0.4, ink: true });
   for (const v of VISUALS) draw(Array.from(v.tri), COL.visual, { cap: 0.3, ink: true });
+  // the route guidance (layout/threelines/guide.js): the piste markers, the arches' and the sign's frames (the faces are textured, buildGuideFaces)
+  const G = GUIDANCE, V = (x, y, z) => new THREE.Vector3(x, y, -z), steel = m('#3b4150', { cap: 0, ink: true });
+  for (const f of G.ROUTE_FLAGS) {
+    const y = snowAt(f.px, f.pz), pb = pick(f.px, f.pz);
+    pb.rod(V(f.px, y - 0.3, f.pz), V(f.px, y + 2.3, f.pz), 0.045, m(f.hex, { ink: false }), 5);
+    pb.rod(V(f.px, y + 1.6, f.pz), V(f.px, y + 2.3, f.pz), 0.06, m('#1b1f3b', { ink: false }), 5);
+    const g = new THREE.BufferGeometry().setFromPoints([V(0, 2.25, 0), V(0.9, 2.0, 0), V(0, 1.7, 0)]);
+    g.translate(f.px, y, -f.pz); g.computeVertexNormals();
+    pb.add(g, m(f.hex, { ink: false, sway: 0.7 }));
+    const g2 = g.clone(); g2.index = null; const a = g2.getAttribute('position'); [a.array[3], a.array[6]] = [a.array[6], a.array[3]]; [a.array[4], a.array[7]] = [a.array[7], a.array[4]]; [a.array[5], a.array[8]] = [a.array[8], a.array[5]]; g2.computeVertexNormals();
+    pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
+  }
+  const frame = (c, heading, half, y0, y1, hex) => {
+    const rx = Math.cos(heading), rz = -Math.sin(heading), y = snowAt(c[0], c[1]), pb = pick(c[0], c[1]);
+    for (const s of [-1, 1]) {
+      const px = c[0] + rx * half * s, pz = c[1] + rz * half * s, gy = snowAt(px, pz);
+      pb.rod(V(px, gy - 0.5, pz), V(px, y + y1 + 0.3, pz), 0.12, steel, 8);
+      pb.rod(V(px, gy - 0.05, pz), V(px, gy + 0.9, pz), 0.16, m(hex, { cap: 0 }), 8);
+    }
+    pb.rod(V(c[0] - rx * half, y + y1 + 0.15, c[1] - rz * half), V(c[0] + rx * half, y + y1 + 0.15, c[1] + rz * half), 0.08, steel, 6);
+  };
+  if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, (S.panels.length * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); }
+  for (const a of G.EXIT_ARCHES) frame(a.c, a.heading, a.span / 2, 3.6, 5.0, a.hex);
   for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
-  return { builders };
+  return { builders, extras: buildGuideFaces() };
+}
+
+// ---- the sign faces: a canvas per panel (the line's colour, its name, its kind and an arrow on the line's bearing), drawn both sides ----
+function face(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'); draw(ctx, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function arrow(ctx, cx, cy, s, ang, ink) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.fillStyle = ink;
+  ctx.beginPath(); ctx.moveTo(-0.16 * s, 0.5 * s); ctx.lineTo(0.16 * s, 0.5 * s); ctx.lineTo(0.16 * s, -0.05 * s); ctx.lineTo(0.42 * s, -0.05 * s); ctx.lineTo(0, -0.55 * s); ctx.lineTo(-0.42 * s, -0.05 * s); ctx.lineTo(-0.16 * s, -0.05 * s); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function fitText(ctx, text, x, y, maxW, size, weight = 900) {
+  let sz = size; ctx.font = `${weight} ${sz}px "JJ Spray", Impact, system-ui, sans-serif`;
+  const w = ctx.measureText(text).width; if (w > maxW) { sz *= maxW / w; ctx.font = `${weight} ${sz}px "JJ Spray", Impact, system-ui, sans-serif`; }
+  ctx.fillText(text, x, y);
+}
+function buildGuideFaces() {
+  const G = GUIDANCE, out = [], ink = '#1b1f3b';
+  const plane = (tex, w, h, c, y, heading, along = 0) => {
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false, fog: true });
+    const g = new THREE.PlaneGeometry(w, h), mesh = new THREE.Mesh(g, mat);
+    const rx = Math.cos(heading), rz = -Math.sin(heading);
+    mesh.position.set(c[0] + rx * along, y, -(c[1] + rz * along));
+    mesh.rotation.y = -heading; // (the plane's front, +z, faces the rider coming along the heading; its +x is the rider's right)
+    mesh.name = 'tl:guide-face'; mesh.userData.far = true;
+    out.push(mesh);
+  };
+  if (G.HUB_SIGN) {
+    const S = G.HUB_SIGN, n = S.panels.length, y = snowAt(S.c[0], S.c[1]);
+    S.panels.forEach((p, i) => {
+      const tex = face(512, 320, (ctx, w, h) => {
+        ctx.fillStyle = p.hex; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = ink; ctx.lineWidth = 14; ctx.strokeRect(7, 7, w - 14, h - 14);
+        ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        fitText(ctx, p.name, w / 2, h * 0.24, w * 0.86, 96);
+        fitText(ctx, p.kind, w / 2, h * 0.47, w * 0.7, 48, 700);
+        arrow(ctx, w / 2, h * 0.76, 110, p.arrow, ink);
+      });
+      plane(tex, S.w - 0.1, (S.w - 0.1) * 320 / 512, S.c, y + (S.y0 + S.y1) / 2, S.heading, (i - (n - 1) / 2) * S.w);
+    });
+  }
+  for (const a of G.EXIT_ARCHES) {
+    const tex = face(1024, 160, (ctx, w, h) => {
+      ctx.fillStyle = a.hex; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = ink; ctx.fillRect(0, 0, w, 12); ctx.fillRect(0, h - 12, w, 12);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      fitText(ctx, `${a.name}  \u00b7  ${a.kind}`, w / 2, h / 2 + 4, w * 0.9, 104);
+    });
+    plane(tex, a.span - 0.4, (a.span - 0.4) * 160 / 1024 * 1.3, a.c, snowAt(a.c[0], a.c[1]) + 4.3, a.heading);
+  }
+  return out;
 }

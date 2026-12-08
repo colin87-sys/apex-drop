@@ -9,6 +9,7 @@ import { makeRespawns } from '../real/respawns.js';
 import { ADAPT, LIMIT_KEYS, ourSpeed, GRAVITY } from './adapt.js';
 import { LINES as GUIDES, SPAWNS as SPEC_SPAWNS, LIFT_GATES as SPEC_GATES, PAD_R, BOUNDS, BLOCKS } from './data/features.real.js';
 import { PLAY } from './play.js';
+import { makeGuidance, HUB_SPAWN } from './guide.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 
 const ACTIVE = CHOSEN === 'threelines';
@@ -59,13 +60,14 @@ export const PROFILES = [];
 export const MESH_SURFACES = B.MESH_SURFACES;
 export const PATCH_SURFACES = [];
 export const ROOFS = B.ROOFS, SOLIDS3D = B.SOLIDS3D, SOFTS = B.SOFTS;
-export const RAIL_LEGS = [], RAIL_BODIES = [], OBSTACLES = [];
+export const RAIL_LEGS = [], RAIL_BODIES = [];
 export const COPING = B.COPING;
 export const kickerSpan = (k) => ({ z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after });
 
 export const GARDEN = { DZ: 0, DY: -200, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
 const HUB = SPEC_SPAWNS[0];
-const START = { px: HUB.x, pz: HUB.z, heading: HUB.heading_deg * DEG };
+// the hub start (guide.js): on the pad's west side facing east, the three exits fanned out ahead (Maple Acres left, Petrov ahead, Peak Park right)
+const START = { px: HUB_SPAWN.x, pz: HUB_SPAWN.z, heading: HUB_SPAWN.heading };
 export const PARK = { PZ_MIN: BOUNDS[1], PZ_MAX: BOUNDS[3], SPAWN: START, GARDEN_SPAWN: START, LENGTH: BOUNDS[3] - BOUNDS[1], DROP: 330 };
 const FLAT = [[-1000, 0], [4000, 0]];
 export const MAIN_KNOTS = FLAT, RIDGE_KNOTS = [], TROUGH_KNOTS = [];
@@ -200,14 +202,27 @@ export const ZONE_IDENTITY = ZI;
 export const KICKERS = B.KICKERS;
 export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], STAIRS = [], BONKS = [], GAPS = [];
 export const RAILS = B.RAILS;
-export const TAG_SPOTS = [], GRAFFITI = [], LINE_TAGS = [], SCENERY_BOXES = [], SCENERY_CABLES = [], PAINT_LINES = [], PAINT_PATHS = [], STAIR_PROPS = [];
+// the route guidance (guide.js): the hub sign and arches, the painted lanes, the piste markers and the forest that frames each line
+const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
+export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [] };
+// the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
+export const OBSTACLES = [];
+if (ACTIVE) {
+  const post = (id, name, x, z) => { const y = hfAt(x, z); OBSTACLES.push({ id, name, x0: x - 0.12, x1: x + 0.12, z0: z - 0.12, z1: z + 0.12, y0: y - 0.5, y1: y + 5.4 }); };
+  const S0 = GUIDANCE.HUB_SIGN, n = S0.panels.length, half = (n * S0.w) / 2 + 0.3, rx = Math.cos(S0.heading), rz = -Math.sin(S0.heading); // (rx, rz): to the rider's right
+  for (const s of [-1, 1]) post(`TL-SIGN-${s}`, 'Hub sign post', S0.c[0] + rx * half * s, S0.c[1] + rz * half * s);
+  for (const a of GUIDANCE.EXIT_ARCHES) { const ax = Math.cos(a.heading), az = -Math.sin(a.heading); for (const s of [-1, 1]) post(`TL-ARCH-${a.line}-${s}`, `${a.name} arch post`, a.c[0] + ax * a.span / 2 * s, a.c[1] + az * a.span / 2 * s); }
+}
+export const TAG_SPOTS = [], GRAFFITI = [], LINE_TAGS = [], SCENERY_BOXES = [], SCENERY_CABLES = [], PAINT_LINES = [], STAIR_PROPS = [];
+export const PAINT_PATHS = GUIDANCE.PAINT;
 export const GARDEN_DECK = null, GARDEN_LAP_GATE = {}, TOW_RELEASE_AIM = [0, 0], TOWS = [], HOOP = null;
 export const PIPE = { id: 'GP', px0: 0, px1: 0, pz0: 0, pz1: 0 };
 export const SCENERY = { containerWalls: [], carWalls: [], gateContainers: [], towerCranes: [], floodlights: [] };
 export const OBJECTS = [], SPOT_IDS = [];
 export const LANE_WINDOW = [-1e9, 1e9];
 export const SPLIT_SIGNS = [];
-export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCKS = [], ROCK_BANDS = [], FOREST = [], TALL_TREES = [], TREES = [];
+export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCK_BANDS = [], TALL_TREES = [], TREES = [];
+export const FOREST = GUIDANCE.FOREST, ROCKS = GUIDANCE.ROCKS;
 export const POLES = [], GATES = [], FENCES = [], SCENERY_MESHES = [];
 export const LIFT = null;
 export const PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES, FLAGS = B.FLAGS, DECALS = B.DECALS;
@@ -219,7 +234,7 @@ export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height
 // speed, 9.3 m/s real, sent the rider off 2077 at 10.4 against the pack's 5.6). Peak Park and Maple Acres keep the engine's spawn speed
 const START_SPEED = { petrov: 0 };
 const sp = (s) => ({ label: s.label, line: s.line, x: s.x, z: s.z, heading: +rotOf(s.heading_deg).toFixed(4) * DEG, y: hfAt(s.x, s.z), ...(s.line in START_SPEED && s.label !== 'Hub' ? { speed: START_SPEED[s.line] } : {}) });
-export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp) : [];
+export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp).map((s) => (s.label === 'Hub' ? { ...s, x: START.px, z: START.pz, heading: START.heading, y: hfAt(START.px, START.pz) } : s)) : [];
 export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
 export const LIFT_LINES = [];
 export const TREE_ROWS = new Float64Array(0);

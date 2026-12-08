@@ -37,7 +37,10 @@ test('T3: the hub and three line starts; one lift gate per line, each back to th
   assert.deepEqual(L.SPAWNS.map((s) => s.label), ['Hub', 'Peak Park', 'Maple Acres', 'Petrov']);
   for (const s of L.SPAWNS.slice(1)) assert.ok(Math.abs(Math.hypot(s.x, s.z) - 12) < 1, s.label);
   assert.equal(L.LIFT_GATES.length, 3);
-  for (const g of L.LIFT_GATES) assert.deepEqual([g.to.x, g.to.z], [0, 0]);
+  // the hub start (guide.js): on the pad, its west side, facing east with the three exits fanned out ahead; every lift arrives there
+  const hub = L.SPAWNS[0];
+  assert.ok(Math.hypot(hub.x, hub.z) < 11 && Math.abs(hub.y) < 1e-9, JSON.stringify(hub));
+  for (const g of L.LIFT_GATES) assert.deepEqual([g.to.x, g.to.z, g.to.heading], [hub.x, hub.z, hub.heading]);
   assert.equal(TL.BUILT_STEP >= 1, true);
 });
 
@@ -65,4 +68,31 @@ test('T4: from the hub every line start is reached (autopilot); with no input th
   for (let t = 0; t < 12; t += DT) { rn.step(DT, { steer: 0 }); const d = Math.hypot(rn.x - e[0], rn.z - e[1]); if (d < m.off) m = { t, off: d, vReal: rn.speedNow / TL.ADAPT.SPEED_FACTOR }; }
   assert.ok(m.off < 5, `maple no input ${JSON.stringify(m)}`);
   console.log('speed at the line starts (real m/s):', JSON.stringify(got), 'Maple no input', m.vReal.toFixed(1));
+});
+
+// the route guidance (guide.js, the owner's ask: a clear left, centre and right at the hub, as Junkyard's top split): the sign's panels run left to right in
+// the order the exits lie, each arrow within 90 degrees of straight ahead; from the hub start every line's start is reached by the autopilot; no marker,
+// tree or rock stands on a guide or a feature
+test('T5: hub guidance: the sign reads left to right as the exits lie; every line start is reached from the hub start; nothing stands on the lines', async () => {
+  const T = await import('../src/park/layout/threelines/index.js');
+  const G = T.GUIDANCE;
+  assert.deepEqual(G.HUB_SIGN.panels.map((p) => p.line), ['maple', 'petrov', 'peak']);
+  for (const p of G.HUB_SIGN.panels) assert.ok(Math.abs(p.arrow) < 90 * Math.PI / 180, p.line);
+  const hub = L.SPAWNS[0];
+  for (const line of ['peak', 'maple', 'petrov']) {
+    const pts = L.LINES[line], S = arcOf(pts);
+    const r = createRider({ spawn: { x: hub.x, z: hub.z, y: hub.y, heading: hub.heading } }), ap = createAutopilot({ line });
+    let ok = null;
+    for (let t = 0; t < 40 && !ok; t += DT) {
+      r.step(DT, ap.input(r));
+      let bi = 0, bd = 1e9; for (let i = 0; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - r.x, pts[i][1] - r.z); if (d < bd) { bd = d; bi = i; } }
+      if (S[bi] >= START_S[line]) ok = { t, off: bd };
+    }
+    assert.ok(ok && ok.off < 4, `${line} from the hub start ${JSON.stringify(ok)}`);
+  }
+  const near = (px, pz, m) => ['peak', 'maple', 'petrov'].some((k) => L.LINES[k].some((p) => Math.hypot(p[0] - px, p[1] - pz) < m));
+  for (const t of G.FOREST) assert.ok(!near(t.px, t.pz, 16), `tree at ${t.px},${t.pz}`);
+  for (const t of G.ROCKS) assert.ok(!near(t.px, t.pz, 10), `rock at ${t.px},${t.pz}`);
+  for (const f of G.ROUTE_FLAGS) assert.ok(!near(f.px, f.pz, 5), `flag at ${f.px},${f.pz}`);
+  assert.ok(G.FOREST.length < 2500 && G.ROUTE_FLAGS.length > 40);
 });
