@@ -28,8 +28,12 @@ export const PARAMS = {
   airDrag: 0.01914,
   // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
   govLipTarget: true,
+  govPushOnly: true,
   // the passive rider passing a neighbour rail (Peak Park's garden rails beside Jump Takeoff 03 (5)) is not hopped onto it: only the line's rails are
   hopOnLineOnly: true,
+  // Shredders' landing: the speed along the ground is kept (normal lost, friction mu x the normal impulse); the engine kept only the horizontal or the
+  // take-off speed, so every steep Peak Park landing cost 4 to 8 m/s
+  landTangent: { mu: 0.012 },
   // Shredders' ground law (PLAN 6.2; physics/FRICTION_DRAG_RECOVERED.md): a = g sin - mu g cos - k v^2, mu 0.012 (x up to 5 on a hard edge), k 0.004786 per
   // metre, in our gravity (speeds x 1.225, so terminal speeds are the pack's: 12.5 m/s real on 5 degrees, 18.4 on 10, 22.7 on 15). The engine's model
   // tops out near 13 m/s on 10 degrees, so the Peak Park line ran 5 to 10 m/s under the pack between jumps. floor: only a push from a near stop (a flat
@@ -77,7 +81,26 @@ export const PAD_RIM = 2;
 export const SURFACES = [];
 
 // ---- the three guide lines (map coordinates), each from the hub centre over its rim to its lift gate ----
-export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, v.pts.map((p) => [p[0], p[1]])])) : {};
+// The guide lines are the packs' ridden paths. Through each built LINE kicker the guide runs on the kicker's own axis, from 8 m before its foot to 10 m past
+// the launch point: the ghost rode the kicker, while a path that crosses a wide kicker at an angle (Peak Park's Jump Takeoff 02 Small (2), 14 degrees off
+// its axis) sends a rider who follows it a metre or two off into the kicker's side wall
+function onKickers(name, pts) {
+  const ks = B.KICKERS.filter((k) => k.line === name && k.role === 'line');
+  if (!ks.length) return pts;
+  let out = pts;
+  for (const k of ks) {
+    const r = k.rot * Math.PI / 180, sx = Math.sin(r), sz = Math.cos(r), a = -(k.L + 8), b = 10;
+    const ax = k.c[0] + sx * a, az = k.c[1] + sz * a, bx = k.c[0] + sx * b, bz = k.c[1] + sz * b; // (b: 10 m past the launch, the autopilot's look-ahead, so it does not turn on the ramp)
+    // the guide points nearest the two ends; the stretch between them is replaced by the axis (1 m steps)
+    const near = (x, z) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+    const [i0, d0] = near(ax, az), [i1, d1] = near(bx, bz);
+    if (i1 <= i0 || d0 > 12 || d1 > 8) continue; // (a kicker the guide does not run through is left alone; the run-in may start up to 12 m off it)
+    const axis = []; for (let t = a; t <= b + 1e-9; t += 1) axis.push([k.c[0] + sx * t, k.c[1] + sz * t]);
+    out = [...out.slice(0, i0), ...axis, ...out.slice(i1 + 1)];
+  }
+  return out;
+}
+export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).map(([k, v]) => [k, onKickers(k, v.pts.map((p) => [p[0], p[1]]))])) : {};
 if (ACTIVE) LINES.main = LINES.maple; // PLAN 3.4: the no-input default is Maple Acres (the middle difficulty)
 
 // ---- zones: the hub (inside 60 m), else the line whose path is nearest; OUT beyond 200 m of every path ----

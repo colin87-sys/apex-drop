@@ -15,7 +15,7 @@ import { exitOf, makeRotOf } from '../real/lib.js';
 import { ourSpeed, TL } from './adapt.js';
 
 /** The last plan step built (PLAN 8). 1: the bare map (no features). */
-export const BUILT_STEP = 6;
+export const BUILT_STEP = 7;
 const { instanceTriangles } = makeMeshes({ MESHES, PATCHES: {} });
 const DEG = Math.PI / 180;
 const Y0 = FRAME.y0;
@@ -71,6 +71,8 @@ function rail(rec, segs, ci) {
     id, name: `${rec.id} ${rec.name}`, shape: 'round', colour: 'orange', d: 2 * rs[0], r: rs[0], rs, path: 'linear', ref: 'abs', street: true, zone: rec.line.toUpperCase(),
     alt: rec.role !== 'line', kind: 'rail', approx: false, grade: 'EXACT', src: rec.src, noProps: false, pts, exit: exitOf(pts), len: +len.toFixed(3), flatTop: 0, gaps, segments: segs.length,
     line: rec.line, role: rec.role, order: rec.order,
+    // the record's own body (the pack's baked rail mesh, the fallen tree) is drawn as a visual: no generated tube or posts over it
+    meshDrawn: rec.parts.some((p) => p.role === 'visual'),
   };
 }
 

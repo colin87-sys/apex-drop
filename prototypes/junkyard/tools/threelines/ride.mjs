@@ -29,16 +29,21 @@ export function reference(k, vReal, g = 10) {
 /** Starts `before` m up the line; if the rider leaves the ground before the kicker (a start on the previous feature's steep landing), it starts closer. */
 export function takeoffRide(id, vReal, opts = {}) {
   let o = null;
-  for (const before of opts.before ? [opts.before] : [28, 22, 17]) {
+  const k = L.KICKERS.find((q) => q.id === id);
+  // (a line kicker's guide runs on its axis from 8 m before its foot: the start is on it)
+  // a start counts when the rider leaves from this kicker's launch point (within 1.5 m): not from another feature first, nor off the ramp's side or
+  // before its lip because it came onto the ramp at an angle
+  const good = (q) => q.took && q.took.from === id && Math.hypot(q.took.x - k.c[0], q.took.z - k.c[1]) < 1.5;
+  for (const before of opts.before ? [opts.before] : [Math.min(28, k.L + 8), 28, 22, 17]) {
     o = takeoffRide1(id, vReal, { ...opts, before });
-    if (!(o.took && o.took.from === id)) continue;
+    if (!good(o)) continue;
     // the start speed is corrected (up to 3 times) until the take-off is within 0.3 m/s of the set speed: the run-in governor only pushes on a tall
     // kicker, and a short run from a start on the slope may not bring the rider up to it
     let v0 = vReal;
     for (let i = 0; i < 3 && Math.abs(o.took.vReal - vReal) > 0.3; i++) {
       v0 += vReal - o.took.vReal;
       const o2 = takeoffRide1(id, vReal, { ...opts, before, v0 });
-      if (!(o2.took && o2.took.from === id)) break;
+      if (!good(o2)) break;
       o = o2;
     }
     return o;
@@ -65,7 +70,9 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
     let t = 0, seen = 0, took = null, land = null, after = null, prev = null; const grinds = [];
     while (t < 20) {
       prev = { x: r.x, y: r.y, z: r.z, speed: r.speedNow };
-      r.step(DT, passive ? { steer: 0 } : ap.input(r)); t += DT;
+      // no steering in the air (the pack's flights have none): the autopilot steers on the ground only
+      const inp = passive ? { steer: 0 } : ap.input(r); if (r.mode === 'AIR') inp.steer = 0;
+      r.step(DT, inp); t += DT;
       for (; seen < r.events.length; seen++) {
         const e = r.events[seen];
         // the first take-off from this kicker (a terrain hop on the way, from null, is not it; another kicker first is reported)
@@ -89,3 +96,41 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
     return out;
   } finally { k.v = keep[0]; gz.v = keep[1]; }
 }
+
+/** PLAN 9.4, Peak Park whole line: the passive autopilot from the Peak Park start (the mission spawn, 159 m above TP0) with one tap, at the lip of Jump
+ *  Takeoff 03 Small (1) (the ghost's tap onto the fallen tree). Returns the time and speed at each TraversalPoint (s along the line, from TP0) and the
+ *  features met in order: kicker take-offs by id, rails by id, and terrain air (drop-in, terrain kicker, knuckle) by where it took off. */
+export function peakLine({ taps = ['PEAK-go7759'], maxT = 90, lookAhead = 10, gain = 2.0 } = {}) {
+  const pts = L.LINES.peak, S = arc(pts), S0 = 12 + 159; // the line from the hub: 12 m of pad, 159 m of pre-roll to TP0
+  const sp = L.SPAWNS.find((q) => q.line === 'peak');
+  const r = createRider({ spawn: sp });
+  const tapAt = taps.map((id) => L.KICKERS.find((k) => k.id === id));
+  const done = new Set();
+  const ap = createAutopilot({ line: 'peak', lookAhead, gain, pops: (q) => { for (const k of tapAt) if (!done.has(k.id) && q.mode === 'RIDE' && Math.hypot(q.x - k.c[0], q.z - k.c[1]) < 2) { done.add(k.id); return true; } return false; } });
+  let t = 0, seen = 0, bi = 0, sNow = -S0;
+  const tps = {}, events = [], trace = [];
+  while (t < maxT) {
+    r.step(DT, ap.input(r)); t += DT;
+    // progress along the line: the nearest point within 40 points ahead of the last (never back)
+    let bd = 1e9, bj = bi; for (let i = bi; i < Math.min(pts.length, bi + 40); i++) { const d = Math.hypot(pts[i][0] - r.x, pts[i][1] - r.z); if (d < bd) { bd = d; bj = i; } }
+    bi = bj; const s = S[bi] - S0;
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen];
+      if (e.type === 'takeoff' && e.kind !== 'hop-on') events.push({ type: 'air', from: e.from, s, t, vReal: hyp3(r) / ADAPT.SPEED_FACTOR, kind: e.kind });
+      if (e.type === 'grind') events.push({ type: 'rail', from: e.rail, s, t, vReal: r.speedNow / ADAPT.SPEED_FACTOR });
+      if (e.type === 'land' && events.length) Object.assign(events[events.length - 1], { airReal: e.rail ? null : e.airTime * ADAPT.SPEED_FACTOR, landS: s });
+      if (e.type === 'respawn') events.push({ type: 'respawn', s, t, why: e.reason });
+      if (e.type === 'lift') events.push({ type: 'lift', s, t });
+    }
+    if (Math.floor(t * 2) !== Math.floor((t - DT) * 2)) trace.push([+t.toFixed(1), +s.toFixed(1), +(r.speedNow / ADAPT.SPEED_FACTOR).toFixed(2), r.mode]);
+    // the TraversalPoints: time (real seconds from the start) and 3-D speed (real) where the rider first passes each one's s
+    for (const [n, sT] of TP_S) if (!tps[n] && s >= sT) tps[n] = { t: t * ADAPT.SPEED_FACTOR, vReal: (r.mode === 'RIDE' ? r.speedNow : hyp3(r)) / ADAPT.SPEED_FACTOR, mode: r.mode };
+    sNow = s;
+    if (events.some((e) => e.type === 'lift')) break;
+  }
+  return { events, trace, t, sEnd: sNow, tps };
+}
+const hyp3 = (r) => Math.hypot(r.vx, r.vy, r.vz);
+// line/timing.json checkpoints: s (m from TP0) and the ghost's time (s from TP0) and speed (m/s)
+export const PEAK_TP = { TP0: [-0.147, -0.005, 17.546], TP1: [177.853, 12.019, 19.001], TP2: [267.603, 17.949, 19.539], TP3: [382.603, 25.068, 18.152], TP4: [547.353, 38.325, 12.475], TP5: [708.603, 48.788, 19.82], TP6: [787.353, 54.63, 22.349] };
+const TP_S = Object.entries(PEAK_TP).map(([n, v]) => [n, v[0]]);

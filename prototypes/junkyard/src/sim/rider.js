@@ -379,7 +379,11 @@ const LIP_TARGET = !!PARAMS?.govLipTarget;
 // PARAMS.hopOnLineOnly (Three Lines): the automatic hop-on takes only the line's own rails; a neighbour rail beside the line (alt) is ridden from the
 // air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
 const HOP_ALT_TAP = PARAMS?.hopOnLineOnly ? new Set(RAILS.filter((q) => q.alt).map((q) => q.id)) : null;
-const SHRED_GROUND = PARAMS?.ground || null; // Three Lines: Shredders' ground law (accel() below); null elsewhere
+const SHRED_GROUND = PARAMS?.ground || null;
+// PARAMS.govPushOnly (Three Lines): the run-in governor pushes a slow rider up to the design speed and never brakes a faster one (Shredders has no
+// governor: with its own ground law the natural speed is the pack's). False elsewhere
+const GOV_PUSH_ONLY = !!PARAMS?.govPushOnly;
+const LAND_TANGENT = PARAMS?.landTangent || null; // Three Lines: a landing keeps the speed along the ground (land() below); null elsewhere // Three Lines: Shredders' ground law (accel() below); null elsewhere
 const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
@@ -1273,7 +1277,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     const cased = !inGarden(r.x, r.z) && upFace > LAUNCH.CASE_SLOPE * Math.PI / 180;
     const res = finishAir(cased);
     const { grade } = res;
-    const speed = Math.max(hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1), keptSpeed(res));
+    let speed = Math.max(hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1), keptSpeed(res));
+    // PARAMS.landTangent (Three Lines): Shredders' landing keeps the velocity's component along the ground (inelastic in the normal, friction mu x the
+    // normal impulse): on a steep landing the fall becomes speed down the slope, as the pack's simulation does (Peak Park's drop-in: 24.3 m/s in,
+    // 22.8 out). The engine's rule keeps the horizontal speed or the take-off speed. Off elsewhere
+    if (LAND_TANGENT && !cased) {
+      const a = slopeAlong(r.x, r.z, r.heading, 0.5), vt = hs * Math.cos(a) - r.vy * Math.sin(a), vn = Math.abs(hs * Math.sin(a) + r.vy * Math.cos(a));
+      speed = Math.max(speed, (vt - LAND_TANGENT.mu * vn) * landSpeedK(res));
+    }
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
     const solid = solidAt(r.x, r.z);
@@ -2361,9 +2372,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const G = PLAY?.gov;
       // 540 INDY (PARAMS.play.gov.lipTarget): the design speed is the speed AT THE LIP; below the lip the target is the speed that climbs to it (v^2 + 2 SLOPE_ACCEL dy), so a tall ramp out of a dip is not left short
       const dyLip = (G?.lipTarget || LIP_TARGET) && gov.lipY != null ? gov.lipY - r.y : 0;
-      const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * RIDE.SLOPE_ACCEL * dyLip) : gov.v;
+      const gv = dyLip > 0 ? Math.sqrt(gov.v * gov.v + 2 * (SHRED_GROUND ? SHRED_GROUND.g : RIDE.SLOPE_ACCEL) * dyLip) : gov.v; // (the climb at the map's own slope gravity)
       const target = G && !G.brake && !gov.oneSided && !burst && s > gv ? (s > gv * G.cap ? gv * G.cap : s) : gv;
-      a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gv - s) : target - s);
+      a += (G?.gain ?? gov.gain ?? RIDE.GOV) * (gov.oneSided || burst || GOV_PUSH_ONLY ? Math.max(0, gv - s) : target - s);
     }
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
