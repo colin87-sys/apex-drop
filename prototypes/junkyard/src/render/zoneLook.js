@@ -22,6 +22,12 @@ export const LOOK = {
 
 const C = (hex) => new THREE.Color(hex);
 const BASE = PROFILE?.zoneBase ? { s: C(PROFILE.zoneBase.snowShadow), a: C(PROFILE.zoneBase.snowAway), d0s: C(DEFAULT_GRADE.snowShadow), d0a: C(DEFAULT_GRADE.snowAway) } : null;
+/** A grade's snow colours as drawn: the grade itself, or with a look profile's zoneBase the zone's tint as an offset around that base. */
+export function gradeColours(g, out = { shadow: new THREE.Color(), away: new THREE.Color() }) {
+  out.shadow.set(g.snowShadow); out.away.set(g.snowAway);
+  if (BASE) { out.shadow.sub(BASE.d0s).add(BASE.s); out.away.sub(BASE.d0a).add(BASE.a); }
+  return out;
+}
 const gradeOf = (z) => (z && z.grade) || DEFAULT_GRADE;
 
 /** The look to draw at (px, pz): the blend of the zone the point is in and its nearest neighbour. Pure. */
