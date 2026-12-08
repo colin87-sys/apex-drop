@@ -26,6 +26,26 @@ const VIEW = {
   sheet: { width: 1200, height: 900 },
 };
 
+
+// the glacier look plan's six fixed cameras (px, height above the snow, pz, look px, look height above the snow, look pz, fov). pz grows down the hill.
+export const GLOOK_CAMS = {
+  'G1-vista': 'at:-30,3,-112,-30,-8,200,75', // the start crest, looking down the fall line at the valley
+  'G2-sun': 'at:92,3.5,630,18,22,697,70', // beside kicker MJ16, looking toward the sun (48 degrees left of downhill)
+  'G3-pipe': 'at:-30,3,60,-100,10,90,70', // beside the half pipe wall, across the slope
+  'G4-park': 'at:-40,25,640,-40,35,860,62', // 25 m over the mid park, looking down the hill
+  'G5-back': 'at:-20,4,1250,-20,20,800,62', // from the lower third, looking back up
+  'G6-side': 'at:60,4,800,-340,10,800,62', // across the fall line to the left edge of the play region
+};
+
+// the Yard look pass's fixed cameras (map 1; same format as GLOOK_CAMS). Never change these numbers once round 0 is shot.
+export const YLOOK_CAMS = {
+  'Y1-vista': 'at:0,3,-20,0,-12,320,75', // the summit pad, down the fall line
+  'Y2-sun': 'at:10,3,380,-60,14,470,70', // above the Crossroads, toward the sun (left of downhill)
+  'Y3-crane': 'at:-40,5,500,-110,2,620,66', // into the Crane Yard
+  'Y4-park': 'at:0,25,470,0,0,720,62', // 25 m over the Crossroads, down over Blocktown
+  'Y5-back': 'at:0,4,1500,0,24,1000,62', // from the Proving Line, back up the hill
+  'Y6-side': 'at:40,4,1000,-400,10,1000,62', // across the fall line to the left
+};
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
   // glacier map (map 2): the summit, a kicker in the air, a rail, the pipe, the icefall, the Sendoff, the finish; the title chip and the
@@ -36,6 +56,17 @@ export const SETS = {
       .map(([name, line, t]) => ({ name: `glacier-${name}`, q: `?line=${line}&t=${t}&freeze=1&tricks=0`, view: 'landscape', wait: '__shotReady', settle: 1500 })),
     { name: 'glacier-selector-title', q: '?', view: 'landscape', wait: '__shotReady', settle: 1500 },
     { name: 'glacier-selector-pause', q: '?', view: 'landscape', wait: '__shotReady', settle: 1500, eval: 'window.__game.hud.showPause(true, [])' },
+  ],
+  // glacier look plan PR 0: the fixed viewpoints the look rounds are judged from (never change these numbers; PLAN.md section 3). Run with --map glacier.
+  // G1 to G6 are free cameras (?cam=at:px,h,pz,lookPx,lookH,lookPz[,fov]) with no HUD, in both orientations; G7 is three real game frames with the HUD on.
+  glook: [
+    ...Object.entries(GLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 2500 }))),
+    ...[['a', 12.6], ['b', 41.8], ['c', 97.6]].flatMap(([k, t]) => ['landscape', 'portrait'].map((view) => ({ name: `G7${k}-ride-${view}`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__shotReady', settle: 1500 }))),
+  ],
+  // the Yard look pass (map 1): Y1 to Y6 free cameras without HUD, and three ride frames with the HUD on
+  ylook: [
+    ...Object.entries(YLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 6000 }))),
+    ...[['a', 8], ['b', 30], ['c', 60]].map(([k, t]) => ({ name: `Y7${k}-ride-landscape`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view: 'landscape', dpr: 1, wait: '__shotReady', settle: 1500 })),
   ],
   // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf as a cliff from the top of the face, its card,
   // its lip and from below; the trail signs; the split sign's second line

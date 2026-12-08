@@ -11,7 +11,7 @@
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
 // E4 (540 INDY): 'obb' { c, ax, half } (an oriented box) and 'hull' { planes, tv, n } (a convex hull), see sim/convex.js; a sphere is a capsule with a = b.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES, SOLIDS3D, SOFTS, PARAMS } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, LINESIDE_TREES, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES, RAIL_LEGS, RAIL_BODIES, SOLIDS3D, SOFTS, PARAMS } from './layout.js';
 import { makePoly, polyQuery, planPolygon, obbCorners } from '../sim/convex.js';
 import { groundAt, poleSpan } from './terrain.js';
 import { rockTop } from './scatter.js';
@@ -164,6 +164,7 @@ for (const t of [...TREES, ...TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.t
 // zone themes Z1: the scattered forest and rocks; only those inside the edges (`solid`) get a collider: the rider
 // never reaches the flank. A rock is a box as tall as it stands (render/rocks.js draws it from rockTop).
 for (const t of FOREST) if (t.solid) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
+for (const t of LINESIDE_TREES) if (t.solid) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' }); // glacier look review pass 2: the line-side stands (glade.js plantLineside)
 for (const k of [...ROCKS, ...FEATURE_ROCKS]) if (k.solid) { const y = g(k.px, k.pz), e = k.scale * 0.8; box(`ROCK@${k.px.toFixed(0)},${k.pz.toFixed(0)}`, 'Rock', 'solid', k.px - e, k.px + e, k.pz - e, k.pz + e, y, y + rockTop(k)); }
 // round 2 N5: a solid crag (the Shelf's buttresses, park/crags.js) as a box for each pair of stations, from the
 // snow to its top, `thick` m through

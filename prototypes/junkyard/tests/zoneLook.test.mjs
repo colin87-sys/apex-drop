@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
-import { createZoneLook, lookAt, LOOK } from '../src/render/zoneLook.js';
+import { createZoneLook, lookAt, LOOK, gradeColours } from '../src/render/zoneLook.js';
 import { ZONE_IDENTITY } from '../src/park/layout/identity.js';
 import { ZONES, FEATURE_CARDS } from '../src/park/layout.js';
 import { BEDS } from '../src/audio/sfx.js';
@@ -15,8 +15,9 @@ import * as THREE from 'three';
 const DT = 1 / 120;
 const near = (look, z) => {
   const g = z.grade;
-  const d = (a, hex) => { const c = new THREE.Color(hex); return Math.max(Math.abs(a.r - c.r), Math.abs(a.g - c.g), Math.abs(a.b - c.b)); };
-  return d(look.cur.shadow, g.snowShadow) < 0.01 && d(look.cur.away, g.snowAway) < 0.01 && Math.abs(look.cur.fog - g.fog) < 0.00005 && Math.abs(look.cur.flurry - (g.flurry || 0)) < 0.02;
+  const d = (a, c) => Math.max(Math.abs(a.r - c.r), Math.abs(a.g - c.g), Math.abs(a.b - c.b));
+  const want = gradeColours(g); // the grade as drawn (a look profile's zoneBase shifts it: render/look.js)
+  return d(look.cur.shadow, want.shadow) < 0.01 && d(look.cur.away, want.away) < 0.01 && Math.abs(look.cur.fog - g.fog) < 0.00005 && Math.abs(look.cur.flurry - (g.flurry || 0)) < 0.02;
 };
 
 function ride(line, { maxT = 200, toZ = 2290, banners = [] } = {}) {
