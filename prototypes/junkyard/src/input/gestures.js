@@ -4,7 +4,7 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB, CHECK, CONTROLS } from '../config.js';
+import { GESTURE, JIB, CHECK, CONTROLS, LAUNCH } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
 /** Trick depth: the grab each of the eight cells of the hold's drag picks (the four diagonals past JIB.GRAB_DIAG_PX). */
@@ -99,6 +99,7 @@ export function flickDirection(dx, dy, diag = GESTURE.DIAG_SECTOR) {
 export function createRecognizer({ inAir = () => false, mode = null, screen = null, kickerRun = null, crouchZone = null } = {}) {
   const zoneNow = () => !!(crouchZone ? crouchZone() : kickerRun && kickerRun());
   const fingers = new Map(); // id -> finger
+  let airStart = inAir() ? -Infinity : null; // when the rider left the snow (ms), null on the snow
   const events = [];
   // Throw and Hold (PLAN-popular-tricks C): with CONTROLS.THROW and a screen the right 60% throws and the left 40% holds
   // (mirrored by CONTROLS.LEFTY); every event carries its finger's `side`. Without a screen it is today's recogniser.
@@ -241,8 +242,14 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.flicked = true; f.armed = false; f.flickT = t;
     f.ax = f.x; f.ay = f.y; // the anchor resets to the finger
     f.samples = [[t, f.x, f.y]];
-    // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one
-    if (throwOn() && f.side === 'throw') {
+    // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one.
+    // On the snow only a diagonal pop (a pop into a spin) winds: a straight pop, a slash or a carve starts no trick, and
+    // a winding thumb cannot flick, so a thumb kept down from the pop could never throw a spin (coin, 8 Dec: down, up,
+    // then right was a straight air)
+    // (nor does a straight swipe up in the first LAUNCH.LATE_POP s of the air: that is the late pop, not a flip)
+    if (inAir() && airStart === null) airStart = t;
+    const latePop = dir === 'up' && inAir() && t - airStart <= LAUNCH.LATE_POP * 1000;
+    if (throwOn() && f.side === 'throw' && ((inAir() && !latePop) || dir === 'up-left' || dir === 'up-right')) {
       f.wind = { axis: dir.includes('up') || dir.includes('down') ? 'pitch' : 'yaw', head: (Math.atan2(dy, dx) * 180) / Math.PI, hx: f.x, hy: f.y, turn: 0, n: 0, air: inAir() };
     }
   }
@@ -370,6 +377,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
 
   R.tick = (t) => {
     const air = inAir();
+    if (!air) airStart = null; else if (airStart === null) airStart = t;
     for (const f of fingers.values()) {
       if (f.pend && t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
       if (air && !f.pend && throwOn() && f.side === 'hold') stickStep(f, t); // Throw and Hold C4: the press comes with time

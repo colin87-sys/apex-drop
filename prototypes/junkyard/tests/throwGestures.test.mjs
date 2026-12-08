@@ -240,3 +240,23 @@ test('control: on the snow a hold-side side flick is no pre-wind, a throw-side o
   assert.equal(c.input(snow).preFlick, 'right');
   assert.ok(GESTURE.FLICK_PX > 0);
 });
+
+test('throw side: a thumb kept down from a pop up on the snow can still throw a spin in the air (coin, 8 Dec)', () => {
+  const { r, s } = rec({ air: false, mode: 'RIDE' });
+  r.down(1, TH[0], TH[1], 0);
+  let t = stroke(r, 1, TH[0], TH[1], 0, -80, 90, 0); // the pop
+  assert.equal(r.drain().filter((e) => e.type === 'flick')[0].dir, 'up');
+  for (let k = 0; k < 20; k++) { t += 8; r.tick(t); } // kept still
+  s.air = true; s.mode = 'AIR';
+  for (let k = 0; k < 20; k++) { t += 8; r.tick(t); }
+  t = stroke(r, 1, TH[0], TH[1] - 80, 80, 0, 90, t);
+  const f = r.drain().filter((e) => e.type === 'flick');
+  assert.deepEqual(f.map((e) => e.dir), ['right'], 'the swipe right is a throw, not a wind of the pop');
+  // and a diagonal pop (a pop into a spin) still winds
+  const { r: r2, s: s2 } = rec({ air: false, mode: 'RIDE' });
+  r2.down(1, TH[0], TH[1], 0);
+  stroke(r2, 1, TH[0], TH[1], 60, -60, 90, 0);
+  assert.equal(r2.drain().filter((e) => e.type === 'flick')[0].dir, 'up-right');
+  s2.air = true;
+  assert.ok(r2.windAt(), 'the diagonal pop winds in the air');
+});
