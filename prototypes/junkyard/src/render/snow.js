@@ -250,17 +250,19 @@ export { baseAt };
 // and gives the powder a little more tooth; a mesh without it reads as groomed.
 import { SHARED, GLSL_COMMON, GLSL_SHADOW, GLSL_HAZE, GLSL_TSHADOW, withShared } from './shaderLib.js';
 import { LOOK } from './look.js';
+const tshadowOn = () => !!LOOK?.haze && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('tshadow') === '0');
 import { LIGHT, PAINT } from '../config.js';
 
-const tshadowOn = () => !!LOOK?.haze && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('tshadow') === '0');
-export function createSnowMaterial({ sparkle = true, cheapShadow = false, doubleFace = false } = {}) {
+export function createSnowMaterial({ sparkle = true, cheapShadow = false, doubleFace = false, tier = 'medium' } = {}) {
+  const SN = LOOK?.snow, mot = SN && tier !== 'low' ? SN.mottle : null;
+  const packCol = SN ? (() => { const c = new THREE.Color(SN.pack); return [c.r, c.g, c.b].map((v) => v.toFixed(4)).join(','); })() : '1.0,1.0,1.0';
   return new THREE.ShaderMaterial({
     ...(doubleFace ? { side: THREE.DoubleSide } : {}),
     name: 'Snow',
     fog: true,
     uniforms: withShared(),
-    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
-      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
+    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: (SN && tier !== 'low' ? SN.sparkleFade : LIGHT.SPARKLE_FADE).toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: (LIGHT.GROOM_CONTRAST * (SN ? SN.cordContrast : 1)).toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -289,6 +291,9 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
       uniform sampler2D uGround;
       uniform vec4 uGroundRect;
       uniform vec3 uTrackTint, uInk;
+      #ifdef JJ_SNOWLOOK
+      const vec3 PACK_COL = vec3(${packCol});
+      #endif
       uniform vec3 uPaint[4];
       uniform vec2 uStripe;
       varying vec3 vWorld;
@@ -311,15 +316,39 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         // corduroy: ridges down the fall line (they vary across x), lit as a tilt of the normal so the sun side of
         // each ridge is white and the far side pale blue; faded out before they alias
         float cord = 0.0;
-        if (vGroom > 0.001 && vSurface < 0.999) {
+        #ifdef JJ_SNOWLOOK
+        // built park snow only: vGroom is max(feature groom, the 0.7 park-wide weight), so what lies above 0.7 is a kicker, mound or rail bed
+        float built = clamp((vGroom - 0.7) / 0.3, 0.0, 1.0);
+        float gw = built;
+        #else
+        float gw = vGroom;
+        #endif
+        if (gw > 0.001 && vSurface < 0.999) {
           float fw = fwidth(vWorld.x);
           float aa = 1.0 - smoothstep(GROOM_SPACING * 0.18, GROOM_SPACING * 0.55, fw);
-          float ph = fract(vWorld.x / GROOM_SPACING);
+          float xs = vWorld.x / GROOM_SPACING;
+          #ifdef JJ_SNOWLOOK
+          xs += CORD_WOBBLE * 3.0 * (jjNoise3(vec3(vWorld.x * 0.09, 0.0, vWorld.z * 0.03)) - 0.5) * aa; // the spacing drifts: not a ruler
+          #endif
+          float ph = fract(xs);
           // rounded ridge with a narrow groove
           float slope = ph < 0.8 ? cos(3.14159 * ph / 0.8) * 0.9 : -sin(3.14159 * (ph - 0.8) / 0.2) * 0.9;
-          cord = slope * vGroom * aa * (1.0 - vSurface);
+          cord = slope * gw * aa * (1.0 - vSurface);
         }
         vec3 nl = normalize(n + vec3(cord * GROOM_CONTRAST * 4.0, 0.0, 0.0));
+        #ifdef JJ_MOTTLE
+        {
+          // wind and track mottling on open snow: two scales of noise, long across the fall line (x), tilting the shading normal so the low sun finds soft streaks
+          float dcam = length(vWorld - cameraPosition);
+          float mw = (1.0 - built) * (1.0 - smoothstep(MOT_FADE * 0.35, MOT_FADE, dcam));
+          if (mw > 0.002) {
+            float m1 = jjNoise3(vec3(vWorld.x / (MOT_BIG * 3.0), 0.0, vWorld.z / MOT_BIG)) - 0.5;
+            float m2 = jjNoise3(vec3(vWorld.x / (MOT_SMALL * 3.0), 3.7, vWorld.z / MOT_SMALL)) - 0.5;
+            float tilt = (m1 * MOT_TBIG + m2 * MOT_TSMALL * (1.0 - smoothstep(MOT_FADE * 0.1, MOT_FADE * 0.4, dcam))) * 2.0 * mw;
+            nl = normalize(nl + vec3(0.0, 0.0, tilt) + vec3(0.0, tilt * 0.4, 0.0));
+          }
+        }
+        #endif
         float ndl = dot(nl, uSunDir);
         // facing the sun -> white, turned away -> pale blue. Flat snow (ndl 0.37) sits near white; the ramp is
         // steep just below that so rolls, kicker sides and mound flanks read as form
@@ -348,6 +377,10 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         // in shadow the corduroy still shows, faintly, as sky light on the ridges
         shadowCol *= 1.0 + 0.05 * cord;
         col = mix(shadowCol, col, sun);
+        #ifdef JJ_SNOWLOOK
+        // packed snow on built features reads a little bluer than the field
+        col = mix(col, PACK_COL * clamp(dot(col, vec3(0.333)) / 0.8, 0.0, 1.15), PACK_MIX * built);
+        #endif
         // board tracks: the track map darkens toward the track blue, a little more on the shadow side of the groove
         // (look plan L1) and the paint: the ground map's G field thresholded into flat colour with an ink edge, the
         // stripe band inside it, two tones (lit, and a violet shade in shadow); no new texture fetch or noise call
@@ -413,7 +446,11 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
           float g = smoothstep(thresh, 1.0, mirror) * step(0.55, h);
           float px = fwidth(vWorld.x) + fwidth(vWorld.z);
           float sizeFade = 1.0 - smoothstep(SPARKLE_CELL * 0.8, SPARKLE_CELL * 2.5, px);
-          float fade = (1.0 - smoothstep(SPARKLE_FADE * 0.4, SPARKLE_FADE, dist)) * sizeFade * sun * tone * uSparkle * (1.0 - body); // paint does not glitter
+          float fade = (1.0 - smoothstep(SPARKLE_FADE * 0.4, SPARKLE_FADE, dist)) * sizeFade * sun * tone * uSparkle * (1.0 - body)
+            #ifdef JJ_SNOWLOOK
+            * (0.35 + 0.65 * toward)
+            #endif
+            ; // paint does not glitter
           col += vec3(0.9, 0.95, 1.0) * g * fade * (0.6 + 0.8 * toward);
         }
         #endif
