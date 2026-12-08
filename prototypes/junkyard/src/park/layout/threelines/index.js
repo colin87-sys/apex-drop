@@ -168,9 +168,15 @@ function onRails(name, pts) {
     if (rs.some((o) => o !== q && [o.pts[0], o.pts[o.pts.length - 1]].some((p) => Math.hypot(p[0] - e[0], p[1] - e[1]) < 10))) continue;
     const L = Math.hypot(x[0] - e[0], x[1] - e[1]), ux = (x[0] - e[0]) / L, uz = (x[1] - e[1]) / L;
     const [i0, d0] = near(e[0] - ux * 8, e[1] - uz * 8), [i1, d1] = near(x[0], x[1]);
-    if (i1 <= i0 || i0 < lock || d0 > 12 || d1 > 4) continue;
+    if (i1 <= i0 || i0 < lock || d0 > 12 || d1 > 16) continue; // (the exit may lie up to 16 m off the guide: Maple Acres' C rail 49 bends away from it)
     const axis = []; for (let t = -8; t <= L + 1e-9; t += 1) axis.push([e[0] + ux * t, e[1] + uz * t]);
-    const { ib, lead } = leadIn(out, i0, axis[0], ux, uz, 35, lock);
+    const q0 = out[Math.max(0, i0 - 1)], q1 = out[Math.min(out.length - 1, i0 + 1)], gh = Math.atan2(q1[0] - q0[0], q1[1] - q0[1]), rh = Math.atan2(ux, uz);
+    let ib, lead;
+    if (Math.abs(Math.atan2(Math.sin(gh - rh), Math.cos(gh - rh))) > 30 * Math.PI / 180) { // a large turn onto the rail (49: 85 degrees): arcs of 15 m from 45 m back
+      ib = i0; let acc = 0; while (ib > Math.max(1, lock) && acc < 45) { acc += Math.hypot(out[ib][0] - out[ib - 1][0], out[ib][1] - out[ib - 1][1]); ib--; }
+      lead = arcLineArc(out[ib], Math.atan2(out[ib + 1][0] - out[ib][0], out[ib + 1][1] - out[ib][1]), axis[0], rh, 15);
+    }
+    if (!lead) ({ ib, lead } = leadIn(out, i0, axis[0], ux, uz, 35, lock));
     out = [...out.slice(0, ib + 1), ...lead, ...axis, ...out.slice(i1 + 1)];
     lock = ib + 1 + lead.length + axis.length;
   }
