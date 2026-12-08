@@ -27,7 +27,7 @@ import { landingSlopes, placeOn, assistStep, fallAt } from './landAssist.js';
 import { createTricks, grabOf, peakWindow } from './tricks.js';
 import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
-import { airContacts, newContacts } from './collide.js';
+import { airContacts, newContacts, bodyInside } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
 import { createTouches } from './touches.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
@@ -2905,10 +2905,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     let best = null, bd = Infinity;
     for (const q of railsNear(px, pz, _rc)) {
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
-      if (C.chosen && HOP_ALT_TAP && HOP_ALT_TAP.has(q.id) && !r.air.popped && r.air.target !== q.id) continue; // (chosen: a neighbour rail only when popped for or aimed at, as railLock)
+      const unchosen = C.chosen && HOP_ALT_TAP && HOP_ALT_TAP.has(q.id) && !r.air.popped && r.air.target !== q.id; // (chosen: a neighbour rail only when popped for or aimed at, as railLock)
+      if (unchosen && !C.under) continue;
       const n = nearestOnRail(q, px, pz, _rcn);
       if (n.d > C.side) continue;
       const dy = r.y - n.y;
+      // C.under: an unchosen neighbour rail is still caught when the flight comes in under its line and the body is about to meet a solid there (the
+      // panel or wall the rail sits on: Peak's thin bars on Panels 02 and 03 off kicker 142), so the rider grinds instead of smacking. A flight over the
+      // line, or one that passes the rail clear of anything, is left alone, so a passive rider is never stolen onto it
+      if (unchosen && (dy >= 0 || !(bodyInside(px, r.y, pz) || bodyInside(px + ux * 0.6, r.y, pz + uz * 0.6)))) continue; // (only when the body would be inside a solid there)
       if (dy < -C.below || dy > (PLAY.railLock?.above ?? AIR.RAIL_LOCK_ABOVE)) continue;
       const a = railAt(q, n.s, _rca), th = hyp(a.tx, a.tz) || 1, c = (ux * a.tx + uz * a.tz) / th;
       const dir = c >= Math.cos(C.angle) ? 1 : c <= -Math.cos(C.angle) ? -1 : 0;

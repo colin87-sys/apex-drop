@@ -31,7 +31,7 @@ export const PARAMS = {
   // a pipe or coping that sits on a wall or panel (Petrov's WallRAILs and R8 pipes, Peak's thin bar on Panel 03: the rail's top a few cm over the body's
   // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
-  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true } },
+  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
@@ -66,6 +66,13 @@ export const PARAMS = {
 // approaches. Left of WallSlider 625 (which keeps the real deck and its own flat-down-flat), the deck edge is eased into the slope below by a cubic
 // from the deck at s0 to the real snow at s1 (s along 2200's axis, l to its right), so the rider lands, rolls down and turns into 2090's run-in. ----
 const SMOOTH = [{ c: [214.56, 175.99], rot: 43.85 * DEG, s0: 5, s1: 31, l0: -6.5, l1: 0.3, feather: 1.0 }];
+// ---- the TP4 garden's deck (owner: "make them work", 2026-12-08): Jump Takeoff 03 Small (9) go7766 and (10) go7763 stand side by side on one 2.4 m
+// deck whose back is a wall; the only way up was the step-up gap off Jump Takeoff 03 Small go7749 (lip 1.2 m, 7 m short of the deck) at 12 m/s or more.
+// An invented snow run-up fills the gap, in 7766's frame (s along its heading from its lip, l to its right): from the snow 26 m back (10.9 degrees)
+// to the deck's back edge, and behind 7749 from 0.6 m under its lip to the deck (16 degrees), so 7749 still pops a rider onto it and a slow one rides up.
+// The decks and kickers themselves are unchanged. Not in Shredders. ----
+const RUNUPS = [{ c: [-296.666687, -277.635625], rot: -127.94 * DEG, s0: -26, s1: -13.4, l0: -4.2, l1: 9.4, feather: 1.5, y0: -220.18, y1: -217.77,
+  from: { s: -19.6, l0: -1.2, l1: 7.2, y: -219.6 } }];
 const smoothAt = (px, pz) => {
   const raw = hfAt(px, pz);
   let h = raw;
@@ -78,6 +85,14 @@ const smoothAt = (px, pz) => {
     const sm = (e) => (e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e));
     const w = Math.min(sm((l - (q.l0 - q.feather)) / q.feather), sm(((q.l1 + q.feather) - l) / q.feather), s > q.s1 ? 0 : 1);
     h = raw + (want - raw) * w;
+  }
+  for (const q of RUNUPS) {
+    const sa = Math.sin(q.rot), ca = Math.cos(q.rot), dx = px - q.c[0], dz = pz - q.c[1], s = dx * sa + dz * ca, l = dx * ca - dz * sa;
+    if (s < q.s0 || s > q.s1 || l < q.l0 - q.feather || l > q.l1 + q.feather) continue;
+    let want = q.y0 + (q.y1 - q.y0) * (s - q.s0) / (q.s1 - q.s0);
+    if (q.from && l >= q.from.l0 && l <= q.from.l1) { if (s < q.from.s) continue; want = q.from.y + (q.y1 - q.from.y) * (s - q.from.s) / (q.s1 - q.from.s); }
+    const e = Math.min(1, Math.max(0, Math.min(l - (q.l0 - q.feather), (q.l1 + q.feather) - l) / q.feather)), w = e * e * (3 - 2 * e);
+    h = Math.max(h, h + (want - h) * w);
   }
   return h;
 };

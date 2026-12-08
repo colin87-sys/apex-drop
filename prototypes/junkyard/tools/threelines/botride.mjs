@@ -84,7 +84,7 @@ function roofBoxes(line) {
 }
 
 /** one run: profile { sd, lag, speedMul, brake, seed } */
-function run(line, prof, feats, G, boxes, maxT = 150) {
+function run(line, prof, feats, G, boxes, maxT = Math.max(150, G.total / 8)) { // (Peak Park to the bottom: 2.2 km)
   const R = rng(prof.seed);
   const sp = L.SPAWNS.find((q) => q.line === line && q.label !== 'Hub') || L.SPAWNS.find((q) => q.line === line);
   const r = createRider({ spawn: sp });

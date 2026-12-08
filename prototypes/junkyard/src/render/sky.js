@@ -5,6 +5,7 @@
 // Park v2: the dome, the clouds and both rings follow the camera across the ground (x and z); their heights
 // stay put, so from the summit the near ring lies below the eye and from the finish both rise above it.
 import * as THREE from 'three';
+import { LOOK } from './look.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
 import { GARDEN } from '../park/layout.js';
@@ -222,6 +223,9 @@ export function buildMountains() {
     { R: 2500, depth: 600, k: 2500 / 420, peak: 58, base: 18, haze: 0.3, cols: 84, seed: 1.3 },
     { R: 4000, depth: 750, k: 4000 / 950, peak: 250, base: 70, haze: 0.62, cols: 110, seed: 4.1 },
   ];
+  // a map's look may raise the ranges (Three Lines: Shredders' peaks fill a third of the frame over Peak Park) and haze them more
+  const MT = LOOK?.mountains;
+  if (MT) for (const r of rings) { r.peak *= MT.peak; r.base *= MT.base ?? MT.peak; r.haze = Math.min(0.9, r.haze + (MT.haze || 0)); r.cols = Math.round(r.cols * (MT.cols || 1)); }
   const horizon = new THREE.Color(PALETTE.skyHorizon);
   const snowLit = new THREE.Color('#F8FAFF'), snowShade = new THREE.Color('#B7C2EE'), snowDeep = new THREE.Color('#98A4DC');
   const rock = new THREE.Color(PALETTE.mountainRock);

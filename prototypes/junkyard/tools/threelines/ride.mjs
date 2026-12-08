@@ -106,7 +106,7 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
 /** PLAN 9.4, Peak Park whole line: the passive autopilot from the Peak Park start (the mission spawn, 159 m above TP0) with one tap, at the lip of Jump
  *  Takeoff 03 Small (1) (the ghost's tap onto the fallen tree). Returns the time and speed at each TraversalPoint (s along the line, from TP0) and the
  *  features met in order: kicker take-offs by id, rails by id, and terrain air (drop-in, terrain kicker, knuckle) by where it took off. */
-export function peakLine({ taps = ['PEAK-go7759'], maxT = 90, lookAhead = 10, gain = 2.0 } = {}) {
+export function peakLine({ taps = ['PEAK-go7759'], maxT = 200, lookAhead = 10, gain = 2.0 } = {}) {
   const pts = L.LINES.peak, S = arc(pts), S0 = 12 + 159; // the line from the hub: 12 m of pad, 159 m of pre-roll to TP0
   const sp = L.SPAWNS.find((q) => q.line === 'peak');
   const r = createRider({ spawn: sp });
