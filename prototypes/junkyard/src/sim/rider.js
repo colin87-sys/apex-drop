@@ -2495,6 +2495,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (!w) return [nx, nz];
     const mx = w.x - ox, mz = w.z - oz;
     if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz);
+    else {
+      // boxed in (a steep face ahead and on both sides: a concave corner of the terrain): no slide is free, so the rider
+      // turns down the fall line and rides out, as it would slide back off the face, instead of standing still at it
+      const gx = groundAt(ox + 0.5, oz) - groundAt(ox - 0.5, oz), gz = groundAt(ox, oz + 0.5) - groundAt(ox, oz - 0.5);
+      if (gx * gx + gz * gz > 1e-8) r.heading = Math.atan2(-gx, -gz);
+    }
     if (!(r.time < r.snowWallAt + LAUNCH.WALL_COOLDOWN)) {
       r.speed = Math.max(RIDE.SPEED_MIN, r.speed * LAUNCH.WALL_SPEED_MUL);
       r.snowWallAt = r.time;
