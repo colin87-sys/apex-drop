@@ -3,6 +3,7 @@
 // Re-recorded on the merge of the integration branch into the feel pass (claude/project-thread-7p3xxf): only the seeded ride
 // moves (terrain and every list hash are unchanged), by the feel pass's S1, L1 and S2; with them switched off the merged tree
 // gives the previous fixture bit for bit, and SIM.WORLD_RATE 1 against sqrt(10 / 15) changes nothing.
+// Re-recorded for AJ2 over the big X (build.js clearTables): only KICKERS (AJ2's design speed 19.6 -> 25.7 and its `clear` record) and the seeded ride (the main line over the X's crossing) move.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

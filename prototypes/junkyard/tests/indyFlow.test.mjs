@@ -1,5 +1,5 @@
 // 540 INDY flow: the course's take-offs and landings line up. On the main line (start, Zone 1's deck, RL05 to RL06, JUMP1, AJ1, AJ2) every take-off is met at its design speed (the run-in
-// governor reads it at the lip: play.gov.lipTarget), flies clear of what stands on its table (the ball beside JUMP1's lane, the big X's right window off AJ2) and lands on its own landing slope,
+// governor reads it at the lip: play.gov.lipTarget), flies clear of what stands on its table (the ball beside JUMP1's lane, over the big X's crossing off AJ2) and lands on its own landing slope,
 // past the knuckle, and the rider carries on into the next feature. Before: lips met at 13 to 15 m/s against 17 to 20, tables cased, the ball and the big X met square, ST1's rail box smacked.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,4 +63,26 @@ test('medals: 540 INDY has its own thresholds (map 1\'s scaled to the run\'s len
   const s = createScore();
   s.run.banked = 400000; // a run that was BRONZE against map 1's numbers
   assert.equal(s.pace().medal, 'GOLD'); // past SILVER here: the next medal is GOLD
+});
+
+test('flow: AJ2 clears the big X with room: its design speed is raised to fly 2 m over the crossing, and a lane 6 m wide around it rides over with no smack', () => {
+  const k = K.AJ2;
+  assert.equal(k.clear?.over, 'BIGX1');
+  assert.ok(k.v > k.clear.vWas, `${k.v} over ${k.clear.vWas}`);
+  const X = L.SOLIDS3D.filter((s) => s.extra?.group === 'BIGX1').map((s) => s.body);
+  const top = (x, z) => { let t = -Infinity; for (const b of X) for (let y = b.aabb3.y0; y <= b.aabb3.y1; y += 0.05) { const d = [x - b.c[0], y - b.c[1], z - b.c[2]]; if (b.ax.every((a, i) => Math.abs(a[0] * d[0] + a[1] * d[1] + a[2] * d[2]) <= b.half[i])) t = Math.max(t, y); } return t; };
+  const mid = k.c[0] + Math.cos(k.rot * Math.PI / 180) * k.clear.lane;
+  for (const dx of [-3, 0, 2]) {
+    const x0 = mid + dx, r = createRider({ spawn: { x: x0, z: k.c[1] - 95, heading: 0 } }), ap = createAutopilot({ line: [[x0, k.c[1] - 120], [x0, k.c[1] + 200]] });
+    let gap = Infinity, smack = false, land = null;
+    for (let t = 0; t < 12 && land === null; t += DT) {
+      r.step(DT, ap.input(r));
+      if (r.mode === 'AIR' && r.z > k.c[1] + 10 && r.z < k.c[1] + 25) { const tp = top(r.x, r.z); if (tp > -Infinity) gap = Math.min(gap, r.y - tp); }
+      for (const e of r.events) { if (e.type === 'smack' || e.type === 'air-hit') smack = true; if (e.type === 'land' && r.z > k.c[1] + 5) land = e.grade; }
+      r.events.length = 0;
+    }
+    assert.ok(!smack, `lane ${dx}: smacked the X`);
+    assert.ok(gap >= 0.9, `lane ${dx}: ${gap.toFixed(2)} m over the X`);
+    assert.ok(['CLEAN', 'PERFECT'].includes(land), `lane ${dx}: landed ${land}`);
+  }
 });
