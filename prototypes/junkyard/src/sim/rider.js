@@ -396,7 +396,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     mode: MODE.RIDE,
     x: spawn.x, y: groundTopAt(spawn.x, spawn.z), z: spawn.z,
     heading: spawn.heading || 0,
-    speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
+    // a spawn may carry its own start speed (Three Lines' Petrov start: the pack rides it from rest, 17 m before its first kicker); others as before
+    speed: Number.isFinite(spawn.speed) ? spawn.speed : inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
     steer: 0, // the smoothed steer actually applied (-1..1), before assists
     lean: 0, // radians, LEAN_MAX * steer: the tracks, the spray and the sound read it; the figure's roll is the render's (carveLean.js)

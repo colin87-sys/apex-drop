@@ -50,7 +50,7 @@ export function takeoffRide(id, vReal, opts = {}) {
   }
   return o;
 }
-function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop = false, after: afterT = 3, v0 = vReal } = {}) {
+function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop = false, after: afterT = 3, v0 = vReal, onAxis = false } = {}) {
   const k = L.KICKERS.find((q) => q.id === id);
   const gz = GOV_ZONES.find((g) => g.id === id);
   const keep = [k.v, gz.v];
@@ -61,8 +61,9 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
     let si = bi; while (si > 0 && S[bi] - S[si] < before) si--;
     const p1 = pts[si + 1], h = Math.atan2(p1[0] - pts[si][0], p1[1] - pts[si][1]);
     // side: metres to the right of the line (PLAN 9.4 safety: a rider who misses by 1.5 m), ridden straight with no input when passive
-    const p0 = [pts[si][0] + Math.cos(h) * side, pts[si][1] - Math.sin(h) * side];
-    const r = createRider({ spawn: { x: p0[0], z: p0[1], y: groundAt(p0[0], p0[1]), heading: passive ? k.rot * DEG : h } });
+    // onAxis (a neighbour kicker off the line): straight up its own axis from `before` m behind the launch point, ridden passively
+    const kr = k.rot * DEG, p0 = onAxis ? [k.c[0] - Math.sin(kr) * before, k.c[1] - Math.cos(kr) * before] : [pts[si][0] + Math.cos(h) * side, pts[si][1] - Math.sin(h) * side];
+    const r = createRider({ spawn: { x: p0[0], z: p0[1], y: groundAt(p0[0], p0[1]), heading: passive || onAxis ? kr : h } });
     r.speed = v0 * ADAPT.SPEED_FACTOR;
     // pop: a tap within 2 m of the launch point (PLAN 2.1: the fallen tree is reached with a tap)
     let popped = false;
@@ -71,7 +72,7 @@ function takeoffRide1(id, vReal, { before = 28, side = 0, passive = false, pop =
     while (t < 20) {
       prev = { x: r.x, y: r.y, z: r.z, speed: r.speedNow };
       // no steering in the air (the pack's flights have none): the autopilot steers on the ground only
-      const inp = passive ? { steer: 0 } : ap.input(r); if (r.mode === 'AIR') inp.steer = 0;
+      const inp = passive || onAxis ? { steer: 0 } : ap.input(r); if (r.mode === 'AIR') inp.steer = 0;
       r.step(DT, inp); t += DT;
       for (; seen < r.events.length; seen++) {
         const e = r.events[seen];
@@ -186,9 +187,11 @@ function railRide1(id, vReal, { before = 10, tap = false } = {}) {
 
 /** PLAN 9.4, Maple Acres whole line: the autopilot from the hub (no taps) to the lift gate. Returns each feature met (kicker take-offs and rails by id,
  *  terrain air by where it took off), with real seconds from the start, and the lift time. */
-export function mapleLine({ maxT = 70 } = {}) {
-  const sp = L.SPAWNS.find((q) => q.line === 'maple');
-  const r = createRider({ spawn: sp }), ap = createAutopilot({ line: 'maple' });
+export const mapleLine = (o) => lineRide('maple', o);
+/** Any line from the hub, the autopilot with no taps: features met in order, real seconds from the start. */
+export function lineRide(line, { maxT = 70, until = null } = {}) {
+  const sp = L.SPAWNS.find((q) => q.line === line);
+  const r = createRider({ spawn: sp }), ap = createAutopilot({ line });
   let t = 0, seen = 0, lift = null;
   const events = [];
   while (t < maxT && !lift) {
@@ -203,6 +206,7 @@ export function mapleLine({ maxT = 70 } = {}) {
       if (e.type === 'lift') lift = { t: tr };
     }
     if (!lift && Math.hypot(r.x, r.z) < 3 && t > 10) lift = { t: t * ADAPT.SPEED_FACTOR, by: 'back at the hub' };
+    if (until && events.some((e) => e.id === until)) { if (!r.__u) r.__u = t; else if (t - r.__u > 4) break; }
   }
-  return { events, lift };
+  return { events, lift, end: { t: t * ADAPT.SPEED_FACTOR, x: r.x, z: r.z, mode: r.mode, vReal: r.speedNow / ADAPT.SPEED_FACTOR } };
 }

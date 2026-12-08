@@ -36,7 +36,8 @@ SELECT = {
         (12, 'cat161', 'neighbour', None), (12, 'cat164', 'neighbour', None), (12, 'cat167', 'neighbour', None), (12, 'cat0', 'neighbour', None),
     ],
     'petrov': [
-        (13, 'go2077', 'line', 1), (13, 'go2466', 'line', 2), (13, 'go2107', 'line', 3),
+        (13, 'go2077', 'line', 1), (13, 'go2466', 'line', 2), (13, 'go2107', 'line', 3), (13, 'go2079', 'neighbour', None), (13, 'go2186', 'neighbour', None),
+        (13, 'go2087', 'neighbour', None),
         (14, 'go2129', 'line', 4), (14, 'go2126', 'line', 5), (14, 'go3712', 'line', 6),
         (15, 'go1792', 'line', 7), (15, 'go2200', 'line', 8), (15, 'go625', 'line', 9), (15, 'go2090', 'optional', 10), (15, 'go397', 'line', 11), (15, 'go254', 'line', 12), (15, 'go1741', 'line', 13),
         (16, 'go2169', 'line', 14), (16, 'go1151', 'line', 15), (16, 'go2121', 'line', 16), (16, 'go1611', 'line', 17), (16, 'go2118', 'line', 18), (16, 'go4192', 'line', 19),
@@ -242,35 +243,65 @@ class Maple:
 
 # ------------------------------------------------------------------------------------------------ Petrov
 class Petrov:
+    """Line features from the pack (line.json, kicker_placements_R1, rails_R3, baked world OBJs). Every ParkKickFeature08 also from the scene itself
+    (petrov/scene_extract, tools/threelines/scene_extract.py on world_scenes_industrial.bundle): its COL's world matrix from the Transform chain.
+    The COL sits at the Model's origin while the visual may carry an offset of -0.5 Model units (2077, 2126, 2161, 2200, 2090: 2.4 to 8.5 cm), so the
+    COL does not take the visual's matrix. The pack's take-off profiles were measured on the true COL (within 1.6 cm), so they stand."""
     def __init__(self):
         r = f'{ROOT}/petrov/petrov_datapack'; self.r = r
         self.line = {f['go']: f for f in json.load(open(f'{r}/line.json'))['features']}
         self.r1 = {q['go']: q for q in json.load(open(f'{r}/kicker_placements_R1.json'))}
         self.r3 = {q['go']: q for q in json.load(open(f'{r}/rails_R3.json'))}
         self.r2 = {q['go']: q for q in json.load(open(f'{r}/authored_jumps_R2.json'))}
+        self.fur = {q['go']: q for q in json.load(open(f'{r}/furniture_within_25m.json'))}
+        X = f'{ROOT}/petrov/scene_extract'; self.X = X
+        self.scene = {int(k): v for k, v in json.load(open(f'{X}/placements.json')).items()}
+        self.terrain = packs.petrov()['terrain']
+
+    def pkf(self, go):
+        E = {e['name']: e for e in self.scene.get(go, [])}
+        return E if 'ParkKickFeature03_COL' in E else None
+
+    def derived_takeoff(self, go, W, F):
+        """A ParkKickFeature08 with no take-off in the pack: its lip from its own COL, the pack's way (riding axis = the root's local axis that 2077's
+        pack axis gives; centreline at mid width; lip at the profile's top; angle over the last 3 m). On 2077 and 2107 this lands within 0.4 m and
+        1.6 degrees of the pack's own numbers."""
+        R = lambda g: (lambda M: M / np.linalg.norm(M, axis=0))(np.array(self.scene[g][0]['wm'], float).reshape(4, 4)[:3, :3])
+        ax = R(go) @ (R(2077).T @ np.array([-0.3633, 0, 0.9317]))
+        a = np.array([ax[0], ax[2]]); a /= np.linalg.norm(a); n = np.array([-a[1], a[0]])
+        xz = W[:, [0, 2]]; pn, pa = xz @ n, xz @ a; cn = (pn.min() + pn.max()) / 2
+        ss = np.arange(pa.min() - 0.1, pa.max() + 0.1, 0.05)
+        h = np.array([meshio.top_at(W, F, *(a * s + n * cn)) for s in ss]); ok = ~np.isnan(h); ss, h = ss[ok], h[ok]
+        i = int(np.argmax(h)); lip = a * ss[i] + n * cn; y3 = np.interp(ss[i] - 3, ss, h)
+        lxyz = [float(lip[0]), float(h[i]), float(lip[1])]
+        return dict(launch_xyz=lxyz, lip_xyz=lxyz, forward_xz=a.tolist(), heading_deg=float(np.degrees(np.arctan2(a[0], a[1])) % 360),
+                    angle_deg=float(np.degrees(np.arctan2(h[i] - y3, 3))), lip_angle_deg=float(np.degrees(np.arctan2(h[i] - y3, 3))), width_m=float(pn.max() - pn.min()),
+                    length_m=float(ss[i] - ss[0]), lip_height_m=float(h[i] - self.terrain.y(lip[0], lip[1])), v_real=None, flights=None,
+                    source='derived from the COL (petrov/scene_extract), no pack take-off')
 
     def record(self, go, O):
-        f = self.line[go]
+        f = self.line.get(go) or dict(self.fur[go], kind=self.fur[go]['feature_kind'], wm=self.scene[go][0]['wm'])
         parts, kind = [], {'kicker': 'kicker'}.get(f['kind'], 'roof')
         baked = meshio.read_obj(f'{self.r}/{f["world_obj"]}') if f.get('world_obj') else {}
-        if go in self.r1:
-            q = self.r1[go]; kind = 'kicker'
-            # the COL and the visual are siblings under KickFixScale (one local transform: a quarter turn about x, scale 0.0254, and an offset of 0 or -0.5
-            # root units that differs by placement): the visual's matrix is fitted to its baked world copy (exact to 0.14 mm) and the COL uses the same
-            vis = [e for e in q['elements'] if e['element_type'] == 0][0]; col = [e for e in q['elements'] if e['element_type'] == 3][0]
-            V, F = meshio.one_mesh(f'{self.r}/{vis["original_mesh_file"]}')
+        E = self.pkf(go); rec_t = None
+        if E:
+            kind = 'kicker'
+            Mc = np.array(E['ParkKickFeature03_COL']['wm'], float).reshape(4, 4); Mv = np.array(E['ParkKickFeature03']['wm'], float).reshape(4, 4)
+            Vc, Fc = meshio.one_mesh(f'{self.r}/meshes/ParkKickFeature08_COL__shared_845.obj')
+            key = O.mesh('pv:ParkKickFeature08_COL__shared_845', Vc, Fc)
+            parts.append(dict(role='ground', shape='mesh', mesh=key, matrix=Mc.reshape(-1).tolist()))
             g = [k for k in baked if 'ParkKickFeature03' in k and 'MOLD' not in k]
-            M, err = meshio.fit_affine(V, baked[g[0]][0])
-            O.checks.append(dict(id=f'PETROV-go{go}', part='ParkKickFeature03 (fitted: the COL takes this matrix)', n=len(V), max_m=err, ok=bool(err < 1e-3)))
-            Vc, Fc = meshio.one_mesh(f'{self.r}/{col["original_mesh_file"]}')
-            key = O.mesh('pv:' + os.path.basename(col['original_mesh_file'])[:-4], Vc, Fc)
-            parts.append(dict(role='ground', shape='mesh', mesh=key, matrix=M.reshape(-1).tolist()))
-            t = q['takeoff']
-            rec_t = dict(launch_xyz=t['lip_xyz'], lip_xyz=t['lip_xyz'], forward_xz=t['axis_xz'], heading_deg=float(np.degrees(np.arctan2(*t['axis_xz'])) % 360),
-                         angle_deg=t['lip_angle_deg'], lip_angle_deg=t['lip_angle_deg'], width_m=t['width_m'], length_m=t['ramp_length_m'], lip_height_m=t['lip_height_above_terrain_m'],
-                         v_real=(f.get('sim') or {}).get('speed_takeoff_m_s') or (f.get('sim') or {}).get('takeoff_speed_m_s'), flights=t.get('ballistic_landing'), source='petrov_datapack/kicker_placements_R1.json')
+            if g:  # PLAN 9.2: the visual through its own scene matrix against the pack's baked world copy
+                V, _ = meshio.one_mesh(f'{self.r}/meshes/ParkKickFeature08__shared_844.obj')
+                O.checks.append(check(f'PETROV-go{go}', 'ParkKickFeature03 (scene matrix)', V, Mv, baked[g[0]][0]))
+            if go in self.r1:
+                t = self.r1[go]['takeoff']
+                rec_t = dict(launch_xyz=t['lip_xyz'], lip_xyz=t['lip_xyz'], forward_xz=t['axis_xz'], heading_deg=float(np.degrees(np.arctan2(*t['axis_xz'])) % 360),
+                             angle_deg=t['lip_angle_deg'], lip_angle_deg=t['lip_angle_deg'], width_m=t['width_m'], length_m=t['ramp_length_m'], lip_height_m=t['lip_height_above_terrain_m'],
+                             v_real=(f.get('sim') or {}).get('speed_takeoff_m_s') or (f.get('sim') or {}).get('takeoff_speed_m_s'), flights=t.get('ballistic_landing'), source='petrov_datapack/kicker_placements_R1.json')
+            else:
+                rec_t = self.derived_takeoff(go, meshio.apply(Mc, Vc), Fc)
         else:
-            rec_t = None
             for g, (V, F) in baked.items():
                 if SKIP_VIS.search(g): continue
                 key = O.mesh('pvw:' + os.path.basename(f['world_obj'])[:-4] + ':' + g, V, F)
@@ -280,8 +311,11 @@ class Petrov:
             for chi, ch in enumerate(self.r3[go]['chains']):
                 for si, c in enumerate(chain_caps(ch['segments'])):
                     parts.append(dict(role='rail', shape='capsule', chain=chi, segment_index=si, capsule=c))
-        rec = dict(src=f'go{go}', name=f['name'], kind=kind, wm=f['wm'], parts=parts)
+        wm = f['wm']; wm = json.loads(wm) if isinstance(wm, str) else wm
+        rec = dict(src=f'go{go}', name=f['name'], kind=kind, wm=wm, parts=parts)
         if rec_t: rec['takeoff'] = rec_t
+        sim = f.get('sim') if go in self.line else None  # the pack's line simulation from rest (PLAN 9.4: Petrov's reference)
+        if sim: rec['pack_sim'] = {k: sim.get(k) for k in ('speed_entry_m_s', 'speed_exit_m_s', 't_entry_s', 't_exit_s', 'takeoff_speed_m_s', 'air_time_s', 'air_distance_m')}
         return rec
 
 

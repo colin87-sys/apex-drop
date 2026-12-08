@@ -39,9 +39,19 @@ def world_meshes(line):
                 if not SKIP.search(g) and len(F): out.append((os.path.basename(fn) + ':' + g, V, F))
     elif line == 'petrov':
         r = f'{packs.ROOT}/petrov/petrov_datapack'
+        have = set()
         for fn in glob.glob(f'{r}/combined_split/world/**/*.obj', recursive=True):
+            have.update(int(x) for x in re.findall(r'__go(\d+)', fn))
             for g, (V, F) in meshio.read_obj(fn).items():
                 if not SKIP.search(g) and len(F): out.append((os.path.basename(fn) + ':' + g, V, F))
+        # placements the pack has no world copy of (the neighbour kickers): their visual through the scene's own Transform chain (petrov/scene_extract)
+        X = f'{packs.ROOT}/petrov/scene_extract'
+        if os.path.exists(f'{X}/placements.json'):
+            Vv, Fv = meshio.one_mesh(f'{r}/meshes/ParkKickFeature08__shared_844.obj')
+            for go, ents in json.load(open(f'{X}/placements.json')).items():
+                E = {e['name']: e for e in ents}
+                if int(go) in have or 'ParkKickFeature03' not in E: continue
+                out.append((f'scene:go{go}:ParkKickFeature03', meshio.apply(np.array(E['ParkKickFeature03']['wm'], float).reshape(4, 4), Vv), Fv))
     else:
         r = f'{packs.ROOT}/maple/maple_lower_datapack'
         for q in json.load(open(f'{r}/placements_lower_area.json')):

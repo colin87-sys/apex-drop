@@ -214,7 +214,10 @@ export const MANIFEST = B.MANIFEST;
 
 // ---- free ride: no finish line; a run ends at a line's lift gate (PLAN 4.2), which brings the rider back to the hub ----
 export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height: 0, zone: null, noArch: true };
-const sp = (s) => ({ label: s.label, line: s.line, x: s.x, z: s.z, heading: +rotOf(s.heading_deg).toFixed(4) * DEG, y: hfAt(s.x, s.z) });
+// Petrov starts from rest (PLAN 2.3: the pack's simulation from rest at the rim, 1.6 m above and 17 m before the first kicker's lip; the engine's spawn
+// speed, 9.3 m/s real, sent the rider off 2077 at 10.4 against the pack's 5.6). Peak Park and Maple Acres keep the engine's spawn speed
+const START_SPEED = { petrov: 0 };
+const sp = (s) => ({ label: s.label, line: s.line, x: s.x, z: s.z, heading: +rotOf(s.heading_deg).toFixed(4) * DEG, y: hfAt(s.x, s.z), ...(s.line in START_SPEED && s.label !== 'Hub' ? { speed: START_SPEED[s.line] } : {}) });
 export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp) : [];
 export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
 export const LIFT_LINES = [];

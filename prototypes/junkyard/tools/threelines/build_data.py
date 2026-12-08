@@ -53,7 +53,7 @@ mp = next(s for s in spawns if s['line'] == 'maple')
 hub = dict(label='Hub', line='maple', x=0.0, z=0.0, heading_deg=round(float(np.degrees(np.arctan2(mp['x'], mp['z']))), 2))
 recs = []
 for r in spec['records']:
-    q = {k: r[k] for k in ('id', 'line', 'src', 'name', 'kind', 'role', 'order', 'step', 'parts', 'wm', 'wm_source') if k in r}
+    q = {k: r[k] for k in ('id', 'line', 'src', 'name', 'kind', 'role', 'order', 'step', 'parts', 'wm', 'wm_source', 'pack_sim') if k in r}
     if r.get('takeoff'):
         t = dict(r['takeoff']); t.pop('flights', None)
         for k in ('sim', 'ghost'):
