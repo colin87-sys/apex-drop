@@ -9,7 +9,7 @@ import { kickerPaint } from './paint.js';
 import { snowAt } from '../../park/terrain.js';
 import { BOX_FACES } from '../../park/layout/indy540/build.js';
 import { obbCorners } from '../../sim/convex.js';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { toWorld, orientMap, snowRoofGeos } from './orient.js';
 
 const COL = { snow: '#EAF0FA', box: '#8EC5FF', box2: '#FFC27A', bigx: '#FFC27A', ball: '#F4F8FF', solid: '#C9D0DE', rock: '#B3A99F', post: '#FF9E94', over: '#8EBBFF', net: '#8EBBFF', flag: '#D8332A', fence: '#F2A33A', pole: '#2c2f36', paint: '#E0359E', lift: '#FFD060', mark: '#F26B1D' };
 /** (The house toon material shades a face to 72 % and a violet 27 % of its colour, so the colours here are light.)
@@ -30,42 +30,6 @@ function solidColour(s) {
 }
 const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
 
-/** World-axes position array of triangles [x, y, z] (map frame): (x, y, -z). Negating z reverses the winding, so the 2nd and 3rd vertex are swapped. */
-function toWorld(tri) {
-  const n = tri.length, pos = new Float32Array(n), o = [0, 1, 2, 6, 7, 8, 3, 4, 5];
-  for (let i = 0; i < n; i += 9) for (let j = 0; j < 9; j++) pos[i + j] = (j % 3 === 2 ? -1 : 1) * tri[i + o[j]];
-  return pos;
-}
-/** Does a closed solid's winding (in world axes) face outward on balance? The source windings are not all one way (obb corner tables, cooked hulls). */
-function outward(pos) {
-  const n = pos.length;
-  let cx = 0, cy = 0, cz = 0, s = 0;
-  for (let i = 0; i < n; i += 3) { cx += pos[i]; cy += pos[i + 1]; cz += pos[i + 2]; }
-  cx /= n / 3; cy /= n / 3; cz /= n / 3;
-  for (let i = 0; i + 8 < n; i += 9) {
-    const ax = pos[i + 3] - pos[i], ay = pos[i + 4] - pos[i + 1], az = pos[i + 5] - pos[i + 2], bx = pos[i + 6] - pos[i], by = pos[i + 7] - pos[i + 1], bz = pos[i + 8] - pos[i + 2];
-    s += (ay * bz - az * by) * ((pos[i] + pos[i + 3] + pos[i + 6]) / 3 - cx) + (az * bx - ax * bz) * ((pos[i + 1] + pos[i + 4] + pos[i + 7]) / 3 - cy) + (ax * by - ay * bx) * ((pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3 - cz);
-  }
-  return s >= 0;
-}
-/** Orient every triangle of a convex solid (an obb, a cooked hull, a ball) outward from its centre, in the map frame: the obb corner table and the hulls are not wound one way
- *  (half of a box's faces were culled: the ink hull showed through as black faces). `global` (a non-convex mesh): one flip for the whole solid, by `outward`. */
-function orientMap(tri, global = false) {
-  const a = Array.from(tri), w = toWorld(a), n = w.length;
-  let cx = 0, cy = 0, cz = 0;
-  for (let i = 0; i < n; i += 3) { cx += w[i]; cy += w[i + 1]; cz += w[i + 2]; }
-  cx /= n / 3; cy /= n / 3; cz /= n / 3;
-  const flipAll = global && !outward(w);
-  for (let i = 0; i + 8 < n; i += 9) {
-    let inward = flipAll;
-    if (!global) {
-      const ax = w[i + 3] - w[i], ay = w[i + 4] - w[i + 1], az = w[i + 5] - w[i + 2], bx = w[i + 6] - w[i], by = w[i + 7] - w[i + 1], bz = w[i + 8] - w[i + 2];
-      inward = (ay * bz - az * by) * ((w[i] + w[i + 3] + w[i + 6]) / 3 - cx) + (az * bx - ax * bz) * ((w[i + 1] + w[i + 4] + w[i + 7]) / 3 - cy) + (ax * by - ay * bx) * ((w[i + 2] + w[i + 5] + w[i + 8]) / 3 - cz) < 0;
-    }
-    if (inward) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; }
-  }
-  return a;
-}
 /** A flat-shaded geometry from world-axes triangles; `flip` swaps the 2nd and 3rd vertex (a solid whose source winding was inward). */
 function geo(pos, flip = false) {
   const p = flip ? pos.slice() : pos;
@@ -106,26 +70,7 @@ export function buildIndySnowRoofs() {
   const tri = [];
   for (const r of ROOFS) if (isSnowRoof(r)) { const t = r.solid ? outwardTri(r.tri, /^PANEL/.test(r.id)) : r.tri; for (let i = 0; i < t.length; i++) tri.push(t[i]); }
   for (const s of SOLIDS3D) if (/^PL/.test(s.id) && !s.extra?.ceil) { const t = solidTri(s); if (t) for (const v of outwardTri(t)) tri.push(v); }
-  const out = [];
-  for (const [k, a] of [...bins(tri)].sort((x, y) => x[0] - y[0])) {
-    const n = a.length, pos = new Float32Array(n);
-    for (let i = 0; i < n; i += 9) { // (x, y, z) -> (x, y, -z) reverses the winding: swap the 2nd and 3rd vertex, so the front face is the surface's outer side
-      const o = [0, 1, 2, 6, 7, 8, 3, 4, 5];
-      for (let j = 0; j < 9; j++) pos[i + j] = (j % 3 === 2 ? -1 : 1) * a[i + o[j]];
-    }
-    let g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g = toCreasedNormals(g, 38 * Math.PI / 180);
-    const nv = g.getAttribute('position').count, nrm = g.getAttribute('normal');
-    const groom = new Float32Array(nv), ao = new Float32Array(nv).fill(1), surface = new Float32Array(nv);
-    for (let i = 0; i < nv; i++) groom[i] = THREE.MathUtils.smoothstep(nrm.getY(i), 0.35, 0.8) * 0.9; // corduroy on the faces that face up, none on a wall
-    g.setAttribute('groom', new THREE.BufferAttribute(groom, 1));
-    g.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
-    g.setAttribute('surface', new THREE.BufferAttribute(surface, 1));
-    g.computeBoundingSphere(); g.computeBoundingBox();
-    out.push({ name: `indy:${k}`, geo: g });
-  }
-  return out;
+  return snowRoofGeos(bins(tri), 'indy');
 }
 
 export function buildIndyProps() {

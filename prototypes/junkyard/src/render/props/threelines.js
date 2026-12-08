@@ -62,6 +62,7 @@ export function buildThreeLinesProps() {
   };
   if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, (S.panels.length * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); }
   for (const a of G.EXIT_ARCHES) frame(a.c, a.heading, a.span / 2, 3.6, 5.0, a.hex);
+  for (const a of G.FINISH_ARCHES || []) frame(a.c, a.heading, a.span / 2, 4.2, 6.0, a.hex);
   // the real scene dressing (data/dress.js: trees, fences, buildings, lift, flags from the game's scenes), one mesh per instance in its material's colour
   const D = dressData(), hex = (c) => '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
   // guide.js's maples: the dressing's tree templates (bark and leaves) at each spot, turned and scaled (a Unity-frame 3x4, as the dressing's own)
@@ -147,6 +148,16 @@ function buildGuideFaces() {
       fitText(ctx, `${a.name}  \u00b7  ${a.kind}`, w / 2, h / 2 + 4, w * 0.9, 104);
     });
     plane(tex, a.span - 0.4, (a.span - 0.4) * 160 / 1024 * 1.3, a.c, snowAt(a.c[0], a.c[1]) + 4.3, a.heading);
+  }
+  for (const a of G.FINISH_ARCHES || []) {
+    const tex = face(1024, 200, (ctx, w, h) => {
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) { ctx.fillStyle = (i % 2) ? '#FFFFFF' : ink; ctx.fillRect(i * w / 16, 0, w / 16, 22); ctx.fillRect(((i + 1) % 16) * w / 16, h - 22, w / 16, 22); }
+      ctx.fillStyle = a.hex; ctx.fillRect(0, 22, w, h - 44);
+      ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      fitText(ctx, `FINISH  \u00b7  ${a.name}`, w / 2, h / 2 + 4, w * 0.9, 110);
+    });
+    plane(tex, a.span - 0.4, (a.span - 0.4) * 200 / 1024 * 1.2, a.c, snowAt(a.c[0], a.c[1]) + 5.0, a.heading);
   }
   return out;
 }

@@ -2,7 +2,7 @@
 // between the last two steps. On load the title card shows over a slow orbit (40 m out, 18 m up) of the rider
 // riding on autopilot; the first touch (or key) hands the board to the player at once, wherever the rider is,
 // and the camera snaps to the chase pose. With no input after that, the rider cruises and the line magnet and
-// edge assist do the rest. The pause menu resumes, lists the spots and restarts from the start pad.
+// edge assist do the rest. The pause menu resumes, lists the spots, and RESTART (like EXIT TO MAPS) opens the map menu to pick the spawn.
 //
 // Query parameters: &t=<seconds> fast-forwards the simulation before the first frame (screenshots),
 // &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
@@ -26,6 +26,7 @@ import { createPoseAnim } from './render/poseAnim/index.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { buildNaturalCues } from './render/naturalCue.js';
+import { buildFlowGuide, guideOn, GUIDE_KEY } from './render/flowGuide.js';
 import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
@@ -66,11 +67,14 @@ import { MAPS, infoOf, setMapAndReload } from './park/map.js';
 import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
 import { createMapMenu } from './ui/mapMenu.js';
 import { createSpawnMap } from './ui/spawnMap.js';
+import { createTrailMap } from './ui/trailMap.js';
+import { TRAIL, FLOW, FLOW_ROUTES, LIFT_LINES } from './park/layout.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
 // the trail's off-trail pointer (src/park/trail/pointer.js): Three Lines only for now; a map with a trail adapter adds its own row here
 const TRAIL_MOD = MAP_ID === 'threelines' && trailOn() ? await import('./park/layout/threelines/trail.js') : null;
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
+const { GUIDANCE: TL_GUIDE } = MAP_ID === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -130,6 +134,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(wallZones.mesh);
   const naturalCues = buildNaturalCues(); // S4: the white-blue chevrons before every natural lip (Glacier only; one draw call)
   if (naturalCues) scene.add(naturalCues.mesh);
+  const flowGuide = buildFlowGuide(); // FLOW_r1: the line arrows on the snow (Frozen Wood only; one draw call; ?guide=0 or the map menu turns them off)
+  if (flowGuide) { flowGuide.mesh.visible = guideOn({ search: location.search, storage }); scene.add(flowGuide.mesh); }
   const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
@@ -192,7 +198,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), onMaps: () => openMaps(),
+  const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => openMaps(), onGuide: () => openGuide(), onMaps: () => openMaps(),
     onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
@@ -209,6 +215,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     onMap: (id) => setMapAndReload(id),
     onClose: () => { if (game.paused) hud.showPause(true); },
     onMapView: spawnMap ? () => spawnMap.open(spawnId) : null,
+    toggle: flowGuide ? { label: 'LINE ARROWS', sub: 'arrows on the snow to the next feature',
+      get on() { return flowGuide.mesh.visible; },
+      set on(v) { flowGuide.mesh.visible = !!v; try { storage?.setItem(GUIDE_KEY, v ? '1' : '0'); } catch (e) { /* private mode */ } } } : null,
   });
   /** Pick a spawn: saved for this map, used by RESTART from now on, and the rider goes there now (the run starts if it had not). */
   function pickSpawn(id) {
@@ -220,6 +229,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (!game.playing) start();
     restart();
     setPaused(false);
+  }
+  // the pause screen's trail map (Frozen Wood): every line, feature, lift and the rider; RESUME rides on, MENU shows the pause panel, a number drops you in
+  const trailMap = createTrailMap({ trail: TRAIL, flow: FLOW, routes: FLOW_ROUTES, lifts: LIFT_LINES, spawns: SPAWN_LIST,
+    where: () => ({ x: rider.x, z: rider.z, heading: rider.heading }),
+    onPick: (id) => pickSpawn(id), onResume: () => setPaused(false), onMenu: () => { /* the pause panel is under it */ } });
+  if (trailMap) { // a TRAIL MAP button on the pause panel opens it again
+    const btns = hud.root.querySelector('.paused .buttons'), b = document.createElement('button');
+    b.className = 'trailmapbtn'; b.textContent = 'TRAIL MAP'; b.style.background = '#19D3F3';
+    b.addEventListener('click', (e) => { e.stopPropagation(); trailMap.open(spawnId); });
+    btns.insertBefore(b, btns.children[1] || null);
   }
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
@@ -370,6 +389,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function setPaused(on) {
     game.paused = on;
     if (!on) guide.hide();
+    if (trailMap) { if (on) trailMap.open(spawnId); else trailMap.close(); }
     hud.showPause(on, SPOTS.filter((p) => SPOT_IDS.includes(p.id)).map((p) => ({ label: p.label, done: score.spots[p.id] })));
     // air plan S1: what the one multiplier is made of
     if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
@@ -418,6 +438,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
     if (game.sledPress) { game.sledPress = false; if (game.playing) input.sled = true; } // S3: the HUD button
     rider.step(dt, input);
+    // Three Lines, kick to rail: on the run-in of a kicker that throws onto a pipe too high to reach from the snow, say so (once per approach)
+    if (TL_GUIDE && game.playing && rider.mode === 'RIDE') {
+      let on = null;
+      for (const f of TL_GUIDE.KICK_FEEDS) {
+        const dx = rider.x - f.c[0], dz = rider.z - f.c[1], al = dx * f.u[0] + dz * f.u[1];
+        if (al > -f.L - 14 && al < -2 && Math.abs(dx * f.u[1] - dz * f.u[0]) < 2.5 && Math.cos(rider.heading - Math.atan2(f.u[0], f.u[1])) > 0.8) { on = f; break; }
+      }
+      if (on && game.kickFeed !== on.kicker) hud.hint('POP AT THE LIP FOR THE PIPE', 1800);
+      game.kickFeed = on ? on.kicker : null;
+    }
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
     // (feel plan 3.3: where the drawn rider is, so the idle arcs cut an S)
     if (tracks) {
@@ -637,7 +667,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         game.lineName = next;
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
-      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard() });
+      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard(), ...(TL_GUIDE ? { tip: 'RIDE ON INTO THE LIFT FOR THE TOP' } : {}) });
       if ((e.type === 'respawn' && e.reason === 'restart') || e.type === 'lift') { runTags.clear(); tagQueue.length = 0; if (tags) tags.resetLines(); }
       if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
@@ -767,6 +797,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
     if (naturalCues) naturalCues.update(rider, dt);
+    if (flowGuide && flowGuide.mesh.visible) flowGuide.update(rider, dt);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     if (sledView) sledView.update(rider, p);

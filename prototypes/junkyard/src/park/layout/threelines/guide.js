@@ -6,6 +6,8 @@
 //    behind the rider.
 //  - HUB_SIGN: an overhead board over the start, one panel per line, each with the line's name, its kind and an arrow on its true bearing.
 //  - EXIT_ARCHES: a banner arch over each line's run-in at the pad's rim, in the line's colour.
+//  - FINISH_ARCHES: a FINISH banner arch over each line 24 m before its lift gate (the run ends there: layout FINISH.zones).
+//  - KICK_FEEDS: the kickers that throw onto a rail too high to reach from the snow (a lane painted under the pair, a hint on the run-in).
 //  - PAINT: a dashed lane line in each line's colour from the start to its first feature (layout PAINT_PATHS, drawn by render/props/mainline.js).
 //  - ROUTE_FLAGS: piste markers in the line's colour along the whole line, a pair every 30 m, 7 m left and right of the guide.
 //  - FOREST, ROCKS, MAPLES: fir stands (Maple Acres: its own autumn maples) and boulders that frame each line's corridor (render only, 18 m or more from every guide; they stand clear of every feature,
@@ -86,6 +88,9 @@ export function makeGuidance(L) {
   const order = [...names].sort((a, b) => rel(a) - rel(b));
   const HUB_SIGN = { c: signAt, heading: hs.heading, panels: order.map((k) => ({ line: k, ...LINE_STYLE[k], arrow: rel(k) })), w: 3.2, y0: 3.0, y1: 5.0 };
   const EXIT_ARCHES = names.map((k) => ({ line: k, ...LINE_STYLE[k], c: exits[k].p, heading: Math.atan2(exits[k].t[0], exits[k].t[1]), span: 9 }));
+  // the finish (the owner's playtest: the end of Petrov was "a big white area with nothing to do"): a banner arch over each guide 24 m before its lift gate,
+  // in the line's colour. Riding under it ends the run (the run card); the lift gate past it takes the rider back to the hub.
+  const FINISH_ARCHES = names.map((k) => { const e = at(L.LINES[k], S[k], S[k][S[k].length - 1] - 24); return { line: k, ...LINE_STYLE[k], c: e.p, heading: Math.atan2(e.t[0], e.t[1]), span: 12 }; });
   // the painted lanes: from 2 m past the start, a smooth lead onto the guide 22 m out (arriving along it), then the guide to 8 m before the first feature
   const firstFeat = (k) => {
     const pts = L.LINES[k];
@@ -124,6 +129,32 @@ export function makeGuidance(L) {
     }
   }
   PAINT.push(...SPURS);
+
+  // ---- kick to rail (the owner's playtest: pipes "too high up, I couldn't get on"): a rail too high to reach from the snow that a kicker points into,
+  // its entry 0.5 to 16 m past the lip on the kicker's axis (within 2.5 m of it) and no more than 5 m above the lip. A pale lane continues the kicker's
+  // spur from its lip along the snow under the rail to the rail's end, so the pair reads as one feature; the game shows a hint on the run-in. ----
+  const KICK_FEEDS = [];
+  for (const kq of L.KICKERS) {
+    const r = kq.rot * DEG, ux = Math.sin(r), uz = Math.cos(r), lineOf = String(kq.id).split('-')[0].toLowerCase();
+    if (!names.includes(lineOf)) continue;
+    let best = null;
+    for (const q of L.RAILS) {
+      if (String(q.id).includes('.') || !L.hAt || q.role === 'line') continue;
+      const P = q.pts, lo = Math.min(...P.map((p) => p[2] - L.hAt(p[0], p[1])));
+      if (lo < 1.8) continue;
+      for (const rev of [false, true]) {
+        const Q = rev ? P.slice().reverse() : P, e = Q[0], n = Q[1], dl = Math.hypot(n[0] - e[0], n[1] - e[1]) || 1;
+        const al = (e[0] - kq.c[0]) * ux + (e[1] - kq.c[1]) * uz, sd = Math.abs(-(e[0] - kq.c[0]) * uz + (e[1] - kq.c[1]) * ux), dy = e[2] - kq.lipY;
+        const cos = ((n[0] - e[0]) * ux + (n[1] - e[1]) * uz) / dl;
+        if (al < 0.5 || al > 16 || sd > 2.5 || dy < -1.5 || dy > 5 || cos < 0.8) continue;
+        if (!best || al < best.al) best = { al, rail: q.id, pts: Q };
+      }
+    }
+    if (!best) continue;
+    const lane = [[kq.c[0] + ux, kq.c[1] + uz], ...best.pts.map((p) => [p[0], p[1]])];
+    KICK_FEEDS.push({ kicker: kq.id, rail: best.rail, line: lineOf, c: kq.c, u: [ux, uz], L: kq.L });
+    PAINT.push({ id: `TL-KICKRAIL-${kq.id}`, line: lineOf, theme: lineOf, colour: pale(LINE_STYLE[lineOf].hex), width: 0.45, pts: lane.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]), to: best.rail });
+  }
 
   // ---- the piste markers: every 24 m, alternately left and right, 7 m off the guide; none within 3 m of a feature ----
   const ROUTE_FLAGS = [];
@@ -182,5 +213,5 @@ export function makeGuidance(L) {
     if (!inBounds(px, pz) || guideDist(px, pz) < 22 || featDist(px, pz) < 10 || !(L.slopeAt(px, pz) < 42) || tooClose(FOREST, px, pz, 3.5)) continue;
     FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.9 + r() * 0.8).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'TL-HUB', solid: false, approx: true });
   }
-  return { HUB_SIGN, EXIT_ARCHES, PAINT, ROUTE_FLAGS, FOREST, ROCKS, MAPLES };
+  return { HUB_SIGN, EXIT_ARCHES, FINISH_ARCHES, PAINT, ROUTE_FLAGS, FOREST, ROCKS, MAPLES, KICK_FEEDS };
 }

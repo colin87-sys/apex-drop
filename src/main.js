@@ -30,8 +30,8 @@ function readHandlingFlag() {
     const saved = localStorage.getItem('apexdrop_handling');
     if (saved === '1' || saved === '2') return Number(saved);
   } catch {}
-  // Preview builds can default to v2 (VITE_HANDLING_DEFAULT=2); the live build defaults to v1
-  return import.meta.env?.VITE_HANDLING_DEFAULT === '2' ? 2 : 1;
+  // The live build defaults to v2; a build can fall back to v1 with VITE_HANDLING_DEFAULT=1
+  return import.meta.env?.VITE_HANDLING_DEFAULT === '1' ? 1 : 2;
 }
 const HANDLING = readHandlingFlag();
 let lastEdgeSide = 0;
@@ -92,10 +92,11 @@ function readBossFlag() {
   }
 }
 
-// Air tricks toggle: ?air=2 turns on air tricks v2 (commit at takeoff, hold to count, graded landings), remembered;
-// ?air=1 turns it off. Preview builds can default it on with VITE_AIR_DEFAULT=2 (plans/air-tricks/PLAN.md).
+// Air tricks toggle: air tricks v2 (commit at takeoff, hold to count, graded landings) is the default; ?air=1 goes
+// back to the old free rotation and ?air=2 returns to v2, both remembered. A build can default to v1 with
+// VITE_AIR_DEFAULT=1 (plans/air-tricks/PLAN.md).
 function readAirFlag() {
-  const def = import.meta.env?.VITE_AIR_DEFAULT === '2' ? 2 : 1;
+  const def = import.meta.env?.VITE_AIR_DEFAULT === '1' ? 1 : 2;
   try {
     const q = new URLSearchParams(window.location.search).get('air');
     if (q === '1' || q === '2') localStorage.setItem('apexdrop_air', q);
@@ -235,7 +236,7 @@ const controls = new InputController(canvas);
 controls.airV2 = AIR_VERSION === 2;
 controls.handling = HANDLING;
 const haptics = new Haptics();
-if (HANDLING !== 2) haptics.enabled = false; // v1 (live default) stays exactly as before: no vibration
+if (HANDLING !== 2) haptics.enabled = false; // v1 (?handling=1) stays exactly as before: no vibration
 window.addEventListener('pointerdown', () => haptics.unlock(), { passive: true });
 window.addEventListener('keydown', () => haptics.unlock());
 const ZONE_LABELS = {
@@ -533,7 +534,6 @@ function startRun(vehId = selectedVehicle) {
   audio.playPop(true);
   lastEdgeSide = 0;
   if (HANDLING === 2) {
-    hud.showToast('HANDLING V2 ON', '#10e88a');
     showCoach(selectedVehicle);
   }
 }

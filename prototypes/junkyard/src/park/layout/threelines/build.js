@@ -106,7 +106,39 @@ export function build(step = BUILT_STEP) {
     if (r.takeoff && surface) KICKERS.push(kicker(r, surface));
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }
+  for (const q of RAILS) trimInKicker(q, KICKERS);
   return { KICKERS, MESH_SURFACES, ROOFS, RAILS, VISUALS, MANIFEST, SOLIDS3D: [], SOFTS: [], PROPS: [], MARKERS: [], FLAGS: [], STAMP_LINES: [], DECALS: [], COPING: [] };
+}
+
+/** A pipe that starts inside a kicker, on its axis, and rises on past the lip (Peak Park's Pipe 22, go4859, out of Jump Takeoff 02 Small (1), go9937):
+ *  in the game the kicker throws the rider onto it. The part inside the kicker is under its ramp and is never ridden, and with it as the rail's entry
+ *  the kicker's aim (PARAMS.kickRail) finds no entry ahead of the lip, so the pipe caught only at a lucky speed (the owner's playtest: "too high up, I
+ *  couldn't get on"). The rail is cut to start 1 m past the lip. Its mesh is drawn whole. */
+export function trimInKicker(q, KICKERS) {
+  const P = q.pts;
+  if (P.length < 2) return;
+  for (const k of KICKERS) {
+    const r = k.rot * DEG, ux = Math.sin(r), uz = Math.cos(r);
+    const al = (p) => (p[0] - k.c[0]) * ux + (p[1] - k.c[1]) * uz, sd = (p) => Math.abs(-(p[0] - k.c[0]) * uz + (p[1] - k.c[1]) * ux);
+    for (const rev of [false, true]) {
+      const Q = rev ? P.slice().reverse() : P;
+      const a = Q[0], z = Q[Q.length - 1];
+      if (!(al(a) < 0 && al(a) > -k.L && sd(a) < (k.W || 3) / 2 && al(z) > 3 && sd(z) < 2.5)) continue;
+      // the first point 1 m past the lip, on the polyline
+      const out = [];
+      for (let i = 1; i < Q.length; i++) {
+        const p0 = Q[i - 1], p1 = Q[i], a0 = al(p0), a1 = al(p1);
+        if (!out.length && a1 >= 1) { const t = a1 > a0 ? Math.max(0, (1 - a0) / (a1 - a0)) : 0; out.push(p0.map((v, j) => v + (p1[j] - v) * t)); }
+        if (out.length) out.push(p1);
+      }
+      if (out.length < 2) continue;
+      const pts = rev ? out.reverse() : out;
+      q.ptsFull = P; q.pts = pts; q.trimmedBy = k.id;
+      let len = 0; for (let i = 1; i < pts.length; i++) len += hyp(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]);
+      q.len = +len.toFixed(2);
+      return;
+    }
+  }
 }
 
 /** The rideable scenery (data/scenery.js, the scenes' own colliders beside each line: the owner's playtest found rails, pipes and buildings that could not
@@ -114,7 +146,7 @@ export function build(step = BUILT_STEP) {
  *  ridden on top and walls at the sides (drawn by the dressing, not again). Posts: tree trunks, lift poles and pillars. */
 export function addScenery(B) {
   const segD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return hyp(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u, p[2] - (a[2] + (b[2] - a[2]) * u)); };
-  const nearBuilt = (q) => B.RAILS.some((r) => q.pts.every((p) => { for (let i = 1; i < r.pts.length; i++) if (segD(p, r.pts[i - 1], r.pts[i]) < 0.5) return true; return false; }));
+  const nearBuilt = (q) => B.RAILS.some((r) => { const R = r.ptsFull || r.pts; return q.pts.every((p) => { for (let i = 1; i < R.length; i++) if (segD(p, R[i - 1], R[i]) < 0.5) return true; return false; }); }); // (a trimmed rail: its whole pipe)
   const rails = [], posts = [];
   for (const q of SCENERY.rails) {
     if (nearBuilt(q)) continue;
