@@ -28,6 +28,9 @@ export const PARAMS = {
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
   landAssist: false, // the flights are held to the packs' own flight model (G2); the engine's landing trim (landAssist.js) would cut them short
+  // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
+  // creases, step edges and knuckles), Maple 15, Peak 9. Off the kickers a hop under 0.5 s and 0.6 m is ridden over (glued), as Shredders' board holds the snow
+  terrainGlue: { time: 0.5, height: 0.6 },
   // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
   govLipTarget: true,
   govPushOnly: true,
@@ -204,7 +207,7 @@ export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], ST
 export const RAILS = B.RAILS;
 // the route guidance (guide.js): the hub sign and arches, the painted lanes, the piste markers and the forest that frames each line
 const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
-export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [] };
+export const GUIDANCE = ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [] };
 // the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
 export const OBSTACLES = [];
 if (ACTIVE) {

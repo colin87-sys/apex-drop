@@ -14,7 +14,9 @@ const CELL = 160;
 const m2 = (hex) => ({ colour: lin(hex), rust: 0, chip: 0.05, cap: 0, ink: false });
 function geo(tri) {
   const n = tri.length, pos = new Float32Array(n);
-  for (let i = 0; i < n; i += 3) { pos[i] = tri[i]; pos[i + 1] = tri[i + 1]; pos[i + 2] = -tri[i + 2]; }
+  // the built surfaces' triangles are wound for the collision frame: with z flipped they face inward (Peak Park's rocks: 0 of 918 outward), so the
+  // ink shell drew over them (navy rocks and stairs). Each triangle's second and third corners are swapped back
+  for (let i = 0; i < n; i += 9) for (let j = 0; j < 9; j += 3) { const s = j === 3 ? 6 : j === 6 ? 3 : 0; pos[i + j] = tri[i + s]; pos[i + j + 1] = tri[i + s + 1]; pos[i + j + 2] = -tri[i + s + 2]; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
 

@@ -377,6 +377,7 @@ const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's su
 // PARAMS.govLipTarget (Three Lines: the packs' take-off speeds are speeds AT THE LIP): the run-in governor's target below a lip is the speed that climbs to it,
 // as PARAMS.play.gov.lipTarget (540 INDY) does, without the rest of a play layer. False elsewhere
 const LIP_TARGET = !!PARAMS?.govLipTarget;
+const TERRAIN_GLUE = PARAMS?.terrainGlue || null; // { time, height }: per map, the glue for a hop off the snow (not off a kicker)
 // PARAMS.hopOnLineOnly (Three Lines): the automatic hop-on takes only the line's own rails; a neighbour rail beside the line (alt) is ridden from the
 // air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
 const HOP_ALT_TAP = PARAMS?.hopOnLineOnly ? new Set(RAILS.filter((q) => q.alt).map((q) => q.id)) : null;
@@ -2739,7 +2740,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       // down on the same run is glued too: the rider rides on to the lip (and its gold zone) instead
       const sameRun = k && k.zone !== 'garden' && p.surface === 'snow' && kickerAt(p.x, p.z) === k.id && toLip(k, p.x, p.z) > 0.3;
       // S4: inside a natural hit's 6 m (3 before the lip, 3 after) the glue is off: a roll-over flies
-      if ((!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) || (NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near))) && !sameRun) {
+      // PARAMS.terrainGlue (Three Lines): off the kickers, a longer, higher hop is glued too (the real terrain's creases and step edges are not launches)
+      const gT = !k && TERRAIN_GLUE ? TERRAIN_GLUE.time : RIDE.GLUE_TIME, gH = !k && TERRAIN_GLUE ? TERRAIN_GLUE.height : RIDE.GLUE_HEIGHT;
+      if ((!(p.time < gT && p.maxAbove < gH) || (NAT && naturalAt(ox, oz, r.heading, _natG, NAT.back, NAT.near))) && !sameRun) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {

@@ -26,7 +26,7 @@ const THREELINES_LOOK = {
     mountainRock: '#6B7088', firGreen: '#3D5C4E', cloudShade: '#C9D2EA',
   },
   light: { SUN_ELEVATION: 34 * DEG, SUN_AZIMUTH: 40 * DEG, SUN_COLOUR: '#FFF1DC', FOG_DENSITY: 0.0007, GROOM_CONTRAST: 0.025 },
-  rock: { colour: '#7E7A72', shade: '#55586A', slope: [0.27, 0.42] },
+  rock: { colour: '#A29C92', shade: '#767888', slope: [0.27, 0.42] }, // the Steam shots' cliffs: a warm mid grey, lit, never near black
 };
 // per-map profiles: 540 INDY starts as a copy of the Glacier's (a snow course on a real mountain); map 1 has none
 const PROFILES = { glacier: GLACIER_LOOK, indy540: { ...GLACIER_LOOK }, frozenwood: { ...GLACIER_LOOK }, threelines: THREELINES_LOOK };

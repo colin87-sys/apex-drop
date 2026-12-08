@@ -99,6 +99,31 @@ export function makeGuidance(L) {
     return { id: `TL-PAINT-${k}`, line: k, theme: k, colour: LINE_STYLE[k].hex, width: 0.7, pts: pts.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]) };
   });
 
+  // ---- the side choices (the playtest audit): a thinner, paler dashed spur from the guide to each neighbour or optional kicker and ground rail within
+  // 25 m of it, so the two or three features side by side read as a choice. It leaves the guide 18 m before its nearest point and arrives on the
+  // feature's own axis 6 m before its run-in (a kicker's foot) or its first point (a rail: a tap there hops on). Roof rails (over 2.5 m up) are left out:
+  // they are reached off a kicker. ----
+  const pale = (hex) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55 + 255 * 0.45).toString(16).padStart(2, '0')).join('');
+  const SPURS = [];
+  for (const k of names) {
+    const pts = L.LINES[k], P = k.toUpperCase() + '-';
+    const opts = [
+      ...L.KICKERS.filter((q) => String(q.id).startsWith(P) && q.role !== 'line').map((q) => { const r = q.rot * DEG, u = [Math.sin(r), Math.cos(r)]; return { id: q.id, end: [q.c[0] - u[0] * q.L, q.c[1] - u[1] * q.L], u }; }),
+      ...L.RAILS.filter((q) => String(q.id).startsWith(P) && q.alt && !String(q.id).includes('.')).filter((q) => !L.hAt || q.pts[0][2] - L.hAt(q.pts[0][0], q.pts[0][1]) < 2.5)
+        .map((q) => { const a = q.pts[0], b = q.pts[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { id: q.id, end: [a[0], a[1]], u: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] }; }),
+    ];
+    for (const o of opts) {
+      const e0 = [o.end[0] - o.u[0] * 6, o.end[1] - o.u[1] * 6];
+      let bi = 0, bd = Infinity; pts.forEach((p, i) => { const d = Math.hypot(p[0] - e0[0], p[1] - e0[1]); if (d < bd) { bd = d; bi = i; } });
+      if (bd > 25 || bd < 2.5) continue; // (on the guide already, or too far to read as a choice)
+      const g = at(pts, S[k], Math.max(0, S[k][bi] - 18));
+      if (g.t[0] * o.u[0] + g.t[1] * o.u[1] < 0.2) continue; // (a feature pointing back across the line is no side choice)
+      const sp = hermite(g.p, g.t, e0, o.u, 1);
+      SPURS.push({ id: `TL-SPUR-${o.id}`, line: k, theme: k, colour: pale(LINE_STYLE[k].hex), width: 0.45, pts: sp.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]), to: o.id });
+    }
+  }
+  PAINT.push(...SPURS);
+
   // ---- the piste markers: every 24 m, alternately left and right, 7 m off the guide; none within 3 m of a feature ----
   const ROUTE_FLAGS = [];
   for (const k of names) {
