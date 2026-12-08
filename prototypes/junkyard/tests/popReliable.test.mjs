@@ -47,9 +47,9 @@ test('row 2: a bump throws the rider; the thumb lifts 100 ms before touchdown on
   assert.equal(play(680).pops.length, 0, 'a lift 270 ms before touchdown is outside the window: no pop, as today');
 });
 
-row('row 3: a quick duck (swipe down, lift 60 to 140 ms after the stroke) pops', () => {
+test('row 3: a quick duck (swipe down, lift 60 to 140 ms after the stroke) pops', () => {
   for (const hold of [60, 80, 100, 120, 140]) assert.ok(duck({ hold, fps: 60 }).pops.length > 0, `lift ${hold} ms after the stroke`);
-}, 'PR 3 (touch-time crouch)');
+});
 
 row('row 4: the left thumb is already resting; the right thumb ducks and lets go: a duck and a pop, no brake slash', () => {
   const o = duck({ hold: 400, pre: [[50, 'down', 9, 80, 650]] });
@@ -84,8 +84,8 @@ row('row 7: a shallow duck (45 px), the thumb relaxes 30 px back up, pauses 50 m
 test('the missed-input log names the reason for each drop and calls a clean duck a pop', () => {
   const v = (o) => o.verdicts;
   assert.deepEqual(v(duck({ hold: 400, log: true })), ['pop']);
-  assert.deepEqual(v(duck({ hold: 100, log: true })), ['DROPPED too-short']);
-  assert.deepEqual(v(kickerDuck(kickers[0], 60, { log: true })), ['DROPPED airborne']);
+  assert.deepEqual(v(duck({ hold: 0, log: true })), ['DROPPED too-short']);
+  assert.deepEqual(v(kickerDuck(kickers[0], 300, { log: true })), ['DROPPED airborne']);
   assert.deepEqual(v(duck({ hold: 400, pre: [[50, 'down', 9, 80, 650]], log: true })), ['DROPPED not-oldest-finger']);
   assert.deepEqual(v(duck({ hold: 400, end: 'cancel', log: true })), ['DROPPED cancelled']);
   assert.deepEqual(v(duck({ depth: 45, hold: 400, roll: 30, pause: 50, log: true })), ['DROPPED anchor-return']);
@@ -98,7 +98,7 @@ test('the log changes nothing: the same pops, slashes and take-offs with it on a
 });
 test('a dropped touch carries its samples, which replay as a fixture', async () => {
   const { fixtureScript } = await import('./popHarness.mjs');
-  const o = duck({ hold: 100, log: true });
+  const o = duck({ hold: 0, log: true });
   const { ilog } = await import('./popHarness.mjs');
   const e = ilog.verdicts.at(-1);
   assert.ok(e.samples && e.samples.length > 8, 'samples kept');

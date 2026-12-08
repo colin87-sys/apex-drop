@@ -54,7 +54,8 @@ export const CROUCH = {
   RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
   // Make duck and pop never miss (plan, 8 Dec): once the rider is drawn crouching, the crouch ends in a pop when the
   // thumb leaves it. Each rule has its switch (all on; ?pop=old turns them off for a side by side on the phone)
-  RELEASE_MS: 150, // ms of crouch (touch time) a lift needs to pop (rule B lowers it to 60)
+  TOUCH_TIME: true, // B: the shortest crouch whose lift pops is judged in touch time (the lift's own ms), not in simulation steps
+  RELEASE_MS: 60, // ms of crouch (touch time) a lift needs to pop (a shorter graze still does nothing); the charge scales from zero, so a quick duck is a small pop
   BUFFER: true, // A: a lift read in the air is kept: the late pop after an unpopped lip, else a pop on touchdown within BUFFER_S
   BUFFER_S: 0.15, // s a lift in the air is kept for the touchdown
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops

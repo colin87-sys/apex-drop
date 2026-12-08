@@ -2501,6 +2501,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     return k.c[1] - v;
   }
 
+  // make duck and pop never miss, rule B: how long a crouch must have been on for its lift to pop. In touch time (the
+  // lift's own `ms`, so a late frame or a different frame rate cannot shorten it); input with no ms (tools, tests) counts
+  // simulation steps as before
+  const longEnough = (input) => (CROUCH.TOUCH_TIME && Number.isFinite(input.releaseMs) ? input.releaseMs >= CROUCH.RELEASE_MS : r.duckT >= SET.RELEASE_DUCK);
+
   function stepRide(dt, input) {
     r.dt = dt;
     const garden = inGarden(r.x, r.z);
@@ -2563,9 +2568,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     // decision 3: lifting the finger off a charged press pops (a flick up or a tap pops through the path below)
     if (gr.pop && gr.pop.release) input = { ...input, pop: true };
     // coin (7 Dec): lifting the thumb off a crouch pops, with the crouch's charge (a short dip is no pop)
-    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) input = { ...input, pop: true };
+    else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && longEnough(input)) input = { ...input, pop: true };
     else if (r.popBuf !== null && !r.wallRide && crouchHere) { if (r.time - r.popBuf <= CROUCH.BUFFER_S) input = { ...input, pop: true }; r.popBuf = null; }
-    else if (input.release === 'down' && ilog.on) ilog.note(r.wallRide ? 'wall' : !crouchHere ? 'box-top' : r.duckT < SET.RELEASE_DUCK ? 'too-short' : 'unknown'); // (the missed-input log only)
+    else if (input.release === 'down' && ilog.on) ilog.note(r.wallRide ? 'wall' : !crouchHere ? 'box-top' : !longEnough(input) ? 'too-short' : 'unknown'); // (the missed-input log only)
     r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
