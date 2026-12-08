@@ -35,6 +35,7 @@ import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, spanLe
 import { hyp } from './hyp.js';
 import { entryScore } from './entryChoice.js';
 import { createSled } from './sled.js';
+import { ilog } from '../input/inputlog.js';
 import { NAT, NAT_IDS, naturalAt, isBackcountry } from '../park/natural.js';
 
 // collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
@@ -2562,6 +2563,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (gr.pop && gr.pop.release) input = { ...input, pop: true };
     // coin (7 Dec): lifting the thumb off a crouch pops, with the crouch's charge (a short dip is no pop)
     else if (CROUCH.ANYWHERE && CROUCH.RELEASE_POP && !r.wallRide && input.release === 'down' && crouchHere && r.duckT >= SET.RELEASE_DUCK) input = { ...input, pop: true };
+    else if (input.release === 'down' && ilog.on) ilog.note(r.wallRide ? 'wall' : !crouchHere ? 'box-top' : r.duckT < SET.RELEASE_DUCK ? 'too-short' : 'unknown'); // (the missed-input log only)
     r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
@@ -2636,6 +2638,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) { r.popAt = { up: popUp, perfect, t: r.time, dir: popDir, charge }; r.popDir = null; emit({ type: 'pop-armed', perfect, charge }); }
       else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
     }
+    else if (input.pop && r.popAt && ilog.on) ilog.note('one-pop-per-takeoff'); // (the missed-input log only)
     // a kept pop that never met its lip (the rider rode off the kicker's side): it pops where the rider is
     if (r.popAt && (r.time - r.popAt.t > LAUNCH.POP_KEEP || !kickerAt(r.x, r.z))) {
       const p = r.popAt; r.popAt = null;

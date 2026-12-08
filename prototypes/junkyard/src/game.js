@@ -31,6 +31,8 @@ import { createTowHandle } from './render/towHandle.js';
 import { createSledView } from './render/sled.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
+import { ilog } from './input/inputlog.js';
+import { createInputLogView } from './ui/inputlogView.js';
 import { createHud, configurePopups, speedFlashOf } from './ui/hud.js';
 import { createGuide } from './ui/guide.js';
 import { createHints, HINT_MS } from './ui/hints.js';
@@ -330,6 +332,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     throwOn: () => true,
   };
   const control = createControl(source);
+  if (params.get('inputlog') === '1') { ilog.enable(true); createInputLogView(ilog); } // the missed-input log (src/input/inputlog.js): listens only
 
   const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
@@ -449,7 +452,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
     // scoring runs with the simulation (deterministic for fast-forwards)
     const ev = rider.events;
-    for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
+    for (; game.scoreSeen < ev.length; game.scoreSeen++) { ilog.rider(ev[game.scoreSeen]); score.event(ev[game.scoreSeen], rider); }
     score.step(dt, rider);
     // look plan L0: ?flow=1 holds FLOW on (shots and A/B of the FLOW look)
     if (holdFlow) { score.flowOn = true; score.flowT = SCORE.FLOW_TIME; score.flow = 100; }

@@ -52,6 +52,7 @@
 // cutback). It is not a carve, a pre-wind or a slash there.
 import { BOOST, SET, AIRFLOW, PIPE, CONTROLS } from '../config.js';
 import { placeOf } from './gestures.js';
+import { ilog } from './inputlog.js';
 
 export function createControl(source) {
   const actions = [];
@@ -84,7 +85,7 @@ export function createControl(source) {
         if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
         if (e.type === 'sled') { sled = true; continue; } // S3: the T key (the HUD button sets `sled` in game.js)
-        if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
+        if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; else if (e.dir === 'down') ilog.note('airborne', `${Math.round((r.airTime || 0) * 1000)} ms into the air`); continue; }
         // fun pass 1d: a second tap within BOOST.DOUBLE_TAP_MS is the burst, not a pop or a shifty
         if (e.type === 'tap') {
           const at = Number.isFinite(e.t) ? e.t : r.time * 1000;
