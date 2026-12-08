@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThumb, mulberry32, ERR, IDEAL } from './thumb.mjs';
 import { createRider, MAGNET_ENTRIES, popZoneAt } from '../src/sim/rider.js';
-import { SET } from '../src/config.js';
+import { SET, CROUCH } from '../src/config.js';
 
 // ---- part one: thumbs into control.js
 
@@ -199,7 +199,9 @@ test('the duck charges: on the kicker a little higher and a loaded set; off it a
   assert.equal(flatPlain.tk.kind, 'pop');
   assert.equal(flatPlain.starts[0].tier, 'POPPED'); // thrown only
   assert.equal(flatDuck.starts[0].tier, 'SET'); // thrown + the charged pop
-  assert.ok(flatDuck.tk.vy > flatPlain.tk.vy + 1, `charged ${flatDuck.tk.vy.toFixed(2)} vs ${flatPlain.tk.vy.toFixed(2)}`);
+  // (crouch-pop plan: on plain snow the charged crouch pop is a small ollie, OLLIE_UP 3.6 against the tap's 3.0, not 1.9 times it: a full
+  // crouch is 0.6 m/s above a tap, not over 1 m/s. CONTEXT_POP off: the old gap, over 1)
+  assert.ok(flatDuck.tk.vy > flatPlain.tk.vy + (CROUCH.V2 && CROUCH.CONTEXT_POP ? 0.4 : 1), `charged ${flatDuck.tk.vy.toFixed(2)} vs ${flatPlain.tk.vy.toFixed(2)}`);
   // a short duck (under SET.CHARGE_POINT) does not load
   const short = ride({ pop: 0.6, duck: (t) => t > 0.4 && t < 0.6 });
   assert.equal(short.tk.set.loaded, false);

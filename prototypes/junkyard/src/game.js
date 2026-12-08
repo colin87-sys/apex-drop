@@ -44,6 +44,7 @@ import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
 import { createHaptics } from './ui/haptics.js';
 import { createZoneLook } from './render/zoneLook.js';
+import { LOOK } from './render/look.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { toLocal, toWorldFrame } from './park/footprints.js';
@@ -208,7 +209,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     restart();
     setPaused(false);
   }
-  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
+  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') || !!LOOK?.haze });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
@@ -273,7 +274,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   document.body.appendChild(wipe);
 
   // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, ...(clock ? { now: clock, eventTime: false } : {}) });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, crouchZone: () => !!rider.crouchZone, wall: () => !!(rider.wallRide || rider.wallAhead), crouching: () => !!rider.popPrep, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => {
     hud.touch(e.clientX, e.clientY, e.timeStamp);
     // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
@@ -502,6 +503,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
       if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
+      if (e.type === 'crouch-early') hint('crouch'); // crouch-pop plan: let go in front of the ramp: no pop, keep it down to the lip
       if (e.type === 'slash' && e.check) { hintTally.checks++; haptics.pulse(8); if (hintTally.checks === 2) hint('checkHold'); }
       if (e.type === 'grind-style') { hud.note(STYLE_NAMES[e.style] || e.style, 700); if (e.style === 'nosepress' || e.style === 'tailpress') { sfx.play('coiltick', { n: e.style === 'nosepress' ? 2 : 1 }); haptics.pulse(8); } }
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)

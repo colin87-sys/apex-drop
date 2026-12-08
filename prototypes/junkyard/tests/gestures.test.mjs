@@ -115,13 +115,15 @@ test('a tap in a gold zone gives a PERFECT POP; elsewhere a plain pop', () => {
   }
 });
 
-test('flick up pops on the snow; flick down slashes; a tap in the air does something visible (TRICK.FILL off)', oldDirector(() => {
+test('flick up pops on the snow; flick down is never a slash (crouch-pop plan); a tap in the air does something visible (TRICK.FILL off)', oldDirector(() => {
   const r = gardenRider();
   const q = [];
   const c = createControl({ drain: () => q.splice(0), steer: () => 0, holding: () => false });
   q.push({ type: 'flick', dir: 'down' });
   r.step(1 / 120, c.input(r));
-  assert.ok(r.events.some((e) => e.type === 'slash'), 'slash');
+  const stroke = r.events.some((e) => e.type === 'slash'); // (CROUCH.V2 off: the old flick-down slash)
+  assert.equal(stroke, !(CROUCH.V2 && CROUCH.NO_SLASH), 'a flick down slashes only with the crouch plan off');
+  if (!stroke) { r.step(1 / 120, { steer: 0, slash: true }); assert.ok(r.events.some((e) => e.type === 'slash'), 'a slash sent straight to the rider still checks'); }
   q.push({ type: 'flick', dir: 'up' });
   r.step(1 / 120, c.input(r));
   assert.equal(r.mode, 'AIR');
@@ -133,7 +135,7 @@ test('flick up pops on the snow; flick down slashes; a tap in the air does somet
 // ---- trick depth stage 0 (FABLE-TRICK-DEPTH-PLAN section 6.1): pressDir, the rail flick, the 8-way grab, control's
 // new fields. All opt-in: without `mode` the recogniser's flicks are today's, and the rider reads none of the fields.
 import { grabCellOf } from '../src/input/gestures.js';
-import { GESTURE as GS, JIB } from '../src/config.js';
+import { GESTURE as GS, JIB, CROUCH } from '../src/config.js';
 import { oldDirector } from './fill.mjs';
 
 function playMode(trace, mode) {
@@ -285,4 +287,42 @@ test('A1: a 0.5 px/ms down stroke on the snow is the crouch within 150 ms (toPre
   assert.ok(turning.ev.some((e) => e.type === 'press-kick') && turning.held === 'down', 'steering hard: still the crouch');
   const off = run(0, false);
   assert.ok(off.ev.some((e) => e.type === 'press-kick') && off.held === 'down', 'off the zone: the crouch');
+});
+
+test('crouch-pop plan: the crouch latch holds on the snow only (onto a rail or tow from the snow, a relaxed thumb ends the down press)', () => {
+  for (const after of ['RIDE', 'GRIND']) {
+    let mode = 'RIDE', prep = false, t = 0;
+    const rec = createRecognizer({ inAir: () => false, mode: () => mode, crouchZone: () => false, wall: () => false, crouching: () => prep, screen: () => ({ w: 390, h: 844 }) });
+    rec.down(1, 300, 600, t); t += 16; rec.tick(t);
+    for (let k = 1; k <= 12; k++) { t += 8; rec.move(1, 300, 600 + k * 7.5, t); }
+    t += 16; rec.tick(t); prep = rec.pressDir === 'down'; // (the rider crouches: r.popPrep, which a lock from the snow leaves set)
+    assert.equal(rec.pressDir, 'down', 'a swipe down is a down press');
+    mode = after;
+    for (let k = 1; k <= 30; k++) { t += 16; rec.move(1, 300, 690 - k * 3, t); rec.tick(t); }
+    const latched = CROUCH.V2 && CROUCH.LATCH && after === 'RIDE';
+    assert.equal(rec.pressDir, latched ? 'down' : null, `${after}: the thumb back at its anchor`);
+  }
+});
+
+test('UP_HOLD (coin, 7 Dec): a quick swipe up kept is the held slash (pressDir up, latched); the same swipe lifted is the flick up; on a kicker ramp it pops at once', () => {
+  const swipeUp = ({ lift, ramp = false }) => {
+    let t = 0;
+    const rec = createRecognizer({ inAir: () => false, mode: () => 'RIDE', kickerRun: () => ramp, crouchZone: () => ramp, wall: () => false, crouching: () => false, screen: () => ({ w: 390, h: 844 }) });
+    rec.down(1, 300, 600, t); t += 16; rec.tick(t);
+    for (let k = 1; k <= 10; k++) { t += 9; rec.move(1, 300, 600 - k * 8, t); } // 80 px in 90 ms
+    const ev = [...rec.drain()];
+    if (lift) { t += 20; rec.up(1, 300, 520, t); ev.push(...rec.drain()); return { ev, rec }; }
+    for (let k = 1; k <= 30; k++) { t += 16; rec.move(1, 300, 520 + Math.min(k, 15), t); rec.tick(t); } // the thumb relaxes 15 px
+    ev.push(...rec.drain());
+    return { ev, rec };
+  };
+  const kept = swipeUp({ lift: false });
+  if (CROUCH.UP_BRAKE && CROUCH.UP_HOLD) {
+    assert.equal(kept.rec.pressDir, 'up', 'kept: the held slash');
+    assert.ok(!kept.ev.some((e) => e.type === 'flick'), 'kept: no flick (no pop)');
+  }
+  const lifted = swipeUp({ lift: true });
+  assert.ok(lifted.ev.some((e) => e.type === 'flick' && e.dir === 'up'), 'lifted: the flick up');
+  const ramp = swipeUp({ lift: false, ramp: true });
+  assert.ok(ramp.ev.some((e) => e.type === 'flick' && e.dir === 'up'), 'on a kicker ramp: the flick up at once');
 });

@@ -14,6 +14,7 @@ export const SIM = {
 // controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
 // thumb down keeps the skid going. `ds/dt -= K (s - floor)` while it lasts, so it needs no cooldown and never stops
 // the rider. Near a jump any thumb-down is the pop crouch, never a manual, a butter or a slash.
+// (Crouch-pop plan, CROUCH.V2: the slash is no longer a flick down. A swipe up kept up is the brake (CROUCH.UP_BRAKE); a stroke down is the crouch.)
 export const CHECK = {
   ON: true, // false: the slash is only the look (today)
   T: 0.4, // s a flick's check lasts (it removes about 45% of the speed above the floor)
@@ -30,10 +31,33 @@ export const CROUCH = {
   // (less air drag, a small push) and charges the pop, and lifting the thumb pops with that charge. A box or a pad's
   // top keeps the tail press; rails keep theirs. false: the crouch only near a kicker, as before
   ANYWHERE: true,
-  TUCK_DRAG: 0.7, // the tuck's air drag share (terminal speed x 1.2: 18 m/s on 12 degrees becomes 21.5)
-  TUCK_ACCEL: 1.0, // m/s^2 the tuck adds (it gains a little even on the flat)
+  TUCK_DRAG: 0.6, // the tuck's air drag share (crouch-pop plan; V2 false: 0.7, below)
+  TUCK_ACCEL: 2.0, // m/s^2 the tuck adds at low speed (crouch-pop plan; V2 false: 1.0, below)
   GOV_CAP: 1.12, // in a kicker's run-in governor a tuck may run up to 1.12 x its design speed (coin: the crouch must build speed on the maps, whose run-ins are mostly governed)
   RELEASE_POP: true, // lifting the thumb off a crouch of SET.RELEASE_DUCK s or more pops (a shorter one does not)
+  // ---- crouch-pop plan (prototypes/junkyard/BUILD_NOTES.md "Crouch and pop"). V2 is the master switch: false and the
+  // game plays as before it (the keys below are all read only with V2 on; TUCK_DRAG_V1 and TUCK_ACCEL_V1 are the old numbers) ----
+  V2: !(typeof process !== 'undefined' && process.env?.JJ_CROUCH_V2 === '0'), // (the env switch only runs the old suite against the old law)
+  TUCK_DRAG_V1: 0.7,
+  TUCK_ACCEL_V1: 1.0,
+  ANY_FINGER: true, // any thumb's stroke down on the snow is the crouch (was: only the first finger down, not after a flick)
+  DOWN_HALF_DEG: 35, // a stroke within this of straight down is the crouch (the plain "down" sector is 17.5)
+  LATCH: true, // a crouch lasts until the thumb lifts, flicks up, or slides CANCEL_PX above where the stroke began
+  CANCEL_PX: 24,
+  // coin (7 Dec, 'swipe up and hold doesn't really work'): a real swipe up is fast, so it fired the flick (a pop) at once and
+  // the held brake only came from a slow drag. UP_HOLD: on the snow a stroke up waits UP_LIFT_MS: a thumb that lifts in that
+  // time is the flick up (pop); one still down is the held SLASH, latched until it lifts or slides CANCEL_PX below where
+  // the stroke began. Not on a kicker's own ramp or at a wall (there a swipe up pops at once, as before)
+  UP_HOLD: true,
+  UP_LIFT_MS: 130,
+  NO_SLASH: true, // a stroke down (and a flick down that lifts) is never the speed check
+  TUCK_FADE: [26, 32], // m/s: the push fades to zero between these (94 to 115 km/h), so the crouch cannot run away
+  HOLD: true, // while crouched, drag, friction and carving never lower the speed (except by climbing)
+  HOLD_TOP: 30, // m/s (108 km/h): above this the hold is off and the normal law applies
+  GARDEN_ADD: 3, // m/s: in the Scrap Garden a crouch raises the cruise speed by this
+  CONTEXT_POP: true, // the crouch pop by context: a small ollie on flat snow, nothing in front of a ramp, the lip's pop at a kicker
+  OLLIE_UP: 3.6, // m/s up for a full-charge crouch pop on plain snow (0.43 m high)
+  CHARGE_MIN: 0.4, // the crouch pop's share with no charge; rises to 1 with the charge (Shredders: 0.4 + 0.6 x charge)
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
 };
 

@@ -40,6 +40,8 @@ export const RIDE = {
 };
 
 const P = (o) => ({ ...RIDE, ...o });
+/** rad: where the ride's eyes point below the chest's upright (its torso's fold plus its head's): a held tuck keeps it */
+const TUCK_GAZE = RIDE.bend + RIDE.lean + RIDE.headP;
 /** An air pose's body: the hips held at AIR_HIP over the take-off, the board brought up under them to the legs' bend. */
 const AIR_HIP = 0.74;
 const airBody = (f) => ({ hipY: AIR_HIP, bY: AIR_HIP - f.hipY });
@@ -53,6 +55,11 @@ export const POSES = {
   CARVE_HEEL: P({ hipY: hipForKnee(62), hipX: -0.1, bend: -0.12, lean: 0.12, twist: -0.1, side: -0.1, hLx: 0.45, hLy: 0.1, hLz: -0.25, hRx: 0.42, hRy: 0.1, hRz: 0.25, knee: 0.3, headP: 0.2 }),
   // (P10) the take-off crouch: Shredders' own, at its deepest (shredPoseData.js), squashed
   WINDUP: P({ ...SP.windup, headP: -0.25, squash: 0.1 }), // (P14: their depth now; the squash is the press into the snow before the pop)
+  // the held crouch (CROUCH.ANYWHERE: swipe down and keep it, on any snow, often for seconds while carving). WINDUP is
+  // Shredders' preparestraight, a 76 deg fold held for a beat before a pop: kept through a carve's lean it folded the
+  // chest flat and hung the head at the snow. The tuck keeps WINDUP's low hips and hands but a 42 deg torso, and the
+  // head lifts against the chest so the eyes stay where the ride's are (TUCK_GAZE: the ride's torso plus its head)
+  TUCK: P({ ...SP.windup, hipY: hipForKnee(98), ...torso(42), side: R0.side, headP: TUCK_GAZE - 42 * D, squash: 0.06 }),
   // (P10) the pop, at its tallest: theirs, the hips 6 cm lower and the tail snapped 15 deg (our back leg would lock
   // straight on the wider stance)
   POP: P({ ...SP.pop, hipY: SP.pop.hipY - 0.06, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),

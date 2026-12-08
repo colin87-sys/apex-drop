@@ -52,7 +52,7 @@ export const GESTURES = {
 export function run({ x = -85, z = 962, v = 17, h = 45, toZ = 1160, maxT = 30, hold = false, plan = () => {} } = {}) {
   const r = createRider({ spawn: { x, z, heading: h * DEG } });
   r.speed = v;
-  const rec = createRecognizer({ inAir: () => r.mode === MODE.AIR, mode: () => r.mode });
+  const rec = createRecognizer({ inAir: () => r.mode === MODE.AIR, mode: () => r.mode, kickerRun: () => !!r.kickerRun, wall: () => !!(r.wallRide || r.wallAhead) }); // (as game.js passes them)
   const source = { drain: () => rec.drain(), steer: () => rec.steer, holding: () => rec.holding, press: () => rec.press, pressDir: () => rec.pressDir, grab: () => rec.grab, grabDir: () => rec.grabDir, grabPlace: () => rec.grabPlace, grabCell: () => rec.grabCell };
   const control = createControl(source);
   const q = [], frames = [], inputs = [], log = [];

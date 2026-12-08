@@ -181,8 +181,8 @@ export const PAGES = [
     ['LEAN THE WAY YOU SPIN', '270 on or off'],
   ] },
   { tag: 'ON THE SNOW', list: [
-    ['SLIDE DOWN, KEEP', 'CROUCH: tuck for speed and load the pop &middot; LET GO to pop (the longer the crouch, the higher)'],
-    ['SWIPE UP, KEEP', 'SLASH: brakes for as long as you hold it (a quick flick up pops)'],
+    ['SWIPE DOWN, KEEP', 'CROUCH: you gain speed, the longer the faster (any thumb, any snow) &middot; LET GO to pop: a small hop on the flat, bigger at a kicker\'s lip (let go in the last moment: PERFECT)'],
+    ['SWIPE UP, KEEP', 'SLASH: slows you down for as long as you hold it (a quick flick up still pops)'],
     ['PIPE: SWIPE UP AT THE LIP', 'pops out of the wall (on the gold lip: PERFECT) &middot; at an angle: a spin'],
     ['PIPE: FLICK BACK OFF THE WALL', 'PUSH-OFF &middot; drag down and hold at the lip: HANDPLANT'],
     ['TAP AT A WALL', 'wall tap (in the air: WALL BONK)'],

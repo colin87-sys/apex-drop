@@ -223,7 +223,10 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // the wind-up: the duck's charge, the finger's pull, a pop kept for the lip, the gold zone
       const charge = s.set && s.set.charge ? s.set.charge : 0;
       const wind = Math.max(charge, s.duck || s.popPrep ? 1 : 0, (s.pull || 0) * 0.9, s.armed ? 1 : 0, s.zone ? 0.35 : 0);
-      if (wind > 0.02) { mix(POSES.WINDUP, smooth01(wind)); phase = 'windup'; }
+      // (head fix) a crouch held on open snow (CROUCH.ANYWHERE's tuck, no lip near) is the TUCK, the head up and
+      // looking ahead; the full fold of WINDUP is for the pop itself: in the gold zone, armed, or the finger's pull
+      const tucked = (s.duck || s.popPrep) && !s.zone && !s.armed && !(s.pull > 0.02);
+      if (wind > 0.02) { mix(tucked ? POSES.TUCK : POSES.WINDUP, smooth01(wind)); phase = 'windup'; }
       // the slash
       // (P11) Shredders' ridingSkidRight (toe) / ridingSkidLeft (heel) at their deepest, on the edge the slash turns on
       // (step 10) the speed check holds the same skid on its edge for as long as it lasts (the sim's checkT, up to

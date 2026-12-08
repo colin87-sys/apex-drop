@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThumb, mulberry32, ERR, IDEAL, PROFILE } from './thumb.mjs';
 import { createJib, spinName, createLineGuard } from '../src/sim/jib.js';
-import { JIB, RIDE, SET } from '../src/config.js';
+import { JIB, RIDE, SET, CROUCH } from '../src/config.js';
 
 const DT = 1 / 60;
 
@@ -261,8 +261,9 @@ row('snow-slide-down-keep', 20, (seed) => {
   return pressAt >= 0 && pressAt <= 150 && !slashes && held ? true : `press at ${pressAt} ms, slashes ${slashes}, held ${held}`;
 });
 
-row('snow-slide-down-turning-slashes', 20, (seed) => {
-  // steering hard (0.7) and then sliding down: still the SLASH
+row('snow-slide-down-turning-is-the-crouch', 20, (seed) => {
+  // steering hard (0.7) and then sliding down: the crouch (crouch-pop plan: a stroke down is never the slash; before, this
+  // thumb was holding after its sideways stroke and the slide down was the SLASH)
   const { h, jit } = rig(seed, 'RIDE');
   const f = h.down(560, 200); h.run(14);
   h.stroke(f, 55, 0, 160, { profile: PROFILE.minjerk });
@@ -270,18 +271,18 @@ row('snow-slide-down-turning-slashes', 20, (seed) => {
   const from = h.frames.length;
   h.stroke(f, Math.cos(jit.deg('down') * Math.PI / 180) * 70, Math.sin(jit.deg('down') * Math.PI / 180) * 70, 140, { profile: PROFILE.flick, bow: jit.bow() });
   h.run(200);
-  return h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : `slash ${h.seen('slash', from).length}`;
+  const crouch = CROUCH.V2 && CROUCH.ANY_FINGER; // (off: the old row, a slash)
+  return crouch ? (h.seen('slash', from).length === 0 && h.seen('pressKick', from).length === 1 ? true : `slash ${h.seen('slash', from).length}, pressKick ${h.seen('pressKick', from).length}`) : (h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : 'old slash');
 });
 
-row('snow-fast-down-off-zone-is-slash', 20, (seed) => {
-  // coin (7 Dec, CROUCH.ANYWHERE): a stroke down is the crouch at once (a press-kick); a quick flick down that lifts straight
-  // off releases it within SET.RELEASE_DUCK, which the rider reads as the SLASH (sim/rider.js stepRide). (Before: a flick
-  // down away from a jump was the slash in control.js, and kept down it braked: the crouch must never brake)
+row('snow-fast-down-lift-is-a-dip', 20, (seed) => {
+  // coin (7 Dec, CROUCH.ANYWHERE): a stroke down is the crouch at once (a press-kick); lifted straight off within
+  // SET.RELEASE_DUCK it is a dip with no effect (crouch-pop plan: CROUCH.NO_SLASH; before it was read as the SLASH)
   const { h, jit } = rig(seed, 'RIDE');
   h.flick(jit.deg('down'), { len: jit.len(90), ms: 70, bow: jit.bow() });
   h.run(200);
   const kick = h.events.find((e) => e.type === 'press-kick'), rel = h.events.find((e) => e.type === 'release' && e.dir === 'down');
-  return h.seen('slash').length + (kick && rel && rel.t - kick.t < SET.RELEASE_DUCK * 1000 ? 1 : 0) === 1 ? true : `slashes ${h.seen('slash').length}, press-kick ${!!kick}, release ${rel ? (rel.t - (kick ? kick.t : 0)).toFixed(0) + ' ms' : 'none'}`;
+  return h.seen('slash').length === 0 && kick && rel && rel.t - kick.t < SET.RELEASE_DUCK * 1000 ? true : `slashes ${h.seen('slash').length}, press-kick ${!!kick}, release ${rel ? (rel.t - (kick ? kick.t : 0)).toFixed(0) + ' ms' : 'none'}`;
 });
 
 row('snow-quick-slide-lift-scores', 20, (seed) => {
