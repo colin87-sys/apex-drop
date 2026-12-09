@@ -21,7 +21,7 @@
 // requests, the texture's path and state, and the bytes the page downloaded (BUDGET.DOWNLOAD_MB).
 // --selftest: makes a 512^2 procedural texture, encodes it both ways, then loads it through peak/textures.js in headless Chromium (the Vite
 // dev server, SwiftShader): what KTX2Loader.detectSupport reports, the GPU format it picked, a texture arriving late with no shader compile,
-// the PNG fallback (?ktx2=0 and a broken transcoder), and the GL memory of the KTX2 vs the PNG upload.
+// the PNG fallback (?ktx2=0, the transcoder files missing, workers refused as a CSP would), and the GL memory of the KTX2 vs the PNG upload.
 import path from 'node:path';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -165,8 +165,9 @@ async function selftest() {
   const server = await startServer(root, port);
   const browser = await launch();
   const results = {};
-  const run = async (label, { query = '', breakTranscoder = false, kind = 'colour', late = true } = {}) => {
+  const run = async (label, { query = '', breakTranscoder = false, blockWorker = false, kind = 'colour', late = true } = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 256, height: 256 } });
+    if (blockWorker) await ctx.addInitScript(() => { window.Worker = function () { throw new Error('blocked by CSP (test)'); }; });
     const reqs = [];
     await ctx.route(/\/assets\/peak\/selftest_/, (r) => { const f = path.basename(new URL(r.request().url()).pathname); const b = files[f]; return b ? r.fulfill({ body: b, contentType: f.endsWith('.png') ? 'image/png' : 'application/octet-stream' }) : r.fulfill({ status: 404, body: 'missing' }); });
     if (breakTranscoder) await ctx.route(/\/assets\/basis\//, (r) => r.fulfill({ status: 404, body: 'blocked' }));
@@ -222,6 +223,7 @@ async function selftest() {
     await run('ktx2 colour (awaited)', { kind: 'colour', late: false });
     await run('?ktx2=0', { kind: 'colour', query: '?ktx2=0' });
     await run('transcoder blocked', { kind: 'colour', breakTranscoder: true });
+    await run('worker blocked', { kind: 'colour', blockWorker: true });
   } finally { await browser.close(); await server.close(); }
   // the same texels through both paths (orientation and channels): mean absolute difference per channel, KTX2 vs PNG, at 5 probes
   const pr = (k) => results[k].probe.flat(), a = pr('ktx2 colour (late)'), b = pr('?ktx2=0');

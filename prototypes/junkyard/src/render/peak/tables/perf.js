@@ -3,7 +3,8 @@
 export const PERF = {
   // ---- textures (peak/textures.js) ----
   ktx2: true, // KTX2 (Basis) first, PNG/WebP fallback; false (or ?ktx2=0): PNG/WebP only. Nothing is fetched until a package calls loadPeakTexture
-  ktx2Timeout: 3000, // ms for the transcoder to start and for each .ktx2 to arrive before that texture falls back to PNG
+  ktx2Timeout: 3000, // ms for the transcoder to start, and to transcode a file, once their bytes have arrived; past it KTX2 is off for the session
+  netTimeout: 20000, // ms of network for one file (transcoder, .ktx2, image) before it counts as failed
   transcoderPath: 'assets/basis/', // basis_transcoder.js + .wasm (copied from three/examples/jsm/libs/basis), relative to the page
   texturePath: 'assets/peak/', // <name>[_md].ktx2 / .png / .webp
   fallbackExt: 'png', // the image fallback ('png' or 'webp')

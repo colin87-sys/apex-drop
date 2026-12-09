@@ -8,8 +8,9 @@
 // <name>_md.* (512^2) when the texture is registered with { md: true }.
 // Order: KTX2 through three's KTX2Loader (transcoder public/assets/basis/, fetched only when a .ktx2 is wanted, after the first frame), to the
 // best GPU format KTX2Loader.detectSupport finds (ASTC / ETC2 / BC7 / BC1-3, else RGBA8); then the PNG/WebP on any failure: ?ktx2=0,
-// PERF.ktx2 false, { ktx2: false } on the texture, the transcoder missing or blocked (a framed host's CSP can refuse its blob worker), more
-// than PERF.ktx2Timeout ms for the transcoder or a file, a 404. A texture whose image also fails keeps its placeholder colour.
+// PERF.ktx2 false, { ktx2: false } on the texture, the transcoder missing or blocked (a framed host's CSP can refuse its blob worker), the
+// transcoder silent for PERF.ktx2Timeout ms once its bytes (or a file's) are here, a 404, PERF.netTimeout ms of network. A texture whose image
+// also fails keeps its placeholder colour.
 // The loaded image is moved into the placeholder object itself (same Texture, new source), then uploaded at once (renderer.initTexture): a
 // sampler2D's program does not depend on the texture's format, so nothing compiles when a texture arrives late; only its upload lands.
 // Orientation: both paths sample like three's default PNG (flipY = true: image top at v = 1); the encoder flips the .ktx2 rows to match.
@@ -105,32 +106,57 @@ async function load(e) {
   const T = tier(e.opts), md = e.opts.md ? '_md' : '';
   if (ktx2Wanted() && e.opts.ktx2 !== false) {
     const file = `${e.name}${PERF.mdTiers.includes(T) ? md : ''}.ktx2`;
+    let buf = null;
     try {
-      const loader = await getLoader();
-      const tex = await timeout(loader.loadAsync(urlOf(file)), PERF.ktx2Timeout, file);
+      // the network gets its own (long) allowance; the 3 s are for the transcoder to answer once the bytes are here
+      const [loader, b] = await Promise.all([getLoader(), fetchBuf(urlOf(file))]);
+      buf = b;
+      const tex = await timeout(new Promise((res, rej) => loader.parse(buf, res, rej)), PERF.ktx2Timeout, `transcode ${file}`);
       if (e.state !== 'loading') return;
       adopt(e, tex); e.state = 'ktx2'; e.path = file;
       return;
-    } catch (err) { e.error = `ktx2: ${err?.message || err}`; }
+    } catch (err) {
+      e.error = `ktx2: ${err?.message || err}`;
+      // the file arrived but the transcoder failed or kept silent: it is broken for the session (every other texture skips it)
+      if (buf) { ktx2Broken = true; transcoder = 'failed'; }
+    }
   }
   const file = `${e.name}${PERF.mdOnImage.includes(T) || PERF.mdTiers.includes(T) ? md : ''}.${e.opts.ext || PERF.fallbackExt}`;
-  const tex = await new THREE.TextureLoader().loadAsync(urlOf(file));
+  const tex = await timeout(new THREE.TextureLoader().loadAsync(urlOf(file)), PERF.netTimeout, file);
   adopt(e, tex); e.state = 'image'; e.path = file;
+}
+
+async function fetchBuf(url) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null;
+  const t = setTimeout(() => ac?.abort(), PERF.netTimeout);
+  try {
+    const r = await fetch(url, ac ? { signal: ac.signal } : undefined);
+    if (!r.ok) throw new Error(`${r.status} ${url}`);
+    return await r.arrayBuffer();
+  } finally { clearTimeout(t); }
 }
 
 function getLoader() {
   if (!loaderP) {
     transcoder = 'loading';
     loaderP = (async () => {
-      const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js');
-      const l = new KTX2Loader().setTranscoderPath(new URL(PERF.transcoderPath, document.baseURI).href).setWorkerLimit(1);
+      // the transcoder's two files are fetched here (network time not counted), then handed to KTX2Loader as blob URLs through its manager, so
+      // PERF.ktx2Timeout measures only the start: a blocked worker or wasm (a framed host's CSP) fails fast, a slow network does not
+      const base = new URL(PERF.transcoderPath, document.baseURI).href;
+      const [{ KTX2Loader }, js, wasm] = await Promise.all([import('three/examples/jsm/loaders/KTX2Loader.js'),
+        fetchBuf(base + 'basis_transcoder.js'), fetchBuf(base + 'basis_transcoder.wasm')]);
+      const blobs = { [base + 'basis_transcoder.js']: URL.createObjectURL(new Blob([js], { type: 'text/javascript' })),
+        [base + 'basis_transcoder.wasm']: URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' })) };
+      const manager = new THREE.LoadingManager();
+      manager.setURLModifier((u) => blobs[u] || u);
+      const l = new KTX2Loader(manager).setTranscoderPath(base).setWorkerLimit(1);
       l.detectSupport(renderer);
       support = { ...l.workerConfig };
-      await timeout(l.init(), PERF.ktx2Timeout, 'basis transcoder');
+      try { await timeout(l.init(), PERF.ktx2Timeout, 'basis transcoder'); } finally { for (const u of Object.values(blobs)) URL.revokeObjectURL(u); }
       transcoder = 'ready';
       return l;
     })();
-    // a transcoder that cannot start (blocked worker or wasm, missing files, slow): every texture goes to its image
+    // a transcoder that cannot start (blocked worker or wasm, missing files): every texture goes to its image
     loaderP.catch(() => { ktx2Broken = true; transcoder = 'failed'; });
   }
   return loaderP;
