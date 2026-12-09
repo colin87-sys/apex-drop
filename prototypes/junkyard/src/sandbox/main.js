@@ -381,7 +381,7 @@ function drawHud(now) {
   if (variantLabel) {
     const v = anim.info.variants;
     c.textAlign = 'left'; c.font = '600 12px ui-monospace,monospace'; c.fillStyle = '#fff';
-    c.fillText(v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} n=${v.n}` : 'VAR off', 8, H - 10);
+    c.fillText(v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} air=${[v.takeoff, v.windup, v.set, v.air, v.flip, v.shifty, v.reach, v.release, v.prep].filter(Boolean).join(',') || '-'} n=${v.n}` : 'VAR off', 8, H - 10);
     c.textAlign = 'center';
   }
   floaters.forEach((p, i) => { c.globalAlpha = Math.max(0, 1 - p.t / 1.1); c.fillStyle = p.col; c.font = '800 18px system-ui,sans-serif'; c.fillText(p.text, W * 0.68, H * 0.4 - p.t * 40 - i * 4); });

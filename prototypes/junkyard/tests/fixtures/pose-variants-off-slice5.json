@@ -1,0 +1,42 @@
+{
+ "s5Rail5050": {
+  "frames": 210,
+  "sha": "b1df2bc59400047441338b0d463fb85b8207fe20a14b688c999d212233399a56"
+ },
+ "s5RailBoardslide": {
+  "frames": 210,
+  "sha": "a8ba3a7119880b3400049889d491d1413cfb9ee4141c938cfdb723ec9c3f3499"
+ },
+ "s5RailNosepress": {
+  "frames": 210,
+  "sha": "0e6fd41ed5c4fe88a1d9037434d221d985263668bb5208faabed9717bd65b1a9"
+ },
+ "s5RailTailslide": {
+  "frames": 210,
+  "sha": "55824b0ea11e67842b54442f9c1dcdee61d0c81f360000dea82462ad55e9dfd6"
+ },
+ "s5RailPop": {
+  "frames": 217,
+  "sha": "239d8dd0729e3177f7e3447c3f3a03202a612e7fe85669648f3ac18aa003baa4"
+ },
+ "s5RailChange": {
+  "frames": 210,
+  "sha": "aace422852dc869b3788300a2f33504229c972af67e135ad5caaf8e60da30afc"
+ },
+ "s5PressTail": {
+  "frames": 169,
+  "sha": "28cf55e626da2148e8cb9bcc593b9d33197645fa3986762de21e803c3fd47934"
+ },
+ "s5PressNose": {
+  "frames": 181,
+  "sha": "f1d6f11107b1f7fb4c8cbaf13e85a7e59d7978715eb6b9f9a1997fcf9d44f96e"
+ },
+ "s5ButterTail": {
+  "frames": 169,
+  "sha": "110aea48f0bccfdf6a5afadd2d305fd9389fe98ac583807d5a41206051b4b299"
+ },
+ "s5ButterPop": {
+  "frames": 193,
+  "sha": "232ca9d03878f71da5d739a501f67860f8cb676351ca6d2af2d7e7d6c90fc169"
+ }
+}
