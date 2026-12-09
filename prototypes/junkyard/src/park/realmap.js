@@ -20,8 +20,8 @@ const CFG = {
   // THREE LINES: the collider's triangles with a per-cell diagonal (a quarter-turned block reads the other diagonal)
   threelines: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag, MASK_B64: m.HF_DIAG_B64 }),
 };
-import { BLOB_FILES } from './blobFiles.js';
-await loadBlobs(BLOB_FILES[MAP_ID] || {});
+import { BLOB_FILES, workerBlobs } from './blobFiles.js';
+await loadBlobs(workerBlobs(BLOB_FILES[MAP_ID] || {}));
 const mod = LOAD[MAP_FAMILY] ? await LOAD[MAP_FAMILY]() : null;
 // a map cut from Three Lines (PEAK PARK, MAPLE & PETROV: layout/threelines/data/split.js) reads its own crop of the heightfield, with its own frame
 const CUT = MAP_FAMILY === 'threelines' && MAP_ID !== 'threelines' ? (await import('./layout/threelines/data/split.js')).SPLIT_MAP : null;

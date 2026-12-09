@@ -63,31 +63,26 @@ async function measure(map) {
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   bytesServed = 0;
   const t0 = Date.now();
-  await page.goto(`${base}?map=${map}&stats=1${extra ? '&' + extra : ''}#map-${map}`);
+  await page.goto(`${base}?map=${map}&stats=1${ride ? '&drive=1&t=0.01' : ''}${extra ? '&' + extra : ''}#map-${map}`);
   await page.waitForFunction(() => window.__shotReady === true, null, { timeout: 600000, polling: 100 });
   const loadMs = Date.now() - t0;
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   const bcdp = await browser.newBrowserCDPSession();
   const procs = async () => { const { processInfo } = await bcdp.send('SystemInfo.getProcessInfo'); const r = {}; for (const p of processInfo) if (p.type === 'renderer' || p.type === 'GPU') r[p.type] = (r[p.type] || 0) + rssMB(p.id); return { rendererRssMB: +(r.renderer || 0).toFixed(1), gpuRssMB: +(r.GPU || 0).toFixed(1) }; };
   const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage'); const u = await cdp.send('Runtime.getHeapUsage'); return { heapMB: +(u.usedSize / 2 ** 20).toFixed(1), buffersMB: +((u.backingStorageSize || 0) / 2 ** 20).toFixed(1) }; };
-  const snap = async () => ({ ...(await heap()), ...(await procs()), ...(await page.evaluate(gpuBytes)), info: await page.evaluate(() => { const g = window.__game; return { stream: g?.stream?.stats?.() || null }; }) });
+  const snap = async () => ({ ...(await heap()), ...(await procs()), ...(await page.evaluate(gpuBytes)), stream: await page.evaluate(() => { const p = window.__scene.userData.propStream?.stats; return p ? { cells: p.cells, main: p.main, ink: p.ink, pieces: p.pieces, mb: +p.mb.toFixed(1) } : null; }) });
   if (arg('shots')) { fs.mkdirSync(arg('shots'), { recursive: true }); await page.screenshot({ path: path.join(arg('shots'), `${map}.png`) }); }
   const at = await snap();
   const out = { map, loadMs, downloadedMB: +(bytesServed / 2 ** 20).toFixed(1), warmMs: await page.evaluate(() => Math.round(window.__warmMs || 0)), ...at, errors };
   if (ride) {
+    // the autopilot rides the map's main line (?drive=1: the tool runs the frames, 60 a second of game time); a snapshot every 5 s of riding, with the
+    // longest frame's JavaScript time and the longest scenery build slice in between
     out.ride = [];
-    const lines = await page.evaluate(() => window.__rideLines?.() || null);
-    for (const [name, pts] of Object.entries(lines || {})) {
-      let acc = 0, next = 0;
-      for (let i = 1; i < pts.length; i++) {
-        acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-        if (acc < next && i < pts.length - 1) continue;
-        next += 100;
-        // move the rider there and run frames, as a ride would (the streaming and the tiles follow the rider)
-        await page.evaluate(([x, z]) => window.__teleport?.(x, z), pts[i]);
-        await page.evaluate(() => window.__tick?.(30));
-        out.ride.push({ line: name, s: Math.round(acc), ...(await snap()) });
-      }
+    for (let k = 0; k < Number(arg('snaps', 40)); k++) {
+      const part = await page.evaluate(() => { let work = 0, slice = 0; for (let i = 0; i < 300; i++) { const j = window.__tick(1); work = Math.max(work, j.workMs || 0); slice = Math.max(slice, window.__scene.userData.propStream?.stats.sliceLast || 0); } const r = window.__jj.rider; const ps = window.__scene.userData.propStream?.stats; return { x: Math.round(r.x), z: Math.round(r.z), workMax: +work.toFixed(1), sliceMax: +slice.toFixed(1), stream: ps ? { main: ps.main, ink: ps.ink, pieces: ps.pieces, mb: +ps.mb.toFixed(1), built: ps.built, dropped: ps.dropped } : null }; });
+      const sn = await snap(); delete sn.groups;
+      out.ride.push({ t: (k + 1) * 5, ...part, ...sn });
+      console.error(JSON.stringify(out.ride[out.ride.length - 1]));
     }
   }
   await browser.close();

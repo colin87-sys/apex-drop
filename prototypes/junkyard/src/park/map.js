@@ -63,6 +63,9 @@ export const MAP_ID = resolveMap({
   hash: inPage ? safe(() => location.hash) : undefined,
   storage: inPage ? safe(() => localStorage) : undefined,
 });
+/** In the snow tile worker (render/tileWorker.js; JJ_TILE_WORKER=1 in Node, to test it): a map module may leave out what the snow never reads
+ *  (render-only meshes, solid scenery, route guidance), docs-plan/MAP_SPLIT_STREAMING.md 3.4. */
+export const IN_TILE_WORKER = safe(() => typeof process !== 'undefined' && process.env?.JJ_TILE_WORKER === '1') || safe(() => typeof window === 'undefined' && typeof self !== 'undefined' && String(self.name || '').startsWith(WORKER_PREFIX)) || false;
 /** The family of the chosen map (FAMILY): 'threelines' on PEAK PARK and MAPLE & PETROV. */
 export const MAP_FAMILY = familyOf(MAP_ID);
 

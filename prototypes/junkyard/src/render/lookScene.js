@@ -106,7 +106,8 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
   const { builders: mainline } = buildMainlineProps(); // (the Glacier's rails come from here too: the rail kinds are the shared ones)
   // a real map's own dressing: render/props/<map>.js
-  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders, frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenProps().builders, threelines: async () => { const t = (await import('./props/threelines.js')).buildThreeLinesProps(); for (const o of t.extras || []) scene.add(o); return t.builders; } };
+  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders, frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenProps().builders, threelines: async () => { const t = (await import('./props/threelines.js')).buildThreeLinesProps(); for (const o of t.extras || []) scene.add(o); streamRecipes = t.recipes || null; return t.builders; } };
+  let streamRecipes = null; // a map whose scenery streams (render/propStream.js): its cells' recipes
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]()); // (layout.js's MAP_ID: the family, 'threelines' on PEAK PARK and MAPLE & PETROV)
   // a real map's elevated snow (540 INDY: bodies, bridges, roofs, pillows; Frozen Wood: the snow bridges): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
   const SNOW_ROOFS = { indy540: async () => (await import('./props/indy540.js')).buildIndySnowRoofs(), frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenSnowRoofs() };
@@ -119,6 +120,23 @@ export async function buildLookScene(scene, renderer, camera, cam) {
       m.userData.far = true;
       scene.add(m);
     }
+  }
+  // the streamed scenery (docs-plan/MAP_SPLIT_STREAMING.md 3.2): only the cells near the rider are built; the start's are built now. ?stream=0 builds every
+  // cell now and keeps it, as before (the same meshes: to compare)
+  let propStream = null;
+  if (streamRecipes) {
+    const { createPropStream } = await import('./propStream.js');
+    const all = params.get('stream') === '0';
+    // a streamed piece goes to the GPU when it is shown (one draw of it with a plain material into a 1 x 1 target), and its JavaScript copy with it
+    const up = { scene: new THREE.Scene(), cam: new THREE.OrthographicCamera(), target: new THREE.WebGLRenderTarget(1, 1), mat: new THREE.MeshBasicMaterial() };
+    const upload = (geo) => {
+      const m = new THREE.Mesh(geo, up.mat); m.frustumCulled = false; up.scene.add(m);
+      const prev = renderer.getRenderTarget(); renderer.setRenderTarget(up.target); renderer.render(up.scene, up.cam); renderer.setRenderTarget(prev);
+      up.scene.remove(m);
+    };
+    propStream = createPropStream({ scene, recipes: streamRecipes, junkMat, inkMat, castLayer: CAST_LAYER, upload, opts: all ? { LOAD: 1e9, UNLOAD: 1e9, INK_LOAD: 1e9, INK_UNLOAD: 1e9 } : {} });
+    propStream.prebuild(c0.px, c0.pz);
+    scene.userData.propStream = propStream;
   }
   const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
@@ -209,6 +227,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const focusNow = (c = camera) => scene.userData.focus?.() || (c.getWorldDirection(dir), { x: c.position.x, z: -c.position.z, heading: Math.atan2(dir.x, -dir.z) });
   scene.userData.arrive = (px, pz, heading = 0) => {
     terrain.prebuild(px, pz, 100);
+    propStream?.prebuild(px, pz);
     scene.updateMatrixWorld(true);
     near.update(px, pz, heading, { force: true });
   };
@@ -220,7 +239,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const inks = [];
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
-    if (!o.isMesh || o.material?.name !== 'Ink' || o.isSkinnedMesh) return;
+    if (!o.isMesh || o.material?.name !== 'Ink' || o.isSkinnedMesh || o.userData.streamed) return;
     o.geometry.computeBoundingBox();
     inks.push({ mesh: o, box: o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) });
   });
@@ -228,7 +247,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // step 5 has not been built; at that range the fog has taken half their contrast)
   const farProps = [];
   scene.traverse((o) => {
-    if (!o.isMesh || !o.userData.far) return;
+    if (!o.isMesh || !o.userData.far || o.userData.streamed) return;
     o.geometry.computeBoundingBox();
     farProps.push({ mesh: o, box: o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) });
   });
@@ -240,6 +259,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     updateTreeLod(trees, cameraNow);
     for (const k of inks) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.OUTLINE_FADE_END;
     for (const k of farProps) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.PROPS_FAR;
+    if (propStream) propStream.update(cameraNow, f, (dt || 0.016) * 1000);
     renderer.getDrawingBufferSize(res);
     SHARED.uResolution.value.copy(res);
     SHARED.uPixelRatio.value = renderer.getPixelRatio();

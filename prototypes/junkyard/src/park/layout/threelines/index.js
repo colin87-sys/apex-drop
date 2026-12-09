@@ -1,7 +1,7 @@
 // THREE LINES (map 5): one hub, three real Shredders lines (Peak Park top line, Maple Acres Lower Area middle lane, Petrov Village top to Row B), each moved
 // as one rigid block (tools/threelines). The assembler: exports every name layout/junkyard.js exports, with this map's data in the same shapes (as
 // frozenwood/index.js does). Only the chosen map builds. Plan: /mnt/project-files/three-lines/PLAN.md.
-import { MAP_FAMILY as CHOSEN } from '../../map.js'; // (PEAK PARK and MAPLE & PETROV are this map cut in two: map.js FAMILY, data/split.js)
+import { MAP_FAMILY as CHOSEN, IN_TILE_WORKER } from '../../map.js'; // (PEAK PARK and MAPLE & PETROV are this map cut in two: map.js FAMILY, data/split.js)
 import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
 import { addScenery, build, rotOf, BUILT_STEP } from './build.js';
 import { ZONE_IDENTITY as ZI } from './identity.js';
@@ -296,7 +296,8 @@ export const RAILS = B.RAILS;
 // the route guidance (guide.js): the hub sign and arches, the painted lanes, the piste markers and the forest that frames each line
 const slopeAt = (px, pz) => { const e = 1.5, gx = (hfAt(px + e, pz) - hfAt(px - e, pz)) / (2 * e), gz = (hfAt(px, pz + e) - hfAt(px, pz - e)) / (2 * e); return Math.atan(Math.hypot(gx, gz)) / DEG; };
 // a cut map carries Three Lines' guidance for its lines (tools/threelines/split.mjs), so every tree, rock, flag and arch stands where it stands there
-export const GUIDANCE = ACTIVE && GUIDANCE_BAKED ? GUIDANCE_BAKED : ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [], KICK_FEEDS: [], FINISH_ARCHES: [] };
+// (the snow worker reads none of it)
+export const GUIDANCE = ACTIVE && IN_TILE_WORKER ? { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [], KICK_FEEDS: [], FINISH_ARCHES: [] } : ACTIVE && GUIDANCE_BAKED ? GUIDANCE_BAKED : ACTIVE ? makeGuidance({ LINES, KICKERS: B.KICKERS, RAILS: B.RAILS, ROOFS: B.ROOFS, LIFT_GATES: SPEC_GATES, BOUNDS, slopeAt, hAt: hfAt }) : { HUB_SIGN: null, EXIT_ARCHES: [], PAINT: [], ROUTE_FLAGS: [], FOREST: [], ROCKS: [], MAPLES: [], KICK_FEEDS: [], FINISH_ARCHES: [] };
 // the hub sign's two posts and each exit arch's two posts: solid (a rider who rides into one stops, as at a lift pylon)
 export const OBSTACLES = SC ? SC.posts.slice() : [];
 if (ACTIVE) {
