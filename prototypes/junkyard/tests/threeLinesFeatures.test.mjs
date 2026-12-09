@@ -37,7 +37,8 @@ test('G1: every built part is its own mesh or capsule chain; nothing generic', (
       }
     }
     // (build.js NOT_KICKERS: the two Rounded QPs and QP Takeoff 06 Large Right are built as ground with no kicker record)
-    if (r.takeoff && !B.NOT_KICKERS.has(r.id)) { const k = L.KICKERS.find((q) => q.id === r.id); assert.ok(k && k.mesh === true && k.exact === true, `${r.id}: kicker record`); }
+    if (r.takeoff && !B.NOT_KICKERS.has(r.id)) { const k = L.KICKERS.find((q) => q.id === r.id); assert.ok(k && k.mesh === true && (k.exact === true || k.rederived === true), `${r.id}: kicker record`); }
+    // (build.js kicker(): a derived take-off whose run read across the ramp, PEAK-go7619, is re-derived from its mesh's uphill axis: mesh, not exact)
   }
   for (const k of L.KICKERS) assert.ok(recs.some((r) => r.id === k.id), `${k.id}: a kicker with no record`);
 });
