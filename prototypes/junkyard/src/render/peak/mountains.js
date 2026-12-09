@@ -63,7 +63,7 @@ export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
 #endif
         float rk = smoothstep(uRock.x, uRock.y, 1.0 - N.y + (h - 0.5) * 0.2);
         vec3 alb = mix(uSnowAlb, uRockAlb * (0.75 + 0.5 * h) * (0.6 + 0.8 * rt), rk);
-        float lit = 1.0 - vShd; // the march's cast shadow, soft across a cell
+        float lit = 1.0 - vShd * smoothstep(150.0, 450.0, vOut); // the march's cast shadow, soft across a cell (its 256 m grid is too coarse at the seam)
         // the deck: under the last deckFade m above the cloud sea the skirt becomes cloud (lit flat, like the deck itself)
         float deck = smoothstep(uSkirt.x + uSkirt.y, uSkirt.x, vWorld.y) * smoothstep(150.0, 450.0, vOut); // (never at the seam: the play ground reaches -823)
         vec3 c = jjPeakLight(alb, N, V, lit, 1.0, 1.0 - rk, 0.15 * (1.0 - rk));

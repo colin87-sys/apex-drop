@@ -36,10 +36,11 @@ export const LAYERS = [
  * @param opt { sun: [x, y, z] in park axes (toward the sun), colours: { snowSun, snowAway, snowShadow, rock } hex, layers,
  *              extra: PEAK PARK's AAA skirt (peak/mountains.js), lit per pixel: each layer comes back INDEXED, one vertex per grid point, with
  *              pos (world x, y, -pz), nrm (the smoothed vertex normal, world axes), shd (1 where the sun's march found a cast shadow), out (metres outside
- *              the play rect) and index (Uint32Array); no baked colours. sink { from, to, y } (extra only) lowers the outer ring under a cloud deck. Off (the glacier family): the arrays below, as before }
+ *              the play rect) and index (Uint32Array); no baked colours. sink { from, to, y } (extra only) lowers the outer ring under a cloud deck; ground(px, pz) (extra only) pins the
+ *              first 150 m to the play terrain's own border height. Off (the glacier family): the arrays below, as before }
  * @returns { layers: [{ name, pos: Float32Array (world x, y, -pz), col: Float32Array, tris }] } (extra: [{ name, pos, nrm, shd, out, index, tris }])
  */
-export function buildBackdropMesh(B, { sun, colours, layers = LAYERS, extra = false, sink = null }) {
+export function buildBackdropMesh(B, { sun, colours, layers = LAYERS, extra = false, sink = null, ground = null }) {
   const rect = B.rect, C = Object.fromEntries(Object.entries({ forest: '#1F2B2A', forestShade: '#161F22', lake: '#56688A', ...colours }).map(([k, v]) => [k, srgb(v)]));
   // a coarse copy of the height function over everything, for the cast-shadow march (256 m cells, bilinear)
   const CELL = 256, gx0 = rect.x0 - 15000, gz0 = rect.z0 - 15000, gN = Math.ceil((15000 * 2 + (rect.x1 - rect.x0 + 3 * 256)) / CELL), gM = Math.ceil((15000 * 2 + (rect.z1 - rect.z0)) / CELL);
@@ -60,6 +61,9 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS, extra = fa
     // vertex grid
     const V = new Float32Array((L.nR + 1) * nS * 3);
     for (let k = 0; k <= L.nR; k++) for (let i = 0; i < nS; i++) { const [px, pz] = offsetPoint(rect, R[k], i / nS), o = (k * nS + i) * 3; V[o] = px; V[o + 2] = pz; V[o + 1] = B.heightAt(px, pz) - (k === 0 ? 0.5 : 0);
+      // (extra only) ground(px, pz): the play terrain's own height at the nearest border point, eased into heightAt over the first 150 m, so the ring
+      // meets the tiles' edge exactly (heightAt's seam follows edgeAt, smoothed over 400 m of border, which leaves the tiles' side walls in view)
+      if (extra && ground) { const d = B.outside(px, pz), t = clamp(d / 150, 0, 1), g = ground(clamp(px, rect.x0 + 1, rect.x1 - 1), clamp(pz, rect.z0 + 1, rect.z1 - 1)) - 0.3; V[o + 1] = g + (V[o + 1] - g) * t * t * (3 - 2 * t); }
       // (extra only) sink { from, to, y }: the ground eases down to y between `from` and `to` m outside the rect
       if (extra && sink && V[o + 1] > sink.y) { const t = clamp((B.outside(px, pz) - sink.from) / (sink.to - sink.from), 0, 1); V[o + 1] += (sink.y - V[o + 1]) * t * t * (3 - 2 * t); } }
     const tris = L.nR * nS * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), rcol = new Float32Array(tris * 9), ramt = new Float32Array(tris * 3);

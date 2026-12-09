@@ -31,7 +31,7 @@ export function buildBackdrop({ tier = 'medium', only = null } = {}) {
   const B = createBackdrop({ groundAt, rect: tileRect(), comp });
   // the sun in park axes (pz = -world z): see shaderLib.sunDirection
   const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH;
-  const { layers } = buildBackdropMesh(B, { ...(only ? { layers: only.layers, extra: true, sink: only.sink || null } : {}), sun: [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], colours: { snowSun: PALETTE.snowSun, snowAway: PALETTE.snowAway, snowShadow: PALETTE.snowShadow, rock: PALETTE.mountainRock, ...Object.fromEntries(Object.entries(LOOK?.backdrop || {}).filter(([, v]) => typeof v === 'string' && v[0] === '#')) } }); // colours only: the Yard's backdrop row also carries its composition
+  const { layers } = buildBackdropMesh(B, { ...(only ? { layers: only.layers, extra: true, sink: only.sink || null, ground: groundAt } : {}), sun: [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], colours: { snowSun: PALETTE.snowSun, snowAway: PALETTE.snowAway, snowShadow: PALETTE.snowShadow, rock: PALETTE.mountainRock, ...Object.fromEntries(Object.entries(LOOK?.backdrop || {}).filter(([, v]) => typeof v === 'string' && v[0] === '#')) } }); // colours only: the Yard's backdrop row also carries its composition
   const mat = new THREE.ShaderMaterial({
     name: 'Backdrop', vertexColors: true, side: THREE.DoubleSide, fog: false,
     uniforms: withShared(),

@@ -5,7 +5,8 @@
 // rider, paint, signs and wood masked as warm (R - B > 6) or teal (G - R > 40) or ink (max < 45)), over the whole frame and over the top 45% (the
 // backdrop and sky), and automatic colour boxes: lit snow (median of the brightest third of snow-like pixels in the lower 60%), shadow core (median of
 // the darkest fifth of bluish snow-like pixels there), their luminance ratio, sky top (row 4) and low sky.
-// Browser checks (--seams): for each shot, two frames: as is, and with the procedural backdrop (skirt, cloud sea) hidden. Where the backdrop covers the
+// Browser checks (--seams): for each shot, two frames: as is, and with the procedural backdrop (skirt, cloud sea) hidden; the lavender rule on the pixels
+// the backdrop drew. Where the backdrop covers the
 // panorama, the seam is the mask's top edge: the mean colour 3-8 px under it (the backdrop) against 3-8 px over it (the panorama), per column;
 // and the play tiles' border: 20 points along the rect edge in view, the mean colour 4 m inside against 4 m outside (projected, 3 x 3 px boxes).
 import { fileURLToPath } from 'node:url';
@@ -65,6 +66,15 @@ if (process.argv.includes('--seams')) {
   const server = await startServer(root, port), browser = await launch();
   const base = `http://127.0.0.1:${port}/?map=peakpark&hud=0&adapt=0&drive=1&freeze=1&tricks=0`;
   const shots = peakShots(L).shots.filter((s) => only.some((o) => s.name.startsWith(o)) && !s.q.includes('LAND') && !s.tp);
+  // --border: six cameras of its own looking across the play tiles' side and bottom edges from 60 m up, 150 m inside (for the border pairs)
+  if (process.argv.includes('--border')) {
+    const T = await import(path.join(root, 'src/park/terrain.js'));
+    const R = L.TILE_RANGE, x0 = R.X0, x1 = R.X0 + R.COLS * 256, z0 = R.Z0;
+    const cs = (e, l) => `cam=${encodeURIComponent(`at:${e[0]},${e[1]},${e[2]},${l[0]},${l[1]},${l[2]},60`)}`;
+    const mk = (name, ex, ez, lx, lz) => shots.push({ name, view: 'portrait', tier: 'medium', q: cs([ex, 60, ez], [lx, 0, lz]) });
+    for (const pz of [-400, -900, -1300]) { mk(`B-east${pz}`, x1 - 150, pz, x1 + 250, pz - 120); mk(`B-west${pz}`, x0 + 150, pz, x0 - 250, pz - 120); }
+    void T; void z0;
+  }
   const report = {};
   for (const s of shots) {
     const ctx = await browser.newContext({ viewport: VIEW[s.view], deviceScaleFactor: 1, isMobile: true, hasTouch: true });
@@ -86,7 +96,12 @@ if (process.argv.includes('--seams')) {
       const { groundAt } = await import('/src/park/terrain.js');
       const R = TILE_RANGE, x0 = R.X0, x1 = R.X0 + R.COLS * 256, z0 = R.Z0, z1 = R.Z0 + R.ROWS * 256;
       const cam = window.__camera, W = innerWidth, H = innerHeight, THREE = cam.position.constructor;
-      const proj = (px, pz) => { const v = new THREE(px, groundAt(Math.min(x1 - 1, Math.max(x0 + 1, px)), Math.min(z1 - 1, Math.max(z0 + 1, pz))), -pz).project(cam); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H] : null; };
+      // a point hidden behind the play ground (a ray march against groundAt inside the rect) is skipped
+      const B = window.__scene.getObjectByName('backdrop')?.userData.backdrop;
+      const inRect = (x, pz) => x > x0 && x < x1 && pz > z0 && pz < z1;
+      const hAt = (x, pz) => (inRect(x, pz) ? groundAt(x, pz) : B ? B.heightAt(x, pz) - 0.5 : -1e9);
+      const hidden = (P) => { const c = cam.position; for (let i = 1; i < 120; i++) { const t = i / 120 * 0.98, x = c.x + (P.x - c.x) * t, y = c.y + (P.y - c.y) * t, pz = -(c.z + (P.z - c.z) * t); if (y < hAt(x, pz) - 0.3) return true; } return false; };
+      const proj = (px, pz) => { const P = new THREE(px, inRect(px, pz) ? groundAt(px, pz) : hAt(px, pz), -pz); if (hidden(P)) return null; const v = P.clone().project(cam); return v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H] : null; };
       const out = [];
       const edges = [[(t) => [x0 + t * (x1 - x0), z0], [0, 1]], [(t) => [x0 + t * (x1 - x0), z1], [0, -1]], [(t) => [x0, z0 + t * (z1 - z0)], [1, 0]], [(t) => [x1, z0 + t * (z1 - z0)], [-1, 0]]];
       for (const [f, n] of edges) for (let k = 1; k < 200; k++) { const [px, pz] = f(k / 200); const a = proj(px + n[0] * 4, pz + n[1] * 4), b = proj(px - n[0] * 4, pz - n[1] * 4); if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) >= 2) out.push([a, b]); }
@@ -113,8 +128,15 @@ box = lambda p: a[max(0, int(p[1]) - 1):int(p[1]) + 2, max(0, int(p[0]) - 1):int
 step = max(1, len(pts) // 20); pick = pts[::step][:20]
 bd = [np.abs(box(p) - box(q)).tolist() for p, q in pick]
 r = { 'backdropShare': round(float(m.mean()), 4) }
+# the lavender rule on the procedural backdrop's own pixels (skirt, cloud sea): those with max channel < 200, share with B - R >= 28 (warm, teal and
+# pixels within 2 of a dark one masked, as in the image check: the rider moves a frame between the two renders, the fir cards' edges)
+mn = a.max(-1); near_dark = np.zeros_like(m)
+for dy in (-2, -1, 0, 1, 2):
+    for dx in (-2, -1, 0, 1, 2): near_dark |= np.roll(np.roll(mn < 110, dy, 0), dx, 1)   # (anti-aliased edges of the dark fir cards)
+dk = m & (mn < 200) & ~(a[..., 0] - a[..., 2] > 6) & ~(a[..., 1] - a[..., 0] > 40) & ~near_dark
+r['backdropLavender'] = round(float(((a[..., 2] - a[..., 0]) >= 28)[dk].mean()), 4) if dk.sum() else None; r['backdropLavenderN'] = int(dk.sum())
 if seam: s = np.array(seam); r['seamN'] = len(seam); r['seamMeanDiff'] = s.mean(0).round(1).tolist(); r['seamMeanAbs'] = np.abs(s).mean(0).round(1).tolist()
-if bd: d = np.array(bd); r['borderPairs'] = len(bd); r['borderMeanAbs'] = d.mean(0).round(1).tolist(); r['borderMax'] = d.max(0).round(1).tolist()
+if bd: d = np.array(bd); r['pairs'] = [[list(map(int, p)), list(map(int, q))] for p, q in pick]; r['borderPairs'] = len(bd); r['borderMeanAbs'] = d.mean(0).round(1).tolist(); r['borderMax'] = d.max(0).round(1).tolist()
 print(json.dumps(r))
 `;
     report[s.name] = JSON.parse(execFileSync('python3', ['-I', '-c', py, fa, fb, JSON.stringify(pts)]).toString());
