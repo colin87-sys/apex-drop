@@ -11,7 +11,9 @@ claude/project-thread-yoze5p        227  Glacier visual pass 3 (with the look st
 claude/project-thread-3h892w        228  The Yard look pass
 pick c9077140                       226  540 Indy visual pass (one commit; its branch is on the old prototype line)
 claude/indy-bigx-179664931030263    197  540 Indy: AJ2 clears the big X
+claude/project-thread-2uxu6r        232  Three Lines surfaces (groomed, deep snow, rock); already in since PR 236 merged it (c07f5ca)
+claude/project-thread-ed0wa8        234  Three Lines ride feel pass; already in since PR 236 merged it (2754e42)
+claude/project-thread-sphfng        240  Peak Park feature audit, on PR 239's rail reach (PR 241)
+claude/project-thread-hf3tpb        231  again: now carries PR 235 (PEAK PARK / MAPLE & PETROV split, scenery streaming); re-run split.mjs after merging
 # Waiting on other threads (add here when they land):
-# claude/project-thread-2uxu6r      232  Three Lines surface textures
-#                                        Peak Park map split with streaming
 #                                        Tripo backdrops
