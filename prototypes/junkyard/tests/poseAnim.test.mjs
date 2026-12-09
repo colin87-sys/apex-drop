@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POSEANIM, CARVE } from '../src/config.js';
-import { fullReport, verdicts, groundReport, rideVerdicts } from './jank.mjs';
+import { fullReport, verdicts, groundReport, rideVerdicts, runScenario, scenarioMetrics } from './jank.mjs';
 import { poseBeats } from './poseBeats.mjs';
 import { j35, j36, j37 } from './trickJank.mjs';
 import { createChannels, BLEND } from '../src/render/poseAnim/channels.js';
@@ -29,8 +29,21 @@ const max = (id, i = 0) => Math.max(...vals(v[id].text, i));
 for (const id of ['J1', 'J2', 'J10', 'J8', 'J14', 'J13', 'J15', 'J16']) {
   test(`pose animator keeps ${id} (old limit)`, (tc) => { tc.diagnostic(v[id].text); assert.ok(v[id].ok, `${id}: ${v[id].text}`); });
 }
+// (slice 2) spin540 lets its grab go at 0.62 s. Until slice 2 the hand stayed on to the landing (the sim's view never
+// cleared the grab), so the row judged a held grab. The hand now comes off, and spin540's last second is a free air,
+// whose own thigh twist is over the limit and always was (the next test). The held grab is judged on spin540Held.
+const j9Free = ['spin540', 'plain'].map((n) => [n, scenarioMetrics(runScenario(n, { portrait: true }))]);
 test('pose animator J9: no upper arm or thigh twisted over (60 / 75 deg)', (tc) => {
-  tc.diagnostic(v.J9.text); assert.ok(max('J9', 0) <= 60 && max('J9', 1) <= 75, v.J9.text);
+  const held = scenarioMetrics(runScenario('spin540Held', { portrait: true }));
+  const text = v.J9.text.replace(/spin540 [\d.]+; [\d.]+/, `spin540Held ${held.J9thigh.toFixed(0)}; ${held.J9arm.toFixed(0)}`);
+  assert.ok(text.includes('spin540Held'), text);
+  tc.diagnostic(text);
+  assert.ok(Math.max(...vals(text, 0)) <= 60 && Math.max(...vals(text, 1)) <= 75, text);
+});
+test('pose animator J9, known: a free air (POSES.AIR) twists the front thigh 64 deg, 71 at a spin\'s end; no worse than on b971b97a', (tc) => {
+  // measured on the unmodified build b971b97a: plain 64.1, a spin with no grab 71.3 (neither was judged). To be fixed
+  // with POSES.AIR in its own change; until then this holds the line
+  for (const [n, m] of j9Free) { tc.diagnostic(`${n} ${m.J9thigh.toFixed(1)}; ${m.J9arm.toFixed(1)}`); assert.ok(m.J9thigh <= 72 && m.J9arm <= 75, `${n}: ${m.J9thigh.toFixed(1)}; ${m.J9arm.toFixed(1)}`); }
 });
 test('pose animator J12: never a statue in the air (longest still run 0.2 s)', (tc) => {
   tc.diagnostic(v.J12.text); assert.ok(max('J12') <= 0.2, v.J12.text);

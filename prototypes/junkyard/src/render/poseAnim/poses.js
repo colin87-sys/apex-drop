@@ -6,6 +6,7 @@ import { RIDE_DATA } from './shredRideData.js';
 import { GRAB_DATA } from './shredGrabData.js';
 import { GRAB_FIT } from './shredGrabFit.js';
 import { POSE_DATA as SP } from './shredPoseData.js';
+import { GRAB3 } from './shredGrabData3.js';
 
 const D = Math.PI / 180;
 
@@ -36,7 +37,7 @@ export const RIDE = {
   hipY: R0.hipY, hipX: R0.hipX, hipZ: R0.hipZ, yaw: R0.yaw, bend: R0.bend, lean: R0.lean, roll: 0,
   twist: R0.twist, side: R0.side, headY: 0.75, headP: 0.12,
   hLx: R0.hLx, hLy: R0.hLy, hLz: R0.hLz, hRx: R0.hRx, hRy: R0.hRy, hRz: R0.hRz,
-  bPitch: 0, bYaw: 0, bRoll: 0, bY: 0, bX: 0, bZ: 0, knee: 0.15, reach: 0, squash: 0,
+  bPitch: 0, bYaw: 0, bRoll: 0, bY: 0, bX: 0, bZ: 0, knee: 0.15, reach: 0, reach2: 0, squash: 0,
 };
 
 const P = (o) => ({ ...RIDE, ...o });
@@ -63,6 +64,10 @@ export const POSES = {
   SPIN: P({ ...SP.spin, ...airBody(SP.spin), headY: 1.1, headP: 0.1 }),
   // (P10) a flip's ball: theirs
   BALL: P({ ...SP.ball, ...airBody(SP.ball), headP: 0.45, knee: 0.0 }),
+  // (slice 2) the lawn dart: a flip held open. Tall and straight (the legs 0.61 of their 0.65 m), arched back a little,
+  // the arms out along the board at shoulder height less 15 cm (ANSWERS.md 1.4; solved and measured, SLICE2-SPEC.md)
+  DART: P({ hipY: 0.74, bY: -0.10, hipX: -0.06, hipZ: 0, bend: 0.05, lean: -0.25, yaw: 0.15, twist: 0, side: 0, roll: 0, bPitch: 0, bYaw: 0, bRoll: 0, bX: 0, bZ: 0, knee: 0.05,
+    hLx: 0.05, hLy: 0.25, hLz: -0.58, hRx: 0.05, hRy: 0.25, hRz: 0.58, headY: 0.75, headP: -0.10, squash: -0.08 }),
   // a grab (nosegrab: torso 51 deg): the board pulled up to the hand (the director sets the hand and mount)
   GRAB: P({ hipY: 0.74, ...torso(51), twist: 0.2, bY: 0.74 - hipForKnee(104), hLx: 0.5, hLy: 0.2, hLz: -0.3, hRx: -0.45, hRy: 0.2, hRz: 0.3, headP: 0.35, reach: 1 }),
   // (P10) reaching for the landing: theirs
@@ -127,4 +132,34 @@ export const GRABS = {
 for (const [g, v] of Object.entries(GRAB_DATA)) {
   const G = GRABS[g], f = v.hold, s = G?.hand;
   if (G && f['grip' + s + 'x'] !== undefined) G.grip = [f['grip' + s + 'x'], f['grip' + s + 'y'], f['grip' + s + 'z']];
+}
+
+/**
+ * (slice 2) The two-hand grabs, by the one-hand grab they grow from (AIRFLOW.TWO_HAND_INTO names them): the second hand
+ * and where its wrist holds the board (board frame from its centre, as GRABS[g].grip), that hand's own target on the way
+ * (pre / preSpin: from the hips, as hLx..hRz), and the body and board fitted so both hands reach with the feet on the
+ * bindings (hold; holdSpin inside a spin). Fitted on this rig (SLICE2-SPEC.md, verification V5); do not hand-edit.
+ */
+export const GRAB_TWO = {
+  indy: { name: 'double', hand: 'L', grip: [0.13,0.105,-0.4], pre: [-0.035,0.042,-0.07], preSpin: [0.154,0.022,-0.206],
+    hold: {hipX:-0.223,hipY:0.74,hipZ:-0.013,yaw:0.423,twist:0.672,bend:0.685,lean:0.835,side:-0.9,bPitch:0.58,bYaw:0.42,bRoll:0.6,bX:0.084,bY:0.29,bZ:0.145,headP:-0.28},
+    holdSpin: {hipX:-0.223,hipY:0.74,hipZ:-0.013,yaw:0.463,twist:0.279,bend:0.684,lean:0.836,side:-0.9,bPitch:0.353,bYaw:-0.351,bRoll:0.6,bX:0.088,bY:0.292,bZ:0.049,headP:-0.28} },
+  mute: { name: 'double', hand: 'R', grip: [0.13,0.105,0.48], pre: [0.158,0.03,0.148], preSpin: [-0.166,0.072,0.299],
+    hold: {hipX:-0.237,hipY:0.74,hipZ:0.09,yaw:-0.263,twist:-0.195,bend:0.75,lean:0.77,side:0.748,bPitch:-0.272,bYaw:0.486,bRoll:0.563,bX:0.018,bY:0.29,bZ:-0.138,headP:-0.28},
+    holdSpin: {hipX:-0.237,hipY:0.74,hipZ:0.09,yaw:0.439,twist:-0.399,bend:0.68,lean:0.84,side:0.9,bPitch:-0.451,bYaw:0.489,bRoll:0.6,bX:-0.258,bY:0.29,bZ:-0.252,headP:-0.28} },
+  nose: { name: 'rocket', hand: 'R', grip: [0.09,0.15,-0.57], pre: [-0.025,0.241,-0.129], preSpin: [0.008,0.229,-0.13],
+    hold: {hipX:-0.136,hipY:0.74,hipZ:-0.024,yaw:0.409,twist:0.259,bend:0.665,lean:0.716,side:0.228,bPitch:0.946,bYaw:0.04,bRoll:0.152,bX:0.141,bY:0.19,bZ:-0.165,headP:-0.141},
+    holdSpin: {hipX:-0.136,hipY:0.74,hipZ:-0.024,yaw:0.471,twist:0.299,bend:0.578,lean:0.67,side:0.097,bPitch:0.982,bYaw:-0.039,bRoll:0.183,bX:0.144,bY:0.19,bZ:-0.18,headP:-0.008} },
+  tail: { name: 'bloody', hand: 'L', grip: [0.09,0.15,0.57], pre: [0.19,0.24,0.109], preSpin: [0.08,0.253,0.142],
+    hold: {hipX:-0.222,hipY:0.74,hipZ:0.047,yaw:-0.04,twist:0.024,bend:0.565,lean:0.712,side:0.385,bPitch:-0.987,bYaw:0.385,bRoll:-0.045,bX:-0.049,bY:0.201,bZ:-0.046,headP:-0.037},
+    holdSpin: {hipX:-0.222,hipY:0.74,hipZ:0.047,yaw:-0.109,twist:-0.323,bend:0.601,lean:0.824,side:-0.113,bPitch:-0.946,bYaw:0.193,bRoll:0.032,bX:0.061,bY:0.19,bZ:0.08,headP:-0.185} },
+};
+
+// (slice 3) Crail and Seatbelt (shredGrabData3.js): one hand of a two-hand grab alone. The hand and its grip, and the
+// two-hand grab's fitted body and board as both the hold and the tweak (the main branch has no board tweak of its own:
+// its sub-branches bring Shredders' two tweak ends, variants.js)
+for (const [g, v] of Object.entries(GRAB3)) {
+  const T = GRAB_TWO[v.two];
+  GRABS[g] = { hand: v.hand, mount: v.mount, tweak: [0, 0, 0], grip: v.grip, pre: T.pre, preSpin: T.preSpin };
+  GRAB_BODY[g] = { hold: T.hold, tweak: T.hold, holdSpin: T.holdSpin, tweakSpin: T.holdSpin };
 }

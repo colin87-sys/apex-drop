@@ -17,11 +17,11 @@ export const BLOB_FILES = {
   peakpark: {
     'tl.heightfield': new URL('./layout/threelines/data/peakpark/heightfield.b64.txt', import.meta.url), 'tl.diag': new URL('./layout/threelines/data/peakpark/diag.b64.txt', import.meta.url),
     'tl.features': new URL('./layout/threelines/data/peakpark/features.b64.txt', import.meta.url), 'tl.meshes': new URL('./layout/threelines/data/peakpark/meshes.json', import.meta.url),
-    'tl.dress': new URL('./layout/threelines/data/peakpark/dress.b64.txt', import.meta.url), 'tl.surface': new URL('./layout/threelines/data/surface.b64.txt', import.meta.url), // (the surface map is shared: it is in Three Lines' frame)
+    'tl.dress': new URL('./layout/threelines/data/peakpark/dress.b64.txt', import.meta.url), 'tl.surface': new URL('./layout/threelines/data/surface.b64.txt', import.meta.url), // (the surface map is in world metres: shared)
   },
   maplepetrov: {
     'tl.heightfield': new URL('./layout/threelines/data/maplepetrov/heightfield.b64.txt', import.meta.url), 'tl.diag': new URL('./layout/threelines/data/maplepetrov/diag.b64.txt', import.meta.url),
     'tl.features': new URL('./layout/threelines/data/maplepetrov/features.b64.txt', import.meta.url), 'tl.meshes': new URL('./layout/threelines/data/maplepetrov/meshes.json', import.meta.url),
-    'tl.dress': new URL('./layout/threelines/data/maplepetrov/dress.b64.txt', import.meta.url), 'tl.surface': new URL('./layout/threelines/data/surface.b64.txt', import.meta.url),
+    'tl.dress': new URL('./layout/threelines/data/maplepetrov/dress.b64.txt', import.meta.url), 'tl.surface': new URL('./layout/threelines/data/surface.b64.txt', import.meta.url), // (the surface map is in world metres: shared)
   },
 };

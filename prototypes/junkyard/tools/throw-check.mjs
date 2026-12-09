@@ -110,7 +110,8 @@ add(16, 'L down, crouch 45 px, held through the lip, back up 45 px in the first 
   await h.run(150); await swipe(f, h, 0, 36, 90); await h.run(300); await f.up(); await settle(h, p);
 }, (r, h) => ok(h.relaxOk && grabIn(r).join() === 'MUTE', `${h.note}; then ${grabIn(r).join()}`));
 add(17, 'L tap, then L swipe up', 'bigAir', holdThen(async (h) => { await h.tap(...L); await h.run(400); const f = await h.down(...L); await h.run(14); await swipe(f, h, -90, 34, 100); await h.run(300); await f.up(); }),
-  (r) => ok(evOf(r, 'grab-latch').length === 1 && evOf(r, 'trick-refused').some((e) => e.why === 'grab'), `latches ${evOf(r, 'grab-latch').length}, refused ${evOf(r, 'trick-refused').map((e) => e.why).join()}`));
+  // (slice 2, two grabs an air) the swipe is a second grab: two latches, no refusal
+  (r) => ok(evOf(r, 'grab-latch').length === 2 && !evOf(r, 'trick-refused').some((e) => e.why === 'grab'), `latches ${evOf(r, 'grab-latch').length}, refused ${evOf(r, 'trick-refused').map((e) => e.why).join()}`));
 
 // ---- FLOW: one move into the next, with no dead spot (pop, throw, grab, stomp, ride away, the next input)
 const lastLand = (r) => evOf(r, 'land').slice(-1)[0];

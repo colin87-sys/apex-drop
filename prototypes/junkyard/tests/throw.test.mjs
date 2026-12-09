@@ -240,11 +240,10 @@ test('throw grabs: a swiped grab held 0.6 s then released lands JAPAN or METHOD;
   assert.equal(grabName([{ grab: 'right', at: 0.4 }, { release: true, at: 1.2 }], 2.0, { sw: true }), 'METHOD');
 });
 
-test('throw grabs: one grab an air: a second latch is refused with the tick', () => {
-  const r = run(2.4, [{ grab: 'tap', at: 0.4 }, { grab: 'up', at: 0.9 }]);
-  assert.equal(r.land.tricks.filter((t) => t.family === 'grab').length, 1);
+test('throw grabs: two grabs an air (slice 2): a second pick changes the grab, a third is refused with the tick', () => {
+  const r = run(2.4, [{ grab: 'tap', at: 0.4 }, { grab: 'up', at: 0.9 }, { grab: 'down', at: 1.4 }]);
+  assert.deepEqual(r.land.tricks.filter((t) => t.family === 'grab').map((t) => t.name), ['INDY', 'TWEAKED NOSE GRAB']);
   assert.equal(refused(r.ev, 'grab'), 1);
   const latch = of(r.ev, 'grab-latch');
-  assert.equal(latch.length, 1);
-  assert.equal(latch[0].stick, 'tap');
+  assert.deepEqual(latch.map((e) => e.stick), ['tap', 'up']);
 });

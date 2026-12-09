@@ -125,7 +125,11 @@ export function buildThreeLinesProps() {
     pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
   }
   // the trail (src/park/trail, ?trail=0 hides it): drawn only, merged into these same cell builders
-  if (trailOn()) { const tp = (line) => (builders[`trail:${line}`] ||= new PropBuilder()), tr = getTrailRuntime(); drawTrail(tp, tr); drawMarkers(tp, tr); }
+  // (streamed: one recipe per line that spans the whole map, so it is always near the rider and stays one mesh per line, as before streaming)
+  if (trailOn()) {
+    const tp = (line) => { const k = `trail:${line}`; let r = recipes.get(k); if (!r) recipes.set(k, r = new Recipe(-1e5, -1e5, 2e5)); return r; };
+    const tr = getTrailRuntime(); drawTrail(tp, tr); drawMarkers(tp, tr);
+  }
   const frame = (c, heading, half, y0, y1, hex) => {
     const rx = Math.cos(heading), rz = -Math.sin(heading), y = snowAt(c[0], c[1]), pb = pick(c[0], c[1]);
     for (const s of [-1, 1]) {
