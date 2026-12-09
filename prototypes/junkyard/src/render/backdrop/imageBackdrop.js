@@ -11,7 +11,7 @@
 //
 // Cost: 1 draw per tile (4), no lighting. Memory: 4 x 2048 x 512 RGBA with mips, about 22 MB of GPU memory on
 // medium/high; the low tier loads the 1024 x 256 set (about 5.5 MB). Download: about 0.5 MB (webp).
-// `?bd=0` draws the old procedural ranges instead (comparison stills).
+// `?bd=0` draws the old procedural ranges instead (comparison stills); `?bd=1` forces the band on a map whose tiles are not marked ready.
 import * as THREE from 'three';
 import { PALETTE } from '../../config.js';
 import { LOOK } from '../look.js';
@@ -23,18 +23,21 @@ const DEG = Math.PI / 180;
  *  share of the band (0..1 of its height) and its strength. */
 export const IMAGE_BACKDROPS = {
   threelines: {
+    ready: false, // true once the panorama tiles are in public/assets/backdrops/threelines (until then ?bd=1 forces it, for tests)
     dir: 'assets/backdrops/threelines',
     tiles: 4,
     az0: 0,
-    el: [-6, 24], // keep in step with tools/backdrop/stitch.py --band
+    el: [-6, 30], // keep in step with tools/backdrop/stitch.py --band
     foot: { span: 0.3, amount: 0.85 },
     haze: 0.12, // a breath of the haze colour over the whole band (aerial perspective)
   },
 };
 
 export function imageBackdropEnabled(mapId) {
-  if (!IMAGE_BACKDROPS[mapId]) return false;
-  return !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('bd') === '0');
+  const cfg = IMAGE_BACKDROPS[mapId];
+  if (!cfg) return false;
+  const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('bd') : null;
+  return q === '1' || (cfg.ready && q !== '0');
 }
 
 function bandGeometry(az0, az1, elLo, elHi, segs) {

@@ -1,11 +1,11 @@
 """Image backdrop: stitch generated panorama views into the 360 degree band (src/render/backdrop/imageBackdrop.js).
 
   python3 tools/backdrop/stitch.py --out public/assets/backdrops/threelines \
-      --view 0:peak.png --view 90:right.png --view 180:back.png --view 270:left.png [--span 120] [--el -8,32] [--band -6,24]
+      --view 0:peak.png --view 90:right.png --view 180:back.png --view 270:left.png [--span 120] [--horizon 0.4] [--band -6,30]
 
 Each --view is AZ:FILE, the azimuth (deg, 0 = -Z, + to the right) of the image's centre. Every view is taken to span
---span degrees across and --el (bottom, top) degrees up the frame (a 3:1 image over 120 degrees is 40 degrees tall;
-the prompts put the horizon 20% up, so -8..32). Steps:
+--span degrees across; its height follows from the aspect (a 16:9 image over 120 degrees is 67.5 degrees tall) with the
+horizon --horizon of the way up (the prompt pack asks for 40%), or give --el bottom,top. Steps:
 
 1. Sky key: the sky in the prompts is a plain gradient over the top of the frame. Its colour per row is fitted from the
    top rows (median across the width) and extrapolated down; a pixel's alpha grows with its distance from that colour
@@ -60,13 +60,13 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--view', action='append', required=True)
     ap.add_argument('--span', type=float, default=120)
-    ap.add_argument('--el', default='-8,32')
-    ap.add_argument('--band', default='-6,24')
+    ap.add_argument('--el', default=None, help='bottom,top elevation (deg) of every view; default: from the aspect and --horizon')
+    ap.add_argument('--horizon', type=float, default=0.4, help='height of the horizon in the views, 0 = bottom (the prompt pack asks for 40%%)')
+    ap.add_argument('--band', default='-6,30')
     ap.add_argument('--width', type=int, default=8192)
     ap.add_argument('--preview', default=None)
     ap.add_argument('--overlap', type=float, default=12, help='cross-fade width (deg) at each seam')
     o = ap.parse_args()
-    el0, el1 = map(float, o.el.split(','))
     b0, b1 = map(float, o.band.split(','))
     W = o.width
     H = int(round(W / 360 * (b1 - b0) / 4)) * 4
@@ -84,6 +84,11 @@ def main():
     for c, f in views:
         rgb, a = load_view(f)
         h, w = a.shape
+        if o.el:
+            el0, el1 = map(float, o.el.split(','))
+        else:
+            vspan = o.span * h / w
+            el0 = -o.horizon * vspan; el1 = el0 + vspan
         rel = (az - c + 540) % 360 - 180  # -180..180 from the view centre
         inside = np.abs(rel) <= o.span / 2
         u = (rel / o.span + 0.5) * (w - 1)
