@@ -4,7 +4,7 @@
 {
  "line": "peak",
  "records": 334,
- "built": 319,
+ "built": 317,
  "features": 238,
  "flagged": 0,
  "byFlag": {},
@@ -13,7 +13,8 @@
   "rail (built)": 87,
   "shape (built)": 23,
   "molder (not built (terrain molder))": 14,
-  "scenery (built)": 81,
+  "scenery (built)": 79,
+  "scenery (not built)": 2,
   "kicker (not built)": 1
  }
 }
@@ -119,7 +120,7 @@
 |  | PEAK-go5799 | Pillar_01_Prefab_01 (10) | scenery | -476.71, -292.19 | -0.42 |  |  |  |
 |  | PEAK-go7466 | WoodenEagle (5) | scenery | -240.74, -294.43 | 5.8 |  |  |  |
 |  | PEAK-go7677 | WoodenEagle | scenery | 19.17, -261.28 | 0.95 |  |  |  |
-|  | PEAK-go7793 | Helipad (4) | scenery | 0.4, 19.02 | -0.74 |  |  |  |
+|  | PEAK-go7793 | Helipad (4) | scenery (not built) | 0.4, 19.02 |  |  |  |  |
 |  | PEAK-go7972 | Floor_04_Prefab_01 (2) | scenery | 60.79, -66.48 | -2.56 |  |  |  |
 |  | PEAK-go8077 | billboard | scenery | -385.47, -341.34 | -22.9 |  |  |  |
 |  | PEAK-go9189 | Frame_01_Prefab_01 (1) | scenery | -615.65, -375.68 | -7.27 |  |  |  |
@@ -139,7 +140,7 @@
 |  | PEAK-go1037 | ParkKickFeature08 (154) | kicker (not built) | -250.1, -353.3 |  |  |  |  |
 |  | PEAK-go1038 | ParkKickFeature08 (155) | kicker | -565.87, -771.64 | -0.4 |  | 0.735 / 5.892 |  |
 |  | PEAK-go1039 | ParkKickFeature08 (159) | kicker | -657.33, -729.02 | -0.66 |  | 0.796 / 4.195 |  |
-|  | PEAK-go1041 | ParkKickFeature08 (148) | kicker | -668.87, -390.96 | -0.6 |  | 0.89 / 6.087 |  |
+|  | PEAK-go1041 | ParkKickFeature08 (148) | kicker | -668.87, -390.96 | -2.72 |  | 0.89 / 6.087 |  |
 |  | PEAK-go1042 | ParkKickFeature08 (154) | kicker | -275.91, -357.1 | -0.04 |  | 0.5 / 4.281 |  |
 |  | PEAK-go1043 | ParkKickFeature08 (139) | kicker | -780.72, -1227.24 | -5.31 |  | 4.669 / 17.982 |  |
 |  | PEAK-go1045 | ParkKickFeature08 (167) | kicker | -498.55, -1110.19 | -0.4 |  | 0.688 / 3.312 |  |
@@ -157,7 +158,7 @@
 |  | PEAK-go1061 | ParkKickFeature08 (128) | kicker | -85.44, -388.51 | -0.06 |  | 0.31 / 4.913 |  |
 |  | PEAK-go1062 | ParkKickFeature08 (118) | kicker | -326.21, -357.38 | -5.68 |  | 4.584 / 12.199 |  |
 |  | PEAK-go1063 | ParkKickFeature08 (112) | kicker | -493.37, -264.24 | -0.2 |  | 0.818 / 5.162 |  |
-|  | PEAK-go1064 | ParkKickFeature08 (102) | kicker | -769.66, -1020.2 | -3.34 |  | 0.342 / 9.037 |  |
+|  | PEAK-go1064 | ParkKickFeature08 (102) | kicker | -769.66, -1020.2 | -3.3 |  | 0.378 / 9.249 |  |
 |  | PEAK-go1065 | ParkKickFeature08 (168) | kicker | -550.54, -1203.15 | -0.24 |  | 1.351 / 5.345 |  |
 |  | PEAK-go1066 | ParkKickFeature08 (123) | kicker | 87.21, -272.25 | -0.17 |  | 0.4 / 4.381 |  |
 |  | PEAK-go1067 | ParkKickFeature08 (114) | kicker | -494.99, -253.89 | -0.06 |  | 1.045 / 8.289 |  |
@@ -184,9 +185,9 @@
 |  | PEAK-go1097 | ParkKickFeature08 (157) | kicker | -575.59, -788.79 | -2.24 |  | 0.62 / 13.24 |  |
 |  | PEAK-go1098 | ParkKickFeature08 (165) | kicker | -713.99, -705.75 | -5.09 |  | 0.679 / 13.161 |  |
 |  | PEAK-go1099 | ParkKickFeature08 (100) | kicker | 125.37, -175.33 | -0.91 |  | 2.122 / 5.812 |  |
-|  | PEAK-go1100 | ParkKickFeature08 (106) | kicker | -308.39, -2.85 | -5.8 |  | 3.359 / 5.573 |  |
+|  | PEAK-go1100 | ParkKickFeature08 (106) | kicker | -308.39, -2.85 | -6.75 |  | 2.407 / 3.749 |  |
 |  | PEAK-go1101 | ParkKickFeature08 (133) | kicker | -301.35, -373.04 | -1.32 |  | 4.691 / 11.685 |  |
-|  | PEAK-go1102 | ParkKickFeature08 (105) | kicker | -170.97, 12.29 | -4 |  | 2.527 / 4.184 |  |
+|  | PEAK-go1102 | ParkKickFeature08 (105) | kicker | -170.97, 12.29 | -4.26 |  | 2.27 / 3.727 |  |
 |  | PEAK-go1104 | ParkKickFeature08 (173) | kicker | -718.67, -1248.43 | -0.21 |  | 0.604 / 8.351 |  |
 |  | PEAK-go1105 | ParkKickFeature08 (140) | kicker | 157.61, -184.44 | -0.15 |  | 0.864 / 7.023 |  |
 |  | PEAK-go1107 | ParkKickFeature08 (126) | kicker | 33.12, -316.99 | 0 |  | 0.982 / 9.249 |  |
@@ -253,7 +254,7 @@
 |  | PEAK-go7767 | Jump Takeoff - 03 Small (21) | kicker | -34.99, -442.85 | -0.99 |  | 0.784 / 8.725 |  |
 |  | PEAK-go7771 | Jump Takeoff - 03 Small (24) | kicker | 42.59, -417.79 | -6.36 |  | 3.178 / 15.477 |  |
 |  | PEAK-go7772 | Jump Takeoff - 03 Small (13) | kicker | -757.7, -421.88 | -6.5 |  | 3.926 / 6.235 |  |
-|  | PEAK-go7774 | Jump Takeoff - 03 Small (12) | kicker | -750.06, -429.07 | -7.5 |  | 3.229 / 11.505 |  |
+|  | PEAK-go7774 | Jump Takeoff - 03 Small (12) | kicker | -750.06, -429.07 | -5.71 |  | 5.024 / 15.218 |  |
 |  | PEAK-go7776 | Jump Takeoff - 03 Small (34) | kicker | -565.41, -1083.3 | -2.33 |  | 1.526 / 14.528 |  |
 |  | PEAK-go7778 | Hip 06 - Large - Right (1) | kicker | -561.19, -917.57 | -0.3 |  |  | ride mesh, no kicker record |
 |  | PEAK-go7779 | Hip 06 - Large - Right | kicker | -737.19, -652.86 | -1.38 |  |  | ride mesh, no kicker record |
@@ -264,7 +265,7 @@
 |  | PEAK-go8064 | Jump features - Rainbow butter pad 01 (1) | shape | -627.22, -1079.4 | -7.77 |  |  |  |
 |  | PEAK-go8065 | Jump features - Rainbow butter pad 01 | shape | -786.68, -558.1 | -3.46 |  |  |  |
 |  | PEAK-go8106 | Rail shapes - Spine 01 | shape | -495.37, -263.39 | -4.75 |  |  |  |
-|  | PEAK-go8107 | Rail shapes - Spine 01 (2) | shape | -683.66, -397.79 | -4.02 |  |  |  |
+|  | PEAK-go8107 | Rail shapes - Spine 01 (2) | shape | -683.66, -397.79 | -5.13 |  |  |  |
 |  | PEAK-go8136 | Rails 01 - Thin bar 07 - Down flat | rail | 78.09, -283.17 | -2.2 | 0.97..1.83, 0, 4.44, own mesh |  |  |
 |  | PEAK-go8160 | Rails 02 - Pipe 03 - Flat - Long (4) | rail | -211.42, -448.75 |  | 0.44..0.45, 0, 0, generated tube + posts |  |  |
 |  | PEAK-go8161 | Rails 02 - Pipe 03 - Flat - Long (2) | rail | 22.63, -329.42 | -2.84 | 1.06..1.1, 0, 12.65, own mesh |  |  |
@@ -350,8 +351,8 @@
 |  | PEAK-go9825 | PillarsAndFlags (3) | scenery | 52.5, -415.15 | 9.86 |  |  |  |
 |  | PEAK-go9827 | PillarsAndFlags (4) | scenery | -525.75, -1049.02 | 9.52 |  |  |  |
 |  | PEAK-go9828 | PillarsAndFlags (8) | scenery | -785.1, -1217.41 | 9.94 |  |  |  |
-|  | PEAK-go9829 | PillarsAndFlags (6) | scenery | -768.73, -1017.77 | 10.3 |  |  |  |
+|  | PEAK-go9829 | PillarsAndFlags (6) | scenery | -768.73, -1017.77 | 10.27 |  |  |  |
 |  | PEAK-go9830 | PillarsAndFlags | scenery | -687.57, -711.8 | 9.87 |  |  |  |
-|  | PEAK-go9831 | PillarsAndFlags (9) | scenery | -163.71, 11.08 | 9.81 |  |  |  |
+|  | PEAK-go9831 | PillarsAndFlags (9) | scenery (not built) | -163.71, 11.08 |  |  |  |  |
 |  | PEAK-go9832 | PillarsAndFlags (1) | scenery | -180.34, -477.5 | 9.14 |  |  |  |
 |  | PEAK-go9833 | PillarsAndFlags (7) | scenery | -792.84, -1133.62 | 9.33 |  |  |  |

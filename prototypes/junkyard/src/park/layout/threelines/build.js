@@ -10,7 +10,7 @@ import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { SCENERY } from './data/scenery.js';
 import { DRESS_SOLIDS } from './data/dressSolids.js';
-import { GROUND_SHIFT } from './data/groundShift.js';
+import { GROUND_SHIFT, GROUND_HIDE } from './data/groundShift.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
 import { makeHull, planPolygon } from '../../../sim/convex.js';
@@ -71,7 +71,9 @@ for (const r of RECORDS) if (LEGLESS.has(r.id)) r.parts = r.parts.filter((p) => 
 // ParkKickFeature08 (154) go1037: its lip 0.17 m under the snow and 1 m of ramp showing (the whole-park ground, MID's east end on the 7.8 m world map); no
 // approach takes off from it (0 of 27 bot tries). Not built.
 const BURIED = new Set(['PEAK-go1037']);
-export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step && !isMolder(r) && !BURIED.has(r.id));
+// (and the scenery of Peak's block that hangs over the hub's or another line's ground: data/groundShift.js GROUND_HIDE)
+const HIDE = new Set(GROUND_HIDE || []);
+export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step && !isMolder(r) && !BURIED.has(r.id) && !HIDE.has(r.id));
 // take-offs the pack did not measure whose borrowed riding axis makes no kicker: the two Rounded QPs (78.8 m wide, 1 m of run, the lip under the snow; one
 // "faces" 25 m up the hill) and QP Takeoff 06 Large Right (a 0 degree lip). Their meshes are built and ridden as ground (a quarter pipe is a wall you ride
 // up); they get no kicker record, so no run-in governor, kicker claim or paint is laid over a 79 m strip of the hill

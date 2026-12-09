@@ -146,7 +146,7 @@
 |  | PEAK-go1037 | ParkKickFeature08 (154) | kicker (not built) | -250.1, -353.3 |  |  |  |  |
 |  | PEAK-go1038 | ParkKickFeature08 (155) | kicker | -565.87, -771.64 | -0.4 |  | 0.735 / 5.892 |  |
 |  | PEAK-go1039 | ParkKickFeature08 (159) | kicker | -657.33, -729.02 | -0.66 |  | 0.796 / 4.195 |  |
-|  | PEAK-go1041 | ParkKickFeature08 (148) | kicker | -668.87, -390.96 | -0.6 |  | 0.89 / 6.087 |  |
+|  | PEAK-go1041 | ParkKickFeature08 (148) | kicker | -668.87, -390.96 | -2.72 |  | 0.89 / 6.087 |  |
 |  | PEAK-go1042 | ParkKickFeature08 (154) | kicker | -275.91, -357.1 | -0.04 |  | 0.5 / 4.281 |  |
 |  | PEAK-go1043 | ParkKickFeature08 (139) | kicker | -780.72, -1227.24 | -5.31 |  | 4.669 / 17.982 |  |
 |  | PEAK-go1045 | ParkKickFeature08 (167) | kicker | -498.55, -1110.19 | -0.4 |  | 0.688 / 3.312 |  |
@@ -271,7 +271,7 @@
 |  | PEAK-go8064 | Jump features - Rainbow butter pad 01 (1) | shape | -627.22, -1079.4 | -7.77 |  |  |  |
 |  | PEAK-go8065 | Jump features - Rainbow butter pad 01 | shape | -786.68, -558.1 | -3.46 |  |  |  |
 |  | PEAK-go8106 | Rail shapes - Spine 01 | shape | -495.37, -263.39 | -4.75 |  |  |  |
-|  | PEAK-go8107 | Rail shapes - Spine 01 (2) | shape | -683.66, -397.79 | -4.02 |  |  |  |
+|  | PEAK-go8107 | Rail shapes - Spine 01 (2) | shape | -683.66, -397.79 | -5.13 |  |  |  |
 |  | PEAK-go8136 | Rails 01 - Thin bar 07 - Down flat | rail | 78.09, -283.17 | -2.2 | 0.97..1.83, 0, 4.44, own mesh |  |  |
 |  | PEAK-go8160 | Rails 02 - Pipe 03 - Flat - Long (4) | rail | -211.42, -448.75 |  | 0.44..0.45, 0, 0, generated tube + posts |  |  |
 |  | PEAK-go8161 | Rails 02 - Pipe 03 - Flat - Long (2) | rail | 22.63, -329.42 | -2.84 | 1.06..1.1, 0, 12.65, own mesh |  |  |

@@ -180,7 +180,9 @@ for (const r of recs) {
   if (DELTA && cls !== 'scenery') {
     const pts = [];
     for (const p of r.parts) { if (p.mesh) { const t = tri64(p); for (let i = 0; i < t.length; i += Math.max(3, 3 * Math.floor(t.length / 1200))) pts.push([t[i], t[i + 2]]); } if (p.capsule) for (const e of [p.capsule.a, p.capsule.b]) { const m = BL.toMap(...e); pts.push([m[0], m[2]]); } }
-    const d = median(pts.map(([x, z]) => DELTA(x, z))) - (r.groundShift || 0);
+    let d0 = median(pts.map(([x, z]) => DELTA(x, z)));
+    if (r.groundShift && r.takeoff?.launch_xyz) { const m = BL.toMap(...r.takeoff.launch_xyz), dl = DELTA(m[0], m[2]); if (Number.isFinite(dl)) d0 = dl; } // a moved take-off: at its lip (ground_shift.mjs)
+    const d = d0 - (r.groundShift || 0);
     row.groundDelta = r2(d);
     if (Math.abs(d) > 0.5) { flags.push('GROUND'); notes.push(`our ground ${r2(d)} m from Shredders' under it`); }
   }
