@@ -57,7 +57,7 @@ async function measure(map) {
   const browser = await launch();
   const ctx = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
-  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e))); page.on('crash', () => console.error('PAGE CRASHED')); page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text().slice(0, 200)); });
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Performance.enable');
   if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
