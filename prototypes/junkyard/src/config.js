@@ -1747,6 +1747,10 @@ export const POSEANIM = {
   // ?variantdebug=1 the on-screen readout. Read when the animator is made (a reload changes it)
   VARIANTS: true,
   VARIANT_SEED: 1,
+  // the head look (poseAnim/index.js LOOK.AIM, headLook): the head aimed in the body's frame at the snow ahead (level,
+  // looking down 16 to 40 deg), the neck taking the chest's fold, instead of a typed angle on the chest (which rode
+  // the fold: in the crouch the head lay 53 deg onto the shoulder). ?head=0 for the typed head (A/B). Read every frame
+  HEAD_LOOK: true,
 };
 
 // Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.
