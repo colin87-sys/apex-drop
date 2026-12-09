@@ -252,11 +252,12 @@ export function createPeakSnowMaterial(opts = {}) {
         // the height drives the rock edges and the crack snow only while its blocks are bigger than a few pixels; beyond, the 48 m macro's soft
         // blobs stand in (no sub-pixel speckle, no 8 m repeat), and every threshold is widened by the height's own pixel change
         float hk = 1.0 - smoothstep(0.02, 0.08, pf);
-        float hW = mix(0.5 + (mac.b - 0.5) * 1.4, h, hk);
+        float hW = mix(0.5 + (mac.b - 0.5) * 2.0 + (mac.g - 0.5) * 0.2, h, hk);
         float hw = min(fwidth(hW) * 1.5, 0.3);
         float steep = 1.0 - n.y;
-        float slopeT = smoothstep(uRockSlope.x - 0.06 - hw * 0.18, uRockSlope.y + 0.04 + hw * 0.18, steep + (hW - 0.5) * 0.18);
-        float maskT = smoothstep(0.24 - hw * 0.22, 0.42 + hw * 0.22, sm.g + (hW - 0.5) * 0.22);
+        float hN = mix(0.5, h, hk); // (the slope edge takes only the near height: the far blobs would print leopard spots on every slope near the threshold)
+        float slopeT = smoothstep(uRockSlope.x - 0.06 - hw * 0.18, uRockSlope.y + 0.04 + hw * 0.18, steep + (hN - 0.5) * 0.18);
+        float maskT = smoothstep(0.24 - hw * 0.22, 0.42 + hw * 0.22, sm.g + (hN - 0.5) * 0.22);
         float rk = max(slopeT, maskT) * (1.0 - built);
         rk = smoothstep(0.3 - hw, 0.7 + hw, rk); // crisp snow / rock contours (a half-rock blend reads as dirty snow)
         if (uRockClear.y > 0.0) { // a built course (look.js rock.clear): no texture read inside
