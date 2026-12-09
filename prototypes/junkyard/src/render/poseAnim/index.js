@@ -130,6 +130,7 @@ export const LOOK = {
   PITCH_FOLD: 0.32, // more deg down per deg of the chest off the vertical (20 deg ride: -16; 79 deg crouch: -35; theirs -16 riding, -29 to -40 carve, air, landing)
   PITCH_MAX: 40, // deg down at most
   NECK_MAX: 1.75, // rad: the head against the chest at most (theirs about 100 deg)
+  YAW_FOLD: 0.009, // the head's own turn toward the nose grows by this share per deg of chest tilt (crouch: x1.7; ride: x1.18)
   AIM_T: 0.25, // s: the aim's weight in and out (a flip's tuck, the pipe's lip, a hit's stagger keep the typed head)
 };
 
@@ -967,8 +968,11 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     riderWorld(mine, 'hips', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
     // the yaw the channels ask (what look() steers: the hips' facing, the spine's twist and the head's turn), about the
     // body's up instead of the folded chest's (where a turn toward the nose came out as a roll onto the shoulder)
-    const az = Math.atan2(-_f[2], _f[0]) + ch.x.twist + ch.x.headY;
     const tilt = Math.acos(clamp(_cu[1], -1, 1)) * 180 / Math.PI;
+    // (a folded chest faces the toes more, so the head turns further down the board to keep its line: Shredders' head
+    // stays within about 35 deg of the travel; not while a spot already aims it on the travel)
+    const lead = ch.x.headY * LOOK.YAW_FOLD * tilt * (1 - spotW);
+    const az = Math.atan2(-_f[2], _f[0]) + ch.x.twist + clamp(ch.x.headY + lead, -LOOK.HEAD_MAX, LOOK.HEAD_MAX);
     const el = -clamp(LOOK.PITCH + LOOK.PITCH_FOLD * tilt, 0, LOOK.PITCH_MAX) * Math.PI / 180;
     qaxis(0, 1, 0, az - Math.PI / 2, _qa); qaxis(1, 0, 0, el, _qb); qmul(_qa, _qb, _wq);
     qinv(_cq, _qa); qmul(_qa, _wq, _lq);
