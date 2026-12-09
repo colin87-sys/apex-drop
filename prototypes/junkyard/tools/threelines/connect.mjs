@@ -23,6 +23,8 @@
 process.env.JJ_MAP = process.env.JJ_MAP || 'threelines';
 const L = await import('../../src/park/layout.js');
 const { createRider } = await import('../../src/sim/rider.js');
+// --rails2: rails 2 on, as the combined build has it (window.JJ_RAILS2)
+if (process.argv.includes('--rails2')) (await import('../../src/config.js')).setRails2(true);
 const { groundAt } = await import('../../src/park/terrain.js');
 const { ADAPT } = await import('../../src/park/layout/threelines/adapt.js');
 const B = await import('../../src/park/layout/threelines/build.js');
@@ -129,7 +131,8 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
   const used = seq.map(() => false), hist = [];
   const isN = (k, id) => id && base(id) === seq[k].id;
   const rel = (n) => { const u0 = Math.sin(n.hIn), u1 = Math.cos(n.hIn), dx = r.x - n.entry[0], dz = r.z - n.entry[1]; return { al: dx * u0 + dz * u1, lat: dx * u1 - dz * u0 }; };
-  const timeTo = (px, pz, hh) => { const v = Math.max(1, Math.hypot(r.vx, r.vz)); return ((px - r.x) * Math.sin(hh) + (pz - r.z) * Math.cos(hh)) / v; };
+  const spd = () => Math.max(1, r.mode === 'AIR' ? Math.hypot(r.vx, r.vz) : r.speed); // (railreach pass: on the snow and on a rail vx, vz are 0, so a tap timed off them came 0.25 m, not 0.25 s, before a rail)
+  const timeTo = (px, pz, hh) => { const v = spd(); return ((px - r.x) * Math.sin(hh) + (pz - r.z) * Math.cos(hh)) / v; };
   // a thumb follows a line: a point 8 m on along the axis it wants, 0 +- aim off it; far from the next feature it heads for 4 m before its entry
   const follow = (ox, oz, hh, off) => { const ux = Math.sin(hh), uz = Math.cos(hh), al = (r.x - ox) * ux + (r.z - oz) * uz; const px = ox + ux * (al + 8) + uz * off, pz = oz + uz * (al + 8) - ux * off; return Math.atan2(px - r.x, pz - r.z); };
   const limit = 16 + seq.slice(1).reduce((s0, n, k) => s0 + Math.hypot(n.entry[0] - seq[k].exit[0], n.entry[1] - seq[k].exit[1]) / 6, 0);
@@ -157,10 +160,12 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
         const roll = i === last - 1 && (style === 'roll+tap' || style === 'roll');
         if (r.mode === 'RIDE' && settled && tl < 0.08 + err[i]) { tapped[i] = true; if (!roll) inp.pop = true; }
       } else {
-        const tt = -rb.al / Math.max(1, Math.hypot(r.vx, r.vz));
+        const tt = -rb.al / spd();
         const viaKick = prev && prev.kind === 'K' && i === last;
-        if (viaKick && style === 'pop') { if (r.mode === 'RIDE' && landed && tt < 0.25 + err[i]) { inp.pop = true; tapped[i] = true; } } // came down short of it: a hop, as anyone would
-        else if (viaKick) { if (tt < 0.25 + err[i] && (r.mode === 'AIR' || landed)) { inp.pop = true; tapped[i] = true; } }
+        // (railreach pass: a rider who came down beside the rail, on the snow or on the deck it stands on, taps to get on it too)
+        const beside = landed && r.mode === 'RIDE' && rb.al > -0.5 && rb.al < n.q.len - 3 && Math.abs(rb.lat) < 3;
+        if (viaKick && style === 'pop') { if (r.mode === 'RIDE' && landed && (tt < 0.25 + err[i] || beside)) { inp.pop = true; tapped[i] = true; } } // came down short of it: a hop, as anyone would
+        else if (viaKick) { if ((tt < 0.25 + err[i] && (r.mode === 'AIR' || landed)) || beside) { inp.pop = true; tapped[i] = true; } }
         else if (prev && prev.kind === 'K') { if (r.mode === 'AIR' && tt < 0.25 + err[i]) { inp.pop = true; tapped[i] = true; } } // a lead-in kicker into A: pop at its lip and tap for the rail
         else if (prev && prev.kind === 'R' && r.mode === 'GRIND') { if (timeTo(prev.exit[0], prev.exit[1], prev.hOut) < 0.15 + err[i]) { inp.pop = true; tapped[i] = true; } } // rail to rail: the hop off A's end, toward B
         else if (tt < 0.25 + err[i]) { inp.pop = true; tapped[i] = true; }
