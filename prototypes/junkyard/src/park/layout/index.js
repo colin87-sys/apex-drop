@@ -1,7 +1,7 @@
 // The park layout of the chosen map (src/park/map.js): junkyard.js (map 1, the default), glacier/index.js, indy540/index.js or frozenwood/index.js.
 // Only the chosen map's module is loaded and its lists exported. A change of map reloads the page.
 // Only the chosen map's module is loaded (dynamic import: each real map's data is its own chunk, so a player on another map never downloads it).
-import { MAP_ID as CHOSEN } from '../map.js';
+import { MAP_FAMILY as CHOSEN } from '../map.js'; // (PEAK PARK and MAPLE & PETROV run Three Lines' layout: map.js FAMILY)
 
 const LOAD = { junkyard: () => import('./junkyard.js'), glacier: () => import('./glacier/index.js'), indy540: () => import('./indy540/index.js'), frozenwood: () => import('./frozenwood/index.js'), threelines: () => import('./threelines/index.js') };
 const M = await (LOAD[CHOSEN] || LOAD.junkyard)();

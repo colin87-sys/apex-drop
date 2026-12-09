@@ -1,10 +1,13 @@
 // THREE LINES' own dressing, in the code-made flat colours of the other real maps (PropBuilder): the roof bodies (stairs, decks, platforms) and the drawn-only
 // meshes (rail bodies, molders) of the built records, each the pack's real mesh through its matrix. Ride meshes (take-offs, pads) are drawn by the snow tiles;
 // rails by the shared rail props. One merged mesh per 160 m x 160 m cell, culled whole (the lookScene rule for every real map).
+// Streamed (render/propStream.js, docs-plan/MAP_SPLIT_STREAMING.md 3.2): each cell is a recipe, the steps that add its parts to a PropBuilder; its meshes
+// are built from it near the rider and dropped far from it. The big triangle sets and the dressing instances are added by deferred steps, so nothing
+// is expanded until its cell is wanted.
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { ROOFS } from '../../park/layout.js';
-import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
+import { VISUALS, GUIDANCE, LINES } from '../../park/layout/threelines/index.js';
 import { snowAt } from '../../park/terrain.js';
 import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
 import { PEAK_STAMPS } from '../../park/layout/threelines/data/peakStamps.js';
@@ -26,24 +29,41 @@ function geo(tri) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
 }
 
+/** A cell's recipe: PropBuilder's add, rod and box recorded as steps (their small arguments made now), and `defer(fn)` for a step that makes its own. */
+class Recipe {
+  constructor(x0, z0, size) { this.x0 = x0; this.z0 = z0; this.size = size; this.ops = []; }
+  add(...a) { this.ops.push((pb) => pb.add(...a)); return this; }
+  rod(...a) { this.ops.push((pb) => pb.rod(...a)); return this; }
+  box(...a) { this.ops.push((pb) => pb.box(...a)); return this; }
+  defer(fn) { this.ops.push(fn); return this; }
+  get parts() { return this.ops; }
+}
+/** A triangle set's step size: a big set (Peak Park's houses, 85,000 triangles) is added in steps of this many, so a step stays short. Each triangle's
+ *  normal is its own face's (non-indexed), so the steps make the same vertices as one add. */
+const STEP_TRIS = 6000;
+
 export function buildThreeLinesProps() {
-  const builders = {};
-  const pick = (x, z) => (builders[`tl:${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`] ||= new PropBuilder());
+  const recipes = new Map();
+  const pick = (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = `tl:${i}:${j}`; let r = recipes.get(k); if (!r) recipes.set(k, r = new Recipe(i * CELL, j * CELL, CELL)); return r; };
   const draw = (tri, hex, o = {}) => {
     const by = new Map();
     for (let i = 0; i + 8 < tri.length; i += 9) {
       const cx = (tri[i] + tri[i + 3] + tri[i + 6]) / 3, cz = (tri[i + 2] + tri[i + 5] + tri[i + 8]) / 3, k = `${Math.floor(cx / CELL)}:${Math.floor(cz / CELL)}`;
       let a = by.get(k); if (!a) by.set(k, a = { x: cx, z: cz, t: [] });
-      for (let j = 0; j < 9; j++) a.t.push(tri[i + j]);
+      a.t.push(i);
     }
-    for (const a of by.values()) pick(a.x, a.z).add(geo(a.t), m(hex, o));
+    for (const a of by.values()) {
+      const t = new Float32Array(a.t.length * 9); // (float32: as drawn; geo() rounds to it the same) a.t.forEach((i, n) => t.set(tri.subarray ? tri.subarray(i, i + 9) : tri.slice(i, i + 9), n * 9));
+      const r = pick(a.x, a.z);
+      for (let s0 = 0; s0 < t.length; s0 += STEP_TRIS * 9) { const sub = t.subarray(s0, Math.min(t.length, s0 + STEP_TRIS * 9)); r.defer((pb) => pb.add(geo(sub), m(hex, o))); }
+    }
   };
-  for (const r of ROOFS) if (r.tri && !r.scenery) draw(Array.from(r.tri), COL.roof, { cap: 0.4, ink: true });
-  for (const v of VISUALS) draw(Array.from(v.tri), COL.visual, { cap: 0.3, ink: true });
+  for (const r of ROOFS) if (r.tri && !r.scenery) draw(r.tri, COL.roof, { cap: 0.4, ink: true });
+  for (const v of VISUALS) draw(v.tri, COL.visual, { cap: 0.3, ink: true });
   // Peak Park's painted stamps (tools/threelines/peak_stamps.py): the take-off paint on every Jump Takeoff, the landing lines and the shape stamps, along their
   // connections as on the Glacier (render/props/glacier.js stamps(); the same colours: Shredders' paint colour is not in the pack)
   const STAMP_COL = { takeoff: '#E0359E', landing: '#3E7BE0', shape: '#E8EEF7', park: '#E0359E' };
-  for (const st of PEAK_STAMPS) {
+  for (const st of LINES.peak ? PEAK_STAMPS : []) { // (MAPLE & PETROV has no Peak Park)
     const pts = st.nodes.map((q) => { const m3 = toMap(q[0], q[1], q[2]); return [m3[0], m3[2]]; });
     for (const [a, b] of st.conn) stroke(pick(pts[a][0], pts[a][1]), pts[a], pts[b], 0.2, STAMP_COL[st.kind], false);
   }
@@ -60,7 +80,11 @@ export function buildThreeLinesProps() {
     pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
   }
   // the trail (src/park/trail, ?trail=0 hides it): drawn only, merged into these same cell builders
-  if (trailOn()) { const tp = (line) => (builders[`trail:${line}`] ||= new PropBuilder()), tr = getTrailRuntime(); drawTrail(tp, tr); drawMarkers(tp, tr); }
+  // (streamed: one recipe per line that spans the whole map, so it is always near the rider and stays one mesh per line, as before streaming)
+  if (trailOn()) {
+    const tp = (line) => { const k = `trail:${line}`; let r = recipes.get(k); if (!r) recipes.set(k, r = new Recipe(-1e5, -1e5, 2e5)); return r; };
+    const tr = getTrailRuntime(); drawTrail(tp, tr); drawMarkers(tp, tr);
+  }
   const frame = (c, heading, half, y0, y1, hex) => {
     const rx = Math.cos(heading), rz = -Math.sin(heading), y = snowAt(c[0], c[1]), pb = pick(c[0], c[1]);
     for (const s of [-1, 1]) {
@@ -70,7 +94,7 @@ export function buildThreeLinesProps() {
     }
     pb.rod(V(c[0] - rx * half, y + y1 + 0.15, c[1] - rz * half), V(c[0] + rx * half, y + y1 + 0.15, c[1] + rz * half), 0.08, steel, 6);
   };
-  if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, (S.panels.length * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); }
+  if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, ((S.slots || S.panels.length) * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); } // (slots: a cut map's sign keeps Three Lines' width)
   for (const a of G.EXIT_ARCHES) frame(a.c, a.heading, a.span / 2, 3.6, 5.0, a.hex);
   for (const a of G.FINISH_ARCHES || []) frame(a.c, a.heading, a.span / 2, 4.2, 6.0, a.hex);
   // the real scene dressing (data/dress.js: trees, fences, buildings, lift, flags from the game's scenes), one mesh per instance in its material's colour
@@ -93,19 +117,23 @@ export function buildThreeLinesProps() {
     }
   }
   for (const it of D.inst) {
-    const { v, f } = D.meshes[it.mesh], m = it.m, n = f.length, pos = new Float32Array(n * 3);
+    const { v, f } = D.meshes[it.mesh], m = it.m, n = f.length;
     let cx = 0, cz = 0;
-    for (let i = 0; i < n; i++) {
-      const j = f[i] * 3, x = v[j], y = v[j + 1], z = v[j + 2];
-      const X = m[0] * x + m[1] * y + m[2] * z + m[3], Y = m[4] * x + m[5] * y + m[6] * z + m[7], Zm = m[8] * x + m[9] * y + m[10] * z + m[11];
-      pos[i * 3] = X; pos[i * 3 + 1] = Y; pos[i * 3 + 2] = -Zm; cx += X; cz += Zm;
-    }
+    for (let i = 0; i < n; i++) { const j = f[i] * 3, x = v[j], y = v[j + 1], z = v[j + 2]; cx += m[0] * x + m[1] * y + m[2] * z + m[3]; cz += m[8] * x + m[9] * y + m[10] * z + m[11]; }
     // (Unity's clockwise front faces come out counter-clockwise with z flipped, as three.js wants: no re-winding)
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
-    pick(cx / n, cz / n).add(g, m2(hex(it.colour)));
+    const col = hex(it.colour);
+    pick(cx / n, cz / n).defer((pb) => {
+      const pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const j = f[i] * 3, x = v[j], y = v[j + 1], z = v[j + 2];
+        pos[i * 3] = m[0] * x + m[1] * y + m[2] * z + m[3]; pos[i * 3 + 1] = m[4] * x + m[5] * y + m[6] * z + m[7]; pos[i * 3 + 2] = -(m[8] * x + m[9] * y + m[10] * z + m[11]);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+      pb.add(g, m2(col));
+    });
   }
-  for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
-  return { builders, extras: buildGuideFaces() };
+  for (const [k, r] of recipes) if (!r.ops.length) recipes.delete(k);
+  return { builders: {}, recipes, extras: buildGuideFaces() };
 }
 
 // ---- the sign faces: a canvas per panel (the line's colour, its name, its kind and an arrow on the line's bearing), drawn both sides ----
