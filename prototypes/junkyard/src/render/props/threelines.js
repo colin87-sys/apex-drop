@@ -92,7 +92,8 @@ export function buildThreeLinesProps() {
       a.t.push(i);
     }
     for (const a of by.values()) {
-      const t = new Float32Array(a.t.length * 9); // (float32: as drawn; geo() rounds to it the same) a.t.forEach((i, n) => t.set(tri.subarray ? tri.subarray(i, i + 9) : tri.slice(i, i + 9), n * 9));
+      const t = new Float32Array(a.t.length * 9); // (float32: as drawn; geo() rounds to it the same)
+      a.t.forEach((i, n) => t.set(tri.subarray ? tri.subarray(i, i + 9) : tri.slice(i, i + 9), n * 9));
       const r = pick(a.x, a.z);
       for (let s0 = 0; s0 < t.length; s0 += STEP_TRIS * 9) { const sub = t.subarray(s0, Math.min(t.length, s0 + STEP_TRIS * 9)); r.defer((pb) => pb.add(geo(sub), m(hex, o))); }
     }

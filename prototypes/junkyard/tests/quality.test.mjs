@@ -144,3 +144,12 @@ test('snapPeriod snaps to the known refresh rates', () => {
   assert.equal(Math.round(snapPeriod(11.4) * 10), 111);
   assert.equal(Math.round(snapPeriod(34) * 10), 333);
 });
+
+test('a WebGL context loss in this tab lowers the tier on the reload, a forced tier stays', () => {
+  const phone = { nav: { userAgent: IPHONE }, screen: { width: 390, height: 844 }, coarse: true };
+  assert.equal(pickTier(phone, 0).tier, 'medium');
+  assert.equal(pickTier(phone, 1).tier, 'low');
+  assert.match(pickTier(phone, 1).reason, /graphics reset/);
+  assert.equal(pickTier({ nav: { userAgent: DESKTOP, hardwareConcurrency: 12 }, screen: { width: 2560, height: 1440 } }, 1).tier, 'medium');
+  assert.equal(pickTier({ ...phone, params: new URLSearchParams('?tier=high') }, 2).tier, 'high');
+});
