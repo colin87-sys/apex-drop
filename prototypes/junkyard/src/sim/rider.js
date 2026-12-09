@@ -552,7 +552,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.run.finished = true;
       emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns });
     }
-    if (r.mode !== MODE.RIDE) return;
+    // PARAMS.liftAir (Three Lines): a rider in the air over a gate takes the lift too (Peak Park's gate sits just past a roll that throws a fast rider
+    // over it: the bot then rode on past the line's end and stuck there)
+    if (r.mode !== MODE.RIDE && !(PARAMS?.liftAir && r.mode === MODE.AIR)) return;
     for (const g of LIFT_GATES) {
       if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
       // a free-ride map (FINISH.atLift, Frozen Wood) has no finish line: riding into a lift's bottom station ends the run, its card first, then the tow

@@ -30,6 +30,7 @@ export const PARAMS = {
   tapRailInAir: true,
   // a pipe or coping that sits on a wall or panel (Petrov's WallRAILs and R8 pipes, Peak's thin bar on Panel 03: the rail's top a few cm over the body's
   // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
+  liftAir: true, // a rider flying over a lift gate takes the lift (sim/rider.js finishAndLift)
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
   magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
@@ -323,7 +324,10 @@ export const FINISH = { id: 'FIN', name: 'none', pz: 1e9, px0: 0, px1: 0, height
 const START_SPEED = { petrov: 0 };
 const sp = (s) => ({ label: s.label, line: s.line, x: s.x, z: s.z, heading: +rotOf(s.heading_deg).toFixed(4) * DEG, y: hfAt(s.x, s.z), ...(s.line in START_SPEED && s.label !== 'Hub' ? { speed: START_SPEED[s.line] } : {}) });
 export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp).map((s) => (s.label === 'Hub' ? { ...s, x: START.px, z: START.pz, heading: START.heading, y: hfAt(START.px, START.pz) } : s)) : [];
-export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
+// Peak Park's gate sits on the guide's last left turn, just past a roll: a rider who runs a metre or two wide of the turn passed 8.4 to 9.6 m from it
+// and rode on past the line's end into a bowl until the stuck guard respawned them (5 of 48 bot runs). Its catch is 12 m
+const GATE_R = { peak: 12 };
+export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: GATE_R[g.line] ?? g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
 export const LIFT_LINES = [];
 export const TREE_ROWS = new Float64Array(0);
 

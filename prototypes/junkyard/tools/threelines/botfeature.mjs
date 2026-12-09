@@ -19,6 +19,7 @@ const DT = 1 / 120, SF = ADAPT.SPEED_FACTOR;
 const args = process.argv.slice(2), opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const LINESEL = args.filter((a) => ['peak', 'maple', 'petrov'].includes(a));
 const ONLY = opt('--only', null)?.split(',');
+const BACKS = opt('--backs', '25').split(',').map(Number);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const base = (id) => String(id).split('.')[0];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -62,14 +63,14 @@ function features(line) {
   return out;
 }
 
-function tryOne(line, f, side, vMul, vRef, G) {
+function tryOne(line, f, side, vMul, vRef, G, back = 25) {
   let h = f.h;
   if (h == null) { const g = G(f.entry[0], f.entry[1]); h = g.h; }
-  const back = 25, sx = Math.sin(h), sz = Math.cos(h);
+  const sx = Math.sin(h), sz = Math.cos(h);
   const x0 = f.entry[0] - sx * back + Math.cos(h) * side, z0 = f.entry[1] - sz * back - Math.sin(h) * side;
   const r = createRider({ spawn: { x: x0, z: z0, y: groundAt(x0, z0), heading: h } });
   r.speed = Math.max(3 * SF, vRef * vMul);
-  let t = 0, tapped = false, used = null, crash = false, blocked = null, seen = 0, lastTake = null, landed = null, vTake = null, vLand = null, air = null, grade = null;
+  let t = 0, kickTap = 0, tapped = false, used = null, crash = false, blocked = null, seen = 0, lastTake = null, landed = null, vTake = null, vLand = null, air = null, grade = null;
   const hist = [], LAG = Math.round(0.15 / DT);
   const isMe = (id) => id && base(id) === f.rec.id;
   while (t < 9) {
@@ -82,6 +83,13 @@ function tryOne(line, f, side, vMul, vRef, G) {
       if (f.kind === 'rail' && d < Math.max(1, r.speed * 0.25)) { inp.pop = true; tapped = true; }
       if (f.kind === 'top') { const ax = r.x + sx * r.speed * 0.2, az = r.z + sz * r.speed * 0.2, b = f.box; if (ax > b[0] && ax < b[2] && az > b[1] && az < b[3]) { inp.pop = true; tapped = true; } }
     }
+    // a rail met off another kicker on the way (a kick-to-rail: Peak's Thin bar 11 go8216 starts 3.9 m past ParkKickFeature08 (157)'s lip): a player pops
+    // at that lip and taps again in the air with the rail ahead, as they would; before, the bot rolled off the lip and landed short of the rail
+    if (f.kind === 'rail' && !tapped && r.mode === 'RIDE' && !kickTap) {
+      const kk = L.KICKERS.find((q) => { const a = q.rot * Math.PI / 180, ux = Math.sin(a), uz = Math.cos(a), al = (q.c[0] - r.x) * ux + (q.c[1] - r.z) * uz, sd = Math.abs(-(q.c[0] - r.x) * uz + (q.c[1] - r.z) * ux); return al > 0 && al < 1.3 + r.speed * 0.08 && sd < q.W / 2; });
+      if (kk && Math.hypot(f.entry[0] - kk.c[0], f.entry[1] - kk.c[1]) < 15) { inp.pop = true; kickTap = 1; }
+    }
+    if (kickTap === 1 && r.mode === 'AIR' && d < 8) { inp.pop = true; kickTap = 2; tapped = true; }
     r.step(DT, inp); t += DT;
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
@@ -112,13 +120,20 @@ for (const line of LINESEL.length ? LINESEL : ['peak', 'maple', 'petrov']) {
   for (const f of features(line)) {
     const g = G(f.entry[0], f.entry[1]);
     const vRef = Math.max(6 * SF, vAt(g.s));
-    const tries = [];
-    for (const vMul of [0.75, 1, 1.3]) for (const side of [-1.5, 0, 1.5]) tries.push(tryOne(line, f, side, vMul, vRef, G));
+    // --backs 25,12,40: a run-in from each distance; the best set of nine counts (a wall or a neighbour 25 m back is not the feature's fault)
+    let tries = null, backUsed = null;
+    for (const back of BACKS) {
+      const set = [];
+      for (const vMul of [0.75, 1, 1.3]) for (const side of [-1.5, 0, 1.5]) set.push(tryOne(line, f, side, vMul, vRef, G, back));
+      const okN = (a) => a.filter((q) => q.used && !q.crash).length;
+      if (!tries || okN(set) > okN(tries)) { tries = set; backUsed = back; }
+      if (okN(tries) >= 9) break;
+    }
     const face = f.kind === 'top' ? faceOn(f.entry, f.h ?? g.h) : f.kind === 'rail' ? { top: +(f.railY - snowAt(f.entry[0], f.entry[1])).toFixed(2) } : null;
     const ok = tries.filter((q) => q.used && !q.crash).length, cr = tries.filter((q) => q.used && q.crash).length, bl = tries.filter((q) => !q.used && q.blocked).length;
     const verdict = ok >= 6 ? 'practical' : ok >= 2 ? 'hard' : 'impractical';
     const med = (a) => { a = a.filter((v) => v != null).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
-    const row = { id: f.rec.id, name: f.rec.name, role: f.rec.role, kind: f.kind, s: +g.s.toFixed(0), offGuide: +g.d.toFixed(1), vRef: +(vRef / SF).toFixed(1), ok, crash: cr, blocked: bl, verdict, face, vTake: med(tries.map((q) => q.vTake)), vLand: med(tries.map((q) => q.vLand)), air: med(tries.map((q) => q.air)), blockers: [...new Set(tries.map((q) => q.blocked).filter(Boolean))], tries };
+    const row = { back: backUsed, id: f.rec.id, name: f.rec.name, role: f.rec.role, kind: f.kind, s: +g.s.toFixed(0), offGuide: +g.d.toFixed(1), vRef: +(vRef / SF).toFixed(1), ok, crash: cr, blocked: bl, verdict, face, vTake: med(tries.map((q) => q.vTake)), vLand: med(tries.map((q) => q.vLand)), air: med(tries.map((q) => q.air)), blockers: [...new Set(tries.map((q) => q.blocked).filter(Boolean))], tries };
     rows.push(row);
   }
   rows.sort((a, b) => a.s - b.s);

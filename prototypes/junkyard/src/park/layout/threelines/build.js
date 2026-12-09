@@ -31,7 +31,19 @@ export const tri64 = (p) => instanceTriangles(p.mesh, p.matrix, new Float64Array
 // Maple Acres' stair rail 136 is the line, not an option: the video rides the top-deck rail 138, then down 136 into 134, 1.5 s apart (VIDEO_CHECK.md, V1
 // and V2; 136 ends 0.2 m above 134's start, one rail with a kink). As an option it was never hopped onto (PARAMS.hopOnLineOnly): 1 bot run in 48 rode it
 for (const r of RECORDS) if (r.id === 'MAPLE-cat136') { r.role = 'line'; r.order = 1.5; }
-export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step);
+// Peak Park's terrain molders (the Gnarnia park molding's 57 blanket meshes and the Landing 02/03/04 pieces): in Shredders they shape the heightmap in the
+// editor and are neither drawn nor collided with (tools/threelines/render_original.py skips them for the same reason). Built as ride meshes they stood up
+// to 13 m proud of the real ground or lay up to 90 m under it: slabs with walls the mission ghost rides straight through (222 of 250 ghost samples over
+// a molder sit on the terrain, 0 to 0.3 m off, not on the molder), and the walls trapped riders and buried kickers in BOTTOM. They are not built.
+export const isMolder = (r) => r.line === 'peak' && /^(Gnarnia park molding|Landing 0\d - )/.test(r.name);
+// ParkKickFeature08 (154) go1037: its lip 0.17 m under the snow and 1 m of ramp showing (the whole-park ground, MID's east end on the 7.8 m world map); no
+// approach takes off from it (0 of 27 bot tries). Not built.
+const BURIED = new Set(['PEAK-go1037']);
+export const builtRecords = (step = BUILT_STEP) => RECORDS.filter((r) => r.step <= step && !isMolder(r) && !BURIED.has(r.id));
+// take-offs the pack did not measure whose borrowed riding axis makes no kicker: the two Rounded QPs (78.8 m wide, 1 m of run, the lip under the snow; one
+// "faces" 25 m up the hill) and QP Takeoff 06 Large Right (a 0 degree lip). Their meshes are built and ridden as ground (a quarter pipe is a wall you ride
+// up); they get no kicker record, so no run-in governor, kicker claim or paint is laid over a 79 m strip of the hill
+export const NOT_KICKERS = new Set(['PEAK-go1520', 'PEAK-go1521', 'PEAK-go9149']);
 
 /** Along the heading from c: how far the surface stands above the snow (s > 0 ahead, s < 0 behind), to its first gap. */
 function extent(surface, c, rotDeg, sign) {
@@ -112,7 +124,7 @@ export function build(step = BUILT_STEP) {
     // aimed at it up to 85 degrees off its direction (Shredders snaps a rail take-off up to 2 rad off: ctor_defaults, RailTakeoffPrediction MaxAngleDiff)
     if (r.id === 'MAPLE-cat138') for (const q of RAILS) if (q.id.startsWith('MAPLE-cat138')) q.gapTo = 'MAPLE-cat136';
     if (r.id === 'MAPLE-cat136') for (const q of RAILS) if (q.id.startsWith('MAPLE-cat136')) q.targetAngle = 85 * Math.PI / 180;
-    if (r.takeoff && surface) KICKERS.push(kicker(r, surface));
+    if (r.takeoff && surface && !NOT_KICKERS.has(r.id)) KICKERS.push(kicker(r, surface));
     MANIFEST.push({ id: r.id, line: r.line, src: r.src, name: r.name, kind: r.kind, role: r.role, step: r.step, status: 'built', as: Object.entries(used).map(([k, n]) => `${n} ${k}`).join(', ') });
   }
   for (const q of RAILS) trimInKicker(q, KICKERS);
