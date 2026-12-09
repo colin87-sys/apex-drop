@@ -8,6 +8,7 @@ import { createCarveLean } from '../render/carveLean.js';
 import { buildRiderGeometry } from '../render/riderModel.js';
 import { PALETTE } from '../config.js';
 import { SHARED } from '../render/shaderLib.js';
+import { loadRigged } from '../render/riggedRider.js';
 
 const BASE = { mode: 'RIDE', speed: 12, steer: 0, switch: false, grind: null, zone: false, press: false, airLeft: 0, paused: false };
 const TRICK0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
@@ -100,7 +101,7 @@ export function buildRiderSheet(scene, params) {
     if (face) { cam.fov = 18; cam.position.set(x + 2.2, 1.6, -(z + 1.2)); cam.lookAt(x, 1.2, -z); }
     else if (chase) { cam.position.set(x, 2.3, -(z - 5.2)); cam.lookAt(x, 0.9, -(z + 1)); }
     else { cam.position.set(x + 3.6, 1.7, -(z - 2.2)); cam.lookAt(x, 0.72, -z); }
-    return { ...c, cam };
+    return { ...c, cam, view };
   });
   // labels
   const grid = document.createElement('div');
@@ -109,6 +110,13 @@ export function buildRiderSheet(scene, params) {
   document.body.appendChild(grid);
   const size = new THREE.Vector2();
   let frames = 0;
+  // &rigged=<rider id>: every cell as that rider's rigged model (src/render/riggedRider.js) on the same poses
+  const rid = params.get('rigged');
+  if (rid) {
+    window.__sheetRigged = false;
+    Promise.all(cells.map((c) => loadRigged(`assets/riders/${rid}_rigged.glb`).then((g) => c.view.setRigged(g))))
+      .then(() => { frames = 0; window.__sheetRigged = true; }, (e) => { console.error('rigged sheet', e); window.__sheetRigged = 'failed'; });
+  }
   return {
     // a still picture: draw a few frames (shaders compile on the first), then leave the canvas alone
     render(renderer) {

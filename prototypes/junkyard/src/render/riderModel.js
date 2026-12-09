@@ -401,15 +401,17 @@ function buildBoots(b) {
 }
 
 /** Build the rider and board as one skinned geometry. Returns { geometry, bones: RIDER_BONES, tris }. */
-export function buildRiderGeometry({ ao = true, detail = 1, skin = null } = {}) {
+export function buildRiderGeometry({ ao = true, detail = 1, skin = null, boardOnly = false } = {}) {
   DETAIL = detail;
   if (skin) Object.assign(RIDER_COLOURS, riderColours(skinOf(skin)));
   const b = new RiderBuilder();
-  buildHead(b);
-  buildHoodie(b);
-  buildHands(b);
-  buildPants(b);
-  buildBoots(b);
+  if (!boardOnly) { // (boardOnly: the board alone, under a rigged rider model: src/render/riggedRider.js)
+    buildHead(b);
+    buildHoodie(b);
+    buildHands(b);
+    buildPants(b);
+    buildBoots(b);
+  }
   b.addModel(buildBoard(RIDER_COLOURS.board));
   const geometry = b.compile({ ao });
   DETAIL = 1;
