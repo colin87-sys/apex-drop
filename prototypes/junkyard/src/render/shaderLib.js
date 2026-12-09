@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PALETTE, LIGHT, PAINT } from '../config.js';
 import { rockUniforms, LOOK } from './look.js'; // (first: it edits PALETTE and LIGHT for a map with a look profile before the uniforms below read them)
+import { gradeGLSL } from './peak/grade.js';
 
 /** Bonk wobble slots (builder.js WOBBLE_IDS: the park's eight, then the world objects'). */
 export const WOBBLE_SLOTS = 48;
@@ -58,6 +59,14 @@ export const SHARED = {
   uHazeScale: { value: LOOK?.haze?.scale || 1500 },
   uHazeMax: { value: LOOK?.haze?.max ?? 0.92 },
   ...rockUniforms(), // slope-keyed rock (look.js): inert on a map without a look profile
+  // PEAK PARK AAA look (peak/README.md): the lighting rig of peak/lighting.js jjPeakLight (linear RGB, tables/sky.js RIG; inert defaults elsewhere), the
+  // resolution governor's level (main.js writes it every frame) and the ground map's texel size (uv)
+  uSunCol: { value: new THREE.Vector3(...(LOOK?.aaa?.rig?.sunCol || [1, 1, 1])) },
+  uSkyAmb: { value: new THREE.Vector3(...(LOOK?.aaa?.rig?.skyAmb || [0, 0, 0])) },
+  uGndAmb: { value: new THREE.Vector3(...(LOOK?.aaa?.rig?.gndAmb || [0, 0, 0])) },
+  uSssCol: { value: new THREE.Vector3(...(LOOK?.aaa?.rig?.sssCol || [0, 0, 0])) },
+  uLod: { value: 0 },
+  uGroundTexel: { value: new THREE.Vector2(1 / PAINT.SIZE, 1 / PAINT.SIZE) },
 };
 
 /** The Glacier's aerial perspective (PLAN.md PR 3): near snow stays crisp, each further layer is paler and bluer; thicker low in the valley and
@@ -80,6 +89,17 @@ if (LOOK?.haze) THREE.ShaderChunk.fog_fragment = /* glsl */ `
   float fogFactor = min(${(LOOK.haze.max).toFixed(3)}, 1.0 - exp(-fogDepthHaze()));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
 #endif`.replace('fogDepthHaze()', 'fogDensity * vFogDepth');
+
+// PEAK PARK AAA look (PLAN.md 2.2): the grade, in every non-raw program (three puts colorspace_pars_fragment in each fragment prefix), before the sRGB
+// encode. A material opts out with defines.JJ_NO_GRADE (data targets, additive glare, the painted panorama). Set once at module load: no define flips.
+if (LOOK?.aaa?.grade) {
+  THREE.ShaderChunk.colorspace_pars_fragment = THREE.ShaderChunk.colorspace_pars_fragment + '\n' + gradeGLSL(LOOK.aaa.grade) + '\n';
+  THREE.ShaderChunk.colorspace_fragment = /* glsl */ `
+#ifndef JJ_NO_GRADE
+  gl_FragColor.rgb = jjGrade(gl_FragColor.rgb);
+#endif
+` + THREE.ShaderChunk.colorspace_fragment;
+}
 
 /** Vertex motion for props: wind sway and bonk wobble (needs the move attribute; absent = no motion). */
 export const GLSL_MOVE = /* glsl */ `

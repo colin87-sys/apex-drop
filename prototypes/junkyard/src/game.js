@@ -531,6 +531,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         S.ny = 1 / Math.sqrt(1 + (hx * hx + hz * hz) / (4 * e * e));
       }
       S.heat = heatOf(score.shownMul(), score.flowOn); S.line = !!score.line;
+      // PEAK PARK AAA deep snow (src/render/peak/README.md): the last drawn frame's trench depth and powder weight for the ground map's A stamp (WP3);
+      // undefined until riderFrame.js fills out.deep
+      S.trench = game.deep?.trench; S.powder = game.deep?.d;
       tracks.rider(S.px, S.pz, dt);
       paint.step(S);
       for (let i = game.scoreSeen; i < rider.events.length; i++) paint.event(rider.events[i], S);
@@ -860,7 +863,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }
     const p = rf.p;
     view.applyPose(anim.pose);
-    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
+    game.deep = rf.deep; // PEAK PARK AAA deep snow: { d, sink, pitch, trench } from riderFrame.js (WP3), else undefined
+    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash, pitch: rf.pitch, deep: rf.deep }, adt);
     if (tails) tails.update(rf, anim.pose, game.paused ? 0 : adt, game.govLevel || 0); // (main.js sets govLevel from the governor)
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
@@ -884,7 +888,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     if (sledView) sledView.update(rider, p);
-    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
+    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz, deep: rf.deep }, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
     // once per air per object, while there is still time to steer or flip

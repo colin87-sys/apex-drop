@@ -108,7 +108,7 @@ async function buildView() {
   return {};
 }
 
-let simTime = 0, game = null, sheet = null;
+let simTime = 0, game = null, sheet = null, lodUniform = null;
 const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => { simTime += dt; } });
 const mapOverlay = createMapOverlay();
 window.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') mapOverlay.toggle(); });
@@ -166,6 +166,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   }
   loop.advance(dt);
   if (game) game.govLevel = adaptive ? adaptive.level : 0;
+  if (lodUniform) lodUniform.value = adaptive ? adaptive.level : 0; // PEAK PARK AAA look: shaderLib SHARED.uLod (peak/README.md), the look's own steps
   if (game) { game.lookLevel = adaptive ? adaptive.level : 0; game.frame(dt, window.innerHeight > window.innerWidth); }
   scene.userData.update?.(dt, simTime, camera);
   const tDraw = performance.now();
@@ -238,6 +239,7 @@ async function warmShaders() {
 
 resize();
 buildView().then(async (r) => {
+  if (game) lodUniform = (await import('./render/shaderLib.js')).SHARED.uLod; // (already loaded by the look scene)
   if (!r.static && game) await warmShaders();
   if (r.static) { window.__shotReady = true; return; }
   basePR = scene.userData.shadowInfo?.basePixelRatio || renderer.getPixelRatio();

@@ -1,0 +1,64 @@
+// PEAK PARK AAA look: sky, sun, haze, grade, lighting rig and mid mountains (owner: WP1). Pure data: loads in Node and in the tile worker.
+// Read through LOOK.aaa.sky, LOOK.aaa.grade, LOOK.aaa.rig and LOOK.aaa.mountains (src/render/peak/profile.js spreads this file).
+// WP0 values are inert: every switch keeps today's look (see src/render/peak/README.md).
+// WP1 (PLAN_REV2 R2.2.2-3): every colour is the sRGB the screen should show (peak/sky.js undoes the grade's shoulder before it writes the uniforms)
+export const SKY = {
+  cirrusTaps: { low: 0, medium: 1, high: 2 },
+  cloudBanks: false, // false: lookScene.js skips sky.js's 12 cloud quads (the plan: off when the panorama is on)
+  // the dome: four stops by elevation (R2.1 sky row); at and below the horizon the haze colour
+  stops: { zenith: '#5E7CBE', at25: '#84A5DF', at4: '#BED3FB' },
+  // the haze (SHARED.uHazeCol / uHazeSunCol at run time, the fog colour, the panorama foot): LOOK.haze stays Three Lines' (profile test)
+  haze: { col: '#CDD3F0', sunCol: '#EEEAF6' },
+  // the sun: a small disc above 1.0 (the grade's shoulder rolls it off), a tight warm-white glow (R2.1 "sky near sun" (243,241,253))
+  sun: { discDeg: 0.55, disc: 3.0, glow: '#F3F1FD', glowTight: 0.7, glowWide: 0.16 },
+  // thin cirrus streaks, brighter toward the sun; texture 'gen_cirrus' (WP7) when it loads, else skyTex.js sharedCirrus()
+  cirrus: { tex: 'gen_cirrus', amount: 0.16, toSun: 1.4, cut: [0.55, 0.95], scale: [0.3, 0.55] },
+  glare: { halfDeg: 8, gain: 0.3, k: 0.25 }, // the small additive sun glare (buildPeakGlare): gain * exp2(-k r^2), r in degrees, on the far plane, depth tested
+};
+// the in-shader grade (shaderLib.js colorspace override, peak/grade.js): `identity: true` compiles jjGrade as `return c;` (WP0)
+// WP1 (PLAN_REV2 R2.2.1): exposure 1.0, the C1 rational shoulder from 0.70, no split toning (the rig's own colours carry the lavender)
+export const GRADE = {
+  identity: false,
+  exposure: 1.0,
+  knee: 0.70,
+  split: { shadow: [1, 1, 1], highlight: [1, 1, 1] },
+  panorama: false, // false: the painted panorama gets JJ_NO_GRADE (it is already a finished image)
+};
+// the lighting rig (shaderLib.js SHARED uniforms uSunCol, uSkyAmb, uGndAmb, uSssCol): linear RGB (PLAN_REV2 R2.2.1). With the grade above (knee 0.70) and the
+// sun at 42 degrees, flat snow of albedo `snowAlbedo` through jjPeakLight comes out lit (228,222,234) and in shade (150,153,188) sRGB, ratio 2.27 (R2.1 rows 1-3).
+//   snowAlbedo: the snow's linear albedo (WP2 snow, the WP1 skirt and cloud sea, WP5b snow caps)
+//   rockTint:   the rock's linear albedo (a rock texture normalised to mean 1 is multiplied by it): a vertical face in shade comes out (50,55,85), the same
+//               face in full sun about (94,97,133) before haze (R2.1 rock rows)
+export const RIG = {
+  sunCol: [0.755, 0.70, 0.67], // round 5: a warm white (R > G > B). With G = B the sun itself was pink, and every lit snow slope, the skirt and the cloud deck with it
+  skyAmb: [0.31, 0.315, 0.49],
+  gndAmb: [0.30, 0.30, 0.40],
+  sssCol: [0.02, 0.03, 0.05],
+  snowAlbedo: [0.92, 0.92, 0.92],
+  rockTint: [0.105, 0.124, 0.204],
+};
+// the near shadow target (shadows.js options, through lighting.js peakShadowOpts): WP0 keeps RGBA8 + 32-bit depth
+export const SHADOW = { colour: 'r8', depthBits: 16 }; // WP1 (R2.2.9): nothing samples the colour; 16-bit depth over the 1,040 m light range is 1.6 cm a step
+// the procedural backdrop's layers on Peak Park (addendum A): false hides a layer; material: 'peak' asks peak/mountains.js for the new material
+// WP1 (PLAN_REV2 R2.2.4-7): the mid and far rings, the town and the spindrift go; the near ring stays as a lit snow skirt out to 2.5 km; a cloud sea fills
+// the valleys below it. `?aaa=-mountains` gives back the old rings.
+export const MOUNTAINS = {
+  layers: { near: true, mid: false, far: false, town: false, forest: true, spindrift: false }, // ('far' is hidden anyway while the panorama is on)
+  material: 'peak',
+  // backdrop/build.js `only`: the one layer built (28,800 triangles) and the parts not built at all
+  // sink: from `from` to `to` m outside the play rect the ring's ground eases down to y (under the cloud deck), so its outer edge never shows as a cut
+  only: { layers: [{ name: 'near', r0: 0, r1: 2500, nR: 36, q: 1.1, nS: 400 }], town: false, spindrift: false, forest: true, sink: { from: 1500, to: 2500, y: -1000 } },
+  // the skirt material (peak/mountains.js "PeakRange")
+  skirt: {
+    rockSlope: [0.30, 0.42], // rock where 1 - N.y + (h - 0.5) * 0.2 passes this (h: the shared rock texture's height)
+    rockTex: 'gen_rock_cliff', // (LOOK.aaa.snow.rockTex wins when WP2 sets it)
+    rockTile: [163, 610], // m per repeat of the one or two planar rock taps (the skirt is seen from 300 m and more: the texture's blocks as crags)
+    taps: { low: 1, medium: 1, high: 2 }, // (low: one tap too: without it the far rock was a flat grey patch)
+    panoShade: '#9BACE4', // (155,172,228): the panorama's shaded-snow mid-tone; the skirt's shade turns to it toward the rim
+    shadeMix: [600, 2400], // m outside the play rect: terrain shade at the first, the panorama's at the second
+    deckFade: 70, // m above the cloud deck over which the skirt fades into it
+    forestAbove: 20, // m above the cloud deck: forest cards lower than this are dropped
+  },
+  // the cloud sea ("PeakCloudSea"): one opaque disc under the skirt, following the camera, world-space texture
+  cloudSea: { on: true, r: 15000, y: -880, tex: 'cloud_sea', tile: [900, 2600], relief: 1.8, crease: 0.62, haze: 0.9, taps: { low: 0, medium: 1, high: 2 } },
+};

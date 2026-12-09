@@ -14,6 +14,8 @@
 //   out.squash   landing squash 0..1
 //   out.flow     the passive motion layer (flowMotion.js): idle S arcs, drawn only, already in out.p and viewYaw
 //   out.cam      what the camera follows: the simulation's position and heading plus CAM_SWAY_SHARE of the arcs
+//   out.pitch    PEAK PARK AAA deep snow only (LOOK.aaa.deep): the nose-up pitch (rad), on the lean group about PITCH_PIVOT behind the centre
+//   out.deep     PEAK PARK AAA deep snow only: peak/deepSnow.js's output { d, sink, pitch, trench } (the same object each frame)
 //   rf.anim.pose the Pose to show
 //
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
@@ -28,6 +30,13 @@ import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
 import { normalAt } from '../park/terrain.js';
 import { PARAMS } from '../park/layout.js';
+import { LOOK } from './look.js';
+import { createDeepSnow, deepWeight } from './peak/deepSnow.js';
+import { powderAt } from './peak/powder.js';
+import { GRAVITY } from '../park/layout/real/adapt.js';
+// (Three Lines' speed factor, the same number as layout/threelines/adapt.js ADAPT.SPEED_FACTOR. That module reads the map's data blobs, so a static
+// import of it from here stopped every other map from loading: 'blob tl.features was not preloaded')
+const TL_ADAPT = { SPEED_FACTOR: Math.sqrt(GRAVITY.OURS / GRAVITY.REAL) };
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
@@ -106,6 +115,14 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   qaxis(0, 0, 1, -(f.roll || 0), outQ);
   qrot(outQ, _v, _v);
   qmul(outQ, _bq, _bq);
+  // PEAK PARK AAA deep snow: then the nose-up pitch about x (three.js 'XYZ': Rx after Rz), about a point PITCH_PIVOT m behind the centre
+  const th = f.pitch || 0;
+  if (th) {
+    qaxis(1, 0, 0, th, outQ);
+    qrot(outQ, _v, _v);
+    qmul(outQ, _bq, _bq);
+    _v[1] += PITCH_PIVOT * Math.sin(th); _v[2] += PITCH_PIVOT * (1 - Math.cos(th));
+  }
   // the holder's squash scale, then its heading and position
   const sq = f.squash || 0;
   _v[0] *= 1 + sq * 0.5; _v[1] *= 1 - sq; _v[2] *= 1 + sq * 0.5;
@@ -116,8 +133,14 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   return outP;
 }
 
-export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
+/** PEAK PARK AAA deep snow (tables/deep.js tilt.pivot): the nose-up pitch turns about this point behind the board's centre (m, travel frame). */
+export const PITCH_PIVOT = LOOK?.aaa?.deep?.tilt?.pivot ?? 0.25;
+
+/** deep: LOOK.aaa.deep (Peak Park's AAA look) runs the deep-snow filter (peak/deepSnow.js): out.pitch and out.deep; null keeps the old binary sink. */
+export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean(), deep = LOOK?.aaa?.deep || null } = {}) {
   const vAir = [0, 0, 0]; // the rider's velocity in its last airborne frame
+  const deepSnow = deep ? createDeepSnow(deep) : null, pw = { powder: 0, groomed: 1, rock: 0 }, deepIn = { dt: 0, d: 0, vReal: 0, mode: 'RIDE', airTime: 0, impact: 0 };
+  let landImpact = 0; // the last landing's impact (m/s), for the deep-snow plunge on the next frame
   let lastShare = 1, squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
   let sink = 0; // deep snow: how far the board is drawn under the snow now (m)
   // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
@@ -135,7 +158,8 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
         e = { ...e, impact: Math.max(0, -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2])), turned };
       }
       anim.event(e);
-      if (e.type === 'respawn') carve.reset();
+      if (e.type === 'respawn') { carve.reset(); deepSnow?.reset(); }
+      if (deepSnow && e.type === 'land' && !e.rail) landImpact = Math.max(landImpact, e.impact || 0);
       // the pose animator (POSEANIM) squashes the figure itself on a landing (anim.figureSquash)
       if (e.type === 'land' && !(POSEANIM.ON && anim.figureSquash !== undefined)) {
         squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME;
@@ -163,7 +187,16 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
       if (rider.mode === 'AIR') { vAir[0] = rider.vx; vAir[1] = rider.vy; vAir[2] = rider.vz; }
       // Shredders' deep snow (RidePosePhysics: DeepSnowOffset 0.1 m, DeepSnowLiftSpeed 0.7 m/s): riding off the groomed snow the board sits `sink` m in it;
       // it goes down quickly and comes up at the lift speed. Drawn only (the camera keeps the snow's height); the surface's friction is the sim's
-      if (DEEP_SINK) {
+      if (deepSnow) {
+        // PEAK PARK AAA (PLAN.md 2.8): the powder under the drawn rider, its speed in real m/s and a landing's impact into the filter
+        const I = deepIn;
+        I.dt = dt; I.d = deep.filter === 'peak' ? deepWeight(deep, powderAt(p.x, p.z, pw).powder) : powderAt(p.x, p.z, pw).powder; I.vReal = (rider.speedNow ?? rider.speed ?? 0) / TL_ADAPT.SPEED_FACTOR;
+        I.mode = rider.mode; I.airTime = rider.airTime || 0; I.impact = landImpact; landImpact = 0;
+        const o = deepSnow.step(I);
+        sink = o.sink;
+        p.y -= sink;
+        out.pitch = o.pitch; out.deep = o;
+      } else if (DEEP_SINK) {
         const want = rider.mode === 'RIDE' && rider.surface === 'deep' ? DEEP_SINK : 0;
         sink += Math.max(-DEEP_LIFT * dt, Math.min(DEEP_PRESS * dt, want - sink));
         if (rider.mode === 'AIR' && rider.airTime > 0.05) sink = 0;

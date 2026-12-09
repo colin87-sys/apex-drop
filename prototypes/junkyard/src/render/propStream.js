@@ -9,6 +9,9 @@
 //     (BUDGET_MS_ROOM when the last frame had room), nearest cell first; a cell's mesh is cut into pieces of at most PIECE_VERTS vertices, and at
 //     most one new piece is shown a frame (its upload).
 //   - the result is the mesh the old path built (PropBuilder.build: mergeGeometries, addOutlineNormals over the cell's whole ink set), vertex for vertex.
+//   - PEAK PARK AAA (peak/propsShading.js peakStreamOpts; PLAN.md 3.3): opts.ink false builds no ink hull at all; opts.compact stores the merge in
+//     compact buffers: Int8 normalised normals, Uint8 normalised colour and junk, `move` left out when it is all zero (the material's default is 0):
+//     24 bytes a vertex in place of 56 (the small attributes padded to 4 lanes). Off (every other map) the buffers are the old ones, byte for byte.
 //
 //   const s = createPropStream({ scene, recipes, junkMat, inkMat, castLayer })   // recipes: Map key -> { x0, z0, size, ops: [(pb) => ...] }
 //   s.prebuild(px, pz)               // behind the loading screen: everything the start needs, now
@@ -73,18 +76,38 @@ function pieces(parts, max) {
   return out;
 }
 
-/** One piece's geometry: the parts' attributes copied end to end (mergeGeometries for non-indexed parts); `extra`: [name, Float32Array, itemSize, offset]. */
-function* merge(list, extra) {
+/** The compact copy of one attribute's values into `dst` (4 lanes an item, the 4th 0: Metal / ANGLE want 4-byte strides, a 3-byte one is converted on the CPU)
+ *  from item `at`: normals to Int8 (x 127), colour and junk to Uint8 (x 255), clamped. */
+const COMPACT = { normal: [Int8Array, 127, -127], color: [Uint8Array, 255, 0], junk: [Uint8Array, 255, 0] };
+function packInto(dst, src, at, k, size) {
+  const [, s, lo] = COMPACT[k], hi = s, n = src.length / size;
+  for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) { const v = Math.round(src[i * size + c] * s); dst[(at + i) * 4 + c] = v < lo ? lo : v > hi ? hi : v; }
+}
+
+/** One piece's geometry: the parts' attributes copied end to end (mergeGeometries for non-indexed parts); `extra`: [name, Float32Array, itemSize, offset].
+ *  compact: the PLAN 3.3 layout (above). */
+function* merge(list, extra, compact = false) {
   let n = 0; for (const g of list) n += g.getAttribute('position').count;
   const geo = new THREE.BufferGeometry(), arrays = {};
-  for (const k of ATTRS) { const s = list[0].getAttribute(k).itemSize; arrays[k] = new Float32Array(n * s); }
-  let o = 0;
+  const packed = (k) => compact && COMPACT[k];
+  for (const k of ATTRS) { const s = list[0].getAttribute(k).itemSize; arrays[k] = packed(k) ? new COMPACT[k][0](n * 4) : new Float32Array(n * s); }
+  let o = 0, moving = false;
   for (const g of list) {
-    for (const k of ATTRS) { const a = g.getAttribute(k); arrays[k].set(a.array, o * a.itemSize); }
+    for (const k of ATTRS) {
+      const a = g.getAttribute(k);
+      if (packed(k)) packInto(arrays[k], a.array, o, k, a.itemSize);
+      else arrays[k].set(a.array, o * a.itemSize);
+      if (compact && k === 'move' && !moving) for (let i = 0; i < a.array.length; i++) if (a.array[i] !== 0) { moving = true; break; }
+    }
     o += g.getAttribute('position').count;
     yield;
   }
-  for (const k of ATTRS) geo.setAttribute(k, new THREE.BufferAttribute(arrays[k], list[0].getAttribute(k).itemSize));
+  for (const k of ATTRS) {
+    if (compact && k === 'move' && !moving) continue;
+    const size = list[0].getAttribute(k).itemSize;
+    // (packed: an item of `size` lanes on a 4-byte stride, so `color` stays a vec3 and no program variant is added)
+    geo.setAttribute(k, packed(k) ? new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(arrays[k], 4), size, 0, true) : new THREE.BufferAttribute(arrays[k], size));
+  }
   if (extra) geo.setAttribute(extra[0], new THREE.BufferAttribute(extra[1].subarray(extra[3] * 3, (extra[3] + n) * 3), extra[2]));
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
@@ -109,7 +132,7 @@ export function createPropStream({ scene, recipes, junkMat, inkMat, castLayer, u
     const pb = new PropBuilder();
     for (const op of c.ops) { op(pb); yield; }
     const made = { main: wantMain ? [] : null, ink: wantInk && pb.inkParts.length ? [] : null };
-    if (made.main) for (const list of pieces(pb.parts, S.PIECE_VERTS)) made.main.push(yield* merge(list));
+    if (made.main) for (const list of pieces(pb.parts, S.PIECE_VERTS)) made.main.push(yield* merge(list, null, !!S.compact));
     if (made.ink) {
       const on = yield* outlineNormals(pb.inkParts);
       let at = 0;
@@ -126,8 +149,11 @@ export function createPropStream({ scene, recipes, junkMat, inkMat, castLayer, u
     m.visible = false;
     m.userData.box = geo.boundingBox;
     m.userData.streamed = true; // (its arrays go once uploaded: lookScene's one-time passes over the scene leave it alone; this stream draws it)
-    m.userData.mb = ATTRS.concat(kind === 'ink' ? ['oNormal'] : []).reduce((s, k) => s + geo.getAttribute(k).array.byteLength, 0) / 2 ** 20;
-    for (const k of Object.keys(geo.attributes)) geo.getAttribute(k).onUpload(freeArray); // the GPU keeps it; the recipe rebuilds it
+    const store = (k) => { const a = geo.getAttribute(k); return a.isInterleavedBufferAttribute ? a.data : a; };
+    m.userData.bytes = Object.keys(geo.attributes).reduce((s, k) => s + store(k).array.byteLength, 0);
+    m.userData.verts = geo.getAttribute('position').count;
+    m.userData.mb = m.userData.bytes / 2 ** 20;
+    for (const k of Object.keys(geo.attributes)) store(k).onUpload(freeArray); // the GPU keeps it; the recipe rebuilds it
     return m;
   };
   const finish = (c, made, now) => {
@@ -147,7 +173,7 @@ export function createPropStream({ scene, recipes, junkMat, inkMat, castLayer, u
   };
   const want = (c, x, z, rx, rz) => {
     const d = distTo(c, x, z), r = distTo(c, rx, rz), near = Math.min(d, r);
-    return { main: d < S.LOAD || (c.main && near < S.UNLOAD), ink: d < S.INK_LOAD || (c.ink && near < S.INK_UNLOAD), d };
+    return { main: d < S.LOAD || (c.main && near < S.UNLOAD), ink: S.ink !== false && (d < S.INK_LOAD || (c.ink && near < S.INK_UNLOAD)), d };
   };
 
   return {
