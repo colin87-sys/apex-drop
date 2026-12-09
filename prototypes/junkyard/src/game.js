@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, worldRate, airClockOn, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -744,6 +744,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   chase.reset(rider);
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
+  let airK = 0; // 0 on the snow, 1 in the air: how far the world clock has eased to the air's rate
+  { const g = parseFloat(params.get('airg')); if (Number.isFinite(g) && g >= 8 && g <= 25) SIM.AIR_G = g; }
   game.frame = (dt, portrait) => {
     portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
@@ -756,16 +758,20 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // feel pass G1: SIM.WORLD_RATE is the world clock (gravity 15 sim = 10 real); the HUD converts times and speeds
     // fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower (the fixed step
     // only advances less per frame: the simulation itself is untouched)
-    const hang = hangOf(rider);
+    // feel pass 9 Dec: the air's own clock (SIM.AIR_G), eased in after a take-off and out after a landing; with it on there is no hang-time slow-down
+    const airOn = airClockOn();
+    airK = Math.max(0, Math.min(1, airK + (rider.mode === 'AIR' ? dt / SIM.AIR_IN : -dt / SIM.AIR_OUT)));
+    const rate = airOn ? worldRate(airK) : SIM.WORLD_RATE;
+    const hang = airOn ? 1 : hangOf(rider);
     game.hang = hang;
     // fun pass 1c: the hit pause after a PERFECT POP holds the simulation (real time, never during a fast-forward)
     let held = false;
     if (game.hitPause > 0) { game.hitPause -= dt; held = true; }
     const tSim = performance.now(), steps0 = loop.steps;
-    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang * SIM.WORLD_RATE);
+    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang * rate);
     game.perfTimes.sim = performance.now() - tSim; game.perfTimes.steps = loop.steps - steps0;
     handleEvents();
-    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang * SIM.WORLD_RATE;
+    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang * rate;
     // animation plan A1: the finger's pull and push reach the rider's pose at once (drawn only)
     const fingerOn = game.playing && rider.mode === 'RIDE';
     const pull = fingerOn ? gestures.pull() : 0, push = fingerOn ? gestures.push() : 0;
