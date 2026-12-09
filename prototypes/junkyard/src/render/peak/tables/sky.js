@@ -56,11 +56,19 @@ export const MOUNTAINS = {
     taps: { low: 1, medium: 1, high: 2 }, // (low: one tap too: without it the far rock was a flat grey patch)
     panoShade: '#9BACE4', // (155,172,228): the panorama's shaded-snow mid-tone; the skirt's shade turns to it toward the rim
     shadeMix: [600, 2400], // m outside the play rect: terrain shade at the first, the panorama's at the second
-    deckFade: 70, // m above the cloud deck over which the skirt fades into it
-    forestAbove: 20, // m above the cloud deck: forest cards lower than this are dropped
+    forestAbove: 110, // m above the cloud deck: forest cards lower than this are dropped (none stands in the mist)
+    groves: { size: 120, keep: 0.45 }, // the forest cards stand in groves about `size` m across (noise under `keep`: open snow), not as an even scatter of dots
+    // the skirt's foot in the cloud sea (m above the deck): the snow starts turning to the mist's lit white at `tint`, is still opaque at fade[0] and
+    // gone by fade[1] (the painted sea shows); `billow`: m the edge moves with the cloud texture's height, `tile`: m per repeat of that texture
+    mist: { tint: 170, fade: [100, 20], billow: 70, tile: 900 },
+    // the far snow's form (shading normal only), let in between from[0] and from[1] m outside the play rect: drift: broad rolls from the cloud texture's
+    // normal (same tap as the mist edge; bias: mip bias that softens its creases), ripple: sastrugi from the play snow's ripple normal at `tile` m
+    form: { from: [150, 500], drift: { amount: 3.0, bias: 2.0 }, ripple: { tile: 260, amount: 1.5 } },
   },
   // the cloud sea ("PeakCloudSea"): a mist apron under the skirt, fixed round the play rect, opaque to fade[0] m outside it and gone by fade[1] (the painted
   // sea shows past it); form: V.y range over which the billows' relief comes in; rimBreak: m the rim moves with the texture's height. (r: unused since)
+  // view: V.y range over which the apron comes in at all: toward the horizon (under about 11 degrees down) it is not drawn and the painted sea shows; it
+  // only fills in under the painting's foot (-18 degrees), where it is looked down on from the upper mountain
   cloudSea: { on: true, r: 15000, y: -880, tex: 'cloud_sea', tile: [900, 2600], relief: 1.0, crease: 0.8, haze: 0.55, taps: { low: 0, medium: 1, high: 2 },
-    fade: [2400, 3800], form: [0.08, 0.30], rimBreak: 900 },
+    fade: [2400, 3800], form: [0.08, 0.30], rimBreak: 900, view: [0.20, 0.34] },
 };

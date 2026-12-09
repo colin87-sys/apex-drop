@@ -65,3 +65,16 @@ test('the skirt material: per-pixel jjPeakLight, rock by slope and texture heigh
   assert.doesNotMatch(m.vertexShader, /rockAmt|rockCol/);
   assert.equal(m.defines.ROCK_TAPS, 1);
 });
+
+test('the skirt\'s foot lets go to the painted sea: blended, mist above the deck, no cloud texture on low; the apron only where it is looked down on', async () => {
+  const { createPeakRangeMaterial } = await import('../src/render/peak/mountains.js');
+  const K = MOUNTAINS.skirt, C = MOUNTAINS.cloudSea;
+  const m = createPeakRangeMaterial({ cfg: MOUNTAINS, tier: 'medium' }), lo = createPeakRangeMaterial({ cfg: MOUNTAINS, tier: 'low' });
+  assert.equal(m.transparent, true); assert.match(m.fragmentShader, /gl_FragColor = vec4\(jjHaze\(c, vWorld\), alpha\)/);
+  assert.equal(m.defines.SKIRT_SEA, 1); assert.equal(lo.defines.SKIRT_SEA, 0); // (low: taps 0, the texture is never asked for)
+  assert.ok(K.mist.tint > K.mist.fade[0] && K.mist.fade[0] > K.mist.fade[1] && K.mist.fade[1] >= 0, 'white first, then gone, all above the deck');
+  assert.ok(K.forestAbove >= K.mist.fade[0], 'no forest card stands where the skirt is letting go');
+  assert.ok(C.y + K.mist.tint + K.mist.billow / 2 < 0 && C.view[0] < C.view[1]);
+  // the painting's foot is at -18 degrees: the apron is fully in by there
+  assert.ok(C.view[1] <= Math.sin(21 * Math.PI / 180));
+});
