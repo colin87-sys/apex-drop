@@ -14,7 +14,7 @@ import { runScenario, scenarioMetrics, SCENARIOS } from './jank.mjs';
 import { createPoseAnim } from '../src/render/poseAnim/index.js';
 import { createVariantPicker, VARIANTS, ALL_IDS, BOARD3, RIG_YAW, USE_CAP, moveOf, fits } from '../src/render/poseAnim/variants.js';
 import { gripOf } from '../src/render/poseAnim/solve.js';
-import { GRABS, GRAB_BODY, GRAB_TWO } from '../src/render/poseAnim/poses.js';
+import { GRABS, GRAB_BODY, GRAB_TWO, GRAB3_TWO } from '../src/render/poseAnim/poses.js';
 import { GRAB3 } from '../src/render/poseAnim/shredGrabData3.js';
 import { DATA as SHRED } from '../src/render/poseAnim/shredAir.js';
 import { riderWorld } from '../src/vendor/apex/ik.js';
@@ -116,9 +116,13 @@ test('the library: 24 sub-branches of slice 3 (41 in all), three a grab; every e
 test('Crail and Seatbelt: the shapes (one hand of a two-hand grab alone), the hand on its grip in a calm air and a spin', (tc) => {
   for (const [g, two, hand] of [['crail', 'nose', 'R'], ['seatbelt', 'tail', 'L']]) {
     assert.equal(GRABS[g].hand, hand);
-    assert.deepEqual(GRABS[g].grip, GRAB_TWO[two].grip);
-    assert.deepEqual(GRAB3[g].grip, GRAB_TWO[two].grip);
-    assert.equal(GRAB_BODY[g].hold, GRAB_TWO[two].hold);
+    // (GRAB3_TWO: the two-hand grab each grows from; the Crail's is the rocket as it stands, the Seatbelt's the tail's
+    // hold of slice 2, which the bloody dracula no longer is: its board turns as Shredders' and its grip is theirs' side)
+    assert.deepEqual(GRABS[g].grip, GRAB3_TWO[two].grip);
+    // (the rocket's second grip is Shredders' own now, poses.js GRAB_TWO: 3 cm from the copy GRAB3 keeps)
+    assert.ok(Math.hypot(...GRAB3[g].grip.map((v, i) => v - GRAB3_TWO[two].grip[i])) <= 0.03);
+    assert.equal(GRAB_BODY[g].hold, GRAB3_TWO[two].hold);
+    assert.equal(GRAB3_TWO.nose, GRAB_TWO.nose);
     for (const sc of [`s3_${g}`, `s3_${g}_late`, `s3_${g}_spin`]) {
       const M = once(sc, 'main');
       const on = [...M.grip.keys()].filter((k) => M.grip[k] != null && M.times[k] <= M.landAt - 0.45);
