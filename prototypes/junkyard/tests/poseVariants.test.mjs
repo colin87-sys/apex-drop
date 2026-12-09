@@ -31,15 +31,22 @@ const poseHash = (run) => { const h = createHash('sha256'); for (const f of run.
 
 test('T1: with variants off (null) the pose is today\'s, frame for frame (hashes taken on the unmodified animator)', () => {
   const base = JSON.parse(readFileSync(new URL('./fixtures/pose-variants-off.json', import.meta.url)));
-  for (const [name, b] of Object.entries(base)) {
-    const run = runScenario(name, { anim: createPoseAnim() });
-    assert.equal(run.frames.length, b.frames, `${name} frames`);
-    assert.equal(poseHash(run), b.sha, `${name}: the pose differs from the stored baseline`);
-  }
+  // (the hashes were taken before the head look, POSEANIM.HEAD_LOOK: with it off the pose is still theirs, to the bit)
+  POSEANIM.HEAD_LOOK = false;
+  try {
+    for (const [name, b] of Object.entries(base)) {
+      const run = runScenario(name, { anim: createPoseAnim() });
+      assert.equal(run.frames.length, b.frames, `${name} frames`);
+      assert.equal(poseHash(run), b.sha, `${name}: the pose differs from the stored baseline`);
+    }
+  } finally { POSEANIM.HEAD_LOOK = true; }
 });
 test('T1b: a picker forced to every main branch also gives today\'s pose', () => {
   const base = JSON.parse(readFileSync(new URL('./fixtures/pose-variants-off.json', import.meta.url)));
-  for (const [name, b] of Object.entries(base)) assert.equal(poseHash(runScenario(name, { anim: createPoseAnim({ variants: createVariantPicker({ force: 'main' }) }) })), b.sha, name);
+  POSEANIM.HEAD_LOOK = false; // (as T1: the baseline is the typed head's)
+  try {
+    for (const [name, b] of Object.entries(base)) assert.equal(poseHash(runScenario(name, { anim: createPoseAnim({ variants: createVariantPicker({ force: 'main' }) }) })), b.sha, name);
+  } finally { POSEANIM.HEAD_LOOK = true; }
 });
 
 // 40 scripted Indy airs: calm, some longer, a few fast spins and a flip

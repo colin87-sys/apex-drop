@@ -12,7 +12,7 @@
 // or sketchy wobble), recover, slash.
 import { createRiderAnim } from '../riderAnim.js';
 import { Pose } from '../../vendor/apex/pose.js';
-import { qnlerp, ikFootToMount, riderWorld, qrot, qinv } from '../../vendor/apex/ik.js';
+import { qnlerp, ikFootToMount, riderWorld, qrot, qinv, qmul, qaxis } from '../../vendor/apex/ik.js';
 import { POSEANIM, CONTROLS } from '../../config.js';
 import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
@@ -31,6 +31,7 @@ import { HEAD_CAP, V_IN, V_OUT, V_SWAP, SIDEWAYS, CONTACT } from './variants.js'
 import { RAIL_MOVE, END_CH } from './variantsJib.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const NO_TRICK = { active: null };
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 
 /** Times (s) of the one-shot sequences. */
@@ -120,6 +121,16 @@ export const LOOK = {
   HEAD_MAX: 1.65, // rad: the head's own yaw on the chest, at most
   HEAD_RATE: 800, // deg/s: the fastest the head turns on the chest (a spot's whip; the jank guard J3)
   LEAD: 0.75, // rad: a spin's head leads the turn by this when it is not spotting
+  // The head look (POSEANIM.HEAD_LOOK; Shredders' LookAtIK on a HeadPosition target ahead in the body's frame): after
+  // the solve the head is aimed in the BODY's frame, not held at a typed angle on the chest. Its yaw stays the one the
+  // channels and the spot ask (hips + twist + headY), its pitch is a look down at the snow ahead that deepens as the
+  // chest folds, and it has no roll; the neck takes the chest's fold and roll (theirs: -47 to -111 deg head on chest).
+  AIM: 1, // the share of the aimed head (0: the head as typed on the chest, today's)
+  PITCH: 10, // deg down with the chest upright
+  PITCH_FOLD: 0.32, // more deg down per deg of the chest off the vertical (20 deg ride: -16; 79 deg crouch: -35; theirs -16 riding, -29 to -40 carve, air, landing)
+  PITCH_MAX: 40, // deg down at most
+  NECK_MAX: 1.75, // rad: the head against the chest at most (theirs about 100 deg)
+  AIM_T: 0.25, // s: the aim's weight in and out (a flip's tuck, the pipe's lip, a hit's stagger keep the typed head)
 };
 
 /**
@@ -936,6 +947,48 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     want.twist += open * spotW;
     want.headY = clamp(want.headY + (extra - open) * spotW, -LOOK.HEAD_MAX, LOOK.HEAD_MAX);
   }
+  // The head look (LOOK.AIM): after the solve, the head aimed in the body's frame and written against the chest.
+  const _cq = [0, 0, 0, 1], _cu = [0, 0, 0], _wq = [0, 0, 0, 1], _lq = [0, 0, 0, 1], _pq = [0, 0, 0, 1], _qa = [0, 0, 0, 1], _qb = [0, 0, 0, 1];
+  const shownHead = [0, 0, 0, 1];
+  let aimW = 0, aimV = 0, aimHas = false;
+  function headLook(dt, s, air, tr, cap) {
+    // the poses that tuck or throw the head on purpose keep it (a flip's, cork's or rodeo's ball until the landing's
+    // spot; the pipe's lip; a hit's stagger)
+    const tucked = (air && tr.active && tr.active !== 'spin' && !(s.airLeft > 0 && s.airLeft < LOOK.LAST)) || cap === 'lip' || cap === 'hit';
+    const to = POSEANIM.HEAD_LOOK && !tucked ? LOOK.AIM : 0;
+    if (first) { aimW = to; aimV = 0; } else {
+      const k = 4.7 / LOOK.AIM_T, steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+      for (let i = 0; i < steps; i++) { aimV += (k * k * (to - aimW) - 2 * k * aimV) * h; aimW += aimV * h; }
+      aimW = clamp(aimW, 0, 1);
+    }
+    if (aimW < 1e-3) { aimHas = false; return; } // (off: the pose is today's, to the bit)
+    mine.getQ('head', _pq);
+    riderWorld(mine, 'chest', _hp, _cq); qrot(_cq, [0, 1, 0], _cu);
+    riderWorld(mine, 'hips', _hp, _hq); qrot(_hq, [0, 0, -1], _f);
+    // the yaw the channels ask (what look() steers: the hips' facing, the spine's twist and the head's turn), about the
+    // body's up instead of the folded chest's (where a turn toward the nose came out as a roll onto the shoulder)
+    const az = Math.atan2(-_f[2], _f[0]) + ch.x.twist + ch.x.headY;
+    const tilt = Math.acos(clamp(_cu[1], -1, 1)) * 180 / Math.PI;
+    const el = -clamp(LOOK.PITCH + LOOK.PITCH_FOLD * tilt, 0, LOOK.PITCH_MAX) * Math.PI / 180;
+    qaxis(0, 1, 0, az - Math.PI / 2, _qa); qaxis(1, 0, 0, el, _qb); qmul(_qa, _qb, _wq);
+    qinv(_cq, _qa); qmul(_qa, _wq, _lq);
+    // the neck's reach: past it the head goes with the chest
+    if (_lq[3] < 0) { _lq[0] = -_lq[0]; _lq[1] = -_lq[1]; _lq[2] = -_lq[2]; _lq[3] = -_lq[3]; }
+    if (2 * Math.acos(Math.min(1, _lq[3])) > LOOK.NECK_MAX) {
+      const k = Math.sin(LOOK.NECK_MAX / 2) / (Math.hypot(_lq[0], _lq[1], _lq[2]) || 1);
+      _lq[0] *= k; _lq[1] *= k; _lq[2] *= k; _lq[3] = Math.cos(LOOK.NECK_MAX / 2);
+    }
+    qnlerp(_pq, _lq, aimW);
+    // the head on the chest never turns faster than HEAD_RATE (the chest folding under a head that holds its line)
+    if (aimHas && !first) {
+      const max = LOOK.HEAD_RATE * Math.PI / 180 * Math.max(dt, s.rdt ?? 0);
+      const d = Math.abs(shownHead[0] * _pq[0] + shownHead[1] * _pq[1] + shownHead[2] * _pq[2] + shownHead[3] * _pq[3]);
+      const ang = 2 * Math.acos(Math.min(1, d));
+      if (ang > max) { qnlerp(shownHead, _pq, max / ang); _pq[0] = shownHead[0]; _pq[1] = shownHead[1]; _pq[2] = shownHead[2]; _pq[3] = shownHead[3]; }
+    }
+    shownHead[0] = _pq[0]; shownHead[1] = _pq[1]; shownHead[2] = _pq[2]; shownHead[3] = _pq[3]; aimHas = true;
+    mine.setQ('head', _pq[0], _pq[1], _pq[2], _pq[3]);
+  }
   /** After the springs: the spot holds the head on the travel against where the chest actually is (a look-at, not a
    * spring chasing a moving target), by the spot's weight. Returns the head yaw to show. */
   function lookHead() {
@@ -1101,6 +1154,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // (slice 2) the second hand's grip while its reach is in
       const g2 = held && GRAB_TWO[held] && ch.x.reach2 > 0.01 ? GRAB_TWO[held] : null;
       ch.x.ground = !air; solvePose(ch.x, mine, g, g2);
+      headLook(dt, s, air, s.trick || NO_TRICK, cap);
       // (variants, rule 1: never changes contact) the contact guard: while the sim holds the grab, a sub-branch whose
       // body or board takes the grab hand off the grip (the arm cannot reach) is taken back toward the main branch (its
       // fitted grab) for the rest of this grab, by how far off (not in the wind-out before the landing, which is the main

@@ -6,7 +6,9 @@
 // (D = Rt * Rt0^-1) is applied to the Mixamo bone's matched rest (Rm = D * C * Rm0). C turns the Mixamo bone's rest
 // direction (its line to its child joint) onto the toy bind's direction, which absorbs the T-pose against the toy's
 // A-pose (arms 0.62 rad down) and any small leg splay; bones without a child line take their parent's C. Unmapped bones
-// (Spine1, Neck, shoulders, fingers, toes) keep their rest rotation and follow. The hips follow the toy hips' position.
+// (Spine1, shoulders, fingers, toes) keep their rest rotation and follow. The hips follow the toy hips' position.
+// The Neck (the toy has none) takes RIGGED.NECK of the toy head's turn on the chest, so the turn is shared between
+// the Neck and the Head instead of creasing at the Head alone; the Head's own rotation in the body frame is unchanged.
 //
 // Draw: the model's texture unlit (its paint is cel shaded already) with fog, and an ink hull (the same skinned mesh,
 // back faces pushed out along the normal). The board stays the game's own (a board-only geometry on the toy skeleton).
@@ -16,7 +18,7 @@ import { BIND } from './riderModel.js';
 import { INK } from './skins.js';
 import { glbLoad } from './glbFetch.js';
 
-export const RIGGED = { OUTLINE: 0.007 /* m */ };
+export const RIGGED = { OUTLINE: 0.007 /* m */, NECK: 0.65 /* the Neck's share of the head's turn on the chest (the Head ends at the toy head's rotation) */ };
 
 /** toy bone -> Mixamo bone (without the mixamorig: prefix), and the child joints that give each its direction */
 export const JOINT_MAP = [
@@ -91,8 +93,13 @@ export function attachRigged(gltf, body) {
     cOf[toy] = c;
     joints.push({ toy, b, target0: c.clone().multiply(qm0), qt0inv: bindRot(toy).invert() });
   }
+  // the Neck: between the chest's and the head's turn (before the Head in the list: the Head is its child)
+  if (bone.Neck && bone.Head && bone.Spine2) {
+    const at = joints.findIndex((j) => j.toy === 'head');
+    joints.splice(at, 0, { toy: 'chest', to: 'head', b: bone.Neck, target0: rotOf(inBody(bone.Neck), new THREE.Quaternion()), qt0inv: bindRot('chest').invert(), qt1inv: bindRot('head').invert() });
+  }
   const hipsBone = bone.Hips, hipsY0 = new THREE.Vector3().setFromMatrixPosition(inBody(hipsBone)).y, toyHipsY0 = BIND.hips.p[1];
-  const D = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Quaternion(), pm = new THREE.Matrix4(), hp = new THREE.Vector3();
+  const D = new THREE.Quaternion(), D2 = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Quaternion(), pm = new THREE.Matrix4(), hp = new THREE.Vector3();
   let tris = 0;
   { const g = skinned.geometry; tris = (g.index ? g.index.count : g.attributes.position.count) / 3; }
 
@@ -110,6 +117,7 @@ export function attachRigged(gltf, body) {
       hipsBone.position.copy(hp.applyMatrix4(pm));
       for (const j of joints) {
         rotOf(inBody(toy[j.toy], pm), D).multiply(j.qt0inv); // D = Rt * Rt0^-1 (body frame)
+        if (j.to) D.slerp(rotOf(inBody(toy[j.to], pm), D2).multiply(j.qt1inv), RIGGED.NECK); // (the Neck: part of the way from the chest's turn to the head's)
         T.copy(D).multiply(j.target0); // the Mixamo bone's wanted rotation in the body frame
         j.b.parent.updateWorldMatrix(true, false);
         rotOf(_m.multiplyMatrices(invBody, j.b.parent.matrixWorld), P);

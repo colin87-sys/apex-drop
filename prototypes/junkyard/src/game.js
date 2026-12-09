@@ -140,6 +140,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('anim') === 'old') POSEANIM.ON = false;
   if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false, RIDE_HOLD_OFF: false, GATE_RECHECK: false, KICK_UP_UNGATED: false, SHORT_PX: 0, GUARD_VERT: false, KICK_SIDE_WIDE: false, REARM_TURN: 0 }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
+  if (params.get('head') === '0') POSEANIM.HEAD_LOOK = false; // the head look off: the head as typed on the chest (A/B)
   // move variants (POSEANIM.VARIANTS): ?variants=0 / 1, ?variant=<id>, ?vseed=<int>; each pick logs one console line
   const variantPicker = variantsFromParams(params, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`));
   const anim = createPoseAnim({ variants: variantPicker });
