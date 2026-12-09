@@ -36,7 +36,8 @@ test('G1: every built part is its own mesh or capsule chain; nothing generic', (
         assert.ok(rails.some((q) => q.rs.includes(c.capsule.r)), `${r.id}: radius`);
       }
     }
-    if (r.takeoff) { const k = L.KICKERS.find((q) => q.id === r.id); assert.ok(k && k.mesh === true && k.exact === true, `${r.id}: kicker record`); }
+    // (build.js NOT_KICKERS: the two Rounded QPs and QP Takeoff 06 Large Right are built as ground with no kicker record)
+    if (r.takeoff && !B.NOT_KICKERS.has(r.id)) { const k = L.KICKERS.find((q) => q.id === r.id); assert.ok(k && k.mesh === true && k.exact === true, `${r.id}: kicker record`); }
   }
   for (const k of L.KICKERS) assert.ok(recs.some((r) => r.id === k.id), `${k.id}: a kicker with no record`);
 });
@@ -82,4 +83,12 @@ test('G4: the fallen tree: a tap at go7759 lands on it, rides it to its end', { 
   const q = L.RAILS.find((r) => r.id === 'PEAK-go7948'), e = q.pts[q.pts.length - 1];
   assert.ok(Math.hypot(g.x - e[0], g.z - e[1]) < 1, `left at ${g.x.toFixed(1)}, ${g.z.toFixed(1)}, the end is ${e[0].toFixed(1)}, ${e[1].toFixed(1)}`);
   assert.ok(!o.end.respawned && o.end.speedReal > 3, JSON.stringify(o.end));
+});
+
+test('G5: Peak Park terrain molders are not built (they shape the heightmap in Shredders; the ghost rides the terrain through them)', () => {
+  const RAW = B.builtRecords(99).length; // (the filter is in builtRecords itself)
+  assert.ok(RAW > 0);
+  for (const s of L.MESH_SURFACES) assert.ok(!s.id.startsWith('PEAK-go785'), `${s.id}: the Gnarnia park molding is built`);
+  for (const k of L.KICKERS) assert.ok(!B.NOT_KICKERS.has(k.id) && k.id !== 'PEAK-go1037', `${k.id}: should not be a kicker`);
+  assert.equal(L.LIFT_GATES.find((g) => g.line === 'peak').r, 12);
 });
