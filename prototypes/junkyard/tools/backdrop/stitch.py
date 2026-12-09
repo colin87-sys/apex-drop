@@ -21,23 +21,30 @@ import numpy as np
 from PIL import Image
 
 
-def sky_key(rgb):
+def sky_key(rgb, thr=11.0, hold=4):
+    """Alpha by walking down each column from the top: the sky (a plain gradient in the prompts) changes slowly from row
+    to row, so the first row that differs from the colour tracked so far, and keeps differing for `hold` rows, is the
+    ridge. Everything from there down is opaque (ridge edge antialiased over 2 px); spikes are removed by a median of
+    the ridge row across neighbouring columns."""
     h, w, _ = rgb.shape
-    top = max(8, int(h * 0.12))
-    rows = np.median(rgb[:top], axis=1)  # (top, 3)
-    y = np.arange(top)
-    # linear fit per channel, extrapolated to every row
-    A = np.vstack([y, np.ones_like(y)]).T
-    coef = np.linalg.lstsq(A, rows, rcond=None)[0]  # (2, 3)
-    yy = np.arange(h)
-    sky = np.clip(np.outer(yy, coef[0]) + coef[1], 0, 255)  # (h, 3)
-    d = np.linalg.norm(rgb - sky[:, None, :], axis=2)
-    # snow is whiter (less blue) than the sky: weight the blue/red difference
-    chroma_sky = (sky[:, 2] - sky[:, 0])[:, None]
-    chroma = rgb[..., 2] - rgb[..., 0]
-    d = d + 1.5 * np.clip(chroma_sky - chroma, 0, None)
-    a = np.clip((d - 10) / 22, 0, 1)
-    return a
+    sm = rgb.copy()
+    sm[1:-1] = (rgb[:-2] + rgb[1:-1] * 2 + rgb[2:]) / 4  # a light vertical blur against single-pixel noise
+    est = sm[: max(4, h // 100)].mean(axis=0)
+    ridge = np.full(w, h, np.float32)
+    done = np.zeros(w, bool)
+    for y in range(h - hold):
+        d = np.min([np.linalg.norm(sm[y + k] - est, axis=1) for k in range(hold)], axis=0)
+        hit = (d > thr) & ~done
+        ridge[hit] = y
+        done |= hit
+        est = np.where(done[:, None], est, est * 0.8 + sm[y] * 0.2)
+        if done.all():
+            break
+    # median across 9 columns, so a single odd column cannot poke a spike up or down
+    pad = np.pad(ridge, 4, mode='edge')
+    ridge = np.median(np.stack([pad[i : i + w] for i in range(9)]), axis=0)
+    yy = np.arange(h, dtype=np.float32)[:, None]
+    return np.clip((yy - ridge[None, :] + 1) / 2, 0, 1)
 
 
 def fill_down(a):

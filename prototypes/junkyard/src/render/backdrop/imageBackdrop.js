@@ -9,8 +9,8 @@
 // foot (so it meets the depth haze of the far snow without a line). The sky above the ridges is keyed out of the
 // images at build time (alpha), so the dome's gradient, sun and clouds show through.
 //
-// Cost: 1 draw per tile (4), no lighting. Memory: 4 x 2048 x 512 RGBA with mips, about 22 MB of GPU memory on
-// medium/high; the low tier loads the 1024 x 256 set (about 5.5 MB). Download: about 0.5 MB (webp).
+// Cost: 1 draw per tile (4), no lighting. GPU memory (4 RGBA tiles with mips): high 2048 x 820, about 36 MB; medium
+// 1536 x 615, about 20 MB; low 1024 x 410, about 9 MB. Download: about 0.4 to 0.6 MB per map and tier (webp).
 // `?bd=0` draws the old procedural ranges instead (comparison stills); `?bd=1` forces the band on a map whose tiles are not marked ready.
 import * as THREE from 'three';
 import { PALETTE } from '../../config.js';
@@ -21,16 +21,14 @@ const DEG = Math.PI / 180;
 /** Per-map panoramas. az0: azimuth (deg, 0 = -Z, + to the right) of the panorama's left edge; the panorama runs a
  *  full turn to the right from there. el: the band's bottom and top elevation (deg). foot: haze laid over the bottom
  *  share of the band (0..1 of its height) and its strength. */
+const PANO = { tiles: 4, az0: 0, el: [-6, 30], foot: { span: 0.3, amount: 0.85 }, haze: 0.12 }; // el: keep in step with tools/backdrop/stitch.py --band
+// The tiles come from the Tripo prompt pack (16:9 ChatGPT-image views, front = downhill from the start), stitched by tools/backdrop/stitch.py.
 export const IMAGE_BACKDROPS = {
-  threelines: {
-    ready: false, // true once the panorama tiles are in public/assets/backdrops/threelines (until then ?bd=1 forces it, for tests)
-    dir: 'assets/backdrops/threelines',
-    tiles: 4,
-    az0: 0,
-    el: [-6, 30], // keep in step with tools/backdrop/stitch.py --band
-    foot: { span: 0.3, amount: 0.85 },
-    haze: 0.12, // a breath of the haze colour over the whole band (aerial perspective)
-  },
+  threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines' },
+  glacier: { ...PANO, ready: true, dir: 'assets/backdrops/glacier' },
+  junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard' },
+  indy540: { ...PANO, ready: true, dir: 'assets/backdrops/indy540' },
+  frozenwood: { ...PANO, ready: true, dir: 'assets/backdrops/frozenwood' },
 };
 
 export function imageBackdropEnabled(mapId) {
