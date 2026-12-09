@@ -252,6 +252,25 @@ import { SHARED, GLSL_COMMON, GLSL_SHADOW, GLSL_HAZE, GLSL_TSHADOW, withShared }
 import { LOOK } from './look.js';
 const tshadowOn = () => !!LOOK?.haze && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('tshadow') === '0');
 import { LIGHT, PAINT } from '../config.js';
+import { SURFACE_MAP } from '../park/layout.js';
+
+// Three Lines: Shredders' own surface map (park/layout/threelines/surfaceMap.js) as a 2 m RG texture (R groomed, G rock), one for every snow material.
+// The real terrain layers it stands for: groomed = layer 1, a grey-white (mean 0.955) wind-packed snow photo on a 100 m tile with a lumpy bump; deep snow =
+// layer 0, pure white with a fine 1 m snow normal; rock = layer 3, a dark cliff face (mean #554E45). Off on every other map.
+let SURF_TEX = null;
+// ?surf=0 draws the snow as before (one surface), for side-by-side checks; the ride's frictions are unchanged by it
+const SURF_ON = !!SURFACE_MAP && !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('surf') === '0');
+function surfaceUniforms() {
+  if (!SURF_ON) return {};
+  const T = SURFACE_MAP.tex;
+  if (!SURF_TEX) {
+    SURF_TEX = new THREE.DataTexture(T.data, T.nx, T.nz, THREE.RGFormat, THREE.UnsignedByteType);
+    SURF_TEX.magFilter = THREE.LinearFilter; SURF_TEX.minFilter = THREE.LinearFilter; SURF_TEX.generateMipmaps = false;
+    SURF_TEX.wrapS = SURF_TEX.wrapT = THREE.ClampToEdgeWrapping; SURF_TEX.needsUpdate = true;
+  }
+  // texel (i, j) is the point px = x0 + i cell, pz = z0 + j cell (row 0 south): uv = (p - (origin - cell / 2)) / (n cell)
+  return { uSurfMap: { value: SURF_TEX }, uSurfRect: { value: new THREE.Vector4(T.x0 - T.cell / 2, T.z0 - T.cell / 2, 1 / (T.nx * T.cell), 1 / (T.nz * T.cell)) } };
+}
 
 export function createSnowMaterial({ sparkle = true, cheapShadow = false, doubleFace = false, tier = 'medium' } = {}) {
   const SN = LOOK?.snow, mot = SN && tier !== 'low' ? SN.mottle : null;
@@ -260,8 +279,8 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
     ...(doubleFace ? { side: THREE.DoubleSide } : {}),
     name: 'Snow',
     fog: true,
-    uniforms: withShared(),
-    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: (SN && tier !== 'low' ? SN.sparkleFade : LIGHT.SPARKLE_FADE).toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: (LIGHT.GROOM_CONTRAST * (SN ? SN.cordContrast : 1)).toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
+    uniforms: withShared(surfaceUniforms()),
+    defines: { ...(SURF_ON && !doubleFace ? { JJ_SURFMAP: 1 } : {}), SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: (SN && tier !== 'low' ? SN.sparkleFade : LIGHT.SPARKLE_FADE).toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: (LIGHT.GROOM_CONTRAST * (SN ? SN.cordContrast : 1)).toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
       ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3), AGAINST: (SN.against ?? 0.45).toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1), ...(tier === 'high' ? { MOT_FINE: 1 } : {}) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
@@ -296,6 +315,10 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
       #endif
       uniform vec3 uPaint[4];
       uniform vec2 uStripe;
+      #ifdef JJ_SURFMAP
+      uniform sampler2D uSurfMap;
+      uniform vec4 uSurfRect;
+      #endif
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vGroom;
@@ -337,6 +360,29 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
           cord = slope * gw * aa * (1.0 - vSurface);
         }
         vec3 nl = normalize(n + vec3(cord * GROOM_CONTRAST * 4.0, 0.0, 0.0));
+        // the two grain octaves (also the white's tooth below): fetched here so the surface map's edges and the powder's fine relief can use them
+        float g5 = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)), g13 = jjNoise3(vWorld * 1.3);
+        float grain = g5 * 0.6 + g13 * 0.4;
+        // Shredders' surface under this point: groomed (piste and park), deep snow (everything off it) and rock; built features are always groomed Snow
+        float grm = 1.0, deepW = 0.0, rockW = 0.0, bt = 0.0;
+        #ifdef JJ_SNOWLOOK
+        bt = built;
+        #endif
+        #ifdef JJ_SURFMAP
+        {
+          vec2 sm = texture2D(uSurfMap, vec2((vWorld.x - uSurfRect.x) * uSurfRect.z, (-vWorld.z - uSurfRect.y) * uSurfRect.w)).rg;
+          // the game's thresholds (0.49 groomed, 0.3 rock), the edge softened over a few decimetres and broken by the grain so it is not a ruled line
+          grm = max(smoothstep(0.40, 0.58, sm.r + (g13 - 0.5) * 0.16), bt);
+          rockW = smoothstep(0.24, 0.42, sm.g + (g13 - 0.5) * 0.12) * (1.0 - bt);
+          deepW = 1.0 - grm;
+          // groomed: its layer is a packed-snow photo and a scratched bump map on a 100 m tile, so 5 to 10 cm per texel: fine scuffs and chatter, which
+          // the clip shows on every piste at rider height. As a tilt of the shading normal from the two grain octaves (20 cm and 75 cm), faded by 45 m.
+          // Deep snow's layer is pure white with a millimetre-scale normal (1 m tile): smooth at any riding distance, so it gets none.
+          float dC = length(vWorld - cameraPosition), near = (1.0 - smoothstep(18.0, 45.0, dC)) * (0.45 + 0.55 * smoothstep(1.5, 6.0, dC)); // (softer right under the camera)
+          float aaG = 1.0 - smoothstep(0.08, 0.3, fwidth(vWorld.x) + fwidth(vWorld.z));
+          nl = normalize(nl + vec3((g5 - 0.5) * 0.55 + (g13 - 0.5) * 0.25, 0.0, (g13 - 0.5) * 0.35 - (g5 - 0.5) * 0.3) * grm * (1.0 - bt) * near * aaG);
+        }
+        #endif
         #ifdef JJ_MOTTLE
         {
           // wind and track mottling on open snow: two scales of noise, long across the fall line (x), tilting the shading normal so the low sun finds soft streaks
@@ -350,7 +396,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
             float m2 = jjNoise3(vec3(vWorld.x / (MOT_SMALL * 3.0), 3.7, vWorld.z / MOT_SMALL)) - 0.5;
             tilt += m2 * MOT_TSMALL * (1.0 - smoothstep(MOT_FADE * 0.1, MOT_FADE * 0.4, dcam));
             #endif
-            tilt *= 2.0 * mw;
+            tilt *= 2.0 * mw * (0.55 + 0.45 * grm); // (deep snow: smoother, wind-filled; the groomed layer's lumpy 100 m bump reads stronger)
             nl = normalize(nl + vec3(0.0, 0.0, tilt) + vec3(0.0, tilt * 0.4, 0.0));
           }
         }
@@ -369,11 +415,23 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         tone *= 1.0 - 0.45 * against;
         #endif
         // very fine, cool micro-variation so the white has some tooth and glints can read on it
-        float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
         // powder: softer, lumpier tooth (wind ripples at a few metres) on top of the grain
         float drift = vSurface > 0.001 ? vSurface * (jjNoise3(vWorld * vec3(0.35, 0.6, 0.9)) - 0.5) : 0.0;
         vec3 sunCol = uSnowSun * (0.965 + 0.035 * grain + 0.03 * drift);
+        #ifdef JJ_SURFMAP
+        // groomed: the packed layer's albedo (its photo averages 0.955 of the deep snow's pure white), a little cooler; deep snow stays the white
+        sunCol *= mix(vec3(1.0), vec3(0.945, 0.952, 0.975), grm * (1.0 - bt));
+        {
+          // the packed layer's darker flecks (its photo: 5 % of texels under 0.88): the 20 cm grain octave's peaks, faded before they shimmer
+          float fpx = fwidth(vWorld.x) + fwidth(vWorld.z);
+          float fleckW = smoothstep(0.70, 0.80, g5) * (1.0 - smoothstep(0.06, 0.2, fpx)) * grm * (1.0 - bt);
+          sunCol *= 1.0 - 0.07 * fleckW;
+        }
+        #endif
         vec3 col = mix(uSnowAway, sunCol, tone);
+        #ifdef JJ_SURFMAP
+        col *= mix(1.0, 0.975, grm * (1.0 - bt) * (1.0 - tone)); // (the packed snow's away side a touch deeper too)
+        #endif
         // cast shadows (only where the face is lit at all), hard edge
         float ndlFlat = dot(n, uSunDir);
         float sh = jjShadow(vWorld, n, uSunDir);
@@ -427,6 +485,9 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
         // faded out by 55 m and wherever a groove gets thinner than a pixel (no shimmer). Tier low: off.
         {
           float tw = (1.0 - smoothstep(25.0, 55.0, length(vWorld - cameraPosition))) * (1.0 - body);
+          #ifdef JJ_SURFMAP
+          tw *= 0.12 + 0.88 * grm; // the clip: the pistes are scored with old tracks, the deep snow beyond the fences is near untouched
+          #endif
           if (tw > 0.01) {
             vec2 p = vec2(vWorld.x, -vWorld.z);
             float groove = 0.0, lip = 0.0;
@@ -461,6 +522,11 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
             float band = fl > 0.35 ? 1.0 : fl > 0.08 ? 0.55 : 0.0;
             rockCol = mix(uRockShade * 0.85, uRock * 1.15, band) * (0.94 + 0.12 * grain);
           }
+          #endif
+          #ifdef JJ_SURFMAP
+          // Shredders paints its rock (layer 3, a dark cliff face): where it is painted, rock; the slope rule above stays only for near-vertical faces
+          rk = max(rk, rockW);
+          rockCol *= mix(vec3(1.0), vec3(0.74, 0.72, 0.72), rockW);
           #endif
           #ifdef DOUBLE_FACE
           rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...

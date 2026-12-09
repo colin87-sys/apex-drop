@@ -12,7 +12,7 @@
 //
 // Everything that loops over features looks only at the 16 m bin along pz that holds the point.
 import {
-  kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
+  kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, SURFACE_MAP, GARDEN,
   KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, STAMP_SURFACES, BIN_RANGE, FIELD_RANGE, ROOFS,
 } from './layout.js';
 import { makeProfile, profileAddAt, topAt } from './profileShape.js';
@@ -676,6 +676,8 @@ export function groomAt(px, pz) {
 
 /** The surface under a point: 'powder', 'fast' or 'groomed' (section 2, "Surfaces"). */
 export function surfaceAt(px, pz) {
+  // Three Lines: Shredders' own map; on a built shape (kicker, stamp, pad, mesh surface) the board is on the object, which is Snow
+  if (SURFACE_MAP) return shapesAt(px, pz) > 0.05 ? 'groomed' : SURFACE_MAP.kindAt(px, pz);
   for (const s of SURFACES) {
     const [x0, x1, z0, z1] = s.rect;
     if (px < x0 || px > x1 || pz < z0 || pz > z1) continue;
