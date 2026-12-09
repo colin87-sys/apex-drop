@@ -6,13 +6,21 @@
 //   SEG     a paint segment (G, B): field 1 - |across| times the peak a; b the half width's factor at the far end
 //           (1 a band, under 1 a tapering spoke)
 //   DOT     a round stamp (G, B) at (z0, x0): radius hw, field 1 - r / hw times the peak a
+//   TRENCH  PEAK PARK AAA deep snow (PLAN.md 2.8): a segment of the powder trench (A only): a the depth (sink / maxSink, 0..1), soft across
+//   CRATER  a powder landing's round dent (A only) at (z0, x0): radius hw, depth a
+//
+// The trench rides on the groove: a TRENCH record goes out with each GROOVE record while the drawn sink (S.trench, riderFrame.js's out.deep) is over
+// 0, over the same segment, and a powder landing's CRATER with the next GROOVE; so a frame stamps the ground map exactly when it did before (no new
+// passes) and A never touches R, G or B (the stamp blends with MAX, the trench writes 0 there). Contract for the snow shader (WP2): A = trench depth,
+// 0..1 of tables/deep.js maxSink (0.42 m), its across profile smooth (0 at the edge, A at the centre line).
 //
 // A peak of PAINT.INK_ONLY stays under the body threshold, so the stamp shows as ink only (a sketchy landing's skid).
 // Slots: 0 primary, 1 secondary, 2 accent, 3 the zone. Splat shapes come from a hash of the landing's position, never
 // Math.random(), so a fast-forward and a replay paint the same picture.
 import { PAINT, HITFX } from '../config.js';
+import { DEEP } from './peak/tables/deep.js';
 
-export const STAMP = { GROOVE: 0, SEG: 1, DOT: 2 };
+export const STAMP = { GROOVE: 0, SEG: 1, DOT: 2, TRENCH: 3, CRATER: 4 };
 
 /** A deterministic 0..1 hash of a position and an index. */
 export function hash01(px, pz, i) {
@@ -23,23 +31,34 @@ export function hash01(px, pz, i) {
 /** The line's heat: 0 with no multiplier to 1 at x8, and 1 while FLOW is on. */
 export const heatOf = (shownMul, flowOn) => (flowOn ? 1 : Math.max(0, Math.min(1, (shownMul - 1) / 7)));
 
+/** The trench's width (m) for a lean (rad): width[0] straight to width[1] carving hard (|lean| 0.5). */
+export const trenchWidth = (lean, W = DEEP.trench.width) => W[0] + (W[1] - W[0]) * Math.min(1, Math.abs(lean) / 0.5);
+/** A powder landing's crater from the powder weight and the drop (m): out[0] the radius (m), out[1] the depth (0..1). */
+export function craterOf(powder, drop, out = [0, 0], C = DEEP.trench.crater) {
+  const k = Math.max(0, Math.min(1, (drop - 0.5) / 4));
+  out[0] = C[0] + (C[1] - C[0]) * k; out[1] = Math.min(1, powder * (0.45 + 0.55 * k));
+  return out;
+}
+
 export function createPaintRules({ sink, paint = true, P = PAINT } = {}) {
   // the last groove point, the last paint point and the last landing in a typed array: a double kept in a closure
   // variable is boxed on every write, which would allocate each step
-  const F = new Float64Array(8); // gx, gz, px0, pz0, lastDrop, landX, landZ, landH
-  const GX = 0, GZ = 1, PX = 2, PZ = 3, DROP = 4, LX = 5, LZ = 6, LH = 7;
+  const F = new Float64Array(11); // gx, gz, px0, pz0, lastDrop, landX, landZ, landH, crater x, z, r
+  const GX = 0, GZ = 1, PX = 2, PZ = 3, DROP = 4, LX = 5, LZ = 6, LH = 7, CX = 8, CZ = 9, CR = 10;
+  const FA = new Float64Array(2); // the pending crater's depth (0: none), its radius
   let gOn = false, pOn = false, slot = 0;
   const rules = {
     lite: false, // governor level 2 and up: no satellite drops
     get slot() { return slot; },
     /** Back to the first colour (a bail or a respawn). */
-    reset() { slot = 0; gOn = false; pOn = false; },
+    reset() { slot = 0; gOn = false; pOn = false; FA[0] = 0; },
     /**
      * One fixed step. s: { px, pz, heading, lean, steer, speed, onSnow, ny (the ground normal's y), heat (0..1),
      * line (a line is open: a trick has landed), press ('nose' | 'tail' | null) }.
      */
     step(s) {
       if (!s.onSnow) { gOn = false; pOn = false; return; }
+      const tr = s.trench > 0 ? s.trench : 0;
       // a press stamps at the pressed end of the board, so a butter spin draws loops
       const e = s.press === 'nose' ? P.PRESS_AT : s.press === 'tail' ? -P.PRESS_AT : 0;
       const bx = s.px + Math.sin(s.heading) * e, bz = s.pz + Math.cos(s.heading) * e;
@@ -50,6 +69,9 @@ export function createPaintRules({ sink, paint = true, P = PAINT } = {}) {
           const k = Math.min(1, Math.abs(s.lean) / 0.5);
           const base = 0.75 + 0.1 * (1 - k), hi = Math.min(1, base + 0.25 * k);
           sink(STAMP.GROOVE, F[GZ], F[GX], s.pz, s.px, P.GROOVE_W / 2, s.lean > 0 ? base : hi, s.lean > 0 ? hi : base, 0);
+          // PEAK PARK deep snow: the trench over the same segment, and a powder landing's crater, with the groove (A only)
+          if (tr > 0) sink(STAMP.TRENCH, F[GZ], F[GX], s.pz, s.px, trenchWidth(s.lean) / 2, tr, tr, 0);
+          if (FA[0] > 0) { sink(STAMP.CRATER, F[CZ], F[CX], F[CZ], F[CX], F[CR], FA[0], 1, 0); FA[0] = 0; }
           F[GX] = s.px; F[GZ] = s.pz;
         }
       }
@@ -73,6 +95,11 @@ export function createPaintRules({ sink, paint = true, P = PAINT } = {}) {
     /** A rider event (land, stomp, takeoff, slash, respawn), with the step's state for the heading. */
     event(ev, s) {
       const t = ev.type;
+      // PEAK PARK deep snow: a landing in powder dents the snow (stamped with the next groove); only while the trench is on (S.powder is set)
+      if (t === 'land' && !ev.rail && ev.surface === 'snow' && s.powder > 0.05 && s.trench !== undefined && DEEP.trench.on) {
+        craterOf(s.powder, Math.max(0, ev.drop || 0), FA);
+        F[CX] = ev.x; F[CZ] = ev.z; F[CR] = FA[0]; FA[0] = FA[1];
+      }
       if (!paint) return;
       if (t === 'respawn' || t === 'bail') { rules.reset(); return; }
       if (t === 'land') {
