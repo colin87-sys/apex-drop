@@ -63,18 +63,19 @@ test('throw side: a flick up then a full circle winds pitch 1', () => {
   assert.ok(a.t > 0);
 });
 
-test('throw side: the air sectors are 60 degrees straight and 30 diagonal', () => {
+test('throw side: the air sectors are 40 degrees straight and 50 diagonal (two-thumb bot test, 9 Dec: was 60 and 30)', () => {
   const dir = (deg) => flickDirection(Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180), CONTROLS.DIAG_SECTOR_AIR);
-  assert.equal(dir(25), 'right', '25 degrees off straight right is right');
-  assert.equal(dir(-25), 'right');
-  assert.equal(dir(29.9), 'right');
+  assert.equal(dir(15), 'right', '15 degrees off straight right is right');
+  assert.equal(dir(-15), 'right');
+  assert.equal(dir(19.9), 'right');
+  assert.equal(dir(25), 'down-right', 'a diagonal that drifted 20 degrees toward the axis is still the diagonal');
   assert.equal(dir(45), 'down-right');
   assert.equal(dir(-45), 'up-right');
-  assert.equal(dir(59), 'down-right');
-  assert.equal(dir(61), 'down');
+  assert.equal(dir(69), 'down-right');
+  assert.equal(dir(71), 'down');
   assert.equal(dir(115 + 20), 'down-left');
   // the same strokes through the recogniser
-  for (const [deg, want] of [[25, 'right'], [45, 'down-right'], [-45, 'up-right'], [-25, 'right']]) {
+  for (const [deg, want] of [[15, 'right'], [45, 'down-right'], [-45, 'up-right'], [-15, 'right'], [25, 'down-right']]) {
     const { r } = rec();
     r.down(1, TH[0], TH[1], 0);
     stroke(r, 1, TH[0], TH[1], 70 * Math.cos(deg * Math.PI / 180), 70 * Math.sin(deg * Math.PI / 180), 90, 0);
@@ -86,27 +87,29 @@ test('hold side: a swipe is a stick (no flick), a quick touch a tap, still 230 m
   { const { r } = rec();
     r.down(1, HO[0], HO[1], 0);
     stroke(r, 1, HO[0], HO[1], 0, -30, 120, 0);
+    for (let t = 128; t <= 168; t += 8) r.tick(t); // (the swipe's direction is read once the thumb stops: CONTROLS.STICK_DIR_PX)
     const ev = r.drain();
     const st = ev.filter((e) => e.type === 'stick');
     assert.deepEqual(st.map((e) => e.dir), ['up']);
     assert.ok(!ev.some((e) => e.type === 'flick'), 'no flick');
     assert.equal(st[0].side, 'hold');
     assert.deepEqual(r.stickAt(), null, 'a picked stick is not offered again');
-    for (let t = 130; t < 800; t += 8) r.tick(t);
+    for (let t = 176; t < 800; t += 8) r.tick(t);
     r.up(1, HO[0], HO[1] - 30, 800);
     const ev2 = r.drain();
     assert.ok(types(ev2).includes('stick-up'));
     assert.ok(!types(ev2).includes('tap'));
     assert.ok(!types(ev2).includes('hold-start'));
   }
-  // (move list check: the stick's diagonals, 30 degrees wide; a swipe 25 degrees off straight stays straight)
+  // (move list check: the stick's diagonals, now 50 degrees wide (two-thumb bot test); a swipe 15 degrees off straight stays straight)
   const at = (deg, d = 30) => [Math.round(d * Math.cos(deg * Math.PI / 180)), Math.round(d * Math.sin(deg * Math.PI / 180))];
   for (const [dx, dy, want] of [[0, 30, 'down'], [-30, 0, 'left'], [30, 0, 'right'], [...at(-45), 'up-right'], [...at(-135), 'up-left'], [...at(45), 'down-right'], [...at(135), 'down-left'],
-    [...at(-90 + 25), 'up'], [...at(90 - 25), 'down'], [...at(-25), 'right']]) {
+    [...at(-90 + 15), 'up'], [...at(90 - 15), 'down'], [...at(-15), 'right'], [...at(-45 + 18), 'up-right']]) {
     const { r } = rec();
     r.down(1, HO[0], HO[1], 0);
     stroke(r, 1, HO[0], HO[1], dx, dy, 120, 0);
-    assert.deepEqual(r.drain().filter((e) => e.type === 'stick').map((e) => e.dir), [want]);
+    for (let t = 128; t <= 168; t += 8) r.tick(t);
+    assert.deepEqual(r.drain().filter((e) => e.type === 'stick').map((e) => e.dir), [want], `${dx}, ${dy}`);
   }
   { const { r } = rec();
     r.down(1, HO[0], HO[1], 0);
@@ -160,6 +163,7 @@ test('hold side: a thumb down through the take-off never presses and only a quic
   // then 30 px in 100 ms: a stick
   const t1 = 1500;
   stroke(r3, 1, HO[0], HO[1] - 30, 0, -30, 100, t1);
+  for (let t = t1 + 108; t <= t1 + 148; t += 8) r3.tick(t);
   assert.deepEqual(r3.drain().filter((e) => e.type === 'stick').map((e) => e.dir), ['up']);
 });
 

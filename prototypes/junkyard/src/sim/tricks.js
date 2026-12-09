@@ -14,7 +14,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, paceMul } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, paceMul, grabLastOf } from '../config.js';
 import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
@@ -220,7 +220,7 @@ export function createTricks(r, emit) {
     if (!st.throw || !dartKind(a) || a.checked || st.queue.length) return 'no';
     if (st.latched || st.grabHeld || st.grabBlend > 0) return 'no';
     const f = a.progress / a.target;
-    if (f > TRICK.STRETCH_TO + 1e-9 || left <= BAR.GRAB_LAST + 1e-9) return 'no';
+    if (f > TRICK.STRETCH_TO + 1e-9 || left <= grabLastOf(st.air0 || (r.airTime || 0) + left) + 1e-9) return 'no';
     // a stretch of STRETCH_MIN must still fit: it stays under STRETCH_FORCE of the turn, and the tuck after it ends
     // the turn where it was planned to end at no more than SNAP_MAX x its pace
     const base = a.rate, IN = TRICK.STRETCH_IN, P = TRICK.STRETCH_PACE, M = TRICK.STRETCH_MIN;
@@ -826,12 +826,14 @@ export function createTricks(r, emit) {
         }
       } else {
         st.grabBlend = Math.max(0, st.grabBlend - dt / TRICK.GRAB_BLEND);
-        if (st.grabHeld && st.grabBlend < 0.5) api.closeGrab();
+        if (st.grabHeld && st.grabBlend < 0.5) api.closeGrab(hold); // (hold still on: the AUTO_LEVEL let it go, not the player)
       }
     },
-    closeGrab() {
+    closeGrab(auto = false) {
       if (!st.grabHeld) return;
-      if (st.grabT < TRICK.GRAB_MIN) { st.grabHeld = false; st.grabT = 0; st.two = false; return; } // too brief to count (a tap or flick ended it)
+      // (two-thumb bot test, 9 Dec) a grab the AUTO_LEVEL lets go (the thumb still on it) counts however brief: latched
+      // late on a short air it was on screen, and the player did nothing wrong. A tap or flick that ends it still needs GRAB_MIN
+      if (st.grabT < TRICK.GRAB_MIN && !(auto && st.grabT > 0)) { st.grabHeld = false; st.grabT = 0; st.two = false; return; } // too brief to count (a tap or flick ended it)
       const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
       const peaked = !!(st.latched && st.latched.peaked && st.latched.grab === st.grab) || !!st.closingPeaked;
       st.closingPeaked = false;
