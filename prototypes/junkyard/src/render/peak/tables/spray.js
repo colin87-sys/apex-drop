@@ -10,9 +10,9 @@ export const SPRAY = {
   maxScreen: 0.15, // a sprite's on-screen diameter at most this share of the screen height
   speedLerp: [5, 30],
   minSpeed: 1.5, // no continuous spray below this (m/s)
-  // the powder weight d (powder.js) through smoothstep(a, b): the groomed piste's blend band (d about 0.35 on the Peak line, where the shader still
-  // reads groomed) throws almost nothing; real powder (d near 1) the full spray
-  powderCurve: [0.4, 0.9],
+  // the powder weight d is powderAt's (peak/powder.js: the game's groomed / deep rule, soft edged: 0 on a piste, 1 in deep snow). null: no
+  // further curve
+  powderCurve: null,
   // motion per kind: drag k (1/s), gravity g (m/s^2), growth (end size / start size), peak alpha, sprite (0-2 billows, 3 grains)
   kinds: {
     cloud: { k: 0.45, g: 0.6, grow: 2.0, alpha: 0.9, sprite: 0 }, // (low drag: the cloud rides along with the rider for a while, as in Shredders)

@@ -164,7 +164,12 @@ const FRAG_AAA = /* glsl */ `
     vec3 an = abs(n);
     vec2 uv = an.y > max(an.x, an.z) ? w.xz : (an.x > an.z ? vec2(w.z, w.y) : vec2(w.x, w.y));
     vec4 d = vec4(0.5, 0.5, 0.0, 0.5);
-    bool isRock = abs(cls - ${f1(C.rock)}) < 0.5, isSnow = cls > ${f1(C.snow - 0.5)};
+    bool isRock = abs(cls - ${f1(C.rock)}) < 0.5, isSnow = cls > ${f1(C.snow - 0.5)}, isFol = abs(cls - ${f1(C.foliage)}) < 0.5;
+    if (isFol) { // foliage: its authored normals turn too freely for the dominant axis; the face's own normal picks the projection (one per triangle)
+      vec3 fn = abs(cross(dFdx(w), dFdy(w)));
+      uv = fn.y > max(fn.x, fn.z) ? w.xz : (fn.x > fn.z ? vec2(w.z, w.y) : vec2(w.x, w.y));
+    }
+    float ao = 1.0;
     #if PROP_TAPS >= 1
     vec2 uvD = uv * (1.0 / DETAIL_TILE), gx = dFdx(uvD), gy = dFdy(uvD);
     if (isRock) d = textureGrad(uPropRock, uvD * (DETAIL_TILE / ROCK_TILE), gx * (DETAIL_TILE / ROCK_TILE), gy * (DETAIL_TILE / ROCK_TILE));
@@ -178,7 +183,7 @@ const FRAG_AAA = /* glsl */ `
     else if (abs(cls - ${f1(C.wood)}) < 0.5 || abs(cls - ${f1(C.bark)}) < 0.5) { alb = base * (0.55 + 0.9 * d.r) * (1.0 - 0.45 * d.b); gloss = G_WOOD; }
     else if (abs(cls - ${f1(C.roof)}) < 0.5) { alb = base * (0.85 + 0.3 * d.g) * (1.0 - 0.35 * d.b); gloss = G_ROOF; }
     else if (abs(cls - ${f1(C.metal)}) < 0.5) { alb = base * (0.92 + 0.16 * d.g); gloss = G_METAL; }
-    else if (abs(cls - ${f1(C.foliage)}) < 0.5) { alb = base * (0.8 + 0.4 * d.g); gloss = G_FOLIAGE; sss = 0.25; }
+    else if (isFol) { alb = base * (0.72 + 0.56 * d.g); gloss = G_FOLIAGE; sss = 0.3; ao = vJunk.y; } // needles: the bough's own occlusion in junk.y (peak/fir.js)
     else if (isSnow) {
       // the groomed lane: the snow's albedo, the core a shade darker (G), faint corduroy along the travel (R, B: the direction), gone by 40 m
       vec2 t = normalize(vec2(base.r, base.b) * 2.0 - 1.0 + 1e-4);
@@ -191,18 +196,35 @@ const FRAG_AAA = /* glsl */ `
       float mx = max(alb.r, max(alb.g, alb.b)), sat = (mx - min(alb.r, min(alb.g, alb.b))) / max(mx, 1e-4);
       alb *= mix(uCoolGrey, vec3(1.0), smoothstep(0.1, 0.3, sat));
     }
-    // snow caps on what faces up, the edge cut by the detail height
-    float cap = isSnow ? 0.0 : smoothstep(uCapThreshold, uCapThreshold + 0.04, n.y + (d.a - 0.5) * CAP_H) * vJunk.z;
+    // snow caps on what faces up, the edge cut by the detail height: a cap is whole snow or none (junk.z says how readily a class takes it, never a
+    // half-blend: that read as dirty speckle). Foliage: the bough's authored snow load (junk.z) cut through the height instead of the facing
+    float cap = isSnow ? 0.0 : smoothstep(uCapThreshold, uCapThreshold + 0.05, n.y + (d.a - 0.5) * CAP_H) * min(1.0, vJunk.z * 2.5);
+    if (isFol) {
+      float load = vJunk.z;
+      if (load > 1.5) { // the card (peak/fir.js lod 2 stores 2 + the height along it): tiers of snow over dark undersides, one even tone once a tier is under a pixel
+        float t = (load - 2.0) * FIR_TIERS, far = smoothstep(0.35, 0.9, fwidth(t)), saw = fract(t);
+        load = mix(mix(0.30, 0.66, smoothstep(0.34, 0.52, saw)), 0.47, far);
+        ao *= mix(mix(0.62, 1.0, saw), 0.85, far);
+      }
+      cap = smoothstep(FIR_CUT0, FIR_CUT1, load + (d.a - 0.5) * FIR_NOISE); n = normalize(n + vec3(0.0, 0.3 * cap, 0.0));
+    }
     // shadows: the near map, and the terrain's baked one
     float ndl = dot(n, uSunDir);
-    float lit = mix(1.0, jjShadow(w, n, uSunDir), smoothstep(-0.05, 0.12, ndl));
+    float sh = mix(1.0, jjShadow(w, n, uSunDir), smoothstep(-0.05, 0.12, ndl));
+    float lit = sh * mix(0.6, 1.0, ao);
     #ifdef PROP_TSHADOW
     lit *= propTerrainShadow(w);
     #endif
     float snowK = max(cap, isSnow ? 1.0 : 0.0);
     vec3 S = mix(alb, uSnowAlb * mix(vec3(1.0), uShadeTint, 1.0 - lit), cap);
     if (isSnow) S *= mix(vec3(1.0), uShadeTint, 1.0 - lit);
-    vec3 col = jjPeakLight(S, n, V, lit, 1.0, mix(sss, 1.0, snowK), mix(gloss, G_SNOW, cap));
+    if (isFol) S *= mix(vec3(1.0), mix(FIR_DEEP, FIR_SHADE, cap), 1.0 - lit * clamp(ndl * 2.0 + 0.3, 0.0, 1.0)); // out of the sun: a bough's snow takes the ground shade's lavender (not grey), its needles go blue-black
+    vec3 col = jjPeakLight(S, n, V, lit, ao, mix(sss, 1.0, snowK), mix(gloss, G_SNOW, cap));
+    if (isFol) {
+      // against the sun the boughs' edges light up: snow glows white, needles let a little green through
+      float back = clamp(-dot(V, uSunDir) * 1.25 + 0.05, 0.0, 1.0), rim = 1.0 - abs(dot(n, V));
+      col += uSunCol * mix(alb * 2.2, vec3(0.5, 0.48, 0.5), cap) * rim * rim * back * back * FIR_RIM * mix(0.35, 1.0, sh);
+    }
     gl_FragColor = vec4(col, 1.0);
     #ifdef PROP_DEBUG
     // ?propdbg=1 (tools/peakpark/prop-census.mjs --look): R the class x 32, G the sun on it (shadows x facing), B 255; no haze, no grade
@@ -229,11 +251,11 @@ function propTier() {
 }
 /** The JJ_AAA material's uniforms and defines (P: LOOK.aaa.props). */
 function aaaParts(P, capThreshold) {
-  const S = LOOK?.aaa?.snow || {}, R = LOOK?.aaa?.rig || {}, tier = propTier(), md = S.md?.[tier] ? '_md' : '';
+  const S = LOOK?.aaa?.snow || {}, R = LOOK?.aaa?.rig || {}, tier = propTier();
   const defs = peakPropDefines(P, tier), taps = defs.PROP_TAPS;
   // the shared rock texture: the snow material's own entry (same name, same object: no second copy)
-  const rock = taps ? loadPeakTexture((S.rockTex || 'rock') + md, { colour: true, repeat: true, anisotropy: S.anisotropy?.[tier] ?? 1, fallback: [62, 67, 92, 128] }) : null;
-  const detail = taps ? loadPeakTexture('prop_detail', { repeat: true, fallback: [128, 128, 0, 128] }) : null;
+  const rock = taps ? loadPeakTexture(S.rockTex || 'rock', { colour: true, repeat: true, md: true, anisotropy: S.anisotropy?.[tier] ?? 1, tier, fallback: [62, 67, 92, 128] }) : null;
+  const detail = taps ? loadPeakTexture('prop_detail', { repeat: true, tier, fallback: [128, 128, 0, 128] }) : null;
   const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
   const tsh = !!LOOK?.haze && q.get('tshadow') !== '0', G = P.gloss || {};
   const uniforms = {
@@ -247,6 +269,7 @@ function aaaParts(P, capThreshold) {
   const defines = {
     ...defs, DETAIL_TILE: f1(P.detailTile || 2.4), ROCK_TILE: f1(P.rockTile || 6), CAP_H: f1(P.capHeight ?? 0.4),
     CORD: f1(P.trail?.cord ?? 0.03), CORD_SPACING: f1(P.trail?.cordSpacing ?? 0.55),
+    FIR_CUT0: f1(P.firSnow?.cut?.[0] ?? 0.42), FIR_CUT1: f1(P.firSnow?.cut?.[1] ?? 0.58), FIR_NOISE: f1(P.firSnow?.noise ?? 0.4), FIR_RIM: f1(P.firSnow?.rim ?? 0.5), FIR_TIERS: f1(P.firSnow?.cardTiers ?? 5.5), FIR_SHADE: `vec3(${(P.firSnow?.shade ?? [0.9, 0.96, 1.07]).map(f1).join(', ')})`, FIR_DEEP: `vec3(${(P.firSnow?.deep ?? [0.8, 0.95, 1.25]).map(f1).join(', ')})`,
     ...Object.fromEntries(['generic', 'rock', 'wood', 'roof', 'metal', 'painted', 'foliage', 'snow', 'groomed'].map((k) => [`G_${k.toUpperCase()}`, f1(G[k] ?? 0.15)])),
     ...(tsh ? { PROP_TSHADOW: 1, TS_LO: f1(TSHADOW_SIGNED.LO), TS_SPAN: f1(TSHADOW_SIGNED.HI - TSHADOW_SIGNED.LO) } : {}),
     ...(tsh && tshadowEncoding() === 'signed' ? { PROP_TSHADOW_SIGNED: 1 } : {}),

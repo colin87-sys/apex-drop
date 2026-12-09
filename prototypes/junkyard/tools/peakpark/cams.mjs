@@ -71,5 +71,18 @@ export function peakShots(L) {
     return free([e[0], ey, e[1]], [e[0] + Math.sin(h) * dist, ey - dist * Math.tan(pitch * Math.PI / 180), e[1] + Math.cos(h) * dist], 65); };
   add('P16-phone3-view', 'portrait', `cam=${encodeURIComponent('at:-786.69,30,-744.16,-1142.71,115.02,-1095.23,65')}`, { note: 'feedback/user-phone-3.png: the valley and the near shell' });
   add('P17-phone2-view', 'portrait', side(1200, 0, 20, 600, 6), { note: 'feedback/user-phone-2.png: down-valley, the peaks ahead' });
+  // S01-S13 (the review loop, fable-loop/): the scenery up close. Free cameras a little above the snow. The sun is ahead of the fall line, so the rider
+  // mostly sees scenery from its shaded side ("sun" / "shade" shots look up-sun); "lit" shots look back at the sunlit side.
+  const at = (ex, ez, up, lx, lz, lup, fov = 60) => free([ex, groundAt(ex, ez) + up, ez], [lx, groundAt(lx, lz) + lup, lz], fov);
+  add('S01-house-sun', 'portrait', at(-104, -298, 2.2, -117.7, -332.8, 5));
+  add('S02-house-lit', 'portrait', at(-100, -372, 2.4, -117.7, -332.8, 6));
+  add('S03-court', 'portrait', at(52, -38, 2.2, 70.2, -68.6, 4));
+  add('S07-tree-lined', 'portrait', at(-829, -606, 2.0, -827, -650, 5, 65));
+  add('S08-sunward', 'portrait', at(-831, -612, 2.0, -838, -652, 26, 65));
+  { const r = findSpot(P, 'rock', 850, 6); if (r) { const p = P.at(r.d), dx = p[0] - r.x, dz = p[1] - r.z, n = Math.hypot(dx, dz) || 1, ex = r.x + dx / n * 26, ez = r.z + dz / n * 26;
+    add('S09-rock-face', 'portrait', free([ex, groundAt(ex, ez) + 3, ez], [r.x, groundAt(r.x, r.z) + 2, r.z], 60)); } }
+  add('S11-fir-shade', 'portrait', at(-823, -633.5, 2.2, -821.8, -648.5, 6.5, 62));
+  add('S12-fir-lit', 'portrait', at(-826, -664, 3.0, -821.8, -648.5, 7, 62));
+  add('S14-rock-wall', 'portrait', at(-330, -312, 4, -372, -372, 30, 62));
   return { shots: out, spots: { groomed: g, powder: w } };
 }

@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { SHARED, GLSL_HAZE, withShared } from '../shaderLib.js';
 import { LOOK } from '../look.js';
-import { GLSL_PEAK_LIGHT, peakTexture } from './lighting.js';
+import { GLSL_PEAK_LIGHT } from './lighting.js';
+import { loadPeakTexture } from './textures.js';
 import { peakColour } from './sky.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -15,7 +16,9 @@ const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
   const K = cfg.skirt, rig = LOOK.aaa.rig, sea = cfg.cloudSea || { y: -880 };
   const taps = K.taps?.[tier] ?? 1;
-  const rockTex = taps > 0 ? peakTexture(LOOK.aaa.snow?.rockTex || K.rockTex, { colour: true, repeat: true, fallback: [128, 128, 128, 128] }) : null;
+  // the rock texture: the snow material's own entry (peak/textures.js: KTX2, the 512² copy on medium; same name, so one GPU copy for all three users)
+  const SN = LOOK.aaa.snow || {};
+  const rockTex = taps > 0 ? loadPeakTexture(SN.rockTex || K.rockTex, { colour: true, repeat: true, md: true, anisotropy: SN.anisotropy?.[tier] ?? 1, tier, fallback: [62, 67, 92, 128] }) : null;
   // the shade tint: what the rig gives flat snow in shade (albedo x sky ambient + subsurface) against the panorama's shaded-snow mid-tone (graded back)
   const shade = new THREE.Vector3(...rig.snowAlbedo).multiply(v3(rig.skyAmb)).add(v3(rig.sssCol));
   const pano = peakColour(K.panoShade);
@@ -61,8 +64,12 @@ export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
         vec4 r2 = texture2D(uRockTex, vWorld.xz * uRock.w + vec2(0.37, 0.61));
         h = mix(h, r2.a, 0.45); rt = mix(rt, r2.rgb, 0.45);
 #endif
-        float rk = smoothstep(uRock.x, uRock.y, 1.0 - N.y + (h - 0.5) * 0.2);
-        vec3 alb = mix(uSnowAlb, uRockAlb * (0.75 + 0.5 * h) * (0.6 + 0.8 * rt), rk);
+        // a crisp contour that follows the rock's big blocks (tiles of 150 m and more: bold crags from the park, not a web of cracks), widened only
+        // by the height's own change across a pixel
+        float e = (1.0 - N.y + (h - 0.5) * 0.34 - uRock.x) / (uRock.y - uRock.x);
+        float hw = min(fwidth(e) * 0.75, 0.5);
+        float rk = smoothstep(0.38 - hw, 0.62 + hw, e);
+        vec3 alb = mix(uSnowAlb, uRockAlb * (0.8 + 0.4 * h) * (0.7 + 0.6 * rt), rk);
         float lit = 1.0 - vShd * smoothstep(150.0, 450.0, vOut); // the march's cast shadow, soft across a cell (its 256 m grid is too coarse at the seam)
         // the deck: under the last deckFade m above the cloud sea the skirt becomes cloud (lit flat, like the deck itself)
         float deck = smoothstep(uSkirt.x + uSkirt.y, uSkirt.x, vWorld.y) * smoothstep(150.0, 450.0, vOut); // (never at the seam: the play ground reaches -823)
@@ -82,7 +89,7 @@ export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
 export function buildPeakCloudSea({ cfg, tier = 'medium' }) {
   const C = cfg.cloudSea, rig = LOOK.aaa.rig;
   const taps = C.taps?.[tier] ?? 1;
-  const tex = taps > 0 ? peakTexture(C.tex, { repeat: true, anisotropy: 4, fallback: [128, 128, 128, 255] }) : null;
+  const tex = taps > 0 ? loadPeakTexture(C.tex, { repeat: true, anisotropy: 4, tier, fallback: [128, 128, 128, 255] }) : null;
   const mat = new THREE.ShaderMaterial({
     name: 'PeakCloudSea', fog: false,
     defines: { SEA_TAPS: taps },

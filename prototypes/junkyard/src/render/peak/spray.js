@@ -38,14 +38,8 @@ export function createPeakSpray(scene, { tier = 'medium', cfg = null } = {}) {
   geo.setAttribute('a3', new THREE.InterleavedBufferAttribute(buf, 4, 12));
   geo.instanceCount = cap;
 
-  // the atlas: through the shared loader (WP5a: KTX2 behind it). While loadPeakTexture is the WP0 placeholder stub, the PNG is loaded here.
-  let atlas = loadPeakTexture('spray_atlas', { colour: false, repeat: false, fallback: [128, 128, 0, 0] });
-  const uAtlas = { value: atlas };
-  let own = null;
-  if (atlas.image && atlas.image.width === 1 && typeof document !== 'undefined') {
-    own = new THREE.TextureLoader().load('assets/peak/spray_atlas.png', (t) => { uAtlas.value = t; });
-    own.name = 'peak:spray_atlas.png'; own.colorSpace = THREE.NoColorSpace; own.anisotropy = 1;
-  }
+  // the atlas: through the shared loader (peak/textures.js: KTX2 with the PNG beside it; a clear 1 x 1 until it arrives)
+  const uAtlas = { value: loadPeakTexture('spray_atlas', { colour: false, repeat: false, anisotropy: 1, tier, fallback: [128, 128, 0, 0] }) };
   const lin = (c) => new THREE.Color(c); // three converts the sRGB style to the linear working space
   const mat = new THREE.ShaderMaterial({
     name: 'PeakSpray', transparent: true, depthWrite: false, depthTest: true, fog: true,
@@ -257,7 +251,7 @@ export function createPeakSpray(scene, { tier = 'medium', cfg = null } = {}) {
       }
       return sum;
     },
-    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); if (own) own.dispose(); },
+    dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
   ring.beginFrame();
   return api;

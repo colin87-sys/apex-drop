@@ -179,10 +179,14 @@ test('bonePointWorld matches the view\'s transform chain with the pitch (holder 
   assert.ok(Math.abs(lone.y) < 1e-9 && Math.abs(lone.z - PITCH_PIVOT) < 1e-9);
 });
 
-test('the powder weight: the Peak line\'s mixed piste band (powderAt 0.34) counts as groomed, full powder as 1, smooth between', async () => {
+test('the powder weight: powderAt follows the game\'s rule (groomed where R >= 0.49, a built shape groomed) with a soft edge on the powder side; no second curve', async () => {
   const { deepWeight } = await import('../src/render/peak/deepSnow.js');
-  assert.equal(deepWeight(DEEP, 0.3376), 0);
-  assert.equal(deepWeight(DEEP, 1), 1);
-  assert.equal(deepWeight(DEEP, 0), 0);
-  let prev = 0; for (let x = 0; x <= 1; x += 0.01) { const w = deepWeight(DEEP, x); assert.ok(w >= prev - 1e-12); prev = w; }
+  const { surfaceRamps } = await import('../src/render/peak/powder.js');
+  const { SURFACE_MAP } = await import('../src/park/layout.js');
+  const R = surfaceRamps();
+  assert.equal(R.groomed, SURFACE_MAP?.GROOMED ?? 0.49); assert.equal(R.rock, SURFACE_MAP?.ROCK ?? 0.3);
+  assert.ok(R.g1 >= R.groomed && R.g1 <= 0.51, `the ramp ends between the rule (0.49) and the map's groomed texels (0.51): ${R.g1}`);
+  assert.ok(R.g0 < R.groomed && R.g0 > 0.3, `the soft edge starts on the powder side: ${R.g0}`);
+  assert.equal(DEEP.dRange, null); // the filter takes powderAt's weight as it is
+  assert.equal(deepWeight(DEEP, 1), 1); assert.equal(deepWeight(DEEP, 0), 0); assert.equal(deepWeight(DEEP, 0.37), 0.37);
 });

@@ -52,7 +52,7 @@ export const MOUNTAINS = {
   skirt: {
     rockSlope: [0.30, 0.42], // rock where 1 - N.y + (h - 0.5) * 0.2 passes this (h: the shared rock texture's height)
     rockTex: 'gen_rock_cliff', // (LOOK.aaa.snow.rockTex wins when WP2 sets it)
-    rockTile: [37, 151], // m per repeat of the one or two planar rock taps
+    rockTile: [163, 610], // m per repeat of the one or two planar rock taps (the skirt is seen from 300 m and more: the texture's blocks as crags)
     taps: { low: 0, medium: 1, high: 2 },
     panoShade: '#9BACE4', // (155,172,228): the panorama's shaded-snow mid-tone; the skirt's shade turns to it toward the rim
     shadeMix: [600, 2400], // m outside the play rect: terrain shade at the first, the panorama's at the second

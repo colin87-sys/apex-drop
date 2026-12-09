@@ -19,39 +19,16 @@ import { GLSL_SHADOW, GLSL_HAZE, withShared } from '../shaderLib.js';
 import { GLSL_PEAK_LIGHT } from './lighting.js';
 import { loadPeakTexture } from './textures.js';
 import { tshadowEncoding, TSHADOW_SIGNED } from './tshadow.js';
+import { surfaceRamps } from './powder.js';
 import { LOOK } from '../look.js';
 import { LIGHT, PAINT } from '../../config.js';
 
 const query = (() => { try { return typeof location !== 'undefined' ? new URLSearchParams(location.search) : null; } catch { return null; } })();
 const qget = (k) => (query ? query.get(k) : null);
 
-// WP0's v0 rig (tables/sky.js RIG before WP1): while it is still in place, the snow uses SNOW.rigOverride (R2.2.1) as its own uniforms
-const V0_SUN = [1.85, 1.68, 1.50];
-const isV0Rig = (rig) => !rig || !rig.sunCol || rig.sunCol.every((v, i) => Math.abs(v - V0_SUN[i]) < 1e-6);
-
 const f = (v) => Number(v).toFixed(4);
 const v3 = (a) => `vec3(${a.map(f).join(', ')})`;
 const linHex = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // THREE.Color from hex is linear (colour management on)
-
-// textures: through WP5a's loader (KTX2 later); until it fetches, our own PNG load swapped into the uniform (SNOW.selfLoad)
-const selfCache = new Map();
-function peakTex(uniform, name, { colour = false, nearest = false, anisotropy = 1, fallback } = {}, selfLoad) {
-  const ph = loadPeakTexture(name, { colour, repeat: true, anisotropy, fallback });
-  uniform.value = ph;
-  if (!selfLoad || typeof document === 'undefined') return;
-  let t = selfCache.get(name);
-  if (!t) {
-    t = new THREE.TextureLoader().load(`assets/peak/${name}.png`, () => { for (const u of t.userData.wait) u.value = t; t.userData.wait.length = 0; });
-    t.userData.wait = [];
-    t.name = `peak:${name}`;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    if (colour) t.colorSpace = THREE.SRGBColorSpace;
-    if (nearest) t.magFilter = THREE.NearestFilter;
-    t.anisotropy = anisotropy;
-    selfCache.set(name, t);
-  }
-  if (t.image && t.image.complete !== false && t.image.width) uniform.value = t; else t.userData.wait.push(uniform);
-}
 
 /** opts: { tier: 'low'|'medium'|'high', sparkle: bool, cheapShadow: bool, doubleFace?: bool } -> THREE.ShaderMaterial named 'Snow'. */
 export function createPeakSnowMaterial(opts = {}) {
@@ -62,20 +39,18 @@ export function createPeakSnowMaterial(opts = {}) {
   const probe = createSnowMaterial(opts);
   const surf = probe.uniforms.uSurfMap ? { uSurfMap: probe.uniforms.uSurfMap, uSurfRect: probe.uniforms.uSurfRect } : null;
   probe.dispose();
-  const T = S.tile, md = S.md?.[tier] ? '_md' : '', aniso = S.anisotropy?.[tier] ?? 1;
+  const T = S.tile, aniso = S.anisotropy?.[tier] ?? 1;
   const detailTaps = S.detailTaps?.[tier] ?? 2, glit = sparkle ? (S.glitterLayers?.[tier] ?? 1) : 0, rockMode = S.rock?.[tier] || 'biplanar', trench = S.trench?.[tier] || 'tint';
+  // textures: peak/textures.js (KTX2 with the PNG beside it; 1 x 1 placeholders until they arrive, so the program never changes). `md`: the 512²
+  // copy on the tiers of PERF.mdTiers. The rock texture is one entry shared with the props and the skirt (same name: one GPU copy).
   const own = {
-    uDetail: { value: null }, uMacro: { value: null }, uGlitter: { value: null }, uRockTex: { value: null },
+    uDetail: { value: loadPeakTexture('snow_detail', { repeat: true, anisotropy: aniso, tier, fallback: [128, 128, 128, 128] }) },
+    uMacro: { value: loadPeakTexture('snow_macro', { repeat: true, md: true, anisotropy: aniso, tier, fallback: [0, 128, 128, 128] }) },
+    uGlitter: { value: loadPeakTexture('snow_glitter', { repeat: true, ktx2: false, nearest: true, anisotropy: 1, tier, fallback: [128, 128, 128, 0] }) },
+    uRockTex: { value: loadPeakTexture(S.rockTex || 'rock', { colour: true, repeat: true, md: true, anisotropy: aniso, tier, fallback: [62, 67, 92, 128] }) },
     ...(surf || {}),
   };
-  const rig = LOOK?.aaa?.rig;
-  if (S.rigOverride && isV0Rig(rig)) for (const k of ['sunCol', 'skyAmb', 'gndAmb', 'sssCol']) own[`u${k[0].toUpperCase()}${k.slice(1)}`] = { value: new THREE.Vector3(...S.rigOverride[k]) };
-  peakTex(own.uDetail, 'snow_detail', { anisotropy: aniso, fallback: [128, 128, 128, 128] }, S.selfLoad);
-  peakTex(own.uMacro, 'snow_macro' + md, { anisotropy: aniso, fallback: [0, 128, 128, 255] }, S.selfLoad);
-  peakTex(own.uGlitter, 'snow_glitter', { nearest: true, fallback: [128, 128, 128, 0] }, S.selfLoad);
-  const rockName = (S.rockTex || 'rock') + md;
-  peakTex(own.uRockTex, rockName, { colour: true, anisotropy: aniso, fallback: [62, 67, 92, 128] }, S.selfLoad);
-  const signed = tshadowEncoding() === 'signed';
+  const signed = tshadowEncoding() === 'signed', RAMP = surfaceRamps();
   const tshadowOn = !!LOOK?.haze && qget('tshadow') !== '0';
   const surfOn = !!surf && !doubleFace;
   const pack = linHex(S.packTint || '#B7D7EC'), packL = pack[0] * 0.2126 + pack[1] * 0.7152 + pack[2] * 0.0722;
@@ -87,6 +62,7 @@ export function createPeakSnowMaterial(opts = {}) {
     PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
     T_GRAIN: f(T.grain), T_RIPPLE: f(T.ripple), T_MACRO: f(T.macro), T_GLIT: f(256 * T.glitterCell), T_ROCK: f(T.rock), T_ROCKFAR: f(T.rockFar),
     TS_LO: f(TSHADOW_SIGNED.LO), TS_SPAN: f(TSHADOW_SIGNED.HI - TSHADOW_SIGNED.LO),
+    GRM_LO: f(RAMP.g0), GRM_HI: f(RAMP.g1), ROCK_G: f(RAMP.rock), ROCK_TUCK: v3(S.rockTuck ?? [0.74, 0.77, 0.9]),
     ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn ? { JJ_TSHADOW: 1 } : {}), ...(tshadowOn && signed ? { JJ_TSHADOW_SIGNED: 1 } : {}),
     ...(doubleFace ? { DOUBLE_FACE: 1 } : {}),
   };
@@ -201,14 +177,17 @@ export function createPeakSnowMaterial(opts = {}) {
         #else
         vec4 fin = vec4(rip.rg, 0.5, 0.5);
         #endif
-        // rock: biplanar (top + the dominant side axis), height in A
+        // rock: biplanar (top + the dominant side axis), height in A. The side tap's gradients come from both candidate projections (no mip seam
+        // where the dominant axis flips)
         vec3 an = abs(n);
         float sideX = step(an.z, an.x);
         vec2 uvTop = pxz / T_ROCK;
         vec4 rT = texture2D(uRockTex, uvTop);
         #ifdef ROCK_BI
-        vec2 uvSide = mix(vec2(vWorld.x, vWorld.y), vec2(vWorld.z, vWorld.y), sideX) / T_ROCK;
-        vec4 rS = texture2D(uRockTex, uvSide + 0.5);
+        vec2 uvA = vec2(vWorld.x, vWorld.y) / T_ROCK, uvB = vec2(vWorld.z, vWorld.y) / T_ROCK;
+        vec2 uvSide = mix(uvA, uvB, sideX) + 0.5;
+        vec2 sdx = mix(dFdx(uvA), dFdx(uvB), sideX), sdy = mix(dFdy(uvA), dFdy(uvB), sideX);
+        vec4 rS = textureGrad(uRockTex, uvSide, sdx, sdy);
         float wMin = min(an.x, an.z);
         float wT = clamp((an.y - wMin) / max(1.0 - wMin, 1e-3), 0.0, 1.0), wS = clamp((max(an.x, an.z) - wMin) / max(1.0 - wMin, 1e-3), 0.0, 1.0);
         wT = wT * wT * wT * wT; wS = wS * wS * wS * wS;
@@ -219,11 +198,11 @@ export function createPeakSnowMaterial(opts = {}) {
         #ifdef ROCK_FAR
         vec4 rF = texture2D(uRockTex, uvTop * (T_ROCK / T_ROCKFAR) + 0.21);
         #ifdef ROCK_BI
-        vec4 rFs = texture2D(uRockTex, uvSide * (T_ROCK / T_ROCKFAR) + 0.71);
+        vec4 rFs = textureGrad(uRockTex, (uvSide - 0.5) * (T_ROCK / T_ROCKFAR) + 0.71, sdx * (T_ROCK / T_ROCKFAR), sdy * (T_ROCK / T_ROCKFAR));
         rF = (rF * wT + rFs * wS) / max(wT + wS, 1e-3);
         #endif
-        float farK = smoothstep(40.0, 90.0, dC);
-        rk4 = vec4(mix(rk4.rgb, rk4.rgb * 0.5 + rF.rgb * 0.5, farK), mix(rk4.a, rF.a, farK * 0.6));
+        float farK = smoothstep(60.0, 160.0, dC);
+        rk4 = vec4(mix(rk4.rgb, rk4.rgb * 0.5 + rF.rgb * 0.5, farK), mix(rk4.a, rF.a, farK * 0.7));
         #endif
         #if GLITTER >= 1
         vec2 gu = pxz / T_GLIT + V.xz * vec2(1.0, -1.0) * ${f(GL.slide)} * T_GLIT;
@@ -242,41 +221,41 @@ export function createPeakSnowMaterial(opts = {}) {
 
         // ---- surface weights ----
         float built = clamp((vGroom - 0.7) / 0.3, 0.0, 1.0); // kickers, mounds, rail beds
-        // groomed by the surface map: its groomed texels hold 0.51-0.55 (a few 1.0), deep snow 0, so snow.js's 0.40-0.58 ramp never reached 1 on a piste;
-        // 0.30-0.46 does (the edge sits three quarters of the way to a groomed texel, near the game's 0.49), broken by the macro crust channel instead of noise
-        float grm = max(smoothstep(0.30, 0.46, sm.r + (mac.g - 0.5) * 0.10), built);
-        // rock normal: the smooth normal bent by the height's screen gradient (Mikkelsen surface gradient: a bump, not a facet normal), faded with distance
+        // groomed by the game's own rule (src/park surfaceMap: groomed where R >= 0.49, rock where G > 0.3, else deep; a built shape is groomed), with
+        // a soft edge on the powder side: the map's groomed texels hold 0.51, so the ramp ends at the rule's 0.49 and starts 0.6 m outside it, its line
+        // broken a little by the macro crust channel. peak/powder.js powderAt is the same ramp (the sink, the trench and the spray use it)
+        float grm = max(smoothstep(GRM_LO, GRM_HI, sm.r + (mac.g - 0.5) * 0.06), built);
+        // ---- rock: a weight on the smooth normal and the rock texture's structure height (no facet normals, no noise) ----
         vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
         float pf = max(length(dpx), length(dpy));                 // metres per pixel
-        float h = rk4.a;
-        // the height drives the rock edges and the crack snow only while its blocks are bigger than a few pixels; beyond, the 48 m macro's soft
-        // blobs stand in (no sub-pixel speckle, no 8 m repeat), and every threshold is widened by the height's own pixel change
-        float hk = 1.0 - smoothstep(0.02, 0.08, pf);
-        float hW = mix(0.5 + (mac.b - 0.5) * 2.0 + (mac.g - 0.5) * 0.2, h, hk);
-        float hw = min(fwidth(hW) * 1.5, 0.3);
+        float h = rk4.a;                                          // blocks high, cracks low; its mips take it to 0.5 with distance
+        float hw = 0.03 + min(pf * 0.5, 0.05);                    // a narrow fixed band: the height is mip-filtered to the pixel already, so its threshold is about a pixel wide (its own fwidth read as 2 x 2 static)
         float steep = 1.0 - n.y;
-        float hN = mix(0.5, h, hk); // (the slope edge takes only the near height: the far blobs would print leopard spots on every slope near the threshold)
-        float slopeT = smoothstep(uRockSlope.x - 0.06 - hw * 0.18, uRockSlope.y + 0.04 + hw * 0.18, steep + (hN - 0.5) * 0.18);
-        float maskT = smoothstep(0.24 - hw * 0.22, 0.42 + hw * 0.22, sm.g + (hN - 0.5) * 0.22);
-        float rk = max(slopeT, maskT) * (1.0 - built);
-        rk = smoothstep(0.3 - hw, 0.7 + hw, rk); // crisp snow / rock contours (a half-rock blend reads as dirty snow)
-        if (uRockClear.y > 0.0) { // a built course (look.js rock.clear): no texture read inside
+        // one edge value for both causes: the slope (look.js rock.slope) and the painted mask (the game's 0.3), each pushed by the height, so the
+        // snow / rock contour follows the rock's blocks instead of the mask's 2 m bilinear blobs
+        float slopeE = (steep + (h - 0.5) * 0.24 - (uRockSlope.x - 0.06)) / (uRockSlope.y - uRockSlope.x + 0.10);
+        float maskE = (sm.g + (h - 0.5) * 0.26 - (ROCK_G - 0.11)) / 0.22;
+        float e = clamp(max(slopeE, maskE), 0.0, 1.0) * (1.0 - built);
+        if (uRockClear.y > 0.0) { // a built course (look.js rock.clear): no rock inside
           float outC = max(abs(vWorld.x - uRockClear.x) - uRockClear.y, max(uRockClear.z - vWorld.z, vWorld.z - uRockClear.w));
-          rk *= smoothstep(0.0, 15.0, outC);
+          e *= smoothstep(0.0, 15.0, outC);
         }
         #ifdef DOUBLE_FACE
-        rk = 0.0;
+        e = 0.0;
         #endif
-        float dhx = dFdx(h), dhy = dFdy(h);
-        vec3 r1 = cross(dpy, n), r2 = cross(n, dpx);
-        float det = dot(dpx, r1);
-        vec3 surfGrad = sign(det) * (dhx * r1 + dhy * r2);
-        float bumpK = 0.9 * (1.0 - smoothstep(0.012, 0.05, pf)); // gone before the bump's 2x2 pixel quads show
-        vec3 nRock = normalize(abs(det) * n - surfGrad * bumpK * 4.0);
-        nRock = normalize(mix(n, nRock, step(1e-9, abs(det))));
-        // snow lodged in the rock's low, up-facing cracks (R2.3.1)
+        float rk = smoothstep(0.5 - hw, 0.5 + hw, e); // a crisp contour (a half-rock blend reads as dirty snow)
+        vec3 nRock = n; // the smooth normal: the rock's relief is in its albedo and height (a screen-derivative bump read as 2 x 2 pixel static)
+        // snow lodged in the rock's low, up-facing cracks and ledges (R2.3.1): whole snow, not a tint
         float rockPre = rk;
-        rk *= 1.0 - 0.85 * smoothstep(0.49 + hw, 0.33 - hw, hW) * smoothstep(0.25, 0.65, nRock.y);
+        // fine cracks (how much they hold varies over tens of metres, the macro's crust channel; never past the height's far mean of 0.5, so with
+        // distance they close instead of washing the face grey) and ledges (the macro's slow channel, the edge broken by the rock's blocks) that
+        // hold at any distance: a dark face with bold snow shapes. A near-vertical wall holds neither
+        float cT = mix(0.20, 0.42, mac.g);
+        float lv = mac.b + (h - 0.5) * 0.22;
+        float crack = max(smoothstep(cT + hw, cT - hw, h), smoothstep(0.64 - hw * 0.5, 0.64 + hw * 0.5, lv)) * smoothstep(0.10, 0.42, n.y);
+        rk *= 1.0 - crack;
+        // the rock under a snow edge and beside a filled crack sits in the snow's own shade (the lip); cavities darker
+        float lip = mix(0.58, 1.0, smoothstep(0.56, 0.92, e)) * mix(0.72, 1.0, smoothstep(0.28, 0.62, h));
 
         // ---- snow normal: corduroy on built snow (analytic), fine grain, wind ripple ----
         float cord = 0.0;
@@ -331,11 +310,8 @@ export function createPeakSnowMaterial(opts = {}) {
         alb *= mix(vec3(1.0), uTrackTint * uTrackTint / (uSnowSun * uSnowSun), gm.r);
         gloss += ${f(G.groove)} * gm.r;
         alb *= 1.0 - 0.10 * trK;
-        // rock albedo
-        vec3 rockAlb = rk4.rgb * ROCK_GAIN;
-        #ifndef ROCK_FAR
-        rockAlb *= mix(1.0, 0.8 + 0.4 * mac.g, smoothstep(40.0, 90.0, dC)); // far: break the 8 m repeat with the 48 m macro
-        #endif
+        // rock albedo: the texture, the lip's shade, a breath of the 48 m macro so a long face does not repeat tile for tile
+        vec3 rockAlb = rk4.rgb * ROCK_GAIN * lip * (0.88 + 0.24 * mac.b);
 
         // ---- shadows ----
         float ndlFlat = dot(n, uSunDir);
@@ -346,26 +322,35 @@ export function createPeakSnowMaterial(opts = {}) {
         #endif
         float ao = clamp(vAo, 0.0, 1.0);
         float lit = sun * mix(0.25, 1.0, ao) * (1.0 - 0.35 * trK);
+        // snow against rock sits in the rock's shade: lodged in a crack, and a soft band beside an outcrop (the lavender rim under every rock in
+        // the reference; a sunlit white speck inside dark rock reads as static, and a half-rock pixel as grey)
+        alb *= mix(vec3(1.0), ROCK_TUCK, max(rockPre * crack, smoothstep(0.16, 0.46, e)));
         // packed snow in shade: Shredders' packed tint
         alb = mix(alb, alb * PACK_T, (1.0 - lit) * 0.35 * grm);
         alb *= mix(vec3(1.0), SHADE_T, 1.0 - lit);
 
         // ---- one light call for snow and rock ----
+        nRock = normalize(nRock + vec3(gN.x, 0.0, -gN.y) * 0.5 * (1.0 - smoothstep(4.0, 14.0, dC))); // (the grain's normal: the rock's fine tooth up close)
         vec3 N = normalize(mix(ns, nRock, rk));
         vec3 col = jjPeakLight(mix(alb, rockAlb, rk), N, V, lit, mix(0.55, 1.0, ao), sss * (1.0 - rk), mix(gloss, ${f(G.rock)}, rk));
         col += uSunCol * rim * 0.06 * lit;
 
-        // ---- glitter: a 3 cm facet per texel, sliding with the view so it twinkles; small, powder more than groomed ----
+        // ---- glitter: one facet per 3 cm cell (a point-sampled texel), drawn as a round glint about a pixel and a half across wherever the cell
+        // is bigger than that (a whole lit cell read as confetti squares up close); sliding with the view so it twinkles; powder more than groomed ----
         #if GLITTER >= 1
         {
           float toward = max(0.0, dot(normalize(-V.xz + 1e-4), normalize(uSunDir.xz + 1e-4)));
           float pres = mix(${f(GL.presence.powder)}, ${f(GL.presence.groomed)}, grm);
           float thresh = mix(0.9985, 0.986, toward);
+          float cellPx = ${f(T.glitterCell)} / max(pf, 1e-4);                         // the cell's size in pixels
+          float rad = clamp(0.8 / cellPx, 0.07, 0.75);                               // the glint's radius in cells
+          vec2 cf = fract(gu * 256.0) - 0.5 - (gl1.rg - 0.5) * 0.45;
           vec3 fa = normalize(ns + vec3(gl1.r - 0.5, 0.0, gl1.g - 0.5) * 0.9);
-          float g = smoothstep(thresh, 1.0, dot(reflect(-V, fa), uSunDir)) * step(pres, gl1.a) * (0.5 + gl1.b);
+          float g = smoothstep(thresh, 1.0, dot(reflect(-V, fa), uSunDir)) * step(pres, gl1.a) * (0.5 + gl1.b) * (1.0 - smoothstep(rad * 0.5, rad, length(cf)));
           #if GLITTER >= 2
+          vec2 cf2 = fract((gu * 1.73 + vec2(0.31, 0.77)) * 256.0) - 0.5 - (gl2.rg - 0.5) * 0.45;
           vec3 fb = normalize(ns + vec3(gl2.r - 0.5, 0.0, gl2.g - 0.5) * 0.9);
-          g += smoothstep(thresh, 1.0, dot(reflect(-V, fb), uSunDir)) * step(pres + 0.1, gl2.a) * (0.5 + gl2.b) * 0.7 * (1.0 - step(0.5, uLod));
+          g += smoothstep(thresh, 1.0, dot(reflect(-V, fb), uSunDir)) * step(pres + 0.1, gl2.a) * (0.5 + gl2.b) * 0.7 * (1.0 - step(0.5, uLod)) * (1.0 - smoothstep(rad * 0.29, rad * 0.58, length(cf2)));
           #endif
           float fade = (1.0 - smoothstep(${f(GL.fade * 0.35)}, ${f(GL.fade)}, dC)) * lit * uSparkle * (1.0 - rockPre) * (1.0 - gm.g);
           col += uSunCol * g * fade * ${f(GL.gain)} * (0.6 + 0.8 * toward);

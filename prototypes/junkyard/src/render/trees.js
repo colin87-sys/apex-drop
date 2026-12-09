@@ -24,6 +24,7 @@ import { OBJECT_TREES } from './props/objects.js';
 import { LOOK } from './look.js';
 import { plantYardEdgeTrees } from './yardScenery.js';
 import { classValue } from './peak/propsShading.js';
+import { firV3Geometry } from './peak/fir.js';
 
 // PEAK PARK AAA (LOOK.aaa.props, PLAN_REV2 R2.4.4): fir v2, the fir cap, the rocks' class; WP7's generated fir (render/peak/firModel.js) when the file
 // exists and PROPS.firModel asks for it (the glob is empty without the file, and in Node)
@@ -236,12 +237,20 @@ export function buildTrees() {
   const birches = [...EDGE.filter((t) => t.kind === 'birch'), ...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch'), ...LINESIDE_TREES.filter((t) => t.kind === 'birch')];
   const firs = [...EDGE.filter((t) => t.kind === 'fir'), ...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir'), ...LINESIDE_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
-  const make = (geo, list, mat, name) => {
+  // `vary` (PEAK PARK AAA firs): each tree its own height (0.86-1.22 of its scale) and a lean of up to 4 degrees, from a hash of its place, so
+  // one geometry does not read as a row of copies (drawn only: the sim's trees keep their place and radius)
+  const make = (geo, list, mat, name, vary = false) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
-    const q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), ax = new THREE.Vector3();
     list.forEach((t, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot);
       s.setScalar(t.scale);
+      if (vary) {
+        const h1 = Math.abs(Math.sin(t.px * 12.9898 + t.pz * 78.233) * 43758.5453) % 1, h2 = Math.abs(Math.sin(t.px * 39.3468 + t.pz * 11.135) * 24634.6345) % 1;
+        s.y *= 0.86 + 0.36 * h1; s.x *= 0.94 + 0.14 * h2; s.z = s.x;
+        ax.set(Math.cos(h2 * 6.2832), 0, Math.sin(h2 * 6.2832));
+        q.premultiply(q2.setFromAxisAngle(ax, (h1 - 0.5) * 0.14));
+      }
       p.set(t.px, snowAt(t.px, t.pz) - 0.2, -t.pz);
       m.setMatrixAt(i, new THREE.Matrix4().compose(p, q, s));
     });
@@ -273,10 +282,12 @@ export function buildTrees() {
   // birch puffs are all frost: every face takes the snow palette (the trunk has no cap and stays dark)
   const birchMesh = make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
   withLod(birchMesh, birchGeometry(true), birches, cardGeometry(3.6, 8.4, -0.3, '#E9E8F3', false));
-  const AP = AAA_PROPS(), v2 = AP?.fir === 'v2', fg = AP?.firGreen, fd = AP?.firDeep;
-  const firMesh = make(v2 ? firV2Geometry({ green: fg, deep: fd }) : firGeometry(), firs, createJunkMaterial({ capThreshold: AP?.firCap ?? LOOK?.trees?.firCap ?? 0.42, name: 'Fir' }), 'firs');
+  const AP = AAA_PROPS(), v2 = AP?.fir === 'v2', v3 = AP?.fir === 'v3', fg = AP?.firGreen, fd = AP?.firDeep, ft = AP?.firTip;
+  const firGeo = (lod) => firV3Geometry({ lod, green: fg, deep: fd, tip: ft });
+  const firMesh = make(v3 ? firGeo(0) : v2 ? firV2Geometry({ green: fg, deep: fd }) : firGeometry(), firs, createJunkMaterial({ capThreshold: AP?.firCap ?? LOOK?.trees?.firCap ?? 0.42, name: 'Fir' }), 'firs', v3);
   firMesh.layers.enable(CAST_LAYER);
-  withLod(firMesh, v2 ? firV2Geometry({ tiers: 4, sides: 8, under: false, trunk: false, skirt: false, green: fg, deep: fd }) : firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
+  withLod(firMesh, v3 ? firGeo(1) : v2 ? firV2Geometry({ tiers: 4, sides: 8, under: false, trunk: false, skirt: false, green: fg, deep: fd }) : firLowGeometry(), firs, v3 ? firGeo(2) : cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
+  if (v3 && AP.firLod) { firMesh.userData.lod.near = AP.firLod[0]; firMesh.userData.lod.far = AP.firLod[1]; } // (the full fir a little further out than the shared 45 m)
   // (?fir=gen / ?fir=v2: the P07 / P09 side by side, R2.5's gate)
   const firQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fir') : null;
   if ((firQ ? firQ === 'gen' : AP?.firModel === 'gen_fir') && AP && FIR_MODEL['./peak/firModel.js']) useGenFir(firMesh, AP);
@@ -366,10 +377,11 @@ export function updateTreeLod(meshes, camera) {
   last.pos.copy(c); last.dir.copy(_dir); last.p0 = pe[0]; last.p5 = pe[5];
   _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   _frustum.setFromProjectionMatrix(_pv);
-  const near2 = TREE_LOD_NEAR * TREE_LOD_NEAR, far2 = TREE_LOD_FAR * TREE_LOD_FAR;
+  const near20 = TREE_LOD_NEAR * TREE_LOD_NEAR, far20 = TREE_LOD_FAR * TREE_LOD_FAR;
   for (const hi of meshes) {
     const L = hi.userData.lod;
     if (!L) continue;
+    const near2 = L.near ? L.near * L.near : near20, far2 = L.far ? L.far * L.far : far20;
     let n = 0, f = 0, k = 0;
     for (const b of L.blocks) {
       if (!_frustum.intersectsSphere(b.sphere) && b.sphere.distanceToPoint(c) > BLOCK_KEEP) continue;

@@ -10,7 +10,9 @@
 // best GPU format KTX2Loader.detectSupport finds (ASTC / ETC2 / BC7 / BC1-3, else RGBA8); then the PNG/WebP on any failure: ?ktx2=0,
 // PERF.ktx2 false, { ktx2: false } on the texture, the transcoder missing or blocked (a framed host's CSP can refuse its blob worker), the
 // transcoder silent for PERF.ktx2Timeout ms once its bytes (or a file's) are here, a 404, PERF.netTimeout ms of network. A texture whose image
-// also fails keeps its placeholder colour.
+// also fails keeps its placeholder colour. Each file is judged on its own: a .ktx2 that is missing (a 404, or the host's index.html with a 200:
+// its first 12 bytes are not the KTX 2.0 identifier) sends only that texture to its image; KTX2 goes off for the session only when the
+// transcoder itself cannot start or fails on a real file.
 // The loaded image is moved into the placeholder object itself (same Texture, new source), then uploaded at once (renderer.initTexture): a
 // sampler2D's program does not depend on the texture's format, so nothing compiles when a texture arrives late; only its upload lands.
 // Orientation: both paths sample like three's default PNG (flipY = true: image top at v = 1); the encoder flips the .ktx2 rows to match.
@@ -47,7 +49,7 @@ const timeout = (p, ms, what) => new Promise((res, rej) => { const t = setTimeou
 /** A texture for `name`, returned at once as a 1 x 1 placeholder whose image is swapped in when it loads (same object).
  *  opts: { colour: bool (sRGB albedo; false = linear data), repeat: bool, anisotropy: number (default PERF.anisotropy[tier]), fallback: [r, g, b, a]
  *  (0..255, the placeholder; e.g. [128, 128, 255, 255] for a normal map), md: bool (a <name>_md 512^2 variant exists; R2.7 rule),
- *  ktx2: false (never compressed: PNG only, e.g. snow_glitter), tier: 'low' | 'medium' | 'high' (default: the page's tier), ext: 'png' | 'webp' }. */
+ *  ktx2: false (never compressed: PNG only, e.g. snow_glitter), nearest: true (point sampled, no mips), tier: 'low' | 'medium' | 'high' (default: the page's tier), ext: 'png' | 'webp' }. */
 export function loadPeakTexture(name, opts = {}) {
   const had = entries.get(name);
   if (had) return had.tex;
@@ -55,6 +57,7 @@ export function loadPeakTexture(name, opts = {}) {
   t.name = `peak:${name}`;
   if (opts.colour) t.colorSpace = THREE.SRGBColorSpace;
   if (opts.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if (opts.nearest) t.magFilter = t.minFilter = THREE.NearestFilter;
   t.needsUpdate = true;
   const e = { name, tex: t, opts, state: 'placeholder', path: null, ms: 0, error: null };
   entries.set(name, e);
@@ -106,24 +109,36 @@ async function load(e) {
   const T = tier(e.opts), md = e.opts.md ? '_md' : '';
   if (ktx2Wanted() && e.opts.ktx2 !== false) {
     const file = `${e.name}${PERF.mdTiers.includes(T) ? md : ''}.ktx2`;
-    let buf = null;
+    let valid = false;
     try {
+      // the file first, checked on its own: a missing .ktx2 is answered with a 404, or (Vite, any single-page host) with index.html and a 200. Only
+      // bytes that start with the KTX 2.0 identifier go to the transcoder; anything else sends this one texture to its image and nothing else
+      const buf = await fetchBuf(urlOf(file));
+      if (!isKtx2(buf)) throw new Error(`${file}: not a KTX2 file (missing, or the host's fallback page)`);
+      valid = true;
       // the network gets its own (long) allowance; the 3 s are for the transcoder to answer once the bytes are here
-      const [loader, b] = await Promise.all([getLoader(), fetchBuf(urlOf(file))]);
-      buf = b;
+      const loader = await getLoader();
       const tex = await timeout(new Promise((res, rej) => loader.parse(buf, res, rej)), PERF.ktx2Timeout, `transcode ${file}`);
       if (e.state !== 'loading') return;
       adopt(e, tex); e.state = 'ktx2'; e.path = file;
       return;
     } catch (err) {
       e.error = `ktx2: ${err?.message || err}`;
-      // the file arrived but the transcoder failed or kept silent: it is broken for the session (every other texture skips it)
-      if (buf) { ktx2Broken = true; transcoder = 'failed'; }
+      // a real KTX2 file that the transcoder refused or kept silent on: the transcoder is broken for the session (every other texture skips it)
+      if (valid) { ktx2Broken = true; transcoder = 'failed'; }
     }
   }
   const file = `${e.name}${PERF.mdOnImage.includes(T) || PERF.mdTiers.includes(T) ? md : ''}.${e.opts.ext || PERF.fallbackExt}`;
   const tex = await timeout(new THREE.TextureLoader().loadAsync(urlOf(file)), PERF.netTimeout, file);
   adopt(e, tex); e.state = 'image'; e.path = file;
+}
+
+// the 12-byte KTX 2.0 file identifier
+const KTX2_ID = [0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A];
+export function isKtx2(buf) {
+  if (!buf || buf.byteLength < 80) return false;
+  const b = new Uint8Array(buf, 0, 12);
+  return KTX2_ID.every((v, i) => b[i] === v);
 }
 
 async function fetchBuf(url) {
@@ -180,9 +195,10 @@ function adopt(e, src) {
   t.format = src.format; t.type = src.type; t.internalFormat = src.internalFormat ?? null;
   t.flipY = src.flipY; t.unpackAlignment = src.unpackAlignment ?? 4; t.premultiplyAlpha = !!src.premultiplyAlpha;
   const hasMips = t.isCompressedTexture ? t.mipmaps.length > 1 : true;
-  t.generateMipmaps = !t.isCompressedTexture;
-  t.minFilter = hasMips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-  t.magFilter = THREE.LinearFilter;
+  // { nearest: true } (the glitter's cells: each texel one facet): point sampled, no mips
+  t.generateMipmaps = !t.isCompressedTexture && !o.nearest;
+  t.minFilter = o.nearest ? THREE.NearestFilter : hasMips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  t.magFilter = o.nearest ? THREE.NearestFilter : THREE.LinearFilter;
   t.colorSpace = o.colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   const max = renderer?.capabilities?.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
   t.anisotropy = Math.max(1, Math.min(max, o.anisotropy ?? PERF.anisotropy[tier(o)] ?? 1));

@@ -110,7 +110,7 @@ function preprocess(src, defines) {
 }
 // the body of a GLSL function by name
 const body = (src, sig) => { const i = src.indexOf(sig); assert.ok(i >= 0, sig); let d = 0, j = src.indexOf('{', i); const s0 = j; for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; } return src.slice(s0, j + 1); };
-const taps = (s) => (s.match(/texture2D\s*\(/g) || []).length;
+const taps = (s) => (s.match(/texture(2D|Grad)\s*\(/g) || []).length; // (textureGrad: the rock's side taps, their gradients given)
 // every texture2D in `s` not inside an if / for / while block
 function tapsInBranches(s) {
   const toks = s.replace(/\/\/.*$/gm, '');

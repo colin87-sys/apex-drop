@@ -67,10 +67,15 @@ export const PROPS = {
 
   // ---- trees ----
   firCap: 0.38, // R2.4.4 (Three Lines' look.js trees.firCap 0.2 caps almost every face)
-  fir: 'v2', // 'v1': today's four cones; 'v2': six tiers, 12 sides, drooping skirts, green under the boughs
+  // 'v1': the old four cones; 'v2': WP5b's six stacked rings; 'v3' (peak/fir.js): separate drooping boughs round a dark core, authored soft normals,
+  // ambient occlusion and a smooth snow-load mask per vertex (the review loop: v2 read as striped toy cones with speckled snow)
+  fir: 'v3',
+  firLod: [60, 240], // m: the full fir, the low fir, then the card (the shared trees.js distances are 45 and 220)
+  firTip: '#377A66', // sRGB: the needles at a bough's tip and edge
+  firSnow: { cut: [0.41, 0.53], noise: 0.32, rim: 0.55 }, // the snow load's cut through the detail height; the back-lit rim's gain
   firModel: null, // 'gen_fir': WP7's generated model (render/peak/firModel.js loadGenFir) when present; null: procedural only
   firCard: '#3E5F70', // sRGB: the far fir cards (trees.js cardGeometry, also backdrop/build.js's forest cards): blue-teal, lavender under the haze
-  firGreen: '#285F66', firDeep: '#143238', // sRGB: the bough's top green, and toward the trunk / under the boughs
+  firGreen: '#2A6A62', firDeep: '#0E2C38', // sRGB: the bough's top green, and toward the trunk / under the boughs
   // ---- the trail ribbon (props/trail.js): groomed snow, lit as snow, faint corduroy ----
   trail: { groomed: true, cord: 0.035, cordSpacing: 0.55, core: 0.965, navy: '#161E4C' }, // core: the lane's middle albedo x this (groomed a shade darker)
 };

@@ -34,8 +34,10 @@ test('powder throws far more snow than groomed at 20 m/s for 10 s (live >= 10x, 
   const pc = ride({ d: 1, carve: 1 }), gc = ride({ d: 0, carve: 1 });
   assert.ok(pc.live > p.live, `powder carve ${pc.live.toFixed(0)} > straight ${p.live.toFixed(0)}`);
   assert.ok(gc.live < 50 && pc.live >= 3 * gc.live, `groomed carve ${gc.live.toFixed(1)}, powder carve ${pc.live.toFixed(1)}`);
-  // the piste's blend band (d about 0.35 on the Peak line) reads as groomed
-  assert.ok(ride({ d: 0.35 }).live < 1.5 * g.live);
+  // the weight is powderAt's own (the game's groomed rule with a soft edge, peak/powder.js): no second curve here, so the emission rises with it
+  assert.equal(SPRAY.powderCurve, null);
+  const half = ride({ d: 0.5 });
+  assert.ok(half.live > g.live && half.live < p.live, `half powder ${half.live.toFixed(1)} between ${g.live.toFixed(1)} and ${p.live.toFixed(1)}`);
 });
 
 test('the pool never exceeds its tier cap or cloud cap, and a frame uploads under 4 KB', () => {

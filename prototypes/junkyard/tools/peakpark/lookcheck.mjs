@@ -1,5 +1,6 @@
 // PEAK PARK AAA overhaul (PLAN_REV2 R2.1, R2.2 acceptance): measures stills against the target look.
-//   node tools/peakpark/lookcheck.mjs --dir <shots dir> [--json out.json]                 image checks on shots.mjs output
+//   node tools/peakpark/lookcheck.mjs --dir <shots dir> [--pano <shots dir rendered with --q pano=0>] [--json out.json]   image checks on shots.mjs output
+//     (--pano: 'lavenderScene', the lavender rule without the painted panorama's own pixels)
 //   node tools/peakpark/lookcheck.mjs --seams --out <dir> [--only P01,P16] [--q ...] [--port 5301]   browser checks (renders the shots itself)
 // Image checks, per still: clipped share (every channel >= 250), the lavender rule (scenery pixels with max channel < 200: share with B - R >= 28; the
 // rider, paint, signs and wood masked as warm (R - B > 6) or teal (G - R > 40) or ink (max < 45)), over the whole frame and over the top 45% (the
@@ -31,9 +32,20 @@ def check(p):
         n = int(s.sum());
         return (float(((sub[...,2] - sub[...,0]) >= 28)[s].mean()) if n else None, n)
     full, nf = lav(a, mask); top, nt = lav(a[:int(H*0.45)], mask[:int(H*0.45)])
+    # --pano <dir>: the same stills rendered with ?pano=0 (the painted panorama hidden): the pixels that differ are the painting's, left out of 'lavenderScene'
+    scene = None
+    if PANO and os.path.exists(os.path.join(PANO, os.path.basename(p))):
+        b = np.asarray(Image.open(os.path.join(PANO, os.path.basename(p))).convert('RGB')).astype(np.int32)
+        if b.shape == a.shape: scene = lav(a, mask & (np.abs(a - b).max(-1) <= 3))
+    # 'lavenderRel': the same rule with a relative clause for dark pixels (max < 110): B >= 1.35 x R also passes. A blue-black (36,40,58) is not a grey,
+    # but can never reach B - R >= 28; the panorama's pixels are left out when --pano is given
+    sm = mask & (mx < 200) & ((np.abs(a - b).max(-1) <= 3) if scene is not None else True)
+    rel = float((((B - R) >= 28) | ((mx < 110) & (B >= 1.35 * R)))[sm].mean()) if sm.sum() else None
     low = a[int(H*0.4):]; lm = mask[int(H*0.4):]
     snow = lm & ((low[...,2] - low[...,0]) >= 0) & (low.max(-1) - low.min(-1) < 70) & (low.max(-1) > 110)
     out = { 'clip': round(clip, 4), 'lavender': None if full is None else round(full, 4), 'lavenderN': nf, 'lavenderTop': None if top is None else round(top, 4), 'lavenderTopN': nt }
+    if scene and scene[0] is not None: out['lavenderScene'] = round(scene[0], 4); out['lavenderSceneN'] = scene[1]
+    if rel is not None: out['lavenderRel'] = round(rel, 4)
     if snow.sum() > 500:
         px = low[snow]; L = lum(px.astype(float))
         lit = px[L >= np.percentile(L, 67)]; litc = np.median(lit, 0)
@@ -48,6 +60,7 @@ def check(p):
     if len(sk) > 20: out['skyTop'] = np.median(sk, 0).astype(int).tolist()
     return out
 d = sys.argv[1]
+PANO = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else None
 res = {}
 for f in sorted(os.listdir(d)):
     if f.endswith('.png') and f[0] == 'P': res[f[:-4]] = check(os.path.join(d, f))
@@ -146,7 +159,7 @@ print(json.dumps(r))
   await browser.close(); await server.close();
 } else {
   const dir = path.resolve(arg('dir', '.'));
-  const res = JSON.parse(execFileSync('python3', ['-I', '-c', PY, dir]).toString());
+  const res = JSON.parse(execFileSync('python3', ['-I', '-c', PY, dir, arg('pano', '') ? path.resolve(arg('pano')) : '']).toString());
   for (const [k, v] of Object.entries(res)) console.log(k.padEnd(26), JSON.stringify(v));
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(res, null, 1));
 }

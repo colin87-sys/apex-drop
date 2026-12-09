@@ -81,6 +81,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     // the AAA grade leaves the painted panorama as painted (it is a finished image): JJ_NO_GRADE on its materials, set before any compile
     if (AAA?.grade && !AAA.grade.panorama) pano.traverse((o) => { if (o.material) { o.material.defines = { ...(o.material.defines || {}), JJ_NO_GRADE: 1 }; } });
     if (AAA?.sky?.haze?.col) pano.traverse((o) => { if (o.material?.uniforms?.uHaze) o.material.uniforms.uHaze.value = new THREE.Color(AAA.sky.haze.col); }); // its foot sinks into the AAA haze
+    if (params.get('pano') === '0') pano.visible = false; // a measuring switch (tools/peakpark/lookcheck.mjs --pano: which pixels the painting drew)
     scene.add(pano);
   }
   if (backdropEnabled()) {

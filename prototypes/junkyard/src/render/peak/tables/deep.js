@@ -3,9 +3,9 @@ export const DEEP = {
   filter: 'peak', // 'old': deepSnow.js reproduces riderFrame.js's binary sink (0.1 m, press 1.2 m/s, lift 0.7 m/s); 'peak': the filter of 2.8
   // the sink's target: d x (sinkFast + (sinkSlow - sinkFast) x (1 - smoothstep(speed[0], speed[1], vReal))) m; pressed in at `press`/s (exponential),
   // lifted out at no more than `lift` m/s (Shredders' DeepSnowPressureSpeed 10, DeepSnowLiftSpeed 0.7)
-  // the powder weight the filter uses: smoothstep(dRange[0], dRange[1], powderAt().powder). The Peak line's piste sits at 0.51 on the surface map (the
-  // shader blends it 34% powder; the sim's surfaceAt calls it groomed): no sink, no tilt and no trench there; full powder stays 1
-  dRange: [0.4, 0.9],
+  // the powder weight the filter uses: powderAt().powder as it is (peak/powder.js: the game's own groomed / deep rule with a soft edge, 0 on a
+  // piste and on every built shape, 1 in deep snow). null: no further curve (WP3 needed one while powderAt still read a piste as 34% powder)
+  dRange: null,
   sinkSlow: 0.22, sinkFast: 0.07, speed: [4, 18], press: 10, lift: 0.7,
   // a landing in powder: up to plunge.max m more, by clamp((impact - impact[0]) / (impact[1] - impact[0])) x d, held `hold` s (the drawn sink needs
   // that long to get down at under 1 cm per frame), then decaying at decay/s
