@@ -17,6 +17,7 @@ import { LOOK } from './look.js';
 import { computeTerrainShadow } from './terrainShadow.js';
 import { FIELD_RANGE } from '../park/layout.js';
 import { buildBackdrop, backdropEnabled } from './backdrop/build.js';
+import { buildImageBackdrop, imageBackdropEnabled } from './backdrop/imageBackdrop.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
 import { createNearShadow, CAST_LAYER } from './shadows.js';
@@ -62,8 +63,15 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // sky
   scene.add(buildSkyDome({ cirrus: tierName !== 'low' }));
-  if (backdropEnabled()) scene.add(buildBackdrop({ tier: tierName })); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
-  else for (const m of buildMountains()) scene.add(m);
+  // a painted panorama of the farthest ranges (render/backdrop/imageBackdrop.js), drawn at infinity behind everything; where it is on, it
+  // stands in for the authored backdrop's far layer (the near shell and the mid range stay, so the play terrain still meets real ground)
+  const imageBd = imageBackdropEnabled(MAP_ID);
+  if (imageBd) scene.add(buildImageBackdrop(MAP_ID, { tier: tierName }));
+  if (backdropEnabled()) {
+    const bd = buildBackdrop({ tier: tierName }); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
+    if (imageBd) for (const c of bd.children) if (c.name === 'backdrop-far') c.visible = false;
+    scene.add(bd);
+  } else if (!imageBd) for (const m of buildMountains()) scene.add(m);
   if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
   if (new URLSearchParams(location.search).get('clouds') === '0') clouds.visible = false; // comparison stills
