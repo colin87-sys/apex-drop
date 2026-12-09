@@ -62,7 +62,7 @@ export function createPeakSnowMaterial(opts = {}) {
     PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
     T_GRAIN: f(T.grain), T_RIPPLE: f(T.ripple), T_MACRO: f(T.macro), T_GLIT: f(256 * T.glitterCell), T_ROCK: f(T.rock), T_ROCKFAR: f(T.rockFar),
     TS_LO: f(TSHADOW_SIGNED.LO), TS_SPAN: f(TSHADOW_SIGNED.HI - TSHADOW_SIGNED.LO),
-    GRM_LO: f(RAMP.g0), GRM_HI: f(RAMP.g1), ROCK_G: f(RAMP.rock), ROCK_TUCK: v3(S.rockTuck ?? [0.74, 0.77, 0.9]),
+    GRM_LO: f(RAMP.g0), GRM_HI: f(RAMP.g1), ROCK_G: f(RAMP.rock), ROCK_TUCK: v3(S.rockTuck ?? [0.74, 0.77, 0.9]), ROCK_GROOMED: f(S.rockOnGroomed === undefined ? 1 : 1 - S.rockOnGroomed),
     ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn ? { JJ_TSHADOW: 1 } : {}), ...(tshadowOn && signed ? { JJ_TSHADOW_SIGNED: 1 } : {}),
     ...(doubleFace ? { DOUBLE_FACE: 1 } : {}),
   };
@@ -234,6 +234,9 @@ export function createPeakSnowMaterial(opts = {}) {
         // snow / rock contour follows the rock's blocks instead of the mask's 2 m bilinear blobs
         float slopeE = (steep + (h - 0.5) * 0.24 - (uRockSlope.x - 0.06)) / (uRockSlope.y - uRockSlope.x + 0.10);
         float maskE = (sm.g + (h - 0.5) * 0.26 - (ROCK_G - 0.11)) / 0.22;
+        // where the game says groomed it rides as groomed snow however steep it is (a kicker's side wall, a hip's face: on this map the shapes are in the
+        // heightfield, so the built weight never marks them), and steepness alone makes no rock there. Rock the game's own map marks stays
+        slopeE *= 1.0 - grm * ROCK_GROOMED;
         float e = clamp(max(slopeE, maskE), 0.0, 1.0) * (1.0 - built);
         if (uRockClear.y > 0.0) { // a built course (look.js rock.clear): no rock inside
           float outC = max(abs(vWorld.x - uRockClear.x) - uRockClear.y, max(uRockClear.z - vWorld.z, vWorld.z - uRockClear.w));
