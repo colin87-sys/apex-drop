@@ -2016,9 +2016,26 @@ export function createRider({ spawn = SPAWN } = {}) {
       for (let ci = 0; ci < cands.length; ci++) if (bi < 0 || cands[ci].score < cands[bi].score) bi = ci;
       r.predH = bi >= 0 ? cands[bi].q.id + ':' + cands[bi].s0 : '';
     }
+    // (PARAMS.play.rideIntoFirst, a tap: a low rail the board is already riding into beats an entry more than this many m ahead: Peak's thin bar go8384
+    // rising up the ramp of ParkKickFeature08 (154), the Moustache bar go9445 10 m on)
+    // (and while a tap is held for a kicker's lip, a low rail rising out of it 2 m ahead is waited for)
+    if (pick >= 0 && loose && PLAY?.rideIntoFirst && cands[pick].ahead > PLAY.rideIntoFirst) {
+      if (rideIntoHop(loose)) return true;
+      if (r.popAt && rideIntoHop(loose, 2.0, true)) return false;
+    }
     if (pick >= 0) {
       const q = cands[pick].q, es = cands[pick].s0, back = es < 0;
-      const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
+      let tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
+      // (PARAMS.play.hopAboveGround: a rail whose end is buried in the snow or a deck, as one that rises out of it, is aimed at where it stands clear;
+      // aimed at its buried end the hop came down on the snow beside it: Peak's Battleship bar go9919 past ParkKickFeature08 (148))
+      if (PLAY?.hopAboveGround) {
+        const HG = PLAY.hopAboveGround;
+        for (let k = 0; k < 40; k++) {
+          const a = railAt(q, back ? Math.max(0, -es - tgt) : es + tgt, _rb);
+          if (a.y - groundAt(a.x, a.z) >= HG.clear || tgt >= q.length * HG.maxFrac) break;
+          tgt += HG.step;
+        }
+      }
       const b = railAt(q, back ? Math.max(0, -es - tgt) : es + tgt, _rb);
       const D = hyp(b.x - r.x, b.z - r.z);
       const T = D / Math.max(1, r.speed);
@@ -2070,14 +2087,22 @@ export function createRider({ spawn = SPAWN } = {}) {
       }
     }
     // riding into a low rail part way along (never under it): hop up onto it where it is
+    return rideIntoHop(loose);
+  }
+
+  /** Riding into a low rail part way along (never under it): hop up onto it where it is (autoHopOn). */
+  function rideIntoHop(loose, probe = 0.5, dry = false) {
+    const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
+    // (PARAMS.play.rideIntoSide: a tap takes a rail this far across, the engine's RIDE_INTO_SIDE with no tap)
+    const sideMax = loose && PLAY?.rideIntoSide ? PLAY.rideIntoSide : GRIND.RIDE_INTO_SIDE, dhMin = dry ? -0.3 : 0.1;
     const into = railsNear(r.x, r.z, _nearHop);
     for (let qi = 0; qi < into.length; qi++) {
       const q = into[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
       if (HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id)) continue; // PARAMS.hopOnLineOnly: nor ridden into
-      const n = nearestOnRail(q, r.x + dx * 0.5, r.z + dz * 0.5, _rn);
+      const n = nearestOnRail(q, r.x + dx * probe, r.z + dz * probe, _rn);
       const dh = n.y - r.y;
-      if (n.d > GRIND.RIDE_INTO_SIDE || dh < 0.1 || dh > RIDE.BOX_HOP_MAX) continue;
+      if (n.d > sideMax || dh < dhMin || dh > RIDE.BOX_HOP_MAX) continue;
       const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
       const c = (dx * a.tx + dz * a.tz) / th;
       // (PARAMS.rideIntoEither, a tap: a rail that rises out of the snow the way the rider goes, stored the other way round, is ridden up it too: Peak's
@@ -2085,6 +2110,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const back = loose && RIDE_INTO_EITHER && c <= -Math.cos(AIR.RAIL_LOCK_ANGLE);
       if (c < Math.cos(AIR.RAIL_LOCK_ANGLE) && !back) continue; // only along its direction of travel
       if ((back ? n.s : q.length - n.s) < 2) continue;
+      if (dry) return true;
       r.heading = back ? Math.atan2(-a.tx, -a.tz) : Math.atan2(a.tx, a.tz);
       takeoff(Math.sqrt(2 * AIR.GRAVITY * (dh + 0.2)), 'hop-on', { air: { exclude: null, off: false, target: q.id } });
       r.stats.hops++;
@@ -3266,11 +3292,22 @@ export function createRider({ spawn = SPAWN } = {}) {
     objects.magnet(r, dt);
   }
 
+  const _ur = {};
   const CONTACT_CB = {
     smack: () => { r.stagger = COLLIDE.STAGGER; r.stats.smacks = (r.stats.smacks || 0) + 1; return tricks.smack(); },
     // collisions stage C6: a tap just before a BUMP or SMACK on a wall or trunk in the air is a WALL BONK (W5's rule)
     wallBonk: (id) => { const wb = jib.wallHit(r.time, { air: true, solid: id }); if (wb) tricks.touched(); return wb; },
     tapRecent: () => r.time - r.tapAt <= COLLIDE.TAP_BUFFER,
+    // (PARAMS.play.underRail: an object (box or hull) whose underside is within `clear` m over the target rail, the rider within `side` m of the rail's line)
+    underRail: PLAY?.underRail ? (c) => {
+      const q = r.air.target ? RAIL_Q_BY_ID[r.air.target] : null;
+      if (!q) return false;
+      let y0 = c.box ? c.box.y0 : NaN;
+      if (c.shape === 'hull' && c.planes) for (let i = 0; i < c.n; i++) if (c.planes[i * 4 + 1] < -0.99) { y0 = -c.planes[i * 4 + 3]; break; }
+      if (!(y0 === y0)) return false;
+      const n = nearestOnRail(q, r.x, r.z, _ur);
+      return n.d <= PLAY.underRail.side && y0 - n.y <= PLAY.underRail.clear && y0 > n.y + 0.2;
+    } : null,
   };
   /** The end of an air: a ceiling slide in progress ends with it. */
   function endContact() {

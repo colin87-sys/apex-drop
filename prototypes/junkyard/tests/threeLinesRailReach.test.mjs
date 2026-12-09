@@ -70,3 +70,27 @@ test('RR6: a plain pop (no tap, no steer) off a kicker with a rail 6.5 m off its
   };
   assert.equal(go(false, 0), 'snow');
 });
+
+// ---- the second pass (coin, 9 Dec: "every rail should be 100% success or close to"; kickers and snow platforms may be changed) ----
+
+test('RR7: the Battleship bar: the run-up over the low kicker ParkKickFeature08 (148) meets the deck at the bar\'s foot, and the bar is reached', () => {
+  const q = L.RAILS.find((x) => x.id === 'PEAK-go9919'), a = q.pts[0], b = q.pts[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), at = (s) => [a[0] + (b[0] - a[0]) / l * s, a[1] + (b[1] - a[1]) / l * s];
+  const p = at(-5.5); // the kicker's lip was 1.2 m under the bar's foot, a 1.7 m step to the deck 1 m past it
+  assert.ok(groundAt(p[0], p[1]) > a[2] - 0.2, `the snow at the old lip ${groundAt(p[0], p[1]).toFixed(2)} vs the bar ${a[2]}`);
+  const r = best('go9919');
+  assert.ok(r.best >= 0.85, JSON.stringify(r.approaches.map((x) => [x.how, x.ok, x.used])));
+});
+
+test('RR8: the Moustache bar is reached up the thin bar on 154\'s ramp; a hop at a buried end aims where the rail stands clear', () => {
+  const r = best('go9445');
+  assert.ok(r.best >= 0.85, JSON.stringify(r.approaches.map((x) => [x.how, x.ok, x.used])));
+  const P = L.PARAMS.play;
+  assert.ok(P.hopAboveGround && P.rideIntoFirst && P.underRail);
+});
+
+test('RR9: twin rails (Peak\'s Pipe 11 Rainbow pair, 1.6 m apart) are one feature to the audit; the billboard\'s rail is ridden under it', () => {
+  assert.ok(C.twinsOf('PEAK-go8394')?.has('PEAK-go8399'));
+  assert.equal(C.twinsOf('PEAK-go9919'), null);
+  const r = best('go5887');
+  assert.ok(r.best >= 0.6, JSON.stringify(r.approaches.map((x) => [x.how, x.ok, x.used])));
+});

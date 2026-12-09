@@ -45,6 +45,34 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>>
 const gauss = (R) => { const u = Math.max(1e-9, R()), v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 /** The line's features as connection nodes: entry (where it is met), heading in, exit point and heading out. */
+// twin rails (the rail reach pass): two rails side by side, the same feature to a rider (Peak's Pipe 11 Rainbow pair go8394 / go8399, 1.6 m apart): every
+// sampled point of each lies within 2.5 m across and 1 m in height of the other. Coming down on either is getting onto it
+function planNear(q, x, z) {
+  let best = { d: Infinity, y: 0 };
+  for (let i = 0; i + 1 < q.pts.length; i++) {
+    const a = q.pts[i], b = q.pts[i + 1], ex = b[0] - a[0], ez = b[1] - a[1], L2 = ex * ex + ez * ez || 1;
+    const t = clamp(((x - a[0]) * ex + (z - a[1]) * ez) / L2, 0, 1), d = Math.hypot(a[0] + ex * t - x, a[1] + ez * t - z);
+    if (d < best.d) best = { d, y: a[2] + (b[2] - a[2]) * t };
+  }
+  return best;
+}
+function covers(qa, qb) {
+  for (let i = 0; i + 1 < qa.pts.length; i++) for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    const a = qa.pts[i], b = qa.pts[i + 1], x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f, y = a[2] + (b[2] - a[2]) * f, n = planNear(qb, x, z);
+    if (n.d > 2.5 || Math.abs(n.y - y) > 1) return false;
+  }
+  return true;
+}
+let TWINS = null;
+export function twinsOf(id) {
+  if (!TWINS) {
+    TWINS = new Map();
+    const R = L.RAILS.filter((q) => String(q.id) === base(q.id) && !q.scenery);
+    for (const a of R) for (const b of R) if (a !== b && covers(a, b) && covers(b, a)) { if (!TWINS.has(a.id)) TWINS.set(a.id, new Set()); TWINS.get(a.id).add(b.id); }
+  }
+  return TWINS.get(id) || null;
+}
+
 export function nodes(line) {
   const recs = new Map(B.builtRecords().filter((r) => r.line === line && r.role !== 'scenery').map((r) => [r.id, r]));
   const out = [];
@@ -125,11 +153,13 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
   const lag = Math.round((0.10 + 0.15 * R()) / DT), gain = 2.0 * (0.7 + 0.6 * R());
   // how a rider plays a kicker into a rail: pop at the lip only, pop and tap again near the rail, or roll off and tap near the rail
   // and a kicker into a kicker: pop it (60 %) or roll it (40 %): rollers set close together are often meant to be rolled
-  const style = pr.B.kind === 'R' && pr.A.kind === 'K' ? (R() < 0.4 ? 'pop' : R() < 0.667 ? 'pop+tap' : 'roll+tap') : pr.A.kind === 'K' ? (R() < 0.6 ? 'pop' : 'roll') : 'pop';
+  // (rail reach pass: a rail that stands above the kicker's lip is never rolled into: anyone pops for it)
+  const high = pr.B.kind === 'R' && pr.A.kind === 'K' && pr.B.railY > (pr.A.k.lipY ?? -Infinity);
+  const style = pr.B.kind === 'R' && pr.A.kind === 'K' ? (R() < 0.4 ? 'pop' : R() < 0.667 ? 'pop+tap' : high ? 'pop+tap' : 'roll+tap') : pr.A.kind === 'K' ? (R() < 0.6 ? 'pop' : 'roll') : 'pop';
   const err = seq.map(() => gauss(R) * 0.07);
   let wander = 0, t = 0, seen = 0, i = 0, outcome = null, tOff = null, tapped = seq.map(() => false), landed = false, flewOff = false, landShort = false, minLat = Infinity;
   const used = seq.map(() => false), hist = [];
-  const isN = (k, id) => id && base(id) === seq[k].id;
+  const isN = (k, id) => id && (base(id) === seq[k].id || (k === last && seq[k].kind === 'R' && !!twinsOf(seq[k].id)?.has(base(id))));
   const rel = (n) => { const u0 = Math.sin(n.hIn), u1 = Math.cos(n.hIn), dx = r.x - n.entry[0], dz = r.z - n.entry[1]; return { al: dx * u0 + dz * u1, lat: dx * u1 - dz * u0 }; };
   const spd = () => Math.max(1, r.mode === 'AIR' ? Math.hypot(r.vx, r.vz) : r.speed); // (railreach pass: on the snow and on a rail vx, vz are 0, so a tap timed off them came 0.25 m, not 0.25 s, before a rail)
   const timeTo = (px, pz, hh) => { const v = spd(); return ((px - r.x) * Math.sin(hh) + (pz - r.z) * Math.cos(hh)) / v; };
@@ -203,7 +233,7 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
       const near = Math.abs(q.lat) < (n2.kind === 'K' ? n2.k.W / 2 + 8 : 8); // (a rider well off to the side of its axis has not passed it yet: still on the way)
       const past = near && (n2.kind === 'R' ? (r.mode === 'RIDE' && landed && q.al > 0.5) || q.al > n2.q.len + 2 : q.al > n2.k.L + 2);
       if (past) outcome = i < last ? 'noA' : minLat > 1.5 ? 'wide' : n2.kind === 'R' ? (landShort ? 'short' : 'over') : 'short';
-      if (!outcome && r.mode === 'RIDE' && landed && Math.hypot(r.vx, r.vz) < 1.5 * SF) outcome = i < last ? 'noA' : 'stop';
+      if (!outcome && r.mode === 'RIDE' && landed && r.speed < 1.5 * SF) outcome = i < last ? 'noA' : 'stop';
     }
     if (!outcome && !used[last - 1] && i === 0 && t > 9 + (P ? 0 : 0)) outcome = 'noA';
   }
