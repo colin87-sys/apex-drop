@@ -10,6 +10,7 @@ import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { SCENERY } from './data/scenery.js';
 import { DRESS_SOLIDS } from './data/dressSolids.js';
+import { GROUND_SHIFT } from './data/groundShift.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
 import { makeHull, planPolygon } from '../../../sim/convex.js';
@@ -35,7 +36,38 @@ for (const r of RECORDS) if (r.id === 'MAPLE-cat136') { r.role = 'line'; r.order
 // editor and are neither drawn nor collided with (tools/threelines/render_original.py skips them for the same reason). Built as ride meshes they stood up
 // to 13 m proud of the real ground or lay up to 90 m under it: slabs with walls the mission ghost rides straight through (222 of 250 ghost samples over
 // a molder sit on the terrain, 0 to 0.3 m off, not on the molder), and the walls trapped riders and buried kickers in BOTTOM. They are not built.
-export const isMolder = (r) => r.line === 'peak' && /^(Gnarnia park molding|Landing 0\d - )/.test(r.name);
+// The feature audit (tools/threelines/featureaudit.mjs) found one more: Rail Platform 02 - Down rails (go5847), a MeshTerrainMolder whose renderer is off
+// in Shredders (placements_all.json), drawn here as a grey slab 7.8 m deep with its top poking out of the snow beside the TP4 garden, with no collider.
+export const isMolder = (r) => r.line === 'peak' && /^(Gnarnia park molding|Landing 0\d - |Rail Platform 0\d - )/.test(r.name);
+// ---- the feature audit (tools/threelines/featureaudit.mjs, 9 Dec 2026: "some just have random pipes or rails in the air") ----
+// Ground: every record stands at its real Shredders height, but near the hub and the other lines our composite ground is not Shredders' terrain (it keeps
+// their cells and blends Peak's ground into them): ParkKickFeature08 (106) stood as a 9 m wall, (105) 3 m, the Helipad hung 4 m over the snow. Each is
+// moved vertically by the difference under its footprint (data/groundShift.js, tools/threelines/ground_shift.mjs from Shredders' own terrain tiles).
+// Settle: Rails 02 - Pipe 11 - Rainbow - Small (3) go8395 stands 1.3 m over the snow at its ends and 3.5 m at its crown, on the exact terrain, and no
+// kicker's plain flight comes within 6 m of it (its twin (4) go8401 beside it is fed by ParkKickFeature08 (154) go1049; the same prefab (2) go8400
+// stands 0.42 m at its ends). Whatever raised it in Shredders (a stamp: those meshes are not in the data) is not here, so it is set down 0.85 m, its
+// ends 0.45 m over the snow, where a hop takes it.
+export const SETTLE = { 'PEAK-go8395': -0.85 };
+for (const r of RECORDS) {
+  const dy = (GROUND_SHIFT[r.id] || 0) + (SETTLE[r.id] || 0);
+  if (!dy || r.groundShift || r.settled) continue;
+  if (GROUND_SHIFT[r.id]) r.groundShift = GROUND_SHIFT[r.id];
+  if (SETTLE[r.id]) r.settled = SETTLE[r.id];
+  for (const p of r.parts) {
+    if (p.matrix) p.matrix = p.matrix.map((v, i) => (i === 7 ? v + dy : v));
+    if (p.capsule) p.capsule = { ...p.capsule, a: [p.capsule.a[0], p.capsule.a[1] + dy, p.capsule.a[2]], b: [p.capsule.b[0], p.capsule.b[1] + dy, p.capsule.b[2]] };
+  }
+  r.wm = r.wm.map((v, i) => (i === 7 ? v + dy : v));
+  if (r.takeoff) for (const k of ['launch_xyz', 'lip_xyz']) if (r.takeoff[k]) r.takeoff[k] = [r.takeoff[k][0], r.takeoff[k][1] + dy, r.takeoff[k][2]];
+}
+// Collider: BCM_Left_Kicker01 (go796, a lean-left kicker) is drawn in Shredders and collides with its own mesh (LeanLeftKicker, collider_mesh in
+// placements_all.json), but the spec carried it as a drawn-only part: a kicker you rode straight through. Its mesh is its ride surface.
+for (const r of RECORDS) if (r.id === 'PEAK-go796') for (const p of r.parts) if (p.role === 'visual') p.role = 'ground';
+// Support: a rail whose own drawn body has no legs (Pipe 03 Flat Long go8158: the baked mesh the spec picked, go3176, is its 0.33 m pipe alone, where
+// the prefab carries 3.8 m legs) hung 1.9 to 2.2 m over the snow with nothing under it. Its body is not drawn; the rail gets the generated tube and
+// posts down to the ground, as every Peak rail with no baked mesh has.
+export const LEGLESS = new Set(['PEAK-go8158']);
+for (const r of RECORDS) if (LEGLESS.has(r.id)) r.parts = r.parts.filter((p) => p.role !== 'visual');
 // ParkKickFeature08 (154) go1037: its lip 0.17 m under the snow and 1 m of ramp showing (the whole-park ground, MID's east end on the 7.8 m world map); no
 // approach takes off from it (0 of 27 bot tries). Not built.
 const BURIED = new Set(['PEAK-go1037']);
@@ -64,11 +96,45 @@ function extent(surface, c, rotDeg, sign) {
 function kicker(rec, surface) {
   const t = rec.takeoff, lp = toMap(...t.launch_xyz), c = [lp[0], lp[2]], rot = rotOf(t.heading_deg);
   const vReal = t.v_real || TL.DEFAULT_REAL_V;
+  // a lip derived from the collider (BOTTOM, outside the pack's box) whose run is under 2 m was read across the take-off, not along it (the feature
+  // audit: Jump Takeoff 05 Large go7619 got a 58 degree lip 32.6 m wide with 1 m of run; its ramp climbs 5.8 m over 14 m at right angles to that).
+  // Its axis is found again from its own mesh (axisFromMesh)
+  if (/derived/.test(t.source || '') && extent(surface, c, rot, -1) < 2) { const a = axisFromMesh(surface); if (a) return { ...kickerAt(rec, surface, a.c, a.rot, a.lip, a.H, a.W, a.lipY, vReal), rederived: true }; }
   return {
     id: rec.id, name: `${rec.id} ${rec.name}`, c, L: Math.max(1, extent(surface, c, rot, -1)), W: t.width_m, H: +(lp[1] - hfAt(c[0], c[1])).toFixed(3), lip: t.angle_deg,
     rot, v: +ourSpeed(vReal).toFixed(2), vReal, after: extent(surface, c, rot, 1), alt: rec.role !== 'line', zone: rec.line.toUpperCase(), noProps: true, turned: true, mesh: true,
     exact: true, approx: false, grade: 'EXACT', src: rec.src, lipY: lp[1], line: rec.line, role: rec.role, order: rec.order,
   };
+}
+
+function kickerAt(rec, surface, c, rot, lip, H, W, lipY, vReal) {
+  return {
+    id: rec.id, name: `${rec.id} ${rec.name}`, c, L: Math.max(1, extent(surface, c, rot, -1)), W, H: +H.toFixed(3), lip: +lip.toFixed(3),
+    rot, v: +ourSpeed(vReal).toFixed(2), vReal, after: extent(surface, c, rot, 1), alt: rec.role !== 'line', zone: rec.line.toUpperCase(), noProps: true, turned: true, mesh: true,
+    exact: false, approx: true, grade: 'DERIVED', src: rec.src, lipY, line: rec.line, role: rec.role, order: rec.order,
+  };
+}
+
+/** A take-off's axis from its ride mesh alone: the riding direction is the mean uphill gradient of the surface over the snow (where it stands 0.3 m or
+ *  more), the lip is the front edge of its top (the cells over 80 % of its height furthest along that direction), centred across; its angle, the slope
+ *  of the ramp's last 2.5 m. */
+function axisFromMesh(surface) {
+  const add = (x, z) => meshAddAt(surface, x, z, hfAt(x, z)), G = 0.5, cells = [];
+  let gx = 0, gz = 0, top = 0;
+  for (let x = surface.x0; x <= surface.x1; x += G) for (let z = surface.z0; z <= surface.z1; z += G) {
+    const h = add(x, z); if (h < 0.3) continue;
+    const ex = add(x + G, z), wx = add(x - G, z), nz = add(x, z + G), sz = add(x, z - G);
+    if (ex > 0 && wx > 0 && nz > 0 && sz > 0) { gx += ex - wx; gz += nz - sz; }
+    cells.push([x, z, h]); if (h > top) top = h;
+  }
+  if (top < 0.5 || !cells.length) return null;
+  const l = Math.hypot(gx, gz); if (!l) return null;
+  const dx = gx / l, dz = gz / l, rot = (Math.atan2(dx, dz) / DEG + 360) % 360;
+  const hi = cells.filter((q) => q[2] > 0.8 * top), proj = (q) => q[0] * dx + q[1] * dz, sMax = Math.max(...hi.map(proj));
+  const edge = hi.filter((q) => proj(q) > sMax - 1.0), c = [edge.reduce((m, q) => m + q[0], 0) / edge.length, edge.reduce((m, q) => m + q[1], 0) / edge.length];
+  const H = add(c[0], c[1]), lip = Math.atan2(add(c[0] - dx * 0.5, c[1] - dz * 0.5) - add(c[0] - dx * 3, c[1] - dz * 3), 2.5) / DEG; // the ramp's last 2.5 m
+  const across = (sgn) => { let w = 0; while (w < 40 && add(c[0] - dz * sgn * (w + 0.25) - dx * 0.5, c[1] + dx * sgn * (w + 0.25) - dz * 0.5) > 0.05) w += 0.25; return w; };
+  return { c, rot: +rot.toFixed(2), lip, H, W: +(across(1) + across(-1)).toFixed(2), lipY: hfAt(c[0], c[1]) + H };
 }
 
 /** A line rail's capsules in the order it is ridden: the engine hops onto a rail at its first point only, and a pack's capsule chain may run the other way
