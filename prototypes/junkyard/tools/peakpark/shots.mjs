@@ -17,7 +17,7 @@ const L = await import(path.join(root, 'src/park/layout.js'));
 const { peakShots } = await import(path.join(here, 'cams.mjs'));
 const { startServer, launch, SEED, VCLOCK, blobShim } = await import(path.join(here, 'lib.mjs'));
 fs.mkdirSync(out, { recursive: true });
-const VIEW = { portrait: { width: 390, height: 844 }, landscape: { width: 844, height: 390 } };
+const VIEW = { portrait: { width: 390, height: 844 }, landscape: { width: 844, height: 390 }, desktop: { width: 1452, height: 847 } };
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s]`, ...a);
 
@@ -26,7 +26,7 @@ const browser = await launch();
 const base = `http://127.0.0.1:${port}/?map=${arg('map', 'peakpark')}&hud=0&adapt=0&drive=1&freeze=1&tricks=0`; // (--map glacier with --probe: the other maps, for regression stills)
 
 async function open(url, view) {
-  const ctx = await browser.newContext({ viewport: VIEW[view], deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: VIEW[arg('force-view', view)], deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await blobShim(ctx);
   const page = await ctx.newPage();
   const errors = [];

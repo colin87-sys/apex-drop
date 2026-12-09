@@ -59,6 +59,8 @@ export const MOUNTAINS = {
     deckFade: 70, // m above the cloud deck over which the skirt fades into it
     forestAbove: 20, // m above the cloud deck: forest cards lower than this are dropped
   },
-  // the cloud sea ("PeakCloudSea"): one opaque disc under the skirt, following the camera, world-space texture
-  cloudSea: { on: true, r: 15000, y: -880, tex: 'cloud_sea', tile: [900, 2600], relief: 1.8, crease: 0.62, haze: 0.9, taps: { low: 0, medium: 1, high: 2 } },
+  // the cloud sea ("PeakCloudSea"): a mist apron under the skirt, fixed round the play rect, opaque to fade[0] m outside it and gone by fade[1] (the painted
+  // sea shows past it); form: V.y range over which the billows' relief comes in; rimBreak: m the rim moves with the texture's height. (r: unused since)
+  cloudSea: { on: true, r: 15000, y: -880, tex: 'cloud_sea', tile: [900, 2600], relief: 1.0, crease: 0.8, haze: 0.55, taps: { low: 0, medium: 1, high: 2 },
+    fade: [2400, 3800], form: [0.08, 0.30], rimBreak: 900 },
 };

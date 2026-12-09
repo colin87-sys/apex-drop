@@ -8,6 +8,7 @@ import { LOOK } from '../look.js';
 import { GLSL_PEAK_LIGHT } from './lighting.js';
 import { loadPeakTexture } from './textures.js';
 import { peakColour } from './sky.js';
+import { tileRect } from '../backdrop/build.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
@@ -102,20 +103,26 @@ export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
   });
 }
 
-/** The cloud sea: one opaque disc (r, at y) under the skirt, following the camera in x and z, a world-space texture (R height, GB normal) lit by the sun
- *  and then hazed, so its far edge is the haze at the horizon (the panorama's foot). */
+/** The cloud sea: a mist apron at y under the skirt, fixed in the world round the play rect, a world-space texture (R height, GB normal) lit by the sun
+ *  and hazed. Opaque under the sunk skirt, it lets go between fade[0] and fade[1] m outside the play rect (the rim broken by the texture's height), so
+ *  the painted cloud sea in the panorama (carried down to -18 degrees) shows past it: no straight edge along the horizon (it used to be an opaque disc of
+ *  r m following the camera, whose rim hid the painting's sea below -0.6..-2 degrees as one flat band). */
 export function buildPeakCloudSea({ cfg, tier = 'medium' }) {
   const C = cfg.cloudSea, rig = LOOK.aaa.rig;
   const taps = C.taps?.[tier] ?? 1;
   const tex = taps > 0 ? loadPeakTexture(C.tex, { repeat: true, anisotropy: 4, tier, fallback: [128, 128, 128, 255] }) : null;
+  const R = tileRect(), cx = (R.x0 + R.x1) / 2, cz = -(R.z0 + R.z1) / 2, hx = (R.x1 - R.x0) / 2, hz = (R.z1 - R.z0) / 2;
   const mat = new THREE.ShaderMaterial({
-    name: 'PeakCloudSea', fog: false,
+    name: 'PeakCloudSea', fog: false, transparent: true, depthWrite: false,
     defines: { SEA_TAPS: taps },
     uniforms: withShared({
       uSea: { value: tex },
       uAlb: { value: v3(rig.snowAlbedo) },
       uTile: { value: new THREE.Vector3(1 / C.tile[0], 1 / C.tile[1], C.relief) },
       uSeaShade: { value: new THREE.Vector2(C.crease ?? 0.72, C.haze ?? 1) },
+      uApron: { value: new THREE.Vector4(cx, cz, hx, hz) }, // the play rect in world x, z (centre, half size)
+      uApronFade: { value: new THREE.Vector4(C.fade[0], C.fade[1], C.form[0], C.form[1]) },
+      uRimBreak: { value: C.rimBreak ?? 0 }, // m: the apron's rim moves in and out with the cloud texture's height
     }),
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -131,6 +138,8 @@ export function buildPeakCloudSea({ cfg, tier = 'medium' }) {
       uniform sampler2D uSea;
       uniform vec3 uAlb, uTile;
       uniform vec2 uSeaShade;
+      uniform vec4 uApron, uApronFade;
+      uniform float uRimBreak;
       uniform float uTime;
       varying vec3 vWorld;
       void main() {
@@ -146,21 +155,26 @@ export function buildPeakCloudSea({ cfg, tier = 'medium' }) {
 #endif
         // the billows: the normal tilts with the texture (relief), the creases between them are in their own shade (ao) and a little bluer
         // seen at a grazing angle a flat sheet's texture smears into horizontal streaks: the relief fades out there (the far field is haze anyway)
-        float form = smoothstep(0.04, 0.22, V.y);
+        float form = smoothstep(uApronFade.z, uApronFade.w, V.y);
         vec3 N = normalize(vec3(n.x * uTile.z * form, 1.0, n.y * uTile.z * form));
         float ao = mix(mix(uSeaShade.x, 1.0, smoothstep(0.15, 0.75, h)), 1.0, 1.0 - form);
         vec3 c = jjPeakLight(uAlb, N, V, 1.0, ao, 1.0, 0.0);
         // the haze, a little thinner over the cloud tops than over ground (they stand in the bright air), so the billows keep some form to the horizon
-        gl_FragColor = vec4(mix(c, jjHaze(c, vWorld), uSeaShade.y), 1.0);
+        // the apron: opaque under the skirt and a little past its rim, then let go to the painted cloud sea behind it (by distance outside the play rect:
+        // fixed in the world, so no edge slides with the camera and none lies along the horizon)
+        float outD = length(max(abs(vWorld.xz - uApron.xy) - uApron.zw, 0.0));
+        float a = 1.0 - smoothstep(uApronFade.x, uApronFade.y, outD + (h - 0.5) * uRimBreak); // (the rim breaks up with the cloud texture's own height)
+        c = mix(c, jjHaze(c, vWorld), uSeaShade.y);
+        gl_FragColor = vec4(c, a);
         #include <colorspace_fragment>
       }`,
   });
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(C.r, 96).rotateX(-Math.PI / 2), mat);
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(2 * (hx + C.fade[1]), 2 * (hz + C.fade[1])).rotateX(-Math.PI / 2), mat);
   disc.name = 'backdrop-cloudsea';
   disc.frustumCulled = false;
-  disc.renderOrder = 0;
-  disc.position.y = C.y;
-  disc.onBeforeRender = (r, s, cam) => { disc.position.x = cam.position.x; disc.position.z = cam.position.z; disc.updateMatrixWorld(); };
+  disc.renderOrder = -7; // the first blended thing after the panorama (-9): spray, glare and the rest draw over it
+  disc.position.set(cx, C.y, cz);
+  disc.updateMatrixWorld();
   return disc;
 }
 
