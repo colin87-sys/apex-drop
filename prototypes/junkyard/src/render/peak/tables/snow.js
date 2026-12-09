@@ -22,6 +22,7 @@ export const SNOW = {
   snowAlbedo: [0.813, 0.794, 0.926], // lit flat snow lands at about sRGB (228,222,234) under the R2.2.1 rig and the knee-0.70 grade
   shadeTint: [1.06, 1.03, 0.95], // albedo x this in shade: brings the shade core onto the reference's (150,153,188) under the R2.2.1 sky ambient
   packTint: '#B7D7EC', // groomed / built snow in shade (Shredders' packed tint), sRGB
+  wideNormal: { e: 3, mix: 0.7 }, // level-0 ground normals (tilebuild.js): this share from a height difference over +-e m, so the low-poly source ground's facets shade as soft folds
   rockTuck: [0.72, 0.76, 0.9], // snow lodged in rock (a crack, a ledge, the band beside an outcrop): albedo x this, the rock's own lavender shade on it
   rockGain: [1.36, 1.42, 1.33], // texture albedo (mean sRGB 62,67,92) x this: rock in shade ~ (50,55,85), sunlit at distance 95-150
   gloss: { powder: 0.18, groomed: 0.28, crust: 0.12, groove: 0.3, rock: 0.5 },
