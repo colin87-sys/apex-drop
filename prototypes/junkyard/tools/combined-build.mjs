@@ -12,5 +12,7 @@ const file = path.join(here, 'dist', 'index.html');
 let html = readFileSync(file, 'utf8');
 const flags = '<script>window.JJ_RAILS2 = true; /* combined build: rails 2 on without ?rails=2 */</script>';
 if (!html.includes('JJ_RAILS2')) html = html.replace('<head>', `<head>\n    ${flags}`);
+// the artifact page's title and search line (claude.ai artifact rules)
+html = html.replace(/<title>[^<]*<\/title>/, '<title>Junkyard Jam: combined build</title>\n  <meta name="claude:search" content="A one-thumb arcade snowboard game played in the browser. Tap to ride, pick from five snow park maps in the map menu, carve, pop off kickers, grind rails and throw spins and grabs in the air. Bright stylised mountains, parks and rails.">');
 writeFileSync(file, html);
 console.log('combined build ready:', file);
