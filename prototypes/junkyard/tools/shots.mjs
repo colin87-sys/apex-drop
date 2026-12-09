@@ -37,6 +37,15 @@ export const GLOOK_CAMS = {
   'G6-side': 'at:60,4,800,-340,10,800,62', // across the fall line to the left edge of the play region
 };
 
+// the Yard look pass's fixed cameras (map 1; same format as GLOOK_CAMS). Never change these numbers once round 0 is shot.
+export const YLOOK_CAMS = {
+  'Y1-vista': 'at:0,3,-20,0,-12,320,75', // the summit pad, down the fall line
+  'Y2-sun': 'at:10,3,380,-60,14,470,70', // above the Crossroads, toward the sun (left of downhill)
+  'Y3-crane': 'at:-40,5,500,-110,2,620,66', // into the Crane Yard
+  'Y4-park': 'at:0,25,470,0,0,720,62', // 25 m over the Crossroads, down over Blocktown
+  'Y5-back': 'at:0,4,1500,0,24,1000,62', // from the Proving Line, back up the hill
+  'Y6-side': 'at:40,4,1000,-400,10,1000,62', // across the fall line to the left
+};
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
   // glacier map (map 2): the summit, a kicker in the air, a rail, the pipe, the icefall, the Sendoff, the finish; the title chip and the
@@ -53,6 +62,11 @@ export const SETS = {
   glook: [
     ...Object.entries(GLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 2500 }))),
     ...[['a', 12.6], ['b', 41.8], ['c', 97.6]].flatMap(([k, t]) => ['landscape', 'portrait'].map((view) => ({ name: `G7${k}-ride-${view}`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__shotReady', settle: 1500 }))),
+  ],
+  // the Yard look pass (map 1): Y1 to Y6 free cameras without HUD, and three ride frames with the HUD on
+  ylook: [
+    ...Object.entries(YLOOK_CAMS).flatMap(([name, cam]) => ['landscape', 'portrait'].map((view) => ({ name: `${name}-${view}`, q: `?cam=${encodeURIComponent(cam)}&hud=0&tier=medium&freeze=1&tricks=0`, view, dpr: 1, wait: '__ready', settle: 6000 }))),
+    ...[['a', 8], ['b', 30], ['c', 60]].map(([k, t]) => ({ name: `Y7${k}-ride-landscape`, q: `?line=main&t=${t}&tier=medium&freeze=1&tricks=0`, view: 'landscape', dpr: 1, wait: '__shotReady', settle: 1500 })),
   ],
   // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf as a cliff from the top of the face, its card,
   // its lip and from below; the trail signs; the split sign's second line

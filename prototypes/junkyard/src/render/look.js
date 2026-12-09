@@ -47,8 +47,8 @@ const GLACIER_LOOK = {
   // (two scales, m, as a tilt of the shading normal, gone by `fade` m; off on tier low); built features mixed `packMix` toward ice blue; sparkle fades out by `sparkleFade` m (medium, high)
   snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.4, tiltSmall: 0.22, fade: 120 }, pack: '#B7D7EC', packMix: 0.12, sparkleFade: 60, against: 0.15 }, // against: how much the snow toward the sun dims to lavender (map 1: 0.45); the clip keeps it bright
 };
-// per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has none.
-// `?look=v1` puts the glacier back to the old look whole (for comparison stills).
+// per-map profiles: 540 INDY and Frozen Wood keep the old glacier look (a frozen copy) until the glacier is signed off; map 1 has the Yard look (YARD_LOOK).
+// `?look=v1` puts the glacier and map 1 back to the old look whole (for comparison stills).
 // Three Lines (Maple Acres, Peak Park, Petrov): matched to the official Shredders screenshots (Steam store, 23 shots) and the BWLZ Maple Acres run.
 // The real snow in sun is near white (#EEEDF2 to #F8F7FA sampled), the shade a soft grey-lavender (#A4A8BC to #BFC2D0), not the Glacier's deep blue;
 // the sky a deep blue at the top going to a pale haze at the horizon; the firs a dark green; the sun higher and warm; corduroy barely there.
@@ -90,8 +90,51 @@ const THREELINES_LOOK = {
     lifts: [{ a: [1500, 1500], b: [2100, 600], n: 9 }],
   },
 };
+/** The Yard (map 1) look pass: the glacier look's machinery (sky glow and cirrus, depth haze, authored backdrop, terrain shadows, snow surface) with
+ *  values judged against frames of the reference gameplay tour (a bright, high-sun day: pale lavender haze, a deeper sky overhead, slate-blue shade,
+ *  dark rock bands and trees on the far faces). Original scenery: the backdrop is the seeded generator with the Yard's own composition table below.
+ *  Map 1's old look (no profile) is `?look=v1`. */
+const YARD_LOOK = {
+  v1: false,
+  palette: {
+    snowSun: '#D8D5E3', snowAway: '#A0AFDA', snowShadow: '#7189C2',
+    skyTop: '#4268BC', skyMid: '#6585CC', skyHorizon: '#A9B6DE', haze: '#BEC6E6', sun: '#FFF6EE', cloudShade: '#A2AED2',
+    mountainRock: '#3E4254', firGreen: '#2A3A36',
+  },
+  light: { SUN_ELEVATION: 26 * DEG, SUN_AZIMUTH: 25 * DEG, SUN_COLOUR: '#FFF6EE', FOG_DENSITY: 0.0009 },
+  rock: { colour: '#5C5F6E', shade: '#363B50', slope: [0.34, 0.42], notBuilt: true, patch: true },
+  // the zones' grades keep their own tints as offsets from DEFAULT_GRADE around these (zoneLook.js lookAt), so the shade stays this deep everywhere
+  zoneBase: { snowShadow: '#7189C2', snowAway: '#A3B2DC' },
+  sky: { cirrus: 0.0, mass: 0.35, bankScale: 2.9, bankElev: 1.7, glow: 0.4 },
+  backdrop: {
+    snowShadow: '#4C60A0', snowAway: '#8394C8', rock: '#2B2E3A',
+    seed: 20261208,
+    // the course runs pz -30 to 2,339 and drops 620 m; the valley carries on past the finish and bends right
+    valley: { startZ: 2500, floorDrop: 300, dropOver: 2600, bendZ: 2900, bend: -0.0001 },
+    shoulder: { from: 300, to: 1100, rise: 480, riseNoise: 180 },
+    peaks: [
+      { name: 'North Tooth', x: -2700, z: -1300, h: 1050, r: 1900, sharp: 1.6 },
+      { name: 'Grey Wall', x: 2700, z: -700, h: 980, r: 2000, sharp: 1.4 },
+      { name: 'Crane Peak', x: -3000, z: 1500, h: 900, r: 1900, sharp: 1.7 },
+      { name: 'Scrap Horn', x: 2900, z: 2100, h: 950, r: 1800, sharp: 1.8 },
+      { name: 'Long Ridge', x: -3500, z: 4200, h: 820, r: 2000, sharp: 1.3 },
+      { name: 'East Dome', x: 3600, z: 4600, h: 860, r: 1800, sharp: 1.5 },
+      { name: 'Back Dome', x: -600, z: -3500, h: 780, r: 2100, sharp: 1.2 },
+      { name: 'Far Spire', x: -900, z: 8600, h: 1200, r: 2400, sharp: 2.0 },
+    ],
+    forest: { above: 950, slopeMax: 0.3, slopeMaxFar: 0.4, minOut: 450 },
+    town: { z: 5400, r: 420, dx: 0, lake: { dx: -320, dz: 140, r: 180 } },
+    lifts: [{ a: [-760, 2600], b: [-1250, 1600], n: 9 }, { a: [820, 1200], b: [1350, 300], n: 8 }],
+    far: { from: 7000, to: 14000, y: 380, yNoise: 220 },
+  },
+  camera: { FAR: 16000 },
+  haze: { len: 7000, scale: 1500, base: -900, max: 0.9, col: '#B4BEE0', sunCol: '#E2E2F0' },
+  edgeTrees: true, // render/yardScenery.js: render-only stands outside the hard edges
+  tshadowRange: [-320, -60, 320, 2400], // the terrain shadow's bake rect (map 1 has no FIELD_RANGE)
+  snow: { cordContrast: 0.5, cordWobble: 0.35, mottle: { big: 7, small: 0.9, tiltBig: 0.45, tiltSmall: 0.24, fade: 130 }, pack: '#BCD8EC', packMix: 0.1, sparkleFade: 60 },
+};
 const wantV1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'v1';
-const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, indy540: { ...REAL_LOOK_V1 }, frozenwood: { ...REAL_LOOK_V1 }, threelines: THREELINES_LOOK };
+const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, junkyard: wantV1 ? null : YARD_LOOK, indy540: { ...REAL_LOOK_V1 }, frozenwood: { ...REAL_LOOK_V1 }, threelines: THREELINES_LOOK };
 export const LOOK = PROFILES[MAP_ID] || null;
 if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); if (LOOK.camera) Object.assign(CAMERA, LOOK.camera); }
 

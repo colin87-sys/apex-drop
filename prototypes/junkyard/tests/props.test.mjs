@@ -51,7 +51,8 @@ test('zone themes Z1: three tree levels, a 20-triangle rock, one draw call more 
   assert.ok(tri(by['firs:far']) <= 24, `far fir ${tri(by['firs:far'])} triangles`);
   assert.equal(tri(by.rocks), 20);
   const firs = L.TREES.filter((t) => t.kind === 'fir').length + L.TALL_TREES.filter((t) => t.kind === 'tallFir').length + L.FOREST.filter((t) => t.kind === 'fir').length
-    + (await import('../src/render/props/objects.js')).OBJECT_TREES.filter((t) => t.kind === 'fir').length; // (world objects W2: the firs to pass and the fir gates)
+    + (await import('../src/render/props/objects.js')).OBJECT_TREES.filter((t) => t.kind === 'fir').length // (world objects W2: the firs to pass and the fir gates)
+    + ((await import('../src/render/look.js')).LOOK?.edgeTrees ? (await import('../src/render/yardScenery.js')).plantYardEdgeTrees([...L.TREES, ...L.FOREST]).filter((t) => t.kind === 'fir').length : 0); // the Yard look pass's render-only edge stands
   assert.equal(by.firs.count, firs, 'every fir starts in the full mesh (the first shadow render sees them all)');
   assert.ok(by.rocks.count >= L.ROCKS.length + L.ROCK_BANDS.length);
 });

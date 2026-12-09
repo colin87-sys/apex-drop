@@ -262,7 +262,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: (SN && tier !== 'low' ? SN.sparkleFade : LIGHT.SPARKLE_FADE).toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: (LIGHT.GROOM_CONTRAST * (SN ? SN.cordContrast : 1)).toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
-      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3), AGAINST: (SN.against ?? 0.45).toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1), ...(tier === 'high' ? { MOT_FINE: 1 } : {}) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}) },
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}), ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...(tshadowOn() ? { JJ_TSHADOW: 1 } : {}), ...(SN ? { JJ_SNOWLOOK: 1, CORD_WOBBLE: SN.cordWobble.toFixed(3), PACK_MIX: SN.packMix.toFixed(3), AGAINST: (SN.against ?? 0.45).toFixed(3) } : {}), ...(mot ? { JJ_MOTTLE: 1, MOT_BIG: mot.big.toFixed(2), MOT_SMALL: mot.small.toFixed(2), MOT_TBIG: mot.tiltBig.toFixed(3), MOT_TSMALL: mot.tiltSmall.toFixed(3), MOT_FADE: mot.fade.toFixed(1), ...(tier === 'high' ? { MOT_FINE: 1 } : {}) } : {}), ...(doubleFace ? { DOUBLE_FACE: 1 } : {}), ...(LOOK?.rock?.notBuilt ? { ROCK_NOT_BUILT: 1 } : {}), ...(LOOK?.rock?.patch ? { ROCK_PATCH: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -461,6 +461,12 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false, double
             float band = fl > 0.35 ? 1.0 : fl > 0.08 ? 0.55 : 0.0;
             rockCol = mix(uRockShade * 0.85, uRock * 1.15, band) * (0.94 + 0.12 * grain);
           }
+          #endif
+          #ifdef ROCK_NOT_BUILT
+          rk *= 1.0 - smoothstep(0.3, 0.7, vGroom); // the Yard: rock only off the groomed park (kickers, quarters, pipe walls and the piste stay snow)
+          #endif
+          #ifdef ROCK_PATCH
+          rk *= smoothstep(0.47, 0.5, jjNoise3(vec3(vWorld.x * 0.045, vWorld.y * 0.09, vWorld.z * 0.045)) * 0.75 + grain * 0.25); // the Yard: long cut walls break into outcrops and snow
           #endif
           #ifdef DOUBLE_FACE
           rk = 0.0; // a built snow body's walls stay snow (cut, shadowed), not cliff rock ...

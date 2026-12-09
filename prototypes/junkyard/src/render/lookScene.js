@@ -71,7 +71,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // PR 6: the terrain's own cast shadow, baked once (glacier only; ?tshadow=0 turns it off)
   if (LOOK?.haze && new URLSearchParams(location.search).get('tshadow') !== '0') {
-    const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH, R = FIELD_RANGE;
+    const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH, R = LOOK.tshadowRange || FIELD_RANGE;
     const ts = computeTerrainShadow(groundAt, { x0: R[0], z0: R[1], x1: R[2], z1: R[3] }, [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]);
     const tex = new THREE.DataTexture(ts.data, ts.nx, ts.nz, THREE.RedFormat, THREE.UnsignedByteType);
     tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.unpackAlignment = 1; tex.needsUpdate = true;
