@@ -14,7 +14,8 @@
 // 0 +- 0.5 m off A's axis. Taps are timed with sd 0.07 s of error: a kicker's pop aimed 0.08 s before its lip, a rail's hop aimed 0.25 s before its entry.
 // Off A the rider looks for B and steers for a point 4 m before B's entry on B's own axis (0 +- 0.4 m off it), then along B. For a rail B off a kicker
 // the rider plays one of three ways, drawn per try: pop at the lip only (40 %), pop at the lip and tap again near the rail (40 %), or roll off the lip
-// and tap near the rail (20 %): a phone rider does all three.
+// and tap near the rail (20 %): a phone rider does all three. A kicker into a kicker is popped (60 %) or rolled (40 %). A pop late by up to 0.4 s is a
+// tap in the air just after the lip (the engine's late-pop window decides).
 //
 // Outcome per try: OK (B used cleanly: a grind on it, or air off it and a landing that is not a crash), or why not: noA (A was not used), crashA,
 // short (came down before B's entry), wide (passed B more than 1.5 m to the side), over (flew over B's line within 1.5 m: no catch), crashB, stop
@@ -80,6 +81,7 @@ export function pairs(line) {
     const u = [Math.sin(A.hOut), Math.cos(A.hOut)], dx = Bn.entry[0] - A.exit[0], dz = Bn.entry[1] - A.exit[1];
     if (P.has(key)) P.get(key).line = true;
     else P.set(key, { A, B: Bn, gap: +(dx * u[0] + dz * u[1]).toFixed(1), lat: +Math.abs(dx * u[1] - dz * u[0]).toFixed(1), line: true });
+    P.get(key).guide = L.LINES[line];
   }
   return [...P.values()];
 }
@@ -92,11 +94,27 @@ function lineSpeed(line) {
   return (x, z) => { let best = 12 * SF, bd = 1e9; for (const q of tr) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; best = q[2]; } } return bd < 60 ? best : 12 * SF; };
 }
 
+/** A guide polyline: the point `ahead` m on from (x, z)'s projection. */
+function guideAhead(pts, x, z, ahead) {
+  let bi = 0, bt = 0, bd = Infinity;
+  for (let k = 0; k + 1 < pts.length; k++) { const ax = pts[k][0], az = pts[k][1], vx = pts[k + 1][0] - ax, vz = pts[k + 1][1] - az, L2 = vx * vx + vz * vz || 1e-9, t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, 1), d = Math.hypot(ax + vx * t - x, az + vz * t - z); if (d < bd) { bd = d; bi = k; bt = t; } }
+  let left = ahead + bt * Math.hypot(pts[bi + 1][0] - pts[bi][0], pts[bi + 1][1] - pts[bi][1]);
+  for (let k = bi; k + 1 < pts.length; k++) { const l = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]); if (left <= l) { const f = left / (l || 1); return [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * f, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * f]; } left -= l; }
+  return pts[pts.length - 1];
+}
+
 /** One phone rider through A into B (from P first when A cannot be reached on its own: a rail that only a kicker reaches). */
 export function tryPair(pr, vRef, R, trace = null, P = null) {
+  const G = pr.line && pr.guide ? pr.guide : null;
   const seq = P ? [P, pr.A, pr.B] : [pr.A, pr.B], last = seq.length - 1, N0 = seq[0];
   const back = 25 + (N0.kind === 'K' ? N0.k.L : 0);
   const aim = seq.map((_, i) => gauss(R) * (i ? 0.4 : 0.5));
+  // a rider who means to go from a kicker to the rail beside its landing lines up on that side of the kicker (up to 0.6 m inside its edge)
+  if (pr.A.kind === 'K' && seq[seq.length - 2] === pr.A) {
+    const k = seq.length - 2, hA = pr.A.hOut, dx = pr.B.entry[0] - pr.A.exit[0], dz = pr.B.entry[1] - pr.A.exit[1];
+    const side = dx * Math.cos(hA) - dz * Math.sin(hA); // (right of the axis, as follow() reads `off`)
+    aim[k] += clamp(side, -(pr.A.k.W / 2 - 0.6), pr.A.k.W / 2 - 0.6);
+  }
   const h = N0.hIn, sx = Math.sin(h), sz = Math.cos(h);
   const x0 = N0.entry[0] - sx * back + Math.cos(h) * aim[0], z0 = N0.entry[1] - sz * back - Math.sin(h) * aim[0];
   const r = createRider({ spawn: { x: x0, z: z0, y: groundAt(x0, z0), heading: h } });
@@ -104,7 +122,8 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
   r.speed = Math.max(4 * SF, vRef * vMul);
   const lag = Math.round((0.10 + 0.15 * R()) / DT), gain = 2.0 * (0.7 + 0.6 * R());
   // how a rider plays a kicker into a rail: pop at the lip only, pop and tap again near the rail, or roll off and tap near the rail
-  const style = pr.B.kind === 'R' && pr.A.kind === 'K' ? (R() < 0.4 ? 'pop' : R() < 0.667 ? 'pop+tap' : 'roll+tap') : 'pop';
+  // and a kicker into a kicker: pop it (60 %) or roll it (40 %): rollers set close together are often meant to be rolled
+  const style = pr.B.kind === 'R' && pr.A.kind === 'K' ? (R() < 0.4 ? 'pop' : R() < 0.667 ? 'pop+tap' : 'roll+tap') : pr.A.kind === 'K' ? (R() < 0.6 ? 'pop' : 'roll') : 'pop';
   const err = seq.map(() => gauss(R) * 0.07);
   let wander = 0, t = 0, seen = 0, i = 0, outcome = null, tOff = null, tapped = seq.map(() => false), landed = false, flewOff = false, landShort = false, minLat = Infinity;
   const used = seq.map(() => false), hist = [];
@@ -120,6 +139,7 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
     let want;
     if (r.mode === 'GRIND') want = r.heading;
     else if (i === 0) want = follow(n.entry[0], n.entry[1], n.hIn, aim[0]);
+    else if (G && !(rb.al > -14 && rb.al < 0 && Math.abs(rb.lat) < 5)) { const p = guideAhead(G, r.x, r.z, 10); want = Math.atan2(p[0] - r.x, p[1] - r.z); } // a line pair far apart: the painted guide, as a player follows it
     else { const lead = 4, u0 = Math.sin(n.hIn), u1 = Math.cos(n.hIn); want = rb.al < -lead - 8 ? Math.atan2(n.entry[0] - u0 * lead + u1 * aim[i] - r.x, n.entry[1] - u1 * lead - u0 * aim[i] - r.z) : follow(n.entry[0], n.entry[1], n.hIn, aim[i]); }
     hist.push(clamp(wrap(want - r.heading) * gain, -1, 1) + wander);
     const inp = { steer: clamp(hist.length > lag ? hist[hist.length - 1 - lag] : 0, -1, 1) };
@@ -127,14 +147,14 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
     if (i > 0 && seq[i - 1].kind === 'K' && !tapped[i - 1] && r.mode === 'AIR') {
       const k0 = seq[i - 1], tl = timeTo(k0.lip[0], k0.lip[1], k0.hIn);
       if (tl < -0.4) tapped[i - 1] = true;
-      else if (tl < 0.08 + err[i - 1]) { tapped[i - 1] = true; if (!(i - 1 === last - 1 && style === 'roll+tap')) inp.pop = true; }
+      else if (tl < 0.08 + err[i - 1]) { tapped[i - 1] = true; if (!(i - 1 === last - 1 && (style === 'roll+tap' || style === 'roll'))) inp.pop = true; }
     }
     // taps for the feature ahead
     if (!tapped[i]) {
       const prev = i ? seq[i - 1] : null, settled = !prev || landed || prev.kind === 'R';
       if (n.kind === 'K') {
         const tl = timeTo(n.lip[0], n.lip[1], n.hIn);
-        const roll = i === last - 1 && style === 'roll+tap';
+        const roll = i === last - 1 && (style === 'roll+tap' || style === 'roll');
         if (r.mode === 'RIDE' && settled && tl < 0.08 + err[i]) { tapped[i] = true; if (!roll) inp.pop = true; }
       } else {
         const tt = -rb.al / Math.max(1, Math.hypot(r.vx, r.vz));
@@ -147,7 +167,7 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
       }
     }
     r.step(DT, inp); t += DT;
-    if (trace && Math.round(t / DT) % 6 === 0) { const q = rel(seq[i]); trace.push(`t${t.toFixed(2)} ${i} ${r.mode} al ${q.al.toFixed(1)} lat ${q.lat.toFixed(2)} y ${r.y.toFixed(2)} v ${(Math.hypot(r.vx, r.vz) / SF).toFixed(1)} steer ${inp.steer.toFixed(2)}${inp.pop ? ' POP' : ''} tgt ${r.air?.target || ''}`); }
+    if (trace && Math.round(t / DT) % 6 === 0) { const q = rel(seq[i]); trace.push(`t${t.toFixed(2)} ${i} ${r.mode} xz ${r.x.toFixed(1)},${r.z.toFixed(1)} al ${q.al.toFixed(1)} lat ${q.lat.toFixed(2)} y ${r.y.toFixed(2)} v ${((r.mode === "AIR" ? Math.hypot(r.vx, r.vz) : r.speed) / SF).toFixed(1)} steer ${inp.steer.toFixed(2)}${inp.pop ? ' POP' : ''} tgt ${r.air?.target || ''}`); }
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
       if (trace && e.type !== 'pump') trace.push(`  ${t.toFixed(2)} ${e.type} ${e.from || e.rail || e.grade || e.id || ''}`);
@@ -175,7 +195,8 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
       const n2 = seq[i], q = rel(n2);
       if (q.al > -1 && q.al < (n2.kind === 'R' ? n2.q.len : 3)) minLat = Math.min(minLat, Math.abs(q.lat));
       // the feature is missed once the rider is past it: on the snow past a rail's entry (or past its end in the air), or past a kicker's lip without a take-off
-      const past = n2.kind === 'R' ? (r.mode === 'RIDE' && landed && q.al > 0.5) || q.al > n2.q.len + 2 : q.al > n2.k.L + 2;
+      const near = Math.abs(q.lat) < (n2.kind === 'K' ? n2.k.W / 2 + 8 : 8); // (a rider well off to the side of its axis has not passed it yet: still on the way)
+      const past = near && (n2.kind === 'R' ? (r.mode === 'RIDE' && landed && q.al > 0.5) || q.al > n2.q.len + 2 : q.al > n2.k.L + 2);
       if (past) outcome = i < last ? 'noA' : minLat > 1.5 ? 'wide' : n2.kind === 'R' ? (landShort ? 'short' : 'over') : 'short';
       if (!outcome && r.mode === 'RIDE' && landed && Math.hypot(r.vx, r.vz) < 1.5 * SF) outcome = i < last ? 'noA' : 'stop';
     }
@@ -214,9 +235,9 @@ export function runLine(line, { tries = TRIES, seed = SEED, only = ONLY } = {}) 
 
 const fmtPct = (n, d) => (d ? `${Math.round((100 * n) / d)}%` : '-');
 export function table(line, rows) {
-  const md = [`\n## ${line}: ${rows.length} pairs, ${rows[0]?.tries ?? 0} tries each\n`, '| A > B | kind | gap (m) | off axis (m) | line speed (real m/s) | A used | connects (B after A) | why not | slow / mid / fast | pop / pop+tap / roll+tap |', '|---|---|---|---|---|---|---|---|---|---|'];
+  const md = [`\n## ${line}: ${rows.length} pairs, ${rows[0]?.tries ?? 0} tries each\n`, '| A > B | kind | gap (m) | off axis (m) | line speed (real m/s) | A used | connects (B after A) | why not | slow / mid / fast | pop / pop+tap / roll+tap / roll |', '|---|---|---|---|---|---|---|---|---|---|'];
   for (const q of rows) {
-    const st = ['pop', 'pop+tap', 'roll+tap'].map((s) => (q.byStyle[s] ? fmtPct(...q.byStyle[s]) : '-')).join(' / ');
+    const st = ['pop', 'pop+tap', 'roll+tap', 'roll'].map((s) => (q.byStyle[s] ? fmtPct(...q.byStyle[s]) : '-')).join(' / ');
     const sp = ['slow', 'mid', 'fast'].map((s) => fmtPct(...q.bySpeed[s])).join(' / ');
     md.push(`| ${q.line ? '**LINE** ' : ''}${q.via ? `(from ${short(q.via)}) ` : ''}${short(q.a)} ${q.nameA.slice(0, 26)} > ${short(q.b)} ${q.nameB.slice(0, 26)} | ${q.kinds} | ${q.gap} | ${q.lat} | ${q.vRef} | ${q.usedA}/${q.tries} | **${fmtPct(q.ok, q.usedA)}** (${q.ok}/${q.usedA}) | ${Object.entries(q.why).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')} | ${sp} | ${st} |`);
   }

@@ -41,6 +41,7 @@ export const PARAMS = {
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
+  lipCarry: 0.15, // a take-off at a kicker's knee is carried over the rest of its ramp, its pop kept (sim/rider.js; the connection pass)
   landAssist: false, // the flights are held to the packs' own flight model (G2); the engine's landing trim (landAssist.js) would cut them short
   // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
   // creases, step edges and knuckles), Maple 15, Peak 9. Off the kickers a hop under 0.5 s and 0.6 m is ridden over (glued), as Shredders' board holds the snow

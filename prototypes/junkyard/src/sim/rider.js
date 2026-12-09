@@ -398,6 +398,7 @@ const RAIL_LAW = PARAMS?.railLaw || null;
 // governor: with its own ground law the natural speed is the pack's). False elsewhere
 const GOV_PUSH_ONLY = !!PARAMS?.govPushOnly;
 const LAND_TANGENT = PARAMS?.landTangent || null; // Three Lines: a landing keeps the speed along the ground (land() below); null elsewhere // Three Lines: Shredders' ground law (accel() below); null elsewhere
+const LIP_CARRY = PARAMS?.lipCarry || 0; // s (Three Lines): see the air step
 const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
@@ -3424,7 +3425,11 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.landFine = { time: left, at: r.time, x: p.x, z: p.z };
     }
     const g = groundAt(r.x, r.z);
-    if (r.y <= g) land(g);
+    // PARAMS.lipCarry (Three Lines): a take-off at a kicker's knee (the pack's launch point sits 0.75 to 1.5 m before the lip) that meets the rest of its own
+    // ramp within lipCarry s is carried up over it, not landed: a landing there threw the pop away (the rider rolled off the lip again with no pop; the
+    // connection pass: 3 in 20 pops at Peak's Jump Takeoff 03 Small (1) flew under the fallen tree that way)
+    if (r.y <= g && LIP_CARRY && r.airTime < LIP_CARRY && r.vy > -1 && KICKER_BY_ID[r.takeoffFrom] && kickerAt(r.x, r.z) === r.takeoffFrom) r.y = g;
+    else if (r.y <= g) land(g);
   }
 
   // S3: the snowmobile tow (sim/sled.js; Glacier only, PARAMS.sled). `r.sled` always exists (inert where the map has none).
