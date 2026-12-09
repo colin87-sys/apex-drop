@@ -14,6 +14,8 @@ import { SCENERY_BOXES } from '../park/layout.js';
 import { groundAt, surfaceAt } from '../park/terrain.js';
 import { powderLook } from '../park/natural.js';
 import { PALETTE, FEEL, LANDFX, HITFX } from '../config.js';
+import { LOOK } from './look.js';
+import { createPeakSpray } from './peak/spray.js';
 
 export const FX = {
   SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
@@ -28,7 +30,12 @@ export const FX = {
   AIR_STREAK_LEN: 1.4, AIR_STREAK_NEAR: [3, 7],
   FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
+  // PEAK PARK AAA (PLAN_REV2 R2.6): under LOOK.aaa a point is at most PUFF_MAX x the pixels per metre at 1 m (a puff covers at most 0.7% of a
+  // portrait screen, measured by tools/peakpark/spray-shots.mjs; 20% before)
+  // and fades out from PUFF_FADE[1] to PUFF_FADE[0] m in front of the camera (the round white discs over the view on the owner's phone)
+  PUFF_MAX: 0.1, PUFF_FADE: [0.8, 2.5],
 };
+const AAA = !!LOOK?.aaa;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const wrap = (d, h) => d - 2 * h * Math.floor((d + h) / (2 * h)); // d into [-h, h)
@@ -52,7 +59,9 @@ function makePoints(max) {
         vCol = aCol;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = aSize * uScale / max(0.5, -mvPosition.z);
+        gl_PointSize = aSize * uScale / max(0.5, -mvPosition.z);${AAA ? `
+        gl_PointSize = min(gl_PointSize, ${FX.PUFF_MAX.toFixed(3)} * uScale);
+        vCol.a *= smoothstep(${FX.PUFF_FADE[0].toFixed(2)}, ${FX.PUFF_FADE[1].toFixed(2)}, -mvPosition.z);` : ''}
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
@@ -89,8 +98,14 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   const free = particles ? { spray: sprayMax, other: otherMax } : { spray: 0, other: 0 };
   if (!particles) P.pts.visible = false;
   const dust = new THREE.Color('#E9ECF2'), white = new THREE.Color(PALETTE.snowSun), spark = new THREE.Color('#FFB347'), sparkHot = new THREE.Color('#FFF1B0');
+  // PEAK PARK AAA spray (PLAN.md 2.9, WP4): the instanced pool. When active, the continuous snow emitters (the carve fan and the roost) give way to its
+  // surface planner, the landing plume to its splash, and every other white snow puff (events, presses, the coil, tree dumps) goes to it as a soft
+  // billow; sparks, dust, mist, a STOMP's coloured flecks and the flurry stay in the points below.
+  const peak = LOOK?.aaa?.spray && particles ? createPeakSpray(scene, { tier: scene.userData?.shadowInfo?.tier || (quality < 1 ? 'low' : 'medium'), cfg: LOOK.aaa.spray }) : null;
+  const P2 = peak && peak.active ? peak : null;
 
   function emit(kind, x, y, z, vx, vy, vz, life, size, colour = white) {
+    if (P2 && kind === 0 && colour === white) { P2.spawn('puff', x, y, z, vx, vy, vz, size * 1.3, life * 1.2); return; }
     const pool = kind === 0 ? 'spray' : 'other';
     if (free[pool] <= 0) return;
     free[pool]--;
@@ -221,13 +236,16 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   const fx = {
     objFx, targetFx,
     parts, ribbon, canvas, wob,
-    count: () => parts.length,
+    peakSpray: P2,
+    count: () => parts.length + (P2 ? P2.count() : 0),
     event(e, r) {
       const x = r.x, y = r.y, z = -r.z;
       objFx.event(e, r);
       diamondFx.event(e);
       targetFx.event(e);
-      if (e.type === 'land' && !e.rail && FEEL.PLUME) {
+      if (e.type === 'land' && !e.rail && P2) {
+        // (the AAA pool's splash, from the real impact: spray.js sees the landing itself)
+      } else if (e.type === 'land' && !e.rail && FEEL.PLUME) {
         // feel plan 4: a landing plume, more with the drop; half thrown on along the travel, then low wide puffs
         const k = Math.min(1, Math.max(0, (e.drop || 0) / FEEL.PLUME_DROP_FULL));
         // air plan LF1: a STOMP throws LANDFX.PLUME_STOMP x the puffs, and a low wide ring further out
@@ -253,7 +271,8 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       } else if (e.type === 'slash') {
         // a wall thrown out to the outside of the turn: world travel (sin h, -cos h), world right (cos h, sin h)
         const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
-        spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
+        if (P2) P2.burst('slash', x, y, z, quality, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4);
+        else spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
       } else if (e.type === 'bonk' || e.type === 'hoop' || e.type === 'gate' || e.type === 'flex' || e.type === 'wobble') {
         // (collisions C5: a gate pole ridden through folds and springs back; a tap target ridden through wobbles)
         const id = e.type === 'hoop' ? (e.id || 'H1') : e.id;
@@ -333,8 +352,9 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       time += dt;
       SHARED.uTime.value = time;
       const x = r.x, y = r.y, z = -r.z, sp = r.speedNow || 0;
+      if (P2) P2.update(dt, r, r.deep, camera); // the AAA pool's surface planner replaces the carve fan and the roost
       // carving fan (fun pass 1a: on every carve, from a light steer, thrown harder with speed)
-      if (r.mode === 'RIDE' && dt > 0) {
+      if (r.mode === 'RIDE' && dt > 0 && !P2) {
         const st = Math.abs(r.steer ?? (r.lean || 0) / 0.56);
         const k = st < FEEL.CARVE_SPRAY_STEER ? 0 : Math.min(1, 0.25 + 0.75 * st) * Math.min(1.3, sp / 20);
         carveAcc += FEEL.CARVE_SPRAY_RATE * quality * k * dt;
@@ -367,7 +387,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       }
       // feel plan 4: an idle roost, a soft plume off the tail whenever the rider runs straight (the carve fan above
       // takes over once the finger steers); thicker in powder
-      if (r.mode === 'RIDE' && dt > 0 && FEEL.ROOST_RATE > 0 && sp > FEEL.ROOST_FROM) {
+      if (r.mode === 'RIDE' && dt > 0 && FEEL.ROOST_RATE > 0 && sp > FEEL.ROOST_FROM && !P2) {
         const st = Math.abs(r.steer ?? (r.lean || 0) / 0.56);
         const idle = st < FEEL.CARVE_SPRAY_STEER ? 1 : 0.3;
         const sk = surfaceAt(r.x, r.z), pow = sk === 'powder' || sk === 'deep' || powderLook(r.x, r.z) ? FEEL.ROOST_POWDER : 1; // (Three Lines' deep snow sprays as powder)
@@ -515,6 +535,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       }
 
       objFx.update(dt, r, camera);
+      if (P2) P2.flush(); // the frame's spawns (events, the planner, objFx) uploaded as at most two ranges
       diamondFx.update(dt);
       targetFx.update(dt, r);
       // wobble: a damped swing after a hit
