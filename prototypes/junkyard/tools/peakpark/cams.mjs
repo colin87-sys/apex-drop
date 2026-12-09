@@ -84,5 +84,14 @@ export function peakShots(L) {
   add('S11-fir-shade', 'portrait', at(-823, -633.5, 2.2, -821.8, -648.5, 6.5, 62));
   add('S12-fir-lit', 'portrait', at(-826, -664, 3.0, -821.8, -648.5, 7, 62));
   add('S14-rock-wall', 'portrait', at(-330, -312, 4, -372, -372, 30, 62));
+  // E01-E06 (horizon round 3: the owner's "far procedural trees look terrible" near the end of the line): desktop frames of the Peak line's last 30%.
+  // E01, E06 ride frames (the autopilot in the air over the last park, and on the run-in to the finish jumps); E02-E05 free cameras from the line 1,600 to
+  // 2,000 m down it, 8 to 20 m up, looking down-valley and across at the far firs and the open distance
+  add('E01-ride-86', 'desktop', 'line=peak&t=86', { note: 'ride frame: the last park from the air, far firs on every slope' });
+  add('E02-down-valley', 'desktop', side(1900, 0, 8, 600, 4));
+  add('E03-right-open', 'desktop', side(1900, 70, 8, 600, 4));
+  add('E04-far-ridges', 'desktop', side(1600, 35, 20, 600, 8));
+  add('E05-left-slope', 'desktop', side(2000, -40, 12, 600, 5));
+  add('E06-ride-90', 'desktop', 'line=peak&t=90', { note: 'ride frame: the run-in to the finish jumps' });
   return { shots: out, spots: { groomed: g, powder: w } };
 }

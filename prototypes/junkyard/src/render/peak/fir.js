@@ -10,8 +10,8 @@
 //   junk.y   ambient occlusion: 1 in the open, lower toward the trunk, under a bough and low in the tree
 //   junk.z   the snow load, 0..1: 1 along the bough's ridge, low at its edges and tip. The shader cuts it at about 0.5 through the detail texture's
 //            height, so snow lies in a ragged band along each bough and the green shows as a fringe below it (no speckle: the mask is smooth)
-// lod 0: the full tree (~400 triangles); lod 1: fewer tiers and boughs, no undersides (~110); lod 2: the card, two crossed double-faced triangles
-// whose normals turn from one side to the other, so even a card shades like a cone.
+// lod 0: the full tree (~400 triangles); lod 1: fewer tiers and boughs, no undersides (~110); lod 2: the far fir, three ragged cone skirts (14 triangles): a solid
+// form with snow to a green fringe on every skirt (it was a card of two crossed triangles with painted stripes, which read as flat striped darts).
 import * as THREE from 'three';
 import { classValue } from './propsShading.js';
 
@@ -40,17 +40,20 @@ export function firV3Geometry({ lod = 0, green = '#2B6A5E', deep = '#12302F', ti
   const { H, Y0, R0 } = FIR;
 
   if (lod >= 2) {
-    // the card: per plane one triangle, both windings; normals from one flank over the top to the other
-    const w = 2.0, y0 = 0.5, h = H - 0.3;
-    for (const a of [0.3, 0.3 + Math.PI / 2]) {
-      const c = Math.cos(a), s = Math.sin(a);
-      for (const face of [1, -1]) {
-        // (the face's own direction leans the normals toward the viewer, so the two crossed cards do not shade as one flat pair)
-        const fx = -s * face * 0.55, fz = c * face * 0.55;
-        const L = [[-w * c, y0, -w * s], [-c * 0.9 + fx, 0.35, -s * 0.9 + fz], mix(G, D, 0.55), 0.7, 2.0];
-        const Rr = [[w * c, y0, w * s], [c * 0.9 + fx, 0.35, s * 0.9 + fz], mix(G, D, 0.55), 0.7, 2.0];
-        const A = [[0, y0 + h, 0], [fx, 0.9, fz], mix(G, T, 0.3), 1.0, 3.0]; // (junk.z: 2 + the height along the card; junk.js draws the tiers from it)
-        tri(L, Rr, A, [-s * face, 0, c * face]);
+    // the far fir (past PROPS.firLod[1], 240 m): three overlapping cone skirts (five sides, the top one four), 14 triangles. A solid form with a lit and a shaded side
+    // like the low fir it takes over from, not a flat card: each skirt's hem is ragged (alternate corners reach out and hang lower), snow lies from
+    // its top down to a green fringe at the hem and the needles go dark up under the skirt above (junk.js draws the three from junk.z, the way up a skirt)
+    const rf = rng(seed + 5), span = H - Y0, hems = [0, 0.29, 0.58], tops = [0.5, 0.8, 1];
+    for (let t = 0; t < 3; t++) {
+      const yh = Y0 + span * hems[t], yt = Y0 + span * tops[t], Rt = (R0 * Math.pow(1 - hems[t], 0.88) + 0.16) * 0.8, rot = t * 2.39996 + rf() * 0.7, last = t === 2, sides = last ? 4 : 5;
+      const ring = [];
+      for (let i = 0; i < sides; i++) {
+        const ang = rot + ((i + (rf() - 0.5) * 0.3) / sides) * Math.PI * 2, out = i % 2 ? 1.13 : 0.9, c = Math.cos(ang), s = Math.sin(ang);
+        ring.push([[c * Rt * out, yh - (i % 2 ? 0.07 : -0.02) * span, s * Rt * out], [c * 0.8, 0.6, s * 0.8], mix(G, T, i % 2 ? 0.6 : 0.3), 0.95, 2.0]);
+      }
+      for (let i = 0; i < sides; i++) {
+        const A = ring[i], Bq = ring[(i + 1) % sides], mx = A[1][0] + Bq[1][0], mz = A[1][2] + Bq[1][2];
+        tri(A, Bq, [[0, yt, 0], [mx * 0.3, 0.92, mz * 0.3], mix(D, G, 0.7), last ? 1.0 : 0.6, last ? 2.42 : 3.0], [mx, 0.4, mz]); // (junk.z: 2 + the way up the skirt; the top one stops in its snow)
       }
     }
     return finish(pos, nrm, col, junk);

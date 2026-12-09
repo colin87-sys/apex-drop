@@ -43,11 +43,13 @@ export const SHADOW = { colour: 'r8', depthBits: 16 }; // WP1 (R2.2.9): nothing 
 // WP1 (PLAN_REV2 R2.2.4-7): the mid and far rings, the town and the spindrift go; the near ring stays as a lit snow skirt out to 2.5 km; a cloud sea fills
 // the valleys below it. `?aaa=-mountains` gives back the old rings.
 export const MOUNTAINS = {
-  layers: { near: true, mid: false, far: false, town: false, forest: true, spindrift: false }, // ('far' is hidden anyway while the panorama is on)
+  layers: { near: true, mid: false, far: false, town: false, forest: false, spindrift: false }, // ('far' is hidden anyway while the panorama is on)
   material: 'peak',
   // backdrop/build.js `only`: the one layer built (28,800 triangles) and the parts not built at all
+  // forest: false (horizon round 3): no forest cards on the skirt. From the lower mountain they stood 0.9 to 2.6 km off as rows of dark two-triangle darts
+  // on bare snow, right in front of the painted cloud sea; the skirt is open snow now and the painting carries the distance
   // sink: from `from` to `to` m outside the play rect the ring's ground eases down to y (under the cloud deck), so its outer edge never shows as a cut
-  only: { layers: [{ name: 'near', r0: 0, r1: 2500, nR: 36, q: 1.1, nS: 400 }], town: false, spindrift: false, forest: true, sink: { from: 1500, to: 2500, y: -1000 } },
+  only: { layers: [{ name: 'near', r0: 0, r1: 2500, nR: 36, q: 1.1, nS: 400 }], town: false, spindrift: false, forest: false, sink: { from: 1500, to: 2500, y: -1000 } },
   // the skirt material (peak/mountains.js "PeakRange")
   skirt: {
     rockSlope: [0.30, 0.42], // rock where 1 - N.y + (h - 0.5) * 0.2 passes this (h: the shared rock texture's height)
@@ -56,6 +58,7 @@ export const MOUNTAINS = {
     taps: { low: 1, medium: 1, high: 2 }, // (low: one tap too: without it the far rock was a flat grey patch)
     panoShade: '#9BACE4', // (155,172,228): the panorama's shaded-snow mid-tone; the skirt's shade turns to it toward the rim
     shadeMix: [600, 2400], // m outside the play rect: terrain shade at the first, the panorama's at the second
+    // (the next two only act if `only.forest` is turned back on)
     forestAbove: 110, // m above the cloud deck: forest cards lower than this are dropped (none stands in the mist)
     groves: { size: 120, keep: 0.45 }, // the forest cards stand in groves about `size` m across (noise under `keep`: open snow), not as an even scatter of dots
     // the skirt's foot in the cloud sea (m above the deck): the snow starts turning to the mist's lit white at `tint`, is still opaque at fade[0] and

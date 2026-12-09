@@ -201,10 +201,10 @@ const FRAG_AAA = /* glsl */ `
     float cap = isSnow ? 0.0 : smoothstep(uCapThreshold, uCapThreshold + 0.05, n.y + (d.a - 0.5) * CAP_H) * min(1.0, vJunk.z * 2.5);
     if (isFol) {
       float load = vJunk.z;
-      if (load > 1.5) { // the card (peak/fir.js lod 2 stores 2 + the height along it): tiers of snow over dark undersides, one even tone once a tier is under a pixel
-        float t = (load - 2.0) * FIR_TIERS, far = smoothstep(0.35, 0.9, fwidth(t)), saw = fract(t);
-        load = mix(mix(0.30, 0.66, smoothstep(0.34, 0.52, saw)), 0.47, far);
-        ao *= mix(mix(0.62, 1.0, saw), 0.85, far);
+      if (load > 1.5) { // the far fir (peak/fir.js lod 2 stores 2 + the way up its skirt): a green fringe at the hem, snow above it, then the dark under the skirt above
+        float s = load - 2.0, under = smoothstep(FIR_FAR2, FIR_FAR3, s);
+        load = mix(0.30, 1.0, smoothstep(FIR_FAR0, FIR_FAR1, s)) * (1.0 - under);
+        alb *= mix(1.0, FIR_FAR_DARK, under); ao *= mix(1.0, 0.45, under);
       }
       cap = smoothstep(FIR_CUT0, FIR_CUT1, load + (d.a - 0.5) * FIR_NOISE); n = normalize(n + vec3(0.0, 0.3 * cap, 0.0));
     }
@@ -233,6 +233,9 @@ const FRAG_AAA = /* glsl */ `
     #endif
     #ifdef JJ_HAZE
     gl_FragColor.rgb = jjHaze(gl_FragColor.rgb, vWorld);
+    // the far firs' own air (PROPS.firAir): a dark tree shows the air in front of it long before the bright snow round it does, so past FIR_AIR0 m the
+    // foliage is drawn toward the haze colour; far stands sit back in the scene as pale blue-lavender shapes instead of hard dark marks on white
+    if (isFol) gl_FragColor.rgb = mix(gl_FragColor.rgb, uHazeCol, FIR_AIR * smoothstep(FIR_AIR0, FIR_AIR1, dC));
     #else
     #include <fog_fragment>
     #endif
@@ -269,7 +272,7 @@ function aaaParts(P, capThreshold) {
   const defines = {
     ...defs, DETAIL_TILE: f1(P.detailTile || 2.4), ROCK_TILE: f1(P.rockTile || 6), CAP_H: f1(P.capHeight ?? 0.4),
     CORD: f1(P.trail?.cord ?? 0.03), CORD_SPACING: f1(P.trail?.cordSpacing ?? 0.55),
-    FIR_CUT0: f1(P.firSnow?.cut?.[0] ?? 0.42), FIR_CUT1: f1(P.firSnow?.cut?.[1] ?? 0.58), FIR_NOISE: f1(P.firSnow?.noise ?? 0.4), FIR_RIM: f1(P.firSnow?.rim ?? 0.5), FIR_TIERS: f1(P.firSnow?.cardTiers ?? 5.5), FIR_SHADE: `vec3(${(P.firSnow?.shade ?? [0.9, 0.96, 1.07]).map(f1).join(', ')})`, FIR_DEEP: `vec3(${(P.firSnow?.deep ?? [0.8, 0.95, 1.25]).map(f1).join(', ')})`,
+    FIR_CUT0: f1(P.firSnow?.cut?.[0] ?? 0.42), FIR_CUT1: f1(P.firSnow?.cut?.[1] ?? 0.58), FIR_NOISE: f1(P.firSnow?.noise ?? 0.4), FIR_RIM: f1(P.firSnow?.rim ?? 0.5), ...Object.fromEntries((P.firSnow?.far ?? [0.08, 0.18, 0.46, 0.55]).map((v, i) => [`FIR_FAR${i}`, f1(v)])), FIR_FAR_DARK: f1(P.firSnow?.farDark ?? 0.4), FIR_AIR0: f1(P.firAir?.from ?? 1e6), FIR_AIR1: f1(P.firAir?.to ?? 2e6), FIR_AIR: f1(P.firAir?.amount ?? 0), FIR_SHADE: `vec3(${(P.firSnow?.shade ?? [0.9, 0.96, 1.07]).map(f1).join(', ')})`, FIR_DEEP: `vec3(${(P.firSnow?.deep ?? [0.8, 0.95, 1.25]).map(f1).join(', ')})`,
     ...Object.fromEntries(['generic', 'rock', 'wood', 'roof', 'metal', 'painted', 'foliage', 'snow', 'groomed'].map((k) => [`G_${k.toUpperCase()}`, f1(G[k] ?? 0.15)])),
     ...(tsh ? { PROP_TSHADOW: 1, TS_LO: f1(TSHADOW_SIGNED.LO), TS_SPAN: f1(TSHADOW_SIGNED.HI - TSHADOW_SIGNED.LO) } : {}),
     ...(tsh && tshadowEncoding() === 'signed' ? { PROP_TSHADOW_SIGNED: 1 } : {}),

@@ -78,3 +78,7 @@ test('the skirt\'s foot lets go to the painted sea: blended, mist above the deck
   // the painting's foot is at -18 degrees: the apron is fully in by there
   assert.ok(C.view[1] <= Math.sin(21 * Math.PI / 180));
 });
+
+test('horizon round 3: no forest cards on the skirt (they stood as dark darts in front of the painted cloud sea)', () => {
+  assert.equal(MOUNTAINS.only.forest, false); assert.equal(MOUNTAINS.layers.forest, false);
+});
