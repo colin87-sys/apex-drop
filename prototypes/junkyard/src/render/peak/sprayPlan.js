@@ -93,7 +93,8 @@ export function planSpray(state, mem, cfg, out = []) {
     for (let i = 0, n = count(mem, P.cloud.n * (1 - 0.5 * carve), wp); i < n; i++) {
       const s = i % 2 ? 1 : -1, inh = pick(mem, P.cloud.inherit, sl), a = R(mem, 0, Math.PI * 2), sv = R(mem, P.cloud.vel[0], P.cloud.vel[1]);
       const size = pick(mem, P.cloud.size, sl);
-      push('cloud', bx - fx * 0.45 + rx * s * 0.35, y0 + size * 0.5, bz - fz * 0.45 + rz * s * 0.35, vx * inh + Math.cos(a) * sv + rx * s * 0.9, R(mem, P.cloud.up[0], P.cloud.up[1]) + vy * inh, vz * inh + Math.sin(a) * sv + rz * s * 0.9,
+      const off = P.cloud.side ?? 0.35, ov = P.cloud.out ? R(mem, P.cloud.out[0], P.cloud.out[1]) : 0.9;
+      push('cloud', bx - fx * 0.45 + rx * s * off, y0 + size * 0.5, bz - fz * 0.45 + rz * s * off, vx * inh + Math.cos(a) * sv + rx * s * ov, R(mem, P.cloud.up[0], P.cloud.up[1]) + vy * inh, vz * inh + Math.sin(a) * sv + rz * s * ov,
         size, pick(mem, P.cloud.life, sl), age);
     }
     // the nose wave: pushed ahead and out of both sides of the nose

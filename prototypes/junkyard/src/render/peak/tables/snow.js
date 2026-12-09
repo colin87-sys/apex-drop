@@ -27,6 +27,10 @@ export const SNOW = {
   rockOnGroomed: 0, // share of the slope rule's rock kept where the game's map says groomed (0: a kicker's side wall is snow; rock the map itself marks is not affected)
   rockTuck: [0.72, 0.76, 0.9], // snow lodged in rock (a crack, a ledge, the band beside an outcrop): albedo x this, the rock's own lavender shade on it
   rockGain: [1.36, 1.42, 1.33], // texture albedo (mean sRGB 62,67,92) x this: rock in shade ~ (50,55,85), sunlit at distance 95-150
+  // the powder trench's shading (ground map A = sink / maxSink): its full strength from depth `full` (a planing board sinks 0.08 m: A 0.2, which the
+  // old ramp to 0.45 drew at a third), `shade` of the sun taken off inside it, the albedo `dark` lower, the wall normals' strength x `bump`
+  // (round 5: at speed the trench was a faint pale lane, lost behind the spray)
+  trenchLook: { full: 0.2, shade: 0.5, dark: 0.12, bump: 2.0 },
   gloss: { powder: 0.18, groomed: 0.28, crust: 0.12, groove: 0.3, rock: 0.5 },
   sss: { powder: 1.0, groomed: 0.6, trench: 0.8 },
   glitter: { fade: 75, slide: 0.012, presence: { powder: 0.62, groomed: 0.85 }, gain: 2.6 },

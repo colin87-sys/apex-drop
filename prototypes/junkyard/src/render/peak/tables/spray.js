@@ -15,7 +15,9 @@ export const SPRAY = {
   powderCurve: null,
   // motion per kind: drag k (1/s), gravity g (m/s^2), growth (end size / start size), peak alpha, sprite (0-2 billows, 3 grains)
   kinds: {
-    cloud: { k: 0.45, g: 0.6, grow: 2.0, alpha: 0.9, sprite: 0 }, // (low drag: the cloud rides along with the rider for a while, as in Shredders)
+    // (round 5: more drag, a little weight, thinner. With drag 0.45 and the rider's whole speed the cloud travelled with the rider and rose over
+    //  it: from the chase camera the legs and the trench were inside it for the whole ride)
+    cloud: { k: 1.3, g: 1.4, grow: 1.8, alpha: 0.72, sprite: 0 },
     plume: { k: 0.8, g: 2.5, grow: 1.9, alpha: 0.95, sprite: 1 },
     nose: { k: 0.7, g: 1.0, grow: 1.8, alpha: 0.8, sprite: 2 },
     clump: { k: 0.5, g: 9.8, grow: 1.0, alpha: 0.95, sprite: 3 },
@@ -28,8 +30,11 @@ export const SPRAY = {
   // powder (weighted by d): every 0.6 m of travel
   powder: {
     step: 0.6,
-    cloud: { n: 2, size: { slow: [0.5, 0.75], fast: [0.7, 1.0] }, life: { slow: [0.5, 0.85], fast: [0.5, 0.85] }, vel: [0.4, 1.6], up: [0.8, 1.8], inherit: { slow: [0.6, 0.8], fast: [0.9, 1.05] } },
-    nose: { n: 1, size: { slow: [0.3, 0.45], fast: [0.5, 0.7] }, life: [0.5, 0.9], vel: [0.7, 2.0], up: [0.1, 0.5], inherit: [0.9, 1.05] },
+    // the low trailing cloud is a V wake: one roll each side of the tail, thrown `out` m/s sideways from `side` m off the centre line, so the
+    // trench between them stays in view from behind (round 5; it was one cloud on the centre line, as tall as the rider)
+    cloud: { n: 2, size: { slow: [0.4, 0.6], fast: [0.5, 0.75] }, life: { slow: [0.45, 0.75], fast: [0.45, 0.75] }, vel: [0.2, 0.7], up: [0.3, 0.9], inherit: { slow: [0.5, 0.7], fast: [0.7, 0.85] },
+      side: 0.5, out: [1.4, 2.2] },
+    nose: { n: 1, size: { slow: [0.3, 0.45], fast: [0.4, 0.55] }, life: [0.35, 0.6], vel: [1.2, 2.4], up: [0.1, 0.4], inherit: [0.85, 0.95] },
     clump: { n: 3, size: [0.03, 0.1], life: [0.45, 0.9], vel: [1.0, 3.5], up: [1.2, 3.0], inherit: [0.8, 1.0] },
     // carving: a plume thrown to the outside of the turn, dir (0.4 back, 0.5 up, 0.4 out) in board space, and 2 more clumps
     plume: { n: 2.5, size: { slow: [0.45, 0.6], fast: [0.55, 0.85] }, life: { slow: [0.5, 0.8], fast: [0.5, 0.9] }, vel: { slow: [2.0, 2.8], fast: [2.6, 3.5] }, inherit: [0.85, 1.0] },

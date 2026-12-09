@@ -67,6 +67,7 @@ export function createPeakSnowMaterial(opts = {}) {
     ...(doubleFace ? { DOUBLE_FACE: 1 } : {}),
   };
   const G = S.gloss, SS = S.sss, GL = S.glitter;
+  const TL = S.trenchLook || { full: 0.45, shade: 0.35, dark: 0.10, bump: 1 };
   return new THREE.ShaderMaterial({
     ...(doubleFace ? { side: THREE.DoubleSide } : {}),
     name: 'Snow',
@@ -280,7 +281,7 @@ export function createPeakSnowMaterial(opts = {}) {
 
         // ---- the trench (ground map A): deeper subsurface blue, less sun; tier medium a screen-derivative bump, tier high a 2-tap gradient + rim ----
         float tA = trenchAt(vWorld, gm.a);
-        float trK = smoothstep(0.02, 0.45, tA);
+        float trK = smoothstep(0.02, ${f(TL.full)}, tA);
         float rim = 0.0;
         #if TRENCH_MODE == 1
         {
@@ -288,14 +289,14 @@ export function createPeakSnowMaterial(opts = {}) {
           vec2 ax = vec2(dpx.x, -dpx.z), ay = vec2(dpy.x, -dpy.z);
           float dd = ax.x * ay.y - ax.y * ay.x;
           vec2 gA = abs(dd) > 1e-9 ? vec2(dFdx(tA) * ay.y - dFdy(tA) * ax.y, dFdy(tA) * ax.x - dFdx(tA) * ay.x) / dd : vec2(0.0);
-          ns -= vec3(gA.x, 0.0, -gA.y) * 0.42 * 0.7 * lod2;
+          ns -= vec3(gA.x, 0.0, -gA.y) * ${f(0.42 * 0.7 * TL.bump)} * lod2;
         }
         #elif TRENCH_MODE == 2
         {
           float gtm = uGroundTexel.x / uGroundRect.z; // one ground texel (m)
           float tX = trenchAt(vWorld - vec3(0.0, 0.0, gtm), gaX), tY = trenchAt(vWorld + vec3(gtm, 0.0, 0.0), gaY);
           vec2 gA = vec2(tY - tA, tX - tA) / gtm; // d/dpx, d/dpz (per metre)
-          ns -= vec3(gA.x, 0.0, -gA.y) * 0.42 * 0.7 * lod2;
+          ns -= vec3(gA.x, 0.0, -gA.y) * ${f(0.42 * 0.7 * TL.bump)} * lod2;
           rim = clamp(length(gA) * 0.6, 0.0, 1.0) * (1.0 - trK);
         }
         #endif
@@ -311,7 +312,7 @@ export function createPeakSnowMaterial(opts = {}) {
         // the board groove (R): a thin darker, glossier line
         alb *= mix(vec3(1.0), uTrackTint * uTrackTint / (uSnowSun * uSnowSun), gm.r);
         gloss += ${f(G.groove)} * gm.r;
-        alb *= 1.0 - 0.10 * trK;
+        alb *= 1.0 - ${f(TL.dark)} * trK;
         // rock albedo: the texture, the lip's shade, a breath of the 48 m macro so a long face does not repeat tile for tile
         vec3 rockAlb = rk4.rgb * ROCK_GAIN * lip * (0.88 + 0.24 * mac.b);
 
@@ -323,7 +324,7 @@ export function createPeakSnowMaterial(opts = {}) {
         sun *= mix(1.0, peakTerrainShadow(vWorld), smoothstep(0.02, 0.12, ndlFlat));
         #endif
         float ao = clamp(vAo, 0.0, 1.0);
-        float lit = sun * mix(0.25, 1.0, ao) * (1.0 - 0.35 * trK);
+        float lit = sun * mix(0.25, 1.0, ao) * (1.0 - ${f(TL.shade)} * trK);
         // snow against rock sits in the rock's shade: lodged in a crack, and a soft band beside an outcrop (the lavender rim under every rock in
         // the reference; a sunlit white speck inside dark rock reads as static, and a half-rock pixel as grey)
         alb *= mix(vec3(1.0), ROCK_TUCK, max(rockPre * crack, smoothstep(0.16, 0.46, e)));
