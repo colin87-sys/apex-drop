@@ -12,7 +12,7 @@
 //    cache hit), not a branch: level 1 the second glitter layer, level 2 the fine grain tap and the trench bump.
 //  - the paint block (ground map G/B) is snow.js's, verbatim; the ground map tap itself is hoisted out of its branch. The board groove (R) is a
 //    thin darker, glossier line; the trench (A, WP3's STAMP.TRENCH: depth / 0.42 m) is shaded per tier. ?trench=dbg draws a synthetic trench stripe
-//    through the ground map's middle (until WP3 lands). ?snowdbg=1 colours the surface weights (red rock, green snow in rock cracks, blue powder).
+//    through the ground map's middle (until WP3 lands). ?snowdbg=1 colours the surface weights (red rock, green snow in rock cracks, blue powder weight).
 import * as THREE from 'three';
 import { createSnowMaterial } from '../snow.js';
 import { GLSL_SHADOW, GLSL_HAZE, withShared } from '../shaderLib.js';
@@ -150,6 +150,7 @@ export function createPeakSnowMaterial(opts = {}) {
       const vec3 SNOW_ALB = ${v3(S.snowAlbedo)};
       const vec3 PACK_T = ${v3(pack.map((c) => c / packL))};
       const vec3 ROCK_GAIN = ${v3(S.rockGain)};
+      const vec3 SHADE_T = ${v3(S.shadeTint || [1, 1, 1])};
       #ifdef JJ_TSHADOW
       // the terrain's cast shadow, world-fixed (one bilinear tap; 1 lit, 0 shade)
       float peakTerrainShadow(vec3 world) {
@@ -166,11 +167,12 @@ export function createPeakSnowMaterial(opts = {}) {
         return mix(1.0, lit, smoothstep(0.0, 0.01, e));
       }
       #endif
-      // the trench depth (ground map A); ?trench=dbg adds a synthetic 0.7 m wide trench along the window's middle, from its centre 6-17 m toward +pz (uphill on Peak Park: WP3 stand-in)
-      float trenchAt(vec2 guv, float a) {
+      // the trench depth (ground map A); ?trench=dbg adds a synthetic 0.7 m wide trench along world z through the camera, 2-24 m ahead of it (WP3 stand-in)
+      float trenchAt(vec3 w, float a) {
         #ifdef TRENCH_DEBUG
-        float w = abs(guv.y - 0.5 - 0.004 * sin(guv.x * 60.0)) / uGroundRect.z;
-        a = max(a, (1.0 - smoothstep(0.22, 0.42, w)) * (1.0 - smoothstep(0.55, 0.70, guv.x)) * smoothstep(0.5, 0.505, guv.x) * 0.55);
+        vec2 d = w.xz - cameraPosition.xz;
+        float across = abs(d.x - 0.25 * sin(d.y * 0.4)), along = abs(d.y);
+        a = max(a, (1.0 - smoothstep(0.22, 0.40, across)) * smoothstep(2.0, 3.0, along) * (1.0 - smoothstep(20.0, 24.0, along)) * 0.55);
         #endif
         return a;
       }
@@ -240,8 +242,9 @@ export function createPeakSnowMaterial(opts = {}) {
 
         // ---- surface weights ----
         float built = clamp((vGroom - 0.7) / 0.3, 0.0, 1.0); // kickers, mounds, rail beds
-        // groomed by the surface map (the game's thresholds), its edge broken by the macro crust channel instead of noise
-        float grm = max(smoothstep(0.40, 0.58, sm.r + (mac.g - 0.5) * 0.16), built);
+        // groomed by the surface map: its groomed texels hold 0.51-0.55 (a few 1.0), deep snow 0, so snow.js's 0.40-0.58 ramp never reached 1 on a piste;
+        // 0.30-0.46 does (the edge sits three quarters of the way to a groomed texel, near the game's 0.49), broken by the macro crust channel instead of noise
+        float grm = max(smoothstep(0.30, 0.46, sm.r + (mac.g - 0.5) * 0.10), built);
         // rock normal: the smooth normal bent by the height's screen gradient (Mikkelsen surface gradient: a bump, not a facet normal), faded with distance
         vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
         float pf = max(length(dpx), length(dpy));                 // metres per pixel
@@ -272,7 +275,7 @@ export function createPeakSnowMaterial(opts = {}) {
         nRock = normalize(mix(n, nRock, step(1e-9, abs(det))));
         // snow lodged in the rock's low, up-facing cracks (R2.3.1)
         float rockPre = rk;
-        rk *= 1.0 - 0.85 * smoothstep(0.46 + hw, 0.32 - hw, hW) * smoothstep(0.25, 0.65, nRock.y);
+        rk *= 1.0 - 0.85 * smoothstep(0.49 + hw, 0.33 - hw, hW) * smoothstep(0.25, 0.65, nRock.y);
 
         // ---- snow normal: corduroy on built snow (analytic), fine grain, wind ripple ----
         float cord = 0.0;
@@ -290,11 +293,11 @@ export function createPeakSnowMaterial(opts = {}) {
         float ripK = 1.0 - smoothstep(35.0, 110.0, dC);
         float powW = (1.0 - grm);
         vec3 ns = n + vec3(cord * GROOM_CONTRAST * 4.0, 0.0, 0.0);
-        ns += vec3(gN.x, 0.0, -gN.y) * fineK * mix(0.30, 0.42, grm * (1.0 - built));
-        ns += vec3(rN.x, 0.0, -rN.y) * ripK * mix(0.10, 0.55, powW);
+        ns += vec3(gN.x, 0.0, -gN.y) * fineK * mix(0.26, 0.30, grm * (1.0 - built));
+        ns += vec3(rN.x, 0.0, -rN.y) * ripK * mix(0.04, 0.55, powW);
 
         // ---- the trench (ground map A): deeper subsurface blue, less sun; tier medium a screen-derivative bump, tier high a 2-tap gradient + rim ----
-        float tA = trenchAt(guv, gm.a);
+        float tA = trenchAt(vWorld, gm.a);
         float trK = smoothstep(0.02, 0.45, tA);
         float rim = 0.0;
         #if TRENCH_MODE == 1
@@ -307,8 +310,9 @@ export function createPeakSnowMaterial(opts = {}) {
         }
         #elif TRENCH_MODE == 2
         {
-          float tX = trenchAt(guv + vec2(uGroundTexel.x, 0.0), gaX), tY = trenchAt(guv + vec2(0.0, uGroundTexel.y), gaY);
-          vec2 gA = vec2(tY - tA, tX - tA) / (uGroundTexel.y / uGroundRect.z); // d/dpx from guv.y, d/dpz from guv.x (per metre)
+          float gtm = uGroundTexel.x / uGroundRect.z; // one ground texel (m)
+          float tX = trenchAt(vWorld - vec3(0.0, 0.0, gtm), gaX), tY = trenchAt(vWorld + vec3(gtm, 0.0, 0.0), gaY);
+          vec2 gA = vec2(tY - tA, tX - tA) / gtm; // d/dpx, d/dpz (per metre)
           ns -= vec3(gA.x, 0.0, -gA.y) * 0.42 * 0.7 * lod2;
           rim = clamp(length(gA) * 0.6, 0.0, 1.0) * (1.0 - trK);
         }
@@ -343,6 +347,7 @@ export function createPeakSnowMaterial(opts = {}) {
         float lit = sun * mix(0.25, 1.0, ao) * (1.0 - 0.35 * trK);
         // packed snow in shade: Shredders' packed tint
         alb = mix(alb, alb * PACK_T, (1.0 - lit) * 0.35 * grm);
+        alb *= mix(vec3(1.0), SHADE_T, 1.0 - lit);
 
         // ---- one light call for snow and rock ----
         vec3 N = normalize(mix(ns, nRock, rk));

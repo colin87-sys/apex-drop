@@ -14,12 +14,13 @@ export const SNOW = {
   rockTex: 'rock', // WP7's 'gen_rock_cliff' (same layout: sRGB albedo + A height) when it passes its gate; 'rock' is our procedural fallback
   // tiles (m): fine grain, wind ripple, macro, glitter cell, rock near and far
   tile: { grain: 1.7, ripple: 11, macro: 48, glitterCell: 0.03, rock: 8, rockFar: 35 },
-  snowAlbedo: [0.91, 0.86, 1.0], // lit flat snow lands at about sRGB (228,222,234) under the R2.2.1 rig and the knee-0.70 grade
+  snowAlbedo: [0.865, 0.845, 0.985], // lit flat snow lands at about sRGB (228,222,234) under the R2.2.1 rig and the knee-0.70 grade
+  shadeTint: [1.06, 1.03, 0.95], // albedo x this in shade: brings the shade core onto the reference's (150,153,188) under the R2.2.1 sky ambient
   packTint: '#B7D7EC', // groomed / built snow in shade (Shredders' packed tint), sRGB
-  rockGain: [1.55, 1.5, 1.45], // texture albedo (mean sRGB 62,67,92) x this: rock in shade ~ (50,55,85), sunlit at distance 95-150
+  rockGain: [1.55, 1.5, 1.33], // texture albedo (mean sRGB 62,67,92) x this: rock in shade ~ (50,55,85), sunlit at distance 95-150
   gloss: { powder: 0.18, groomed: 0.28, crust: 0.12, groove: 0.3, rock: 0.35 },
   sss: { powder: 1.0, groomed: 0.6, trench: 0.8 },
-  glitter: { fade: 75, slide: 0.012, presence: { powder: 0.5, groomed: 0.8 }, gain: 2.6 },
+  glitter: { fade: 75, slide: 0.012, presence: { powder: 0.62, groomed: 0.85 }, gain: 2.6 },
   tshadow: { baked: true, cell: 1.5, url: 'assets/peak/tshadow.bin' }, // the signed 1.5 m bake (peak/tshadow.js); false = today's runtime field
   // TEMPORARY (until WP1 lands the R2.2.1 rig in tables/sky.js): while LOOK.aaa.rig still holds WP0's v0 numbers, the snow material uses these
   // as its own uniforms. Once RIG changes this is ignored automatically; WP6 deletes it.
