@@ -37,10 +37,29 @@ export const PARAMS = {
   magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true },
     // the connection pass (tools/threelines/connect.mjs): a flight that comes down beside a rail's middle (a kicker pointed into a rail, a rider 1 m off the
     // lip's axis) was let fly past it: the air aim reads rail entries only. The rail the flight comes down onto, anywhere along it, is the target (sim/rider.js flightAim)
-    flightAim: { side: 1.5, above: 0.6, below: 0.9, angle: 35 * DEG, left: 1.0, horizon: 1.6, step: 0.05, every: 0.08 } },
+    flightAim: { side: 1.5, above: 0.6, below: 0.9, angle: 35 * DEG, left: 1.0, horizon: 1.6, step: 0.05, every: 0.08 },
+    // the rail reach pass (tools/threelines/railreach.mjs): a flight the rider chose (a pop off the lip, a tap in the air) is caught by the rail its path
+    // is roughly heading for, anywhere along it, and trued onto it across and in height (sim/rider.js flightCapture). The reach across grows with the
+    // time still to fly (0.8 m plus 3 m per second), so a rail is caught when the flight heads for it, not when it merely passes near. With intent (a tap
+    // in this air, or steering toward the rail) at most 2.5 m, 3.5 m after a tap, 1.5 m more while steering toward it, the height trued up to 3 m/s up
+    // or 5 m/s down; a pop alone only 1.5 m across and 1.5 / 2 m/s (passive; a pop flying straight along a rail, within 0.8 m and 20 degrees
+    // of it, is trued in height as with intent: it is meeting it), so a pop meant for the snow beside a rail still lands there (tools/threelines/landsteal.mjs).
+    // A flight with no pop and no tap keeps flightAim's narrow rule
+    // a rail under an overhead object (Peak's billboard 0.45 m over RailPlacer go5887): a hop or flight onto it is not knocked down by the
+    // object's underside on the way in (sim/collide.js; the rail is ridden under it, as in the pack)
+    underRail: { side: 1.0, clear: 2.0 },
+    // a hop onto a rail whose end is buried aims at the first point that stands `clear` m over the ground (in `step` m, at most `maxFrac` of it)
+    hopAboveGround: { clear: 0.15, step: 0.25, maxFrac: 0.5 },
+    // a tap riding into a low rail (one rising out of the snow or a ramp, under the board) takes it before an entry more than this many m ahead
+    rideIntoFirst: 4,
+    rideIntoSide: 1.1, // a tap rides into a low rail this far across its line (the engine's 0.7 with no tap)
+    flightCapture: { side: 2.5, sideTap: 3.5, steerAdd: 1.5, steerMin: 0.25, passive: { side: 1.5, up: 1.5, down: 2.0, alongSide: 0.8, alongAngle: 20 * DEG }, side0: 0.8, sideRate: 3.0, angle: 45 * DEG, left: 1.5, over: 0.1, above: 0.35, below: 0.6, up: 3.0, down: 5.0, wDv: 0.3, wT: 0.5, horizon: 2.0, step: 0.04, every: 0.08 } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
+  // a tap rides into a low rail either way along it, as up a thin bar that rises out of a kicker's ramp, and a tap kept for a kicker's lip still hops
+  // onto such a rail for this many s (sim/rider.js autoHopOn; the rail reach pass)
+  rideIntoEither: 0.5,
   lipCarry: 0.15, // a take-off at a kicker's knee is carried over the rest of its ramp, its pop kept (sim/rider.js; the connection pass)
   landAssist: false, // the flights are held to the packs' own flight model (G2); the engine's landing trim (landAssist.js) would cut them short
   // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
@@ -98,9 +117,34 @@ const SMOOTH = [{ c: [214.56, 175.99], rot: 43.85 * DEG, s0: 5, s1: 31, l0: -6.5
 // The decks and kickers themselves are unchanged. Not in Shredders. ----
 const RUNUPS = [{ c: [-296.666687, -277.635625], rot: -127.94 * DEG, s0: -26, s1: -13.4, l0: -4.2, l1: 9.4, feather: 1.5, y0: -220.18, y1: -217.77,
   from: { s: -19.6, l0: -1.2, l1: 7.2, y: -219.6 } }];
+// ---- the rail reach pass (tools/threelines/railreach.mjs, 2026-12-09): snow feeders for Peak rails that no approach reached. Each is a run-up of
+// snow along the rail's own axis into one end (end 0: its first point, 1: its last), from the snow at s0 (m before that end) to `drop` m under the
+// rail at s1, curved like a kicker (power `k`), `w` m to each side plus a `feather`. It only ever raises the snow. Not in Shredders.
+//   go1280 Wall 04 Pipe Large single (2): its pipe runs along a 2 m wall that starts at the pipe's end; a run-up to the wall end, 0.45 m under the pipe
+//   go720  RailPlacer (2): 1.7 m over the terrace it stands on; a 1 m run-up into its uphill end
+//   go5724 Tanker 04 Extra long (1): on a 3 m deck with no way up; a run-up to the deck's west edge (the tanker 0.85 m over the deck from there)
+const FEEDERS = [
+  { rail: 'PEAK-go1280', end: 0, s0: -13, s1: -0.4, drop: 0.45, w: 1.6, feather: 1.2, k: 1.6 },
+  { rail: 'PEAK-go720', end: 1, s0: -12, s1: -0.4, drop: 0.7, w: 2.4, feather: 1.2, k: 1.6 },
+  { rail: 'PEAK-go5724', end: 0, s0: -24, s1: -8.3, drop: 0.85, w: 2.0, feather: 1.5, k: 1.3 },
+  { rail: 'PEAK-go9919', end: 0, s0: -17, s1: -4.6, drop: -0.55, w: 3.4, feather: 1.5, k: 1.3 },
+].map((f) => {
+  const q = B.RAILS.find((r) => r.id === f.rail);
+  if (!q) return null;
+  const P = f.end ? q.pts.slice().reverse() : q.pts, a = P[0], b = P[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, x0 = a[0] + ux * f.s0, z0 = a[1] + uz * f.s0;
+  return { ...f, c: [a[0], a[1]], ux, uz, y0: hfAt(x0, z0), yTop: a[2] - f.drop };
+}).filter(Boolean);
 const smoothAt = (px, pz) => {
   const raw = hfAt(px, pz);
   let h = raw;
+  for (const f of FEEDERS) {
+    const dx = px - f.c[0], dz = pz - f.c[1], s = dx * f.ux + dz * f.uz, l = Math.abs(dx * f.uz - dz * f.ux);
+    if (s < f.s0 || s > f.s1 || l > f.w + f.feather) continue;
+    const want = f.y0 + (f.yTop - f.y0) * ((s - f.s0) / (f.s1 - f.s0)) ** f.k;
+    const e = Math.min(1, Math.max(0, (f.w + f.feather - l) / f.feather)), wgt = e * e * (3 - 2 * e);
+    h = Math.max(h, raw + (want - raw) * wgt);
+  }
   for (const q of SMOOTH) {
     const sa = Math.sin(q.rot), ca = Math.cos(q.rot), dx = px - q.c[0], dz = pz - q.c[1], s = dx * sa + dz * ca, l = dx * ca - dz * sa;
     if (s < q.s0 || s > q.s1 + q.feather || l < q.l0 - q.feather || l > q.l1 + q.feather) continue;
@@ -353,7 +397,10 @@ export const SPAWNS = ACTIVE ? SPEC_SPAWNS.map(sp).map((s) => (s.label === 'Hub'
 // Peak Park's gate sits on the guide's last left turn, just past a roll: a rider who runs a metre or two wide of the turn passed 8.4 to 9.6 m from it
 // and rode on past the line's end into a bowl until the stuck guard respawned them (5 of 48 bot runs). Its catch is 12 m
 const GATE_R = { peak: 12 };
-export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: GATE_R[g.line] ?? g.r, to: { x: START.px, z: START.pz, heading: START.heading } })) : [];
+// the rail reach pass: Peak's Tanker 04 Extra long (1) go5724 stands on the deck inside that 12 m catch, so every rider who got near it was lifted. The
+// gate spares a rider within 2.5 m of the tanker's line or of its 10 m run-in (the deck, the feeder below); off to the side the gate catches as before
+const GATE_SPARE = { peak: [{ rail: 'PEAK-go5724', side: 2.5, ext: 10 }] };
+export const LIFT_GATES = ACTIVE ? SPEC_GATES.map((g) => ({ id: g.id, name: g.name, line: g.line, at: g.at, r: GATE_R[g.line] ?? g.r, to: { x: START.px, z: START.pz, heading: START.heading }, ...(GATE_SPARE[g.line] ? { spare: GATE_SPARE[g.line].map((sp) => ({ ...sp, pts: B.RAILS.find((q) => q.id === sp.rail)?.pts })) } : {}) })) : [];
 export const LIFT_LINES = [];
 export const TREE_ROWS = new Float64Array(0);
 

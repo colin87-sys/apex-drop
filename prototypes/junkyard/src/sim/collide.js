@@ -175,6 +175,8 @@ export function airContacts(r, rot, emit, cb) {
     if (!near(c, r.x, r.z, COLLIDE.CLOSE + HALF + R + 0.4)) continue;
     const k = contact(c, seg.B, seg.H);
     if (k.clear > COLLIDE.CLOSE) continue;
+    // an overhead object over the rail the rider is coming down onto (Peak's billboard over RailPlacer go5887): the rail is ridden under it
+    if ((c.cls === 'overhead' || c.cls === 'solid') && cb.underRail && cb.underRail(c)) continue;
     const key = c.group || c.id, seen = st.seen.has(key);
     const v = [r.vx, r.vy, r.vz], vn = dot(v, k.n), closing = -vn;
     const boardEnd = k.s * COLLIDE.BODY_LEN <= COLLIDE.BOARD_END;
