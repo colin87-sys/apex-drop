@@ -57,6 +57,9 @@ import { FOUND } from './sim/targets.js';
 import { ARC_COUNT } from './park/targets/guides.js';
 import { HIDDEN } from './park/targets/index.js';
 import { MAP_ID } from './park/map.js';
+import { trailOn } from './park/trail/params.js';
+import { createPointer } from './park/trail/pointer.js';
+import { createTrailPointer } from './ui/trailPointer.js';
 import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
 import * as THREE from 'three';
@@ -71,6 +74,8 @@ import { createTrailMap } from './ui/trailMap.js';
 import { TRAIL, FLOW, FLOW_ROUTES, LIFT_LINES } from './park/layout.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
+// the trail's off-trail pointer (src/park/trail/pointer.js): Three Lines only for now; a map with a trail adapter adds its own row here
+const TRAIL_MOD = MAP_ID === 'threelines' && trailOn() ? await import('./park/layout/threelines/trail.js') : null;
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
 const { GUIDANCE: TL_GUIDE } = MAP_ID === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
 
@@ -337,6 +342,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const control = createControl(source);
   if (params.get('inputlog') === '1') { ilog.enable(true); createInputLogView(ilog); } // the missed-input log (src/input/inputlog.js): listens only
 
+  const trailPtr = TRAIL_MOD && params.get('ptr') !== '0' ? { logic: createPointer(TRAIL_MOD.getTrailRuntime()), ui: createTrailPointer(hud.root) } : null; // (?ptr=0 hides the pointer only)
   const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
@@ -773,6 +779,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (trickDebug) { const t = anim.trick; trickDebug.textContent = TRICKLAYER.ON ? `trick ${t.phase} tuck ${t.tuck.toFixed(2)} pull ${t.pull.toFixed(2)} gain ${t.gain.toFixed(2)} stage ${TRICKLAYER.STAGE}` : 'trick off'; }
     if (flowDebug) { const f = anim.flow; flowDebug.textContent = FLOWLAYER.ON ? `flow ${f.phase} stretch ${f.stretch.toFixed(2)} own ${f.own.toFixed(2)} apply ${f.apply.toFixed(2)} stage ${FLOWLAYER.STAGE}` : 'flow off'; }
     coilCues(dt);
+    if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }
     const p = rf.p;
     view.applyPose(anim.pose);
     view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
