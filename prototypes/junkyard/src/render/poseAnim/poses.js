@@ -6,6 +6,7 @@ import { RIDE_DATA } from './shredRideData.js';
 import { GRAB_DATA } from './shredGrabData.js';
 import { GRAB_FIT } from './shredGrabFit.js';
 import { POSE_DATA as SP } from './shredPoseData.js';
+import { GRAB3 } from './shredGrabData3.js';
 
 const D = Math.PI / 180;
 
@@ -153,3 +154,12 @@ export const GRAB_TWO = {
     hold: {hipX:-0.222,hipY:0.74,hipZ:0.047,yaw:-0.04,twist:0.024,bend:0.565,lean:0.712,side:0.385,bPitch:-0.987,bYaw:0.385,bRoll:-0.045,bX:-0.049,bY:0.201,bZ:-0.046,headP:-0.037},
     holdSpin: {hipX:-0.222,hipY:0.74,hipZ:0.047,yaw:-0.109,twist:-0.323,bend:0.601,lean:0.824,side:-0.113,bPitch:-0.946,bYaw:0.193,bRoll:0.032,bX:0.061,bY:0.19,bZ:0.08,headP:-0.185} },
 };
+
+// (slice 3) Crail and Seatbelt (shredGrabData3.js): one hand of a two-hand grab alone. The hand and its grip, and the
+// two-hand grab's fitted body and board as both the hold and the tweak (the main branch has no board tweak of its own:
+// its sub-branches bring Shredders' two tweak ends, variants.js)
+for (const [g, v] of Object.entries(GRAB3)) {
+  const T = GRAB_TWO[v.two];
+  GRABS[g] = { hand: v.hand, mount: v.mount, tweak: [0, 0, 0], grip: v.grip, pre: T.pre, preSpin: T.preSpin };
+  GRAB_BODY[g] = { hold: T.hold, tweak: T.hold, holdSpin: T.holdSpin, tweakSpin: T.holdSpin };
+}

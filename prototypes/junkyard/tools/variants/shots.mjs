@@ -31,6 +31,12 @@ export const SHOTS = [
     { id: 'main', name: `two.${n}`, scenario: `s2${sc}`, at: 1.63 }, { id: 'main', name: `two.${n}-spin`, scenario: `s2${sc}Spin`, at: 1.3 }]),
   ...['dart.main', 'dart.star', 'dart.pencil', 'dart.reach'].map((id) => ({ id: id === 'dart.main' ? 'main' : id, name: id, scenario: 's2Dart', at: 0.72 })),
   { id: 'dart.arch', scenario: 's2DartCork', at: 0.68 },
+  // (slice 3) each remaining grab: the main and its two tweak ends 0.9 s after the latch in a calm air, the tuck and the main in a spin
+  ...[['method', 'method', ['back', 'flat']], ['mute', 'mute', ['across', 'crank']], ['melon', 'melon', ['poke', 'open']], ['stalefish', 'stale', ['up', 'down']],
+    ['nose', 'nose', ['tw1', 'tw2']], ['japan', 'japan', ['in', 'out']], ['crail', 'crail', ['tw1', 'tw2']], ['seatbelt', 'seatbelt', ['tw1', 'tw2']]].flatMap(([g, p, ends]) => [
+    { id: 'main', name: `${p}.main`, scenario: `s3_${g}`, at: 'tweak', after: 0.9 },
+    ...ends.map((e) => ({ id: `${p}.${e}`, scenario: `s3_${g}`, at: 'tweak', after: 0.9 })),
+    { id: `${p}.tuck`, scenario: `s3_${g}_spin`, at: 'tweak', after: 0.5 }, { id: 'main', name: `${p}.main-spin`, scenario: `s3_${g}_spin`, at: 'tweak', after: 0.5 }]),
 ];
 
 fs.mkdirSync(out, { recursive: true });

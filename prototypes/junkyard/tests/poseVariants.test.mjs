@@ -80,9 +80,9 @@ test('T6: conditions hold (fast spin: tuck or main; drop 4 m: deep or main; 180:
   assert.ok(fits({ any: [{ rate: [400, 9e9] }, { flip: true }] }, { rate: 0, flip: true }));
   assert.ok(!fits({ air: [1.5, 99] }, {}), 'a fact the context lacks fails its key');
 });
-test('the library: 17 sub-branches (13 of slice 1, the lawn dart\'s 4 of slice 2), ids unique, no Math.random in the picker, URL switches', () => {
-  assert.equal(ALL_IDS.length, 17);
-  assert.equal(new Set(ALL_IDS).size, 17);
+test('the library: 41 sub-branches (13 of slice 1, the lawn dart\'s 4 of slice 2, 24 of slice 3), ids unique, no Math.random in the picker, URL switches', () => {
+  assert.equal(ALL_IDS.length, 41);
+  assert.equal(new Set(ALL_IDS).size, 41);
   for (const id of ALL_IDS) assert.ok(moveOf(id), id);
   const code = readFileSync(new URL('../src/render/poseAnim/variants.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/Math\.random|Date\.now|performance\.now/.test(code), 'no chance or clock in the picker');
@@ -108,10 +108,14 @@ const ROWS = {
   J8: (m) => m.J8 >= 0.34, J9: (m) => m.J9thigh <= 60 && m.J9arm <= 75, J12: (m) => m.J12 <= 0.2, J14: (m) => m.J14 < 1, J16: (m) => m.J16 <= 8,
 };
 const WATCH = ['hipY', 'bend', 'lean', 'side', 'twist', 'bPitch', 'bYaw', 'bRoll', 'bY'];
+const OLD_MOVES = ['grab.indy', 'grab.tail', 'spin', 'land.clean', 'dart'];
 function forced(sc, id) {
   const grip = [], times = [];
   let fi = 0, landAt = null, landCh = null, ids = new Set();
-  const anim = createPoseAnim({ variants: createVariantPicker({ force: id }) });
+  // (slice 3) the moves of slices 1 and 2 only: cork1440 also holds a stalefish and a method, whose own sub-branches
+  // (judged in tests/slice3Variants.test.mjs) would otherwise be picked by the seed beside the forced one
+  const lib = Object.fromEntries(Object.entries(VARIANTS).filter(([k]) => OLD_MOVES.includes(k)));
+  const anim = createPoseAnim({ variants: createVariantPicker({ force: id, lib }) });
   const run = runScenario(sc, { anim, onFrame: (pose, r, a) => {
     fi++; times[fi] = r.time;
     const tr = r.tricks.view(), vi = a.info.variants;
@@ -132,7 +136,8 @@ const run0 = { wasAir: false };
 const mains = {};
 const mainOf = (sc) => { const k = sc; if (!mains[k]) { run0.wasAir = false; mains[k] = forced(sc, 'main'); } return mains[k]; };
 
-for (const id of ALL_IDS) {
+// (slice 3's 24 grab sub-branches are judged in tests/slice3Variants.test.mjs)
+for (const id of ALL_IDS.filter((x) => MATCH[x])) {
   test(`T7 / T8 / T10: ${id} forced through ${MATCH[id].join(', ')}`, (tc) => {
     for (const sc of MATCH[id]) {
       const M = mainOf(sc);

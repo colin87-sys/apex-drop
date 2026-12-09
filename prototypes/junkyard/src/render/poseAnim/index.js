@@ -444,7 +444,10 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         // a hand never sweeps across the body on its way to the board
         const gx = /^heel/.test(G.mount) ? -0.22 : /^toe/.test(G.mount) ? 0.3 : 0.15;
         const gz = /Front$|^nose/.test(G.mount) ? -0.3 : /Back$|^tail/.test(G.mount) ? 0.25 : 0;
-        if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
+        // (slice 3) a cross-body grab (Crail, Seatbelt) brings its hand's own fitted target on the way (G.pre, as a two-hand
+        // grab's second hand): the generic one is on the hand's own side of the body, and the reach across from it turns the elbow over (J9)
+        if (G.pre) handTo(G.hand, inSpin ? G.preSpin : G.pre, 1);
+        else if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
         // the tweak, after a third of a second held: the board turns hard
         const tAt = vGrab && vGrab.time && vGrab.time.tweakAt != null ? vGrab.time.tweakAt : 0.35; // (variants H5)
         // (slice 2) a second hand wanted: the tweak winds out first (TWO_UNTWEAK s), and no tweak starts under two hands
@@ -455,11 +458,14 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         tweakMix.on = !!(into && TB && tw > 0); tweakMix.held = held; tweakMix.into = into; tweakMix.tw = tw;
         const TG = TB || GB;
         const ts = vGrab ? 1 - vFit * (1 - (vGrab.tweakScale ?? 1)) : 1; // (variants H6) how much of the main branch's tweak is kept (all of it as the contact guard takes the sub-branch out)
-        if (TG && ts !== 1) {
+        // (slice 3) tweakBody: the share of the main tweak's body and board place kept (0: the sub-branch's tweak end is
+        // laid over the fitted hold, whose body fits a board near the hold's own angles)
+        const tb = vGrab ? 1 - vFit * (1 - (vGrab.tweakBody ?? 1)) : 1;
+        if (TG && (ts !== 1 || tb !== 1)) {
           // (variants H6) the body keeps the fitted tweak (it is what keeps the hand on the board), the board's turn
           // only its share: tweakScale 0 = the sub-branch brings its own board turn
           const T = inSpin ? TG.tweakSpin : TG.tweak, w = tw * gOut;
-          if (w > 0) for (const n in T) if (n in want) want[n] += (T[n] - want[n]) * (BOARD_ANG.has(n) ? w * ts : w);
+          if (w > 0) for (const n in T) if (n in want) want[n] += (T[n] - want[n]) * (BOARD_ANG.has(n) ? w * ts * tb : w * tb);
         } else if (TG) mixP(inSpin ? TG.tweakSpin : TG.tweak, tw * gOut); // (P12) toward their tweak's peak, body and board
         else { want.bPitch += G.tweak[0] * tw * ts; want.bYaw += G.tweak[1] * tw * ts; want.bRoll += G.tweak[2] * tw * ts; }
         if (tw > 0) mixArms(want, sampleArms(TA.tweak, (grabT - tAt) / TA.tweak.len, false, _h), tw * 0.85, free);
@@ -803,7 +809,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // branch's own)
       if (vGrab && g && air && s.trick && s.trick.grab === held && ch.x.reach > CONTACT.ON && !(s.airLeft > 0 && s.airLeft < GRAB_OUT[0] + GRAB_OUT[1])) {
         riderWorld(mine, `hand${g.hand}`, _vs, _vq); gripOf(mine, g, _vg);
-        const short = Math.hypot(_vs[0] - _vg[0], _vs[1] - _vg[1], _vs[2] - _vg[2]) - CONTACT.OFF;
+        const short = Math.hypot(_vs[0] - _vg[0], _vs[1] - _vg[1], _vs[2] - _vg[2]) - CONTACT.OFF - (CONTACT.SLACK[held] || 0);
         if (short > 0) vFit = Math.max(0, vFit - short * CONTACT.GAIN);
         vInfo.fit = vFit;
       }

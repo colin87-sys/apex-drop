@@ -10,6 +10,7 @@
 // stance, L the front hand):
 //   pose.hold / pose.tweak  channel deltas while held / at the tweak (landings: at the bottom)
 //   tweakScale              share of the main branch's own tweak kept (0: the sub-branch brings its own board turn)
+//   tweakBody               (slice 3) share of the main tweak's body and board place kept (0: the end is laid over the hold)
 //   arms                    { free: { hold, tweak, w } } for grabs (only the free hand), { L, R, w } for spins and landings
 //   pulse                   { amp }: the free arm swings out (-X) and in once per turn of the trick
 //   time                    reachT, tweakAt, tweakIn (grabs); hold (s added at the bottom), rise (s of the let-go),
@@ -34,7 +35,11 @@ export const V_SWAP = 0.25;
  * the grab hand more than OFF m from the grip is scaled back toward the main branch (whose grabs are fitted to reach) by
  * GAIN per metre off, for the rest of that grab
  */
-export const CONTACT = { ON: 0.97, OFF: 0.02, GAIN: 30 };
+export const CONTACT = { ON: 0.97, OFF: 0.02, GAIN: 30,
+  // (slice 3) m: how far the MAIN branch's own grab hand already is from its grip (an older fault of the fit:
+  // shredGrabFit.js reports stalefish 7 to 17 cm short). The guard starts from there, so a sub-branch is scaled back only
+  // for what it adds. Remove an entry when that grab's main branch reaches its grip
+  SLACK: { stalefish: 0.17 } };
 /** channels whose sign flips with `mirror` */
 export const SIDEWAYS = new Set(['twist', 'roll', 'side', 'yaw', 'bYaw', 'bRoll', 'headY']);
 
@@ -49,6 +54,44 @@ export const SIDEWAYS = new Set(['twist', 'roll', 'side', 'yaw', 'bYaw', 'bRoll'
 /** s: a tweakAt this late means no tweak in any air */
 export const NO_TWEAK = 99;
 export const YAW_CAP = { 'indy.twist': 0.9, 'tail.cross': 0.6 };
+
+// (slice 3) Board deltas of the remaining grabs' tweak ends, two sets each:
+//   full  Shredders' own change of the board from its hold to the tweak end, converted (PLAN 3.4: bPitch = -x,
+//         bYaw = -y, bRoll = +z, degrees to radians). For the rig after the feet fix (about 1.0 rad of board twist)
+//   cap   the fallback for today's rig: the yaw held to 0.3 rad, and where the jank rows (J3, J9, J14) or the grip
+//         still fail, the whole delta scaled down or dropped ({}: that end then differs by its arm and timing only)
+// RIG_YAW picks the set; USE_CAP names the ends that keep `cap` (SLICE3-SPEC.md 9): on the rig after the feet fix
+// (e98c5c97) 13 of the 16 `full` rows pass T7 / T8 of tests/slice3Variants.test.mjs; mute.crank (J3), stale.up
+// (late-air grip) and nose.tw1 do not, and keep their `cap`.
+export const RIG_YAW = 'full';
+export const USE_CAP = new Set(['mute.crank', 'stale.up', 'nose.tw1']);
+export const BOARD3 = {
+  'method.back': { full: { bPitch: -0.267, bYaw: -0.163, bRoll: 0.071 }, cap: { bPitch: -0.267, bYaw: -0.163, bRoll: 0.071 } },
+  'method.flat': { full: { bPitch: 0.016, bYaw: -0.226, bRoll: -0.051 }, cap: { bPitch: 0.016, bYaw: -0.226, bRoll: -0.051 } },
+  'mute.across': { full: { bPitch: -0.079, bYaw: -0.661, bRoll: -0.02 }, cap: { bPitch: -0.079, bYaw: -0.3, bRoll: -0.02 } },
+  'mute.crank': { full: { bPitch: 0.198, bYaw: 0.107, bRoll: 0.193 }, cap: {} }, // (over the main tweak, which is this end fitted: 0.141, 0.789, 0.387 from the hold)
+  'melon.poke': { full: { bPitch: 0.403, bYaw: 0.298, bRoll: 0.178 }, cap: { bPitch: 0.403, bYaw: 0.298, bRoll: 0.178 } },
+  'melon.open': { full: { bPitch: -0.112, bYaw: -0.319, bRoll: -0.089 }, cap: { bPitch: -0.112, bYaw: -0.3, bRoll: -0.089 } },
+  'stale.up': { full: { bPitch: 0.158, bYaw: 0.557, bRoll: 0.013 }, cap: { bPitch: 0.158, bYaw: 0.3, bRoll: 0.013 } },
+  'stale.down': { full: { bPitch: -0.189, bYaw: 0.679, bRoll: -0.051 }, cap: {} },
+  'nose.tw1': { full: { bPitch: -0.032, bYaw: 0.662, bRoll: 0.265 }, cap: { bPitch: -0.032, bYaw: 0.15, bRoll: 0.265 } }, // (cap yaw 0.15, SLICE3-SPEC 9.3: at 0.3 the hand left its grip on the feet-fix rig)
+  'nose.tw2': { full: { bPitch: -0.051, bYaw: -0.642, bRoll: 0.029 }, cap: { bPitch: -0.051, bYaw: -0.3, bRoll: 0.029 } },
+  'japan.in': { full: { bPitch: 0.119, bYaw: -0.44, bRoll: -0.661 }, cap: { bPitch: 0.081, bYaw: -0.299, bRoll: -0.449 } },
+  'japan.out': { full: { bPitch: 0.122, bYaw: -0.511, bRoll: -0.746 }, cap: { bPitch: 0.072, bYaw: -0.3, bRoll: -0.44 } },
+  'crail.tw1': { full: { bPitch: 0.11, bYaw: 0.811, bRoll: -0.05 }, cap: { bPitch: 0.055, bYaw: 0.15, bRoll: -0.025 } },
+  'crail.tw2': { full: { bPitch: 0.075, bYaw: -0.459, bRoll: 0.042 }, cap: { bPitch: 0.075, bYaw: -0.3, bRoll: 0.042 } },
+  'seatbelt.tw1': { full: { bPitch: -0.287, bYaw: 0.496, bRoll: -0.224 }, cap: {} },
+  'seatbelt.tw2': { full: { bPitch: -0.153, bYaw: -1.027, bRoll: 0.154 }, cap: {} },
+};
+const B3 = (id) => BOARD3[id][USE_CAP.has(id) ? 'cap' : RIG_YAW];
+/** (slice 3) the conditions every grab shares: a tweak end in a calm air, the tuck inside a spin or a flip */
+const CALM = { rate: [0, 400], flip: false, spin: false };
+const TURNING = { any: [{ rate: [400, 99999] }, { flip: true }, { spin: true }] };
+/** (slice 3) a tweak end: the board delta at the tweak over the hold's board (tweakScale 0), the free hand thrown to Shredders' target */
+const end3 = (id, free, src, more = {}) => ({ id, weight: 1, when: CALM, pose: { tweak: B3(id) }, tweakScale: 0, arms: { free: { tweak: free, w: 0.9 } }, src, ...more });
+/** (slice 3) the tuck: no tweak, the free arm in with a swing out once a turn, head down; `hold` the plan's bY 0.05, bend 0.08 where the grab's fit has room */
+const tuck3 = (id, free, src, hold = true) => ({ id, weight: 2, when: TURNING, ...(hold ? { pose: { hold: { bY: 0.05, bend: 0.08 } } } : {}), time: { tweakAt: NO_TWEAK },
+  arms: { free: { hold: free, w: 0.8 } }, pulse: { amp: 0.25 }, head: { dP: 0.2 }, src });
 
 export const VARIANTS = {
   'grab.indy': {
@@ -126,6 +169,55 @@ export const VARIANTS = {
         src: '4:16.1 [video]; tailgrabUpsideDown, tailgrabBack [data]' },
     ],
   },
+  // (slice 3) the remaining grabs with Shredders data: two tweak ends (calm airs) and the tuck (spins, flips) each.
+  // Free-hand targets are Shredders' own, retargeted as shredAir.js conv(); board deltas are BOARD3 above
+  'grab.method': { main: 'method.main', mainWeight: 1, subs: [
+    end3('method.back', [0.402, 0.445, -0.112], 'methodTweak1 [data], from methodIdle key 0'),
+    end3('method.flat', [0.425, 0.35, -0.191], 'methodTweak2 [data], from methodIdle key 0'),
+    tuck3('method.tuck', [0.246, 0.046, 0.21], 'methodInput-Left [data] (methodUpsideDown puts the hand straight overhead: the elbow turns over)'),
+  ] },
+  'grab.mute': { main: 'mute.main', mainWeight: 1, subs: [
+    end3('mute.across', [0.459, 0.27, 0.504], 'mutetweak1 key 0 [data]'),
+    // the main branch's own tweak is this end (fitted): kept whole (tweakScale 1), the free hand up from the start, snappy
+    end3('mute.crank', [-0.109, 0.481, 0.532], 'mutetweak1 key 1.0 [data]', { tweakScale: 1, time: { tweakAt: 0.25, tweakIn: 0.22 } }),
+    tuck3('mute.tuck', [0.39, -0.058, 0.26], 'muteUpsideDown [data]', false), // (no hold delta: the main mute in a spin is 4.4 cm off its grip, an older fault)
+  ] },
+  'grab.melon': { main: 'melon.main', mainWeight: 1, subs: [
+    // a tweaked melon turns into a method (CONTROLS.TWEAK_POSE_INTO, the main branch, kept): the end is laid on the
+    // HOLD and stays under that turn; the free hand keeps its target through it
+    { id: 'melon.poke', weight: 1, when: CALM, pose: { hold: B3('melon.poke') }, arms: { free: { hold: [0.001, 0.232, 0.648], tweak: [0.001, 0.232, 0.648], w: 0.9 } }, src: 'melontweak1 key 0 [data]' },
+    { id: 'melon.open', weight: 1, when: CALM, pose: { hold: B3('melon.open') }, arms: { free: { hold: [0.619, 0.168, 0.21], tweak: [0.619, 0.168, 0.21], w: 0.9 } }, src: 'melontweak1 key 1.0 [data]' },
+    tuck3('melon.tuck', [0.094, -0.16, 0.446], 'melonUpsideDown [data]'),
+  ] },
+  'grab.stalefish': { main: 'stale.main', mainWeight: 1, subs: [
+    end3('stale.up', [0.29, 0.121, -0.56], 'stalefishtweak1 key 0 [data]: their pitch -9.0 is nose UP'),
+    end3('stale.down', [0.395, 0.151, -0.481], 'stalefishtweak1 key 1.0 [data]: their pitch +10.8 is nose DOWN'),
+    tuck3('stale.tuck', [-0.262, 0.075, -0.2], 'stalefishUpsideDown [data]', false),
+  ] },
+  'grab.nose': { main: 'nose.main', mainWeight: 1, subs: [
+    // tweakBody 0: the main nose tweak flattens the board (pitch 0.72 to 0.29); Shredders' ends keep the nose up and
+    // turn it, so they are laid over the fitted hold
+    end3('nose.tw1', [-0.255, 0.453, 0.63], 'nosegrabtweak1 [data]', { tweakBody: 0 }),
+    end3('nose.tw2', [0.298, 0.484, 0.444], 'nosegrabtweak2 [data]', { tweakBody: 0 }),
+    tuck3('nose.tuck', [0.104, -0.061, 0.223], 'nosegrabUpsideDown [data]'),
+  ] },
+  // (no input latches a japan today: a tweaked MUTE is only named JAPAN. Kept so the grab has its branches the day it is reachable)
+  'grab.japan': { main: 'japan.main', mainWeight: 1, subs: [
+    end3('japan.in', [-0.07, 0.58, 0.619], 'japantweak1 key 0 [data]', { tweakBody: 0 }),
+    end3('japan.out', [0.178, 0.6, 0.552], 'japantweak1 key 1.0 [data]', { tweakBody: 0 }),
+    tuck3('japan.tuck', [0.13, 0.045, 0.228], 'japanUpsideDown [data]'),
+  ] },
+  'grab.crail': { main: 'crail.main', mainWeight: 1, subs: [
+    end3('crail.tw1', [-0.361, 0.307, -0.407], 'crailtweak1 [data]'),
+    end3('crail.tw2', [-0.102, 0.096, -0.444], 'crailtweak2 [data]'),
+    tuck3('crail.tuck', [-0.12, 0.04, -0.277], 'crailUpsideDown [data]'),
+  ] },
+  'grab.seatbelt': { main: 'seatbelt.main', mainWeight: 1, subs: [
+    end3('seatbelt.tw1', [-0.263, 0.324, 0.405], 'seatbelttweak1 key 0 [data]'),
+    // (their target 0.456, 0.426, 0.226 is up and across the chest: our upper arm turns over there, J9 arm 97 to 132; moved 0.17 m out along the board: 54)
+    end3('seatbelt.tw2', [0.456, 0.426, 0.4], 'seatbelttweak1 key 1.0 [data]; the hand 0.17 m further out [ours]'),
+    tuck3('seatbelt.tuck', [0.006, -0.057, 0.297], 'seatbeltUpsideDown [data]', false),
+  ] },
   spin: {
     main: 'spin.wrap', mainWeight: 1,
     subs: [

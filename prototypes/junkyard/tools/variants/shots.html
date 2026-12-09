@@ -27,6 +27,11 @@ for (const [n, d] of [['Tail', 'down'], ['Nose', 'up'], ['Indy', 'tap'], ['Mute'
 }
 SCENARIOS.s2Dart = { trick: true, from: 'BFS1', script: s2([[0.1, 'flick', 'down'], [0.4, 'still', true], [0.95, 'stillUp', true]]) };
 SCENARIOS.s2DartCork = { trick: true, from: 'BFS1', script: s2([[0.1, 'flick', 'down-left'], [0.4, 'still', true], [0.95, 'stillUp', true]]) };
+// (slice 3) the remaining grabs: a calm air held from 0.3 s, and a left spin held from 0.27 s
+for (const g of ['method', 'mute', 'melon', 'stalefish', 'nose', 'japan', 'crail', 'seatbelt']) {
+  SCENARIOS[`s3_${g}`] = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 0.3, grab: g }) };
+  SCENARIOS[`s3_${g}_spin`] = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27, grab: g }) };
+}
 SCENARIOS.vTailSpin = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27 && ta < 0.62, grab: 'tail' }) };
 
 const canvas = document.getElementById('c');
