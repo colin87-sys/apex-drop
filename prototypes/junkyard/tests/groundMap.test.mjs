@@ -48,3 +48,22 @@ test('the wear: full paint is gone after a handful of moves, the thresholded edg
   assert.ok(m2 <= 4, `half-field paint (the outer half of a stamp) is gone after ${m2} moves`);
   assert.equal(wearG(0.01), 0);
 });
+
+// PEAK PARK AAA deep snow (WP3, PLAN.md 2.8): the A channel holds the powder trench. Contract for the snow shader (WP2): A = depth / maxSink; the stamp
+// writes 0 to R, G, B for a trench (MAX blending leaves them as they were), the copy carries A unworn, a clear sets it to 0.
+test('deep snow: the trench in A (contract), resolution and the stamp shader\'s branch', async () => {
+  const fs = await import('node:fs');
+  const { DEEP } = await import('../src/render/peak/tables/deep.js');
+  const { STAMP } = await import('../src/render/paintRules.js');
+  assert.equal(STAMP.TRENCH, 3);
+  // 8 bits over 0.42 m: under 2 mm a step; the narrowest trench spans at least 4 texels (0.11 m) on the medium map, 3 on the low tier's 0.16 m
+  assert.ok(DEEP.maxSink / 255 < 0.002);
+  assert.ok(DEEP.trench.width[0] / PAINT.CELL >= 4 && DEEP.trench.width[0] / PAINT.CELL_LOW >= 3);
+  const src = fs.readFileSync(new URL('../src/render/tracks.js', import.meta.url), 'utf8');
+  assert.match(src, /gl_FragColor = vec4\(0\.0, 0\.0, 0\.0, a\);/, 'a trench writes A only');
+  assert.match(src, /blendEquationAlpha: THREE\.MaxEquation/, 'A blends with MAX');
+  assert.match(src, /c\.g = max\(0\.0, c\.g - uWear\);\s*if \(c\.g <= 0\.0\) c\.b = 0\.0;\s*gl_FragColor = c;/, 'the copy wears G only: A is carried');
+  // groove and paint still write A = 0
+  assert.match(src, /gl_FragColor = vec4\(vVal\.x \* edge, 0\.0, 0\.0, 0\.0\);/);
+  assert.match(src, /gl_FragColor = vec4\(0\.0, f, vVal\.z, 0\.0\);/);
+});

@@ -4,6 +4,9 @@
 // (1 on a stamp's centre line falling to 0 at its edge), B the colour slot ((slot + 0.5) / 4). Everything blends with
 // MAX in one draw per frame, so where two paints overlap the higher (hotter) slot wins. The snow shader thresholds G
 // into flat colour with an ink edge (snow.js, SHARED.uGround and uGroundRect).
+// A (PEAK PARK AAA deep snow, PLAN.md 2.8): the powder trench's depth, 0..1 of tables/deep.js maxSink (0.42 m), from the TRENCH and CRATER stamps
+// (paintRules.js); written 0 everywhere else, carried unworn by the copy, cleared with the map. The stamps write 0 to R, G and B, so with MAX blending
+// those channels are byte-identical to a map without the trench. The snow shader (WP2, peak/snowMaterial.js) reads A as the trench.
 //
 // When the rider is PAINT.RECENTRE m from the window's centre the window moves: one full-quad copy into the other
 // target, shifted by whole texels, wearing G by PAINT.WEAR (old paint shrinks from its edges and is gone after about
@@ -70,12 +73,20 @@ export function createTracks(renderer, { low = false } = {}) {
     blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
     vertexShader: /* glsl */ `
-      attribute vec4 aVal; // x depth or peak, y across (-1..1), z the slot's B (0 a groove), w along (-1..1 a dot, 3 a segment)
+      attribute vec4 aVal; // x depth or peak, y across (-1..1), z the slot's B (0 a groove, -1 a trench or crater), w along (-1..1 a dot, 3 a segment)
       varying vec4 vVal;
       void main() { vVal = aVal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec4 vVal;
       void main() {
+        if (vVal.z < -0.5) {
+          // the trench (A): a smooth U across a segment, a smooth bowl in a crater
+          float r = vVal.w > 2.0 ? abs(vVal.y) : length(vVal.yw);
+          float a = vVal.x * (1.0 - smoothstep(0.15, 1.0, r));
+          if (a <= 0.0) discard;
+          gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+          return;
+        }
         if (vVal.z <= 0.0) {
           float edge = 1.0 - smoothstep(0.55, 1.0, abs(vVal.y));
           gl_FragColor = vec4(vVal.x * edge, 0.0, 0.0, 0.0);
@@ -219,9 +230,10 @@ export function createTracks(renderer, { low = false } = {}) {
         const o = head * REC;
         head = (head + 1) % N; count--;
         const kind = ring[o], z0 = ring[o + 1], x0 = ring[o + 2], z1 = ring[o + 3], x1 = ring[o + 4], hw = ring[o + 5], a = ring[o + 6], b = ring[o + 7];
-        const B = kind === STAMP.GROOVE ? 0 : (ring[o + 8] + 0.5) / 4;
+        const dent = kind === STAMP.TRENCH || kind === STAMP.CRATER;
+        const B = dent ? -1 : kind === STAMP.GROOVE ? 0 : (ring[o + 8] + 0.5) / 4;
         let Az, Ax, Bz, Bx, Cz, Cx, Dz, Dx;
-        if (kind === STAMP.DOT) {
+        if (kind === STAMP.DOT || kind === STAMP.CRATER) {
           Az = z0 - hw; Ax = x0 - hw; Bz = z0 - hw; Bx = x0 + hw; Cz = z0 + hw; Cx = x0 + hw; Dz = z0 + hw; Dx = x0 - hw;
         } else {
           const dz = z1 - z0, dx = x1 - x0, L = Math.hypot(dz, dx) || 1;
@@ -232,7 +244,7 @@ export function createTracks(renderer, { low = false } = {}) {
           Cz = z1 + ez + nz * h1; Cx = x1 + ex + nx * h1; Dz = z1 + ez - nz * h1; Dx = x1 + ex - nx * h1;
         }
         // two triangles A B C, A C D; across: A, D -1 and B, C +1; along (dots): A, B -1 and C, D +1
-        const v = n * 6, aL = a, aR = kind === STAMP.GROOVE ? b : a, w = kind === STAMP.DOT ? 1 : 0;
+        const v = n * 6, aL = a, aR = kind === STAMP.GROOVE ? b : a, w = kind === STAMP.DOT || kind === STAMP.CRATER ? 1 : 0;
         put(v, Az, Ax, -1, -1, aL, B, w); put(v + 1, Bz, Bx, 1, -1, aR, B, w); put(v + 2, Cz, Cx, 1, 1, aR, B, w);
         put(v + 3, Az, Ax, -1, -1, aL, B, w); put(v + 4, Cz, Cx, 1, 1, aR, B, w); put(v + 5, Dz, Dx, -1, 1, aL, B, w);
         n++;
@@ -260,7 +272,12 @@ export function createTracks(renderer, { low = false } = {}) {
       for (let i = 0; i < buf.length; i += 4) { if (buf[i] > 20) n++; if (buf[i + 1] > 77) paint++; }
       return { texels: n, paint };
     },
-    /** Groove depth (0..1) at park points, read back from the GPU (tests and tools); 0 outside the window. */
+    /** The whole map's RGBA bytes, row by row (tools: the ground-map identity check of PEAK PARK's trench). */
+    pixels(buf = new Uint8Array(size * size * 4)) {
+      renderer.readRenderTargetPixels(cur, 0, 0, size, size, buf);
+      return buf;
+    },
+    /** Groove depth (0..1) at park points, read back from the GPU (tests and tools); 0 outside the window. channel 3: the trench (A). */
     sample(points, channel = 0) {
       const out = [];
       const buf = new Uint8Array(4);
