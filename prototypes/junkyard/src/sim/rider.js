@@ -3116,6 +3116,11 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (Math.abs(c) < cosA) continue;
         if ((c > 0 ? spanLeft(q, n.s, 1) : spanLeft(q, n.s, -1)) < FA.left) continue;
         r.air.target = q.id; r.air.miss = n.d; r.air.ang = Math.acos(Math.min(1, Math.abs(c))); r.air.loose = false;
+        // and the flight is trued across onto it, as the kicker's own rail aim does at the lip: the sideways miss over the time left, speed unchanged
+        const rp = railAt(q, n.s, _faa), ex = rp.x - px, ez = rp.z - pz, side = ex * uz - ez * ux, h0 = hyp(r.vx, r.vz) || 1;
+        r.vx += (side * uz) / t; r.vz += (-side * ux) / t;
+        { const k = h0 / (hyp(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
+        r.heading = Math.atan2(r.vx, r.vz);
         emit({ type: 'flight-aim', rail: q.id, t: +t.toFixed(2), miss: +n.d.toFixed(2) });
         return;
       }
