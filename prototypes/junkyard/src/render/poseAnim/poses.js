@@ -76,6 +76,15 @@ export const POSES = {
   // the body, the arms down by the sides a forearm out along the board. The board's push away is theirs up to our
   // legs' length (DART_BY: theirs -0.116; at -0.10 our legs are 0.61 of their 0.65 m, and a knee nearer straight
   // snaps, J3). Head, knees and squash are ours (their pose files give no head turn of its own for it).
+  // (the clip library's flipstretchforward / flipstretchside, measured since: shredFlipData.js) They are not this move.
+  // Their names say the open end of a flip against flipcrouch*, and that is what they hold: knees still bent 75 to 78
+  // deg (the ride's 35 to 47, the tuck's 97), the torso 10 to 13 deg forward, the hips 0.70 m over the board (the
+  // ride's 0.82): a half-open flip, shorter than the ride. As POSES.DART it leaves head to board at 1.21 m (the dart's
+  // floor is 1.30; StallTamdog 1.36). flipstretchside is the same stance swept from 46 deg back to 26 forward.
+  // Their code keeps them apart as well: AnimationNames has flipStretchSide / flipStretchForward beside the flipCrouch
+  // pair (the flip's own blend) and a separate lawnDart slot after the grabs (TrickState.LawnDart = 30), for which the
+  // 215 clips hold no clip of that name. So the dart stays their one long flip pose, StallTamdog, and its sub-branches
+  // that pose's other orientations.
   DART: P({ hipY: AIR_HIP, bY: Math.max(DART_BY, ST.body.bY), hipX: ST.body.hipX, hipZ: ST.body.hipZ, bend: ST.arch.bend, lean: ST.arch.lean, yaw: ST.body.yaw, twist: ST.body.twist, side: ST.body.side, roll: 0,
     bPitch: ST.body.bPitch, bYaw: ST.body.bYaw, bRoll: ST.body.bRoll, bX: ST.body.bX, bZ: ST.body.bZ, knee: 0.05,
     hLx: ST.armL[0], hLy: ST.armL[1], hLz: ST.armL[2], hRx: ST.armR[0], hRy: ST.armR[1], hRz: ST.armR[2], headY: 0.75, headP: 0.12, squash: -0.08 }),
@@ -192,21 +201,41 @@ export const GRAB_TWO = Object.fromEntries(Object.entries(GRAB_TWO_FIT).map(([g,
   const look = (o) => ({ ...o, headP: +(POSES.GRAB.headP + Math.max(-HEAD_UP, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - o.bend - o.lean))).toFixed(3) });
   return [g, { name: f.name, hand: f.hand, grip: f.grip, pre, preSpin: pre, hold: look(f.hold), holdSpin: look(f.holdSpin) }];
 }));
-// (not Shredders') The BLOODY DRACULA keeps slice 2's own fitted hold. Theirs (shredGrabTwoData.js `bloody`) turns the
-// hips 46 deg toward the nose and the board 27 deg the other way, so the tail comes up behind the back and both hands
-// reach back to it, the front hand to its heel side. Our figure does not get there: with the front wrist on their grip
-// the back leg sits on the solver's floor (0.352 m) at every share of their turn, and the legs come apart on the way in
-// and out (J3 59 to 155 deg a frame, J8 0.22 to 0.29 m; fit_grabs.mjs --two --only tail shows it). Ours reaches the
-// tail in front of the body, the board pitched as theirs (-0.99 rad against their -0.96).
-GRAB_TWO.tail = { name: 'bloody', hand: 'L', grip: [0.09, 0.15, 0.57], pre: [0.19, 0.24, 0.109], preSpin: [0.08, 0.253, 0.142],
+// (part Shredders') The BLOODY DRACULA: slice 2's own fitted hold, with the board turned as theirs and the second hand's
+// grip most of the way to theirs. Theirs whole (shredGrabTwoData.js `bloody`) turns the hips 46 deg toward the nose and
+// the board 27 deg the other way, so the tail comes up behind the back and both hands reach back to it, the front hand
+// to its heel side. Our figure does not get there: with the front wrist on their grip the back leg sits on the solver's
+// floor (0.352 m) at every share of their turn, and the legs come apart on the way in and out (J3 56 deg a frame, J8
+// 0.296 m; fit_grabs.mjs --two --only tail shows it). What our legs do stand on, tried share by share against
+// tests/slice2Pose (J3 <= 15, J8 >= 0.34, both wrists within 3 cm, the hands off together):
+//   the board's turn   theirs whole in the hold (pitch -0.962, yaw -0.474, roll -0.016: the tail swung 27 deg to the
+//                      heel side, where ours swung it 22 deg to the toe side); half of it inside a spin (whole, the
+//                      second hand never arrives)
+//   the second grip    0.6 of the way from slice 2's (toe side of the tail's tip) to theirs (heel side): past 0.65 the
+//                      hands leave apart in a spin, at theirs the hand never arrives in one
+//   the hips and chest ours: a quarter of their turn of the hips with the board's whole puts the back leg at 0.332 m
+//                      and turns a thigh 28 deg in a frame; half of the whole pose 0.329 m and 33 deg
+// BLOODY_SHARE holds those shares; the pose is computed from slice 2's and theirs below.
+export const BLOODY_SHARE = { grip: 0.6, board: 1, boardSpin: 0.5 };
+const BLOODY_OURS = { grip: [0.09, 0.15, 0.57],
   hold: { hipX: -0.222, hipY: 0.74, hipZ: 0.047, yaw: -0.04, twist: 0.024, bend: 0.565, lean: 0.712, side: 0.385, bPitch: -0.987, bYaw: 0.385, bRoll: -0.045, bX: -0.049, bY: 0.201, bZ: -0.046, headP: -0.037 },
   holdSpin: { hipX: -0.222, hipY: 0.74, hipZ: 0.047, yaw: -0.109, twist: -0.323, bend: 0.601, lean: 0.824, side: -0.113, bPitch: -0.946, bYaw: 0.193, bRoll: 0.032, bX: 0.061, bY: 0.19, bZ: 0.08, headP: -0.185 } };
+{
+  const T = GRAB_TWO_DATA.bloody, to = (a, b, w) => +(a + (b - a) * w).toFixed(3);
+  const board = (o, w) => ({ ...o, bPitch: to(o.bPitch, T.body.bPitch, w), bYaw: to(o.bYaw, T.body.bYaw, w), bRoll: to(o.bRoll, T.body.bRoll, w) });
+  GRAB_TWO.tail = { name: 'bloody', hand: 'L', grip: BLOODY_OURS.grip.map((v, i) => to(v, T.gripL[i], BLOODY_SHARE.grip)), pre: [0.19, 0.24, 0.109], preSpin: [0.08, 0.253, 0.142],
+    hold: board(BLOODY_OURS.hold, BLOODY_SHARE.board), holdSpin: board(BLOODY_OURS.holdSpin, BLOODY_SHARE.boardSpin) };
+}
 
 // (slice 3) Crail and Seatbelt (shredGrabData3.js): one hand of a two-hand grab alone. The hand and its grip, and the
 // two-hand grab's fitted body and board as both the hold and the tweak (the main branch has no board tweak of its own:
 // its sub-branches bring Shredders' two tweak ends, variants.js)
+// (the Seatbelt keeps slice 2's own tail hold and grip, BLOODY_OURS: its one hand comes across in front of the body to
+// the toe side of the tail's tip, which is where slice 3 fitted and checked it; the bloody dracula's board turn and
+// heel-side grip above are for the two hands reaching back)
+export const GRAB3_TWO = { ...GRAB_TWO, tail: { ...GRAB_TWO.tail, ...BLOODY_OURS } };
 for (const [g, v] of Object.entries(GRAB3)) {
-  const T = GRAB_TWO[v.two];
+  const T = GRAB3_TWO[v.two];
   // (the grip is the two-hand grab's second grip as it stands now: the rocket's is Shredders' own, 3 cm off slice 3's copy)
   GRABS[g] = { hand: v.hand, mount: v.mount, tweak: [0, 0, 0], grip: T.grip, pre: T.pre, preSpin: T.preSpin };
   GRAB_BODY[g] = { hold: T.hold, tweak: T.hold, holdSpin: T.holdSpin, tweakSpin: T.holdSpin };

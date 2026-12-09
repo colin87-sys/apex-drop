@@ -7,9 +7,10 @@ import { POSEANIM } from '../src/config.js';
 import { runScenario, scenarioMetrics, SCENARIOS } from './jank.mjs';
 import { createPoseAnim, GRAB_SHOWN } from '../src/render/poseAnim/index.js';
 import { gripOf } from '../src/render/poseAnim/solve.js';
-import { GRABS, GRAB_TWO, POSES } from '../src/render/poseAnim/poses.js';
+import { GRABS, GRAB_TWO, POSES, BLOODY_SHARE } from '../src/render/poseAnim/poses.js';
 import { riderWorld, mountWorld } from '../src/vendor/apex/ik.js';
 import { FLIP_POSE_DATA, GRAB_TWO_DATA } from '../src/render/poseAnim/shredGrabTwoData.js';
+import { FLIP_CLIP_DATA } from '../src/render/poseAnim/shredFlipData.js';
 
 POSEANIM.ON = true;
 const once = (ta, at) => ta >= at && ta < at + 1 / 119;
@@ -114,4 +115,27 @@ test("POSES.DART: Shredders' StallTamdog, converted", () => {
   assert.deepEqual([[D.hLx, D.hLy, D.hLz], [D.hRx, D.hRy, D.hRz]], [S.armL, S.armR]);
   assert.deepEqual(S.their.moi, [13.6, 3.3, 12]); // their largest: the turn all but stops
   assert.ok(D.bY >= S.body.bY && S.body.bY < -0.11);
+});
+
+// (the choice of StallTamdog over the clip library's flipstretchforward) their flip clips' open end is a half-open flip,
+// not a long body: the knees still bent 75 deg or more and the hips lower over the board than the ride's
+test("Shredders' flipstretch clips are the flip's open end, shorter than the ride; the dart is longer than both", () => {
+  const F = FLIP_CLIP_DATA, D = POSES.DART;
+  assert.deepEqual([F.stretch.knee, F.stretch0.knee, F.stretchSide0.knee, F.stretchSide.knee].map((k) => k > 70 && k < 80), [true, true, true, true]);
+  assert.ok(F.crouch.knee > 95 && F.crouch.torso > 50 && F.stretch.torso < 14 && F.stretch0.torso < 14);
+  assert.ok(F.stretchSide0.torso < -45 && F.stretchSide.torso > 25); // the side flip's sweeps back to front
+  for (const k of ['stretch', 'stretch0', 'stretchSide0', 'stretchSide']) assert.ok(F[k].hipY < POSES.RIDE.hipY - 0.1 && F[k].hipY > F.crouch.hipY + 0.05, k);
+  assert.ok(D.hipY - D.bY > POSES.RIDE.hipY && D.hipY - D.bY > F.stretch.hipY + 0.13);
+});
+
+// (part Shredders') the bloody dracula: the board's turn theirs whole in the hold and half of it in a spin, the second
+// grip 0.6 of the way to theirs, the hips, chest and the board's place slice 2's
+test("GRAB_TWO.tail: Shredders' board turn and most of their grip on slice 2's body", () => {
+  const T = GRAB_TWO.tail, S = GRAB_TWO_DATA.bloody;
+  assert.deepEqual(BLOODY_SHARE, { grip: 0.6, board: 1, boardSpin: 0.5 });
+  assert.deepEqual([T.hold.bPitch, T.hold.bYaw, T.hold.bRoll], [S.body.bPitch, S.body.bYaw, S.body.bRoll]);
+  assert.deepEqual(T.grip, [-0.043, 0.125, 0.581]);
+  assert.ok(T.grip[0] < 0 && S.gripL[0] < T.grip[0]); // on the heel side of the tail's tip, as theirs
+  assert.deepEqual([T.holdSpin.bPitch, T.holdSpin.bYaw, T.holdSpin.bRoll], [-0.954, -0.141, 0.008]);
+  assert.deepEqual([T.hold.hipX, T.hold.yaw, T.hold.bend, T.hold.lean, T.hold.bY], [-0.222, -0.04, 0.565, 0.712, 0.201]);
 });
