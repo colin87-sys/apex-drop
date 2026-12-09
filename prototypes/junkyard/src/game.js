@@ -114,7 +114,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const gardenParam = MAP_ID !== 'junkyard' && (['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || ''));
   const firstLine = lineOf(gardenParam ? 'main' : (params.get('line') || (summit ? 'main' : 'centre')));
   let autopilot = createAutopilot({ line: firstLine, railPops, tricks: showTricks });
-  const chase = createChaseCamera(camera);
+  const HIGH_CAM_MAP = !!(CAMERA.HIGH && (CAMERA.HIGH.MAPS || []).includes(MAP_ID));
+  const chase = createChaseCamera(camera, { high: HIGH_CAM_MAP });
   // look plan L3: the skin (?skin=marmalade | grapeSoda | signal): the rider's parts, the paint slots, the air streak
   // and the HUD's CSS variables (--skin-primary, --skin-secondary, --skin-accent, --skin-ink) take its colours
   const skin = skinOf(params.get('skin'));
@@ -160,6 +161,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('sound') === '0') settings.sound = false;
   if (params.get('cues') === '0') settings.cues = false;
   const haptics = createHaptics({ on: settings.buzz });
+  // the pause panel's labels; CAM (the high chase camera option, CAMERA.HIGH) only on its maps (null hides the button)
+  const viewSettings = () => ({ ...settings, anim: POSEANIM.ON, cam: HIGH_CAM_MAP ? !!CAMERA.HIGH.ON : null });
   const applySettings = () => { sfx.setMuted(!settings.sound); sfx.setCues(settings.cues); haptics.on = settings.buzz; };
   applySettings();
   const cuePlayer = createCuePlayer({ sfx, haptics, settings });
@@ -203,8 +206,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => openMaps(), onGuide: () => openGuide(), onMaps: () => openMaps(),
-    onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
-  hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
+    onSetting: (k) => { if (k === 'cam') { if (!HIGH_CAM_MAP) return; CAMERA.HIGH.ON = !CAMERA.HIGH.ON; try { localStorage.setItem('junkyard-jam-chasecam', CAMERA.HIGH.ON ? 'high' : 'std'); } catch (e) { /* no storage */ } hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings(viewSettings(), { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
+  hud.setSettings(viewSettings(), { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
     spawns: GLACIER_SPAWNS, lines: G_LINES, regionAt: gRegionAt,
     lift: (() => { const st = G_LIFT.stations || []; const a = st.find((q) => q.id === 'LST_T') || st[0], b = st.find((q) => q.id === 'LST_B'); return a && b ? [[a.px, a.pz], [b.px, b.pz]] : null; })(),
