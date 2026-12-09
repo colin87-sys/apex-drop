@@ -20,6 +20,7 @@
 //   bX, bZ             the board's shift under the body (m): a slide on one end (P3)
 //   knee               the knees' direction: 0 over the toes, + toward the nose (rad)
 //   reach              a grab: 0 free hands, 1 the grab hand on the board
+//   reach2             (slice 2) a two-hand grab's second hand: 0 free, 1 on its grip
 //   squash             whole-figure scale: + squashes (wider, lower), - stretches (taller)
 
 /** name: [settle time T (s, ~95% there), damping (1 critical, under 1 overshoots), optional top speed (units/s)] */
@@ -34,6 +35,7 @@ export const CHANNELS = {
   bPitch: [0.08, 0.55], bYaw: [0.1, 0.6], bRoll: [0.1, 0.6], bY: [0.1, 0.85], bX: [0.1, 0.85], bZ: [0.1, 0.85],
   knee: [0.15, 1],
   reach: [0.28, 1, 3],
+  reach2: [0.28, 1, 3], // (slice 2) the second hand of a two-hand grab: 0 free, 1 on its grip
   squash: [0.12, 0.5],
 };
 export const NAMES = Object.keys(CHANNELS);
@@ -50,7 +52,7 @@ export const BLEND = {
     hipY: 0.9, hipX: 0.9, hipZ: 0.9, bY: 0.9, bX: 0.9, bZ: 0.9,
     yaw: 0.3, bend: 0.3, roll: 0.3, bPitch: 0.3, bYaw: 0.3, bRoll: 0.3,
     twist: 0.2, lean: 0.2, side: 0.2,
-    hLa: 0.3, hLe: 0.3, hLr: 0.3, hRa: 0.3, hRe: 0.3, hRr: 0.3, reach: 0.3,
+    hLa: 0.3, hLe: 0.3, hLr: 0.3, hRa: 0.3, hRe: 0.3, hRr: 0.3, reach: 0.3, reach2: 0.3,
   },
   MAX: 0.5, // s, MaxSyncTime
   SYNC: 0.7, // a change's channels take at least this share of the slowest one's time

@@ -77,11 +77,13 @@ test('A2: a latched grab does not make the spin bigger; a second flick the same 
   assert.ok(Math.abs(done.ta - (twice.T - TRICK.DESCENT)) <= 0.05, `the bigger spin keeps its end: ${done.ta.toFixed(3)}`);
 });
 
-test('A2: a third tap is refused with the tick (two taps an air: grab, land)', () => {
+test('A2: two grabs an air (slice 2); a third grab is refused with the tick', () => {
   let n = 0;
-  const { events } = air('BFS1', (ta) => (n === 0 && ta >= 0.6 ? (n++, { grabTap: { row: 'top', col: 'right' } }) : n === 1 && ta >= 0.9 ? (n++, { grabTap: { row: 'bottom', col: 'left' } }) : {}));
-  assert.equal(events.filter((e) => e.type === 'grab-latch').length, 1);
-  assert.ok(events.some((e) => e.type === 'trick-refused' && e.why === 'grab'));
+  const taps = [[0.6, { row: 'top', col: 'right' }], [0.9, { row: 'bottom', col: 'left' }], [1.2, { row: 'top', col: 'left' }]];
+  const { events } = air('BFS1', (ta) => (n < taps.length && ta >= taps[n][0] ? { grabTap: taps[n++][1] } : {}));
+  assert.deepEqual(events.filter((e) => e.type === 'grab-latch').map((e) => e.name), ['MUTE', 'STALEFISH']);
+  assert.equal(events.filter((e) => e.type === 'trick-refused' && e.why === 'grab').length, 1);
+  assert.equal(events.find((e) => e.type === 'land').tricks.filter((t) => t.family === 'grab').length, 2);
 });
 
 test('A2: a side flick 0.45 s before the lip starts its spin at the take-off, and its swipe keeps the flat base', () => {

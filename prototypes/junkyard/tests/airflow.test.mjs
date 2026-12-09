@@ -51,16 +51,20 @@ test('G1: the latch is the hold for going bigger (no 0.3 s deadline): a flick th
   assert.ok(halves(tapped) > halves(plain), `${deg(plain)} -> ${deg(tapped)}`);
 }));
 
-test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by the landing; one grab an air (R2)', () => {
+test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by the landing; two grabs an air (slice 2)', () => {
   // release(): the grab closes as it blends out, long before the landing
   const rel = fly(2.0, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [1.0, (tr) => tr.release()]]);
   const g = rel.res.tricks.find((t) => t.family === 'grab');
   assert.ok(g && g.time < 0.75, `released after ${g && g.time}`);
-  // active-reload plan R2 (MAX_GRABS 1): a second or third tap in another quarter changes nothing
+  // slice 2 (MAX_GRABS 2, the owner's decision of 2026-12-09, reversing active-reload R2): a second tap in another
+  // quarter is a second grab (the first closes and scores), a third changes nothing
   const two = fly(2.4, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [0.8, (tr) => tr.grabLatch({ row: 'bottom', col: 'left' })], [1.3, (tr) => tr.grabLatch({ row: 'top', col: 'left' })]]);
   const gs = two.res.tricks.filter((t) => t.family === 'grab').map((t) => t.name);
-  assert.equal(gs.length, AIRFLOW.MAX_GRABS, gs.join());
+  assert.equal(AIRFLOW.MAX_GRABS, 2);
+  assert.equal(gs.length, 2, gs.join());
   assert.match(gs[0], /MUTE|JAPAN/);
+  assert.match(gs[1], /STALEFISH/);
+  assert.equal(two.tr.state.latches, 2, 'the third tap latched nothing');
   // the same quarter again does nothing
   const same = fly(1.6, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [0.6, (tr) => tr.grabLatch({ row: 'top', col: 'right' })]]);
   assert.equal(same.res.tricks.filter((t) => t.family === 'grab').length, 1);
