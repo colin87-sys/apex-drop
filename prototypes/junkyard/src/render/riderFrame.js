@@ -33,7 +33,10 @@ import { PARAMS } from '../park/layout.js';
 import { LOOK } from './look.js';
 import { createDeepSnow, deepWeight } from './peak/deepSnow.js';
 import { powderAt } from './peak/powder.js';
-import { ADAPT as TL_ADAPT } from '../park/layout/threelines/adapt.js';
+import { GRAVITY } from '../park/layout/real/adapt.js';
+// (Three Lines' speed factor, the same number as layout/threelines/adapt.js ADAPT.SPEED_FACTOR. That module reads the map's data blobs, so a static
+// import of it from here stopped every other map from loading: 'blob tl.features was not preloaded')
+const TL_ADAPT = { SPEED_FACTOR: Math.sqrt(GRAVITY.OURS / GRAVITY.REAL) };
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */

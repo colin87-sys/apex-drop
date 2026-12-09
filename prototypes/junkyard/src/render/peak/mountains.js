@@ -48,6 +48,10 @@ export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
       ${GLSL_HAZE}
       ${GLSL_PEAK_LIGHT}
       uniform sampler2D uRockTex;
+      #ifdef SKIRT_TSHADOW
+      uniform sampler2D uTShadow;
+      uniform vec4 uTShadowRect;
+      #endif
       uniform vec3 uSnowAlb, uRockAlb, uShadeTint, uDeck;
       uniform vec4 uSkirt, uRock;
       varying vec3 vWorld; varying vec3 vN; varying float vShd; varying float vOut;
@@ -71,6 +75,20 @@ export function createPeakRangeMaterial({ cfg, tier = 'medium' }) {
         float rk = smoothstep(0.38 - hw, 0.62 + hw, e);
         vec3 alb = mix(uSnowAlb, uRockAlb * (0.8 + 0.4 * h) * (0.7 + 0.6 * rt), rk);
         float lit = 1.0 - vShd * smoothstep(150.0, 450.0, vOut); // the march's cast shadow, soft across a cell (its 256 m grid is too coarse at the seam)
+        #ifdef SKIRT_TSHADOW
+        // the play ground's baked shadow carried past its edge (the border texel) and let go over the first 260 m, where the march's own has come
+        // in: a shadow that reaches the edge of the bake no longer stops there as a straight cut
+        vec2 tuv = clamp(vec2((vWorld.x - uTShadowRect.x) * uTShadowRect.z, (-vWorld.z - uTShadowRect.y) * uTShadowRect.w), 0.0, 1.0);
+        float tm = texture2D(uTShadow, tuv).r;
+        #ifdef SKIRT_TSHADOW_SIGNED
+        tm = tm * TS_SPAN + TS_LO;
+        float tlit = 1.0 - smoothstep(-0.05, 0.20 + 0.08 * max(tm, 0.0), tm);
+        #else
+        tm *= 16.0;
+        float tlit = 1.0 - smoothstep(0.06, 0.16 + 0.06 * tm, tm);
+        #endif
+        lit *= mix(tlit, 1.0, smoothstep(30.0, 260.0, vOut));
+        #endif
         // the deck: under the last deckFade m above the cloud sea the skirt becomes cloud (lit flat, like the deck itself)
         float deck = smoothstep(uSkirt.x + uSkirt.y, uSkirt.x, vWorld.y) * smoothstep(150.0, 450.0, vOut); // (never at the seam: the play ground reaches -823)
         vec3 c = jjPeakLight(alb, N, V, lit, 1.0, 1.0 - rk, 0.15 * (1.0 - rk));
@@ -149,6 +167,16 @@ export function buildPeakCloudSea({ cfg, tier = 'medium' }) {
 /** Hide the layers `cfg.layers` turns off (keys: near, mid, far, town, forest, spindrift, cloudsea; false = hidden); with `cfg.material` 'peak' give the
  *  skirt meshes (backdrop/build.js `only`) the PeakRange material, drop the forest cards off the skirt or under the deck, and add the cloud sea.
  *  Returns the group. */
+let skirtMaterial = null;
+/** lookScene.js, once the terrain's baked shadow is in SHARED.uTShadow (it loads after the skirt is built, before anything compiles): the skirt carries
+ *  that shadow past the bake's edge. `signed`: the 1.5 m signed bake (peak/tshadow.js), else today's field. */
+export function peakSkirtTerrainShadow({ signed = false, lo = 0, span = 1 } = {}) {
+  if (!skirtMaterial) return;
+  const f = (x) => Number(x).toFixed(4);
+  Object.assign(skirtMaterial.defines, { SKIRT_TSHADOW: 1, TS_LO: f(lo), TS_SPAN: f(span) }, signed ? { SKIRT_TSHADOW_SIGNED: 1 } : {});
+  skirtMaterial.needsUpdate = true;
+}
+
 export function applyPeakMountains(group, { cfg, tier = 'medium' } = {}) {
   if (!group || !cfg) return group;
   for (const c of group.children) {
@@ -159,7 +187,7 @@ export function applyPeakMountains(group, { cfg, tier = 'medium' } = {}) {
   const deckY = cfg.cloudSea?.y ?? -1e9, rimOut = Math.max(0, ...(cfg.only?.layers || []).map((l) => l.r1));
   let range = null;
   for (const c of group.children) {
-    if (c.userData.peakSkirt) { c.material = range ||= createPeakRangeMaterial({ cfg, tier }); c.renderOrder = 1; }
+    if (c.userData.peakSkirt) { c.material = range ||= createPeakRangeMaterial({ cfg, tier }); c.renderOrder = 1; skirtMaterial = range; }
     // the forest cards: keep those standing on the kept skirt above the deck (zero scale for the rest: one instanced draw either way)
     if (c.isInstancedMesh && c.name === 'backdrop-forest' && group.userData.backdrop) {
       const B = group.userData.backdrop, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();

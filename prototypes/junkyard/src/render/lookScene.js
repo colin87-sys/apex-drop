@@ -35,9 +35,9 @@ import { pickTier as pickTierFor } from './quality.js';
 import { TAG_ZONES, LINE_TAG_ZONES } from '../park/zones.js';
 // PEAK PARK AAA look (src/render/peak/README.md): every hook below is gated on LOOK.aaa.<part>; WP0's stubs give today's objects
 import { buildPeakSky, buildPeakGlare, peakHazeColour } from './peak/sky.js';
-import { applyPeakMountains } from './peak/mountains.js';
+import { applyPeakMountains, peakSkirtTerrainShadow } from './peak/mountains.js';
 import { createPeakSnowMaterial } from './peak/snowMaterial.js';
-import { loadPeakTShadow } from './peak/tshadow.js';
+import { loadPeakTShadow, tshadowEncoding, TSHADOW_SIGNED } from './peak/tshadow.js';
 import { peakShadowOpts } from './peak/lighting.js';
 import { peakStreamOpts } from './peak/propsShading.js';
 import { preloadPeakTextures } from './peak/textures.js';
@@ -106,6 +106,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.unpackAlignment = 1; tex.needsUpdate = true;
     SHARED.uTShadow.value = tex;
     SHARED.uTShadowRect.value.set(R[0], R[1], 1 / (ts.nx * ts.cell), 1 / (ts.nz * ts.cell));
+    if (AAA?.mountains) peakSkirtTerrainShadow({ signed: tshadowEncoding() === 'signed', lo: TSHADOW_SIGNED.LO, span: TSHADOW_SIGNED.HI - TSHADOW_SIGNED.LO }); // the skirt carries it past the bake's edge
   }
 
   // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see

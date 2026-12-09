@@ -23,7 +23,7 @@ const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s]`
 
 const server = await startServer(root, port);
 const browser = await launch();
-const base = `http://127.0.0.1:${port}/?map=peakpark&hud=0&adapt=0&drive=1&freeze=1&tricks=0`;
+const base = `http://127.0.0.1:${port}/?map=${arg('map', 'peakpark')}&hud=0&adapt=0&drive=1&freeze=1&tricks=0`; // (--map glacier with --probe: the other maps, for regression stills)
 
 async function open(url, view) {
   const ctx = await browser.newContext({ viewport: VIEW[view], deviceScaleFactor: 1, isMobile: true, hasTouch: true });

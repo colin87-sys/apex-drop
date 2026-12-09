@@ -132,7 +132,6 @@ export function createPeakSnowMaterial(opts = {}) {
       float peakTerrainShadow(vec3 world) {
         vec2 uv = vec2((world.x - uTShadowRect.x) * uTShadowRect.z, (-world.z - uTShadowRect.y) * uTShadowRect.w);
         float t = texture2D(uTShadow, clamp(uv, 0.0, 1.0)).r;
-        float e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
         #ifdef JJ_TSHADOW_SIGNED
         float m = t * TS_SPAN + TS_LO;                                   // signed margin (m): the edge is the filtered zero crossing, between texels
         float lit = 1.0 - smoothstep(-0.05, 0.20 + 0.08 * max(m, 0.0), m);
@@ -140,7 +139,7 @@ export function createPeakSnowMaterial(opts = {}) {
         float m = t * 16.0;                                              // today's field (terrainShadow.js), today's decode
         float lit = 1.0 - smoothstep(0.06, 0.16 + 0.06 * m, m);
         #endif
-        return mix(1.0, lit, smoothstep(0.0, 0.01, e));
+        return lit; // (to the bake's very edge: the skirt, peak/mountains.js, carries the border texel on and lets it go over 260 m)
       }
       #endif
       // the trench depth (ground map A); ?trench=dbg adds a synthetic 0.7 m wide trench along world z through the camera, 2-24 m ahead of it (WP3 stand-in)

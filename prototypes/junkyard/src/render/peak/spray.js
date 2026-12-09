@@ -11,6 +11,7 @@ import { FEEL, SIM } from '../../config.js';
 import { groundAt } from '../../park/terrain.js';
 import { loadPeakTexture } from './textures.js';
 import { powderAt } from './powder.js';
+import { tshadowEncoding, TSHADOW_SIGNED } from './tshadow.js';
 import { planSpray, createSprayMem, createSprayRing } from './sprayPlan.js';
 
 const STRIDE = 16; // floats per particle: (x y z t0) (vx vy vz life) (size0 size1 k g) (sprite + 4 tint + 8 round(100 alpha), spin, ground gradient x z)
@@ -43,20 +44,47 @@ export function createPeakSpray(scene, { tier = 'medium', cfg = null } = {}) {
   const lin = (c) => new THREE.Color(c); // three converts the sRGB style to the linear working space
   const mat = new THREE.ShaderMaterial({
     name: 'PeakSpray', transparent: true, depthWrite: false, depthTest: true, fog: true,
+    defines: { ...(SHARED.uTShadow.value ? { SPRAY_TSHADOW: 1, TS_LO: TSHADOW_SIGNED.LO.toFixed(4), TS_SPAN: (TSHADOW_SIGNED.HI - TSHADOW_SIGNED.LO).toFixed(4) } : {}), ...(SHARED.uTShadow.value && tshadowEncoding() === 'signed' ? { SPRAY_TSHADOW_SIGNED: 1 } : {}) },
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      uAtlas, uTime: { value: 0 }, uSunDir: SHARED.uSunDir,
+      uAtlas, uTime: { value: 0 }, uSunDir: SHARED.uSunDir, uLod: SHARED.uLod,
+      uShadowMap: SHARED.uShadowMap, uShadowMatrix: SHARED.uShadowMatrix, uShadowOn: SHARED.uShadowOn, uTShadow: SHARED.uTShadow, uTShadowRect: SHARED.uTShadowRect,
       uNearFade: { value: cfg.nearFade }, uMaxScreen: { value: cfg.maxScreen },
       uLit: { value: lin(LIT) }, uShade: { value: lin(SHADE) }, uDust: { value: lin(DUST) },
     },
     vertexShader: /* glsl */ `
       attribute vec4 a0, a1, a2, a3;
-      uniform float uTime, uNearFade, uMaxScreen;
+      uniform float uTime, uNearFade, uMaxScreen, uLod, uShadowOn;
       uniform vec3 uSunDir;
+      uniform sampler2D uShadowMap, uTShadow;
+      uniform mat4 uShadowMatrix;
+      uniform vec4 uTShadowRect;
       varying vec2 vUv, vRot;
-      varying float vAlpha, vTint, vBack, vLow;
+      varying float vAlpha, vTint, vBack, vLow, vSh;
+      // the sun on a puff, once per vertex at the puff's centre (so one value per sprite): the near shadow map (one tap) and the terrain's baked
+      // shadow (one tap). A puff thrown inside a shadow is lavender, not a white flash
+      float sprayLit(vec3 p) {
+        float lit = 1.0;
+        if (uShadowOn > 0.5) {
+          vec4 sc = uShadowMatrix * vec4(p + uSunDir * 0.35, 1.0);
+          vec3 c = sc.xyz / sc.w;
+          if (c.x > 0.0 && c.x < 1.0 && c.y > 0.0 && c.y < 1.0 && c.z < 1.0) lit = step(c.z - 0.0006, texture2D(uShadowMap, c.xy).r);
+        }
+        #ifdef SPRAY_TSHADOW
+        vec2 uv = vec2((p.x - uTShadowRect.x) * uTShadowRect.z, (-p.z - uTShadowRect.y) * uTShadowRect.w);
+        float tm = texture2D(uTShadow, clamp(uv, 0.0, 1.0)).r;
+        #ifdef SPRAY_TSHADOW_SIGNED
+        tm = tm * TS_SPAN + TS_LO;
+        lit *= 1.0 - smoothstep(-0.05, 0.28, tm);
+        #else
+        tm *= 16.0;
+        lit *= 1.0 - smoothstep(0.06, 0.2, tm);
+        #endif
+        #endif
+        return lit;
+      }
       varying vec3 vSun;
       #include <fog_pars_vertex>
       void main() {
@@ -67,6 +95,9 @@ export function createPeakSpray(scene, { tier = 'medium', cfg = null } = {}) {
         p.y += g * (m - age) / k;
         float t = age / life;
         float sprite = mod(a3.x, 4.0), grain = step(2.5, sprite);
+        // the governor's first step (SHARED.uLod, quality.js): every second soft sprite is not drawn (the overdraw halves; the rest thicken a little)
+        float thin = step(0.5, uLod) * (1.0 - grain);
+        if (thin > 0.5 && mod(float(gl_InstanceID), 2.0) > 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vAlpha = 0.0; return; }
         // never under the snow: the plane through the spawn's ground (a soft sprite spawns 0.45 of its size up) along the carried gradient; a soft
         // sprite settles on it (its lower part then fades, vLow), a grain stops on it
         float floorY = a0.y - mix(0.45 * a2.x, 0.0, grain) + (p.x - a0.x) * a3.z + (p.z - a0.z) * a3.w;
@@ -86,17 +117,18 @@ export function createPeakSpray(scene, { tier = 'medium', cfg = null } = {}) {
         vTint = mod(floor(a3.x / 4.0), 2.0);
         vUv = (c * 0.5 + 0.5 + vec2(mod(sprite, 2.0), 1.0 - floor(sprite / 2.0))) * 0.5;
         // alpha: a quick fade in, out over the life, gone inside uNearFade m of the camera
-        vAlpha = floor(a3.x / 8.0) * 0.01 * smoothstep(0.0, 0.08, t) * (1.0 - t * t) * smoothstep(uNearFade * 0.35, uNearFade, depth);
+        vAlpha = floor(a3.x / 8.0) * 0.01 * smoothstep(0.0, 0.08, t) * (1.0 - t * t) * smoothstep(uNearFade * 0.35, uNearFade, depth) * (1.0 + 0.3 * thin);
         if (vAlpha < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // faded out: no fragments (the overdraw)
         vSun = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
         vBack = pow(max(0.0, -vSun.z), 3.0); // the sun ahead of the camera, behind the spray: light through the thin edges
+        vSh = sprayLit(p);
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D uAtlas;
       uniform vec3 uLit, uShade, uDust;
       varying vec2 vUv, vRot;
-      varying float vAlpha, vTint, vBack, vLow;
+      varying float vAlpha, vTint, vBack, vLow, vSh;
       varying vec3 vSun;
       #include <fog_pars_fragment>
       void main() {
@@ -111,9 +143,9 @@ export function createPeakSpray(scene, { tier = 'medium', cfg = null } = {}) {
         // lit side to lavender shade by the puff's normal, the thick core a little darker (self-shadow), the thin rim lit through when back-lit
         // (half the light from the sun by the puff's normal, half from the sky above: the underside is in shade whatever the sun does)
         float sky = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uShade, base, smoothstep(0.1, 0.75, 0.55 * w + 0.45 * sky));
+        vec3 col = mix(uShade, base, smoothstep(0.1, 0.75, 0.55 * w + 0.45 * sky) * mix(0.12, 1.0, vSh)); // (in a cast shadow: the shade colour, a breath of sky on top)
         col *= 1.0 - 0.08 * s.b;
-        col += base * vBack * (1.0 - s.b) * 0.35;
+        col += base * vBack * (1.0 - s.b) * 0.35 * vSh;
         gl_FragColor = vec4(col, a);
         #include <fog_fragment>
         #include <colorspace_fragment>

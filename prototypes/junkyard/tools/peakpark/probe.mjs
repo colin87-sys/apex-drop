@@ -33,7 +33,7 @@ page.on('pageerror', (e) => errors.push('PAGEERR ' + e.message));
 await page.addInitScript(SEED);
 if (!process.argv.includes('--realclock')) await page.addInitScript(VCLOCK);
 const t0 = Date.now();
-await page.goto(`http://127.0.0.1:${port}/?map=peakpark&hud=0&adapt=0&drive=1&freeze=1&tricks=0&${arg('q', 'line=peak&t=0.01&tier=medium')}`);
+await page.goto(`http://127.0.0.1:${port}/?map=${arg('map', 'peakpark')}&hud=0&adapt=0&drive=1&freeze=1&tricks=0&${arg('q', 'line=peak&t=0.01&tier=medium')}`);
 await page.waitForFunction(() => window.__shotReady && window.__tick, null, { timeout: 300000, polling: 250 });
 const ready = Date.now() - t0;
 await page.waitForLoadState('networkidle').catch(() => {});
