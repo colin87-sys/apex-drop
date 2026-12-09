@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { INK } from './skins.js';
+import { glbLoad } from './glbFetch.js';
 
 export const PREVIEW = { HEIGHT: 1.8, SPIN: 0.4 /* rad/s */, OUTLINE: 0.008, FRONT: -0.35 /* rad: the angle a rider shows first */ /* m */, SWAP_S: 0.28 };
 
@@ -54,7 +55,7 @@ export function createRiderPreview() {
 
   function load(url) {
     if (!cache.has(url)) {
-      cache.set(url, loader.loadAsync(url).then((gltf) => {
+      cache.set(url, glbLoad(loader, url).then((gltf) => {
         const g = new THREE.Group();
         const model = gltf.scene;
         model.rotation.y = -Math.PI / 2; // +X forward -> facing the camera (+Z)

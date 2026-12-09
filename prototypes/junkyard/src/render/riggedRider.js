@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { BIND } from './riderModel.js';
 import { INK } from './skins.js';
+import { glbLoad } from './glbFetch.js';
 
 export const RIGGED = { OUTLINE: 0.007 /* m */ };
 
@@ -28,7 +29,7 @@ export const JOINT_MAP = [
 
 const loader = new GLTFLoader();
 /** Load a rigged rider GLB (not kept here: a switch disposes the old one; the browser's cache serves a reload). */
-export const loadRigged = (url) => loader.loadAsync(url);
+export const loadRigged = (url) => glbLoad(loader, url);
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const rotOf = (m, q) => { m.decompose(_v, q, _s); return q; };
