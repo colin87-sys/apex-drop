@@ -34,7 +34,7 @@ import { MAP_ID } from '../park/layout.js';
 import { pickTier as pickTierFor } from './quality.js';
 import { TAG_ZONES, LINE_TAG_ZONES } from '../park/zones.js';
 // PEAK PARK AAA look (src/render/peak/README.md): every hook below is gated on LOOK.aaa.<part>; WP0's stubs give today's objects
-import { buildPeakSky, buildPeakGlare } from './peak/sky.js';
+import { buildPeakSky, buildPeakGlare, peakHazeColour } from './peak/sky.js';
 import { applyPeakMountains } from './peak/mountains.js';
 import { createPeakSnowMaterial } from './peak/snowMaterial.js';
 import { loadPeakTShadow } from './peak/tshadow.js';
@@ -66,7 +66,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     const len = Number(params.get('fog')) > 0 ? 1 / Number(params.get('fog')) : LOOK.haze.len;
     SHARED.uHazeLen.value = len;
     if (params.get('haze') === '0') SHARED.uHazeMax.value = 0;
-    scene.fog = new THREE.FogExp2(LOOK.haze.col, params.get('haze') === '0' ? 0 : 1 / len);
+    scene.fog = new THREE.FogExp2(LOOK.aaa?.sky?.haze?.col ? peakHazeColour() : LOOK.haze.col, params.get('haze') === '0' ? 0 : 1 / len); // (the AAA sky's haze, graded back)
   } else scene.fog = new THREE.FogExp2(PALETTE.haze, Number(params.get('fog')) || LIGHT.FOG_DENSITY);
   SHARED.uSparkle.value = tier.sparkle ? 1 : 0;
   const AAA = LOOK?.aaa || null; // (PEAK PARK only; ?look=old or ?aaa=-<part> turns parts off)
@@ -80,10 +80,11 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     const pano = buildImageBackdrop(MAP_ID, { tier: tierName });
     // the AAA grade leaves the painted panorama as painted (it is a finished image): JJ_NO_GRADE on its materials, set before any compile
     if (AAA?.grade && !AAA.grade.panorama) pano.traverse((o) => { if (o.material) { o.material.defines = { ...(o.material.defines || {}), JJ_NO_GRADE: 1 }; } });
+    if (AAA?.sky?.haze?.col) pano.traverse((o) => { if (o.material?.uniforms?.uHaze) o.material.uniforms.uHaze.value = new THREE.Color(AAA.sky.haze.col); }); // its foot sinks into the AAA haze
     scene.add(pano);
   }
   if (backdropEnabled()) {
-    const bd = buildBackdrop({ tier: tierName }); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
+    const bd = buildBackdrop({ tier: tierName, only: AAA?.mountains?.material === 'peak' ? AAA.mountains.only : null }); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
     if (imageBd) for (const c of bd.children) if (c.name === 'backdrop-far') c.visible = false;
     if (AAA?.mountains) applyPeakMountains(bd, { cfg: AAA.mountains, tier: tierName }); // addendum A: per-layer switches, the new material
     scene.add(bd);

@@ -18,3 +18,15 @@ vec3 jjGrade(vec3 c) {
   return c * mix(vec3(${sh.map(f).join(', ')}), vec3(${hi.map(f).join(', ')}), smoothstep(0.15, 0.85, l));
 }`;
 }
+
+/** The inverse of jjGrade's tone curve for one linear value (exposure and shoulder; split toning ignored): the value to put in a uniform so the graded
+ *  output lands on `y`. Below the knee nothing changes; at or above 1 it saturates (returns a large finite value). */
+export function ungradeValue(y, cfg = {}) {
+  if (!cfg || cfg.identity) return y;
+  const k = cfg.knee ?? 0.55, ex = cfg.exposure ?? 1;
+  if (y <= k) return y / ex;
+  const t = y - k, room = 1 - k;
+  return (k + (t >= room * 0.999 ? room * 1000 : t / (1 - t / room))) / ex;
+}
+/** ungradeValue on a THREE.Color (linear) in place; returns it. */
+export function ungradeColour(c, cfg) { c.r = ungradeValue(c.r, cfg); c.g = ungradeValue(c.g, cfg); c.b = ungradeValue(c.b, cfg); return c; }

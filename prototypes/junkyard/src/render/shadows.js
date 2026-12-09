@@ -22,9 +22,11 @@ export const NEAR_SHADOW = {
 
 const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
-function makeTarget(w, h) {
-  const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
-  rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+// opts (PEAK PARK's AAA look, peak/lighting.js peakShadowOpts; absent elsewhere): colour 'r8' makes the unused colour attachment one byte a texel
+// (RGBA8 otherwise); depthBits 16 a 16-bit depth texture (32 otherwise). The shaders read the depth texture's .r either way.
+function makeTarget(w, h, { colour = 'rgba8', depthBits = 32 } = {}) {
+  const rt = new THREE.WebGLRenderTarget(w, h, colour === 'r8' ? { depthBuffer: true, format: THREE.RedFormat, type: THREE.UnsignedByteType } : { depthBuffer: true });
+  rt.depthTexture = new THREE.DepthTexture(w, h, depthBits === 16 ? THREE.UnsignedShortType : THREE.UnsignedIntType);
   rt.depthTexture.minFilter = THREE.NearestFilter;
   rt.depthTexture.magFilter = THREE.NearestFilter;
   return rt;
@@ -81,7 +83,7 @@ export function renderParkShadow(renderer, scene, { size = 2048, min, max }) {
  */
 const EARLY = 0.8; // of NEAR_SHADOW.MOVE: from here a quiet frame re-renders
 
-export function createNearShadow(renderer, scene, { size = 2048, off = false } = {}) {
+export function createNearShadow(renderer, scene, { size = 2048, off = false, colour = 'rgba8', depthBits = 32 } = {}) {
   const S = NEAR_SHADOW;
   const sun = SHARED.uSunDir.value.clone().normalize();
   // the light's frame: fixed for the whole run (the sun does not move)
@@ -104,7 +106,7 @@ export function createNearShadow(renderer, scene, { size = 2048, off = false } =
   const aspect = ex / ey;
   const w = aspect >= 1 ? size : Math.round(size * aspect), h = aspect >= 1 ? Math.round(size / aspect) : size;
   const tx = (2 * ex) / w, ty = (2 * ey) / h;
-  const rt = makeTarget(w, h);
+  const rt = makeTarget(w, h, { colour, depthBits });
   const state = { cx: NaN, cz: NaN, renders: 0, lastMs: 0, texelMetres: [tx, ty], width: w, height: h };
   const c = new THREE.Vector3();
 

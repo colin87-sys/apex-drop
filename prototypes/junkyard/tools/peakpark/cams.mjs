@@ -64,5 +64,12 @@ export function peakShots(L) {
   // 14-15 the screenshot view at the low and high tiers
   add('P14-user-view-low', 'portrait', 'line=peak&t=11', { tier: 'low' });
   add('P15-user-view-high', 'portrait', 'line=peak&t=11', { tier: 'high' });
+  // 16-17 (WP1, PLAN_REV2 R2.2): the owner's other two phone screenshots (feedback/user-phone-3.png, user-phone-2.png), matched by composition with free cameras:
+  // 16 from the line about 1,600 m down, 30 m up, looking left across the valley at the near shell (the pose a probe found, fixed as numbers); 17 from 1,200 m down, 20 m up, down the
+  // line and 6 degrees down at the valley, the painted peaks ahead
+  const side = (d, deg, up, dist, pitch) => { const e = P.at(d), h = P.head(d) + deg * Math.PI / 180, ey = groundAt(e[0], e[1]) + up;
+    return free([e[0], ey, e[1]], [e[0] + Math.sin(h) * dist, ey - dist * Math.tan(pitch * Math.PI / 180), e[1] + Math.cos(h) * dist], 65); };
+  add('P16-phone3-view', 'portrait', `cam=${encodeURIComponent('at:-786.69,30,-744.16,-1142.71,115.02,-1095.23,65')}`, { note: 'feedback/user-phone-3.png: the valley and the near shell' });
+  add('P17-phone2-view', 'portrait', side(1200, 0, 20, 600, 6), { note: 'feedback/user-phone-2.png: down-valley, the peaks ahead' });
   return { shots: out, spots: { groomed: g, powder: w } };
 }
