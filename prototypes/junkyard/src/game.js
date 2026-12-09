@@ -800,7 +800,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, pull, push });
     if (trickDebug) { const t = anim.trick; trickDebug.textContent = TRICKLAYER.ON ? `trick ${t.phase} tuck ${t.tuck.toFixed(2)} pull ${t.pull.toFixed(2)} gain ${t.gain.toFixed(2)} stage ${TRICKLAYER.STAGE}` : 'trick off'; }
     if (variantDebug) { const v = anim.info.variants; variantDebug.textContent = v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} n=${v.n}${v.fit != null && v.fit < 1 ? ` fit=${v.fit.toFixed(2)}` : ''}` : 'VAR off'; }
+    if (variantDebug && anim.info.variants) { const v = anim.info.variants; variantDebug.textContent += ` rail=${v.rail || '-'} on=${v.railOn || '-'} off=${v.railOff || v.pressOff || '-'} press=${v.press || '-'} butter=${v.butter || '-'}`; } // (slice 5)
     if (flowDebug) { const f = anim.flow; flowDebug.textContent = FLOWLAYER.ON ? `flow ${f.phase} stretch ${f.stretch.toFixed(2)} own ${f.own.toFixed(2)} apply ${f.apply.toFixed(2)} stage ${FLOWLAYER.STAGE}` : 'flow off'; }
+    if (variantDebug && anim.info.variants) { const v = anim.info.variants; variantDebug.textContent += ` air=${[v.takeoff, v.windup, v.set, v.air, v.flip, v.shifty, v.reach, v.release, v.prep].filter(Boolean).join(',') || '-'}`; } // (slice 4)
     coilCues(dt);
     if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }
     const p = rf.p;
