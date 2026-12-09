@@ -11,7 +11,7 @@ export const SNOW = {
   // R2.7: medium (and low) load the 512² `_md` copies of the 1024² textures
   md: { low: true, medium: true, high: false },
   anisotropy: { low: 1, medium: 2, high: 4 },
-  rockTex: 'rock', // WP7's 'gen_rock_cliff' (same layout: sRGB albedo + A height) when it passes its gate; 'rock' is our procedural fallback
+  rockTex: 'gen_rock_cliff', // WP7 (tools/peakpark/assets/make-tile.py; same layout: sRGB albedo + A height); 'rock' is WP2's procedural fallback
   // tiles (m): fine grain, wind ripple, macro, glitter cell, rock near and far
   tile: { grain: 1.7, ripple: 11, macro: 48, glitterCell: 0.03, rock: 8, rockFar: 35 },
   snowAlbedo: [0.865, 0.845, 0.985], // lit flat snow lands at about sRGB (228,222,234) under the R2.2.1 rig and the knee-0.70 grade

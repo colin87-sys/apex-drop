@@ -8,7 +8,7 @@ import { LOOK } from '../look.js';
 import { sharedCirrus } from '../skyTex.js';
 import { buildSkyDome, buildGlare } from '../sky.js';
 import { ungradeColour } from './grade.js';
-import { peakTexture } from './lighting.js';
+import { loadPeakTexture, peakTexturesSettled } from './textures.js';
 
 const AAA = () => LOOK?.aaa || {};
 const gradeCfg = () => (AAA().grade && !AAA().grade.identity ? AAA().grade : null);
@@ -28,7 +28,12 @@ export function buildPeakSky({ tier = 'medium' } = {}) {
   const taps = S.cirrusTaps?.[tier] ?? 1;
   const cirrus = { value: taps > 0 ? sharedCirrus() : null };
   // WP7's generated cirrus replaces the painted one when it loads (same sampler: no recompile); absent, sharedCirrus() stays
-  if (taps > 0 && S.cirrus?.tex) peakTexture(S.cirrus.tex, { repeat: true, fallback: [0, 0, 0, 255] }, (t) => { cirrus.value = t; });
+  // (WP7: through loadPeakTexture, so the .ktx2 (ETC1S, ~0.3 MB on the GPU instead of 2.7) is used where it can be; the uniform switches once the
+  //  texture has settled as loaded, never to the black placeholder)
+  if (taps > 0 && S.cirrus?.tex) {
+    const t = loadPeakTexture(S.cirrus.tex, { repeat: true, fallback: [0, 0, 0, 255] });
+    peakTexturesSettled().then((st) => { if (/^(ktx2|image)$/.test(st.entries.find((e) => e.name === S.cirrus.tex)?.state)) cirrus.value = t; });
+  }
   const sun = S.sun, ci = S.cirrus;
   const mat = new THREE.ShaderMaterial({
     name: 'PeakSky', side: THREE.BackSide, depthWrite: false, fog: false,

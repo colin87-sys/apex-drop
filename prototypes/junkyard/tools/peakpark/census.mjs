@@ -6,6 +6,7 @@
 // tex(Sub)Image*, texStorage*); per frame: main-thread milliseconds of window.__tick(1) (the whole frame's JavaScript: simulation, logic, streaming,
 // three.js submission). The ledger wraps the WebGL2 context: texImage2D / texImage3D / texStorage2D / texStorage3D / compressedTexImage2D /
 // generateMipmap / renderbufferStorage(Multisample) / bufferData, minus deletes, so it counts every texture, render target and buffer live on the GPU.
+// Compressed formats (KTX2 transcodes: ETC1/ETC2/EAC, S3TC, RGTC, BPTC, ASTC, PVRTC) count at their block size (0.5 or 1 B/texel for 4x4 blocks), not 4 B/texel.
 // Headless Chromium renders with SwiftShader (no GPU): times are relative guards only; counts and bytes are exact.
 // --check compares with tools/peakpark/perf-budget.json (PLAN.md 3.6 caps for the tier) and exits 1 when a line is over.
 import path from 'node:path';
@@ -43,7 +44,25 @@ function instrument() {
     if (type === UI248) return 4;
     return (CH[ifmt] || CH[format] || 4) * (TB[type] || 1);
   };
-  const mip = (w, h, d, levels) => { let s = 0; for (let l = 0; l < levels; l++) s += Math.max(1, w >> l) * Math.max(1, h >> l) * Math.max(1, d >> l); return s; };
+  // compressed internal formats (KTX2 transcodes, uploaded through texStorage2D + compressedTexSubImage2D): [block w, block h, bytes per block].
+  // Without this they fell through to 4 B/texel. S3TC / RGTC / BPTC / ETC1 / ETC2 / EAC / ASTC (both colour spaces) / PVRTC.
+  const BLK = {};
+  for (const f of [0x83F0, 0x83F1, 0x8C4C, 0x8C4D, 0x8DBB, 0x8DBC, 0x8D64, 0x9274, 0x9275, 0x9276, 0x9277, 0x9270, 0x9271]) BLK[f] = [4, 4, 8];
+  for (const f of [0x83F2, 0x83F3, 0x8C4E, 0x8C4F, 0x8DBD, 0x8DBE, 0x8E8C, 0x8E8D, 0x8E8E, 0x8E8F, 0x9278, 0x9279, 0x9272, 0x9273]) BLK[f] = [4, 4, 16];
+  [[4, 4], [5, 4], [5, 5], [6, 5], [6, 6], [8, 5], [8, 6], [8, 8], [10, 5], [10, 6], [10, 8], [10, 10], [12, 10], [12, 12]]
+    .forEach(([bw, bh], i) => { BLK[0x93B0 + i] = [bw, bh, 16]; BLK[0x93D0 + i] = [bw, bh, 16]; });
+  BLK[0x8C00] = [4, 4, 8]; BLK[0x8C02] = [4, 4, 8]; BLK[0x8C01] = [8, 4, 8]; BLK[0x8C03] = [8, 4, 8];
+  window.__ledgerCompressed = BLK;
+  /** bytes of one w x h x d image in internal format ifmt (block-rounded for compressed formats) */
+  const imgBytes = (ifmt, w, h, d = 1, format, type) => {
+    const k = BLK[ifmt];
+    return k ? Math.ceil(w / k[0]) * Math.ceil(h / k[1]) * k[2] * d : w * h * d * bpp(ifmt, format, type);
+  };
+  const mipBytes = (ifmt, w, h, d, levels, arrayLayers = false) => {
+    let s = 0;
+    for (let l = 0; l < levels; l++) s += imgBytes(ifmt, Math.max(1, w >> l), Math.max(1, h >> l), arrayLayers ? d : Math.max(1, d >> l));
+    return s;
+  };
   const total = (m) => { let s = 0; for (const v of m.values()) s += typeof v === 'number' ? v : v.bytes; return s; };
   const peaks = () => { const t = total(LG.tex) + total(LG.rb); LG.peakTex = Math.max(LG.peakTex, t); LG.peakAll = Math.max(LG.peakAll, t + total(LG.buf)); };
   const texRec = (gl, target) => { const s = S(gl); const tex = s.bound[`${s.unit}:${bindOf(target)}`]; if (!tex) return null; let r = LG.tex.get(tex); if (!r) LG.tex.set(tex, (r = { bytes: 0, levels: {}, w: 0, h: 0, d: 1, fmt: 0, label: '' })); return r; };
@@ -60,8 +79,8 @@ function instrument() {
     const r = texRec(this, a[0]); if (r) { setLevel(r, `${a[0]}:${a[1]}`, b, w, h, 1, ifmt); peaks(); }
   });
   wrap('texImage3D', function (a) { const b = a[3] * a[4] * a[5] * bpp(a[2], a[7], a[8]); count('texImage3D', 1, a[9] ? b : 0); const r = texRec(this, a[0]); if (r) { setLevel(r, `${a[0]}:${a[1]}`, b, a[3], a[4], a[5], a[2]); peaks(); } });
-  wrap('texStorage2D', function (a) { const r = texRec(this, a[0]); const b = mip(a[3], a[4], 1, a[1]) * bpp(a[2]) * (a[0] === E.CUBE ? 6 : 1); if (r) { r.levels = {}; setLevel(r, 'storage', b, a[3], a[4], 1, a[2]); peaks(); } });
-  wrap('texStorage3D', function (a) { const r = texRec(this, a[0]); const b = (a[0] === E.T3D ? mip(a[3], a[4], a[5], a[1]) : mip(a[3], a[4], 1, a[1]) * a[5]) * bpp(a[2]); if (r) { r.levels = {}; setLevel(r, 'storage', b, a[3], a[4], a[5], a[2]); peaks(); } });
+  wrap('texStorage2D', function (a) { const r = texRec(this, a[0]); const b = mipBytes(a[2], a[3], a[4], 1, a[1]) * (a[0] === E.CUBE ? 6 : 1); if (r) { r.levels = {}; setLevel(r, 'storage', b, a[3], a[4], 1, a[2]); peaks(); } });
+  wrap('texStorage3D', function (a) { const r = texRec(this, a[0]); const b = mipBytes(a[2], a[3], a[4], a[5], a[1], a[0] !== E.T3D); if (r) { r.levels = {}; setLevel(r, 'storage', b, a[3], a[4], a[5], a[2]); peaks(); } });
   wrap('compressedTexImage2D', function (a) { const d = a[6]; const b = typeof d === 'number' ? d : (d?.byteLength || 0); count('compressedTexImage2D', 1, b); const r = texRec(this, a[0]); if (r) { setLevel(r, `${a[0]}:${a[1]}`, b, a[3], a[4], 1, a[2]); peaks(); } });
   wrap('generateMipmap', function (a) { const r = texRec(this, a[0]); if (r && r.levels && !r.levels.storage) { const l0 = Object.entries(r.levels).filter(([k]) => k.endsWith(':0')).reduce((s, [, v]) => s + v, 0); r.levels['mips'] = Math.round(l0 / 3); r.bytes = Object.values(r.levels).reduce((x, y) => x + y, 0); peaks(); } });
   wrap('texSubImage2D', function (a) { const s = a[a.length - 1]; count('texSubImage2D', 1, s && s.byteLength ? s.byteLength : (a.length >= 9 ? a[4] * a[5] * bpp(0, a[6], a[7]) : 0)); });
@@ -82,7 +101,8 @@ function instrument() {
     const cv = document.getElementById('game'); const fb = cv ? cv.width * cv.height * 8 * 5 : 0; // the default framebuffer: colour + depth/stencil, 4x MSAA plus the resolve (estimate)
     const top = [...tex.map((r) => ({ kind: 'tex', ...r })), ...rb.map((r) => ({ kind: 'rb', ...r }))].sort((a, b) => b.bytes - a.bytes).slice(0, 20)
       .map((r) => `${r.kind} ${r.w}x${r.h}${r.d > 1 ? 'x' + r.d : ''} fmt 0x${(r.fmt || 0).toString(16)}${r.samples > 1 ? ' msaa' + r.samples : ''}: ${MB(r.bytes)} MB`);
-    return { texMB: MB(texB), rtMB: MB(rbB), texRtMB: MB(texB + rbB), bufMB: MB(bufB), textures: tex.length, renderbuffers: rb.length, buffers: LG.buf.size, peakTexRtMB: MB(LG.peakTex), peakAllMB: MB(LG.peakAll), defaultFbMB: MB(fb), top };
+    const cmp = tex.filter((r) => BLK[r.fmt]), cmpB = cmp.reduce((s, r) => s + r.bytes, 0);
+    return { texMB: MB(texB), compressedTexMB: MB(cmpB), compressedTextures: cmp.length, rtMB: MB(rbB), texRtMB: MB(texB + rbB), bufMB: MB(bufB), textures: tex.length, renderbuffers: rb.length, buffers: LG.buf.size, peakTexRtMB: MB(LG.peakTex), peakAllMB: MB(LG.peakAll), defaultFbMB: MB(fb), top };
   };
 }
 
@@ -153,7 +173,7 @@ const measured = {
   programsEnd: lastS.prog, compilesAfterStart: glCounts - start.compiles,
   uploadKBMedian: +(pct(samples.map((s) => s.up), 0.5) / 1024).toFixed(1), uploadKBp95: +(pct(samples.map((s) => s.up), 0.95) / 1024).toFixed(1), uploadKBMax: +(Math.max(...samples.map((s) => s.up)) / 1024).toFixed(1),
   cpuMs: { p50: pct(frameMs, 0.5), p95: pct(frameMs, 0.95), max: Math.max(...frameMs) }, cpuDrawnMs: { p50: pct(drawnMs, 0.5), p95: pct(drawnMs, 0.95), max: Math.max(...drawnMs) },
-  texRtMB: end.ledger.texRtMB, peakTexRtMB: end.ledger.peakTexRtMB, bufMB: end.ledger.bufMB, peakAllMB: end.ledger.peakAllMB,
+  texRtMB: end.ledger.texRtMB, texMB: end.ledger.texMB, compressedTexMB: end.ledger.compressedTexMB, peakTexRtMB: end.ledger.peakTexRtMB, bufMB: end.ledger.bufMB, peakAllMB: end.ledger.peakAllMB,
   loadMs, heapStartMB: start.heapMB, heapEndMB: end.heapMB, rendererRssMB: end.rendererRssMB, gpuRssMB: end.gpuRssMB,
   maxParticles: Math.max(...samples.map((s) => s.parts)),
 };
