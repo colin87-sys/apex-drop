@@ -63,7 +63,7 @@ import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 import { GLACIER_SPAWNS } from './park/layout/glacier/spawns.js';
 import { spawnsOf, chosenSpawn, spawnAt, spawnKey } from './park/spawnList.js';
-import { MAPS, infoOf, setMapAndReload } from './park/map.js';
+import { MENU_MAPS, MAP_FAMILY, infoOf, setMapAndReload } from './park/map.js';
 import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
 import { createMapMenu } from './ui/mapMenu.js';
 import { createSpawnMap } from './ui/spawnMap.js';
@@ -72,7 +72,7 @@ import { TRAIL, FLOW, FLOW_ROUTES, LIFT_LINES } from './park/layout.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
-const { GUIDANCE: TL_GUIDE } = MAP_ID === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
+const { GUIDANCE: TL_GUIDE } = MAP_FAMILY === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -209,7 +209,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }) : null;
   // the map menu (src/ui/mapMenu.js): every map, and this map's spawns. From the title's map chip and the pause menu's EXIT TO MAPS
   const mapMenu = createMapMenu({
-    maps: MAPS.map(infoOf), current: MAP_ID, spawns: SPAWN_LIST,
+    maps: MENU_MAPS.map(infoOf), current: MAP_ID, spawns: SPAWN_LIST,
     onSpawn: (id) => pickSpawn(id),
     onMap: (id) => setMapAndReload(id),
     onClose: () => { if (game.paused) hud.showPause(true); },

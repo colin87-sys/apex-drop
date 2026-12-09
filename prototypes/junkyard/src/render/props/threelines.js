@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { ROOFS } from '../../park/layout.js';
-import { VISUALS, GUIDANCE } from '../../park/layout/threelines/index.js';
+import { VISUALS, GUIDANCE, LINES } from '../../park/layout/threelines/index.js';
 import { snowAt } from '../../park/terrain.js';
 import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
 import { PEAK_STAMPS } from '../../park/layout/threelines/data/peakStamps.js';
@@ -40,7 +40,7 @@ export function buildThreeLinesProps() {
   // Peak Park's painted stamps (tools/threelines/peak_stamps.py): the take-off paint on every Jump Takeoff, the landing lines and the shape stamps, along their
   // connections as on the Glacier (render/props/glacier.js stamps(); the same colours: Shredders' paint colour is not in the pack)
   const STAMP_COL = { takeoff: '#E0359E', landing: '#3E7BE0', shape: '#E8EEF7', park: '#E0359E' };
-  for (const st of PEAK_STAMPS) {
+  for (const st of LINES.peak ? PEAK_STAMPS : []) { // (MAPLE & PETROV has no Peak Park)
     const pts = st.nodes.map((q) => { const m3 = toMap(q[0], q[1], q[2]); return [m3[0], m3[2]]; });
     for (const [a, b] of st.conn) stroke(pick(pts[a][0], pts[a][1]), pts[a], pts[b], 0.2, STAMP_COL[st.kind], false);
   }
@@ -65,7 +65,7 @@ export function buildThreeLinesProps() {
     }
     pb.rod(V(c[0] - rx * half, y + y1 + 0.15, c[1] - rz * half), V(c[0] + rx * half, y + y1 + 0.15, c[1] + rz * half), 0.08, steel, 6);
   };
-  if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, (S.panels.length * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); }
+  if (G.HUB_SIGN) { const S = G.HUB_SIGN; frame(S.c, S.heading, ((S.slots || S.panels.length) * S.w) / 2 + 0.3, S.y0, S.y1, '#1b1f3b'); } // (slots: a cut map's sign keeps Three Lines' width)
   for (const a of G.EXIT_ARCHES) frame(a.c, a.heading, a.span / 2, 3.6, 5.0, a.hex);
   for (const a of G.FINISH_ARCHES || []) frame(a.c, a.heading, a.span / 2, 4.2, 6.0, a.hex);
   // the real scene dressing (data/dress.js: trees, fences, buildings, lift, flags from the game's scenes), one mesh per instance in its material's colour

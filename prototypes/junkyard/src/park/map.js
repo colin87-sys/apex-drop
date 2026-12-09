@@ -2,8 +2,16 @@
 // (every park module caches its data at import), so changing maps reloads the page.
 // Precedence: env JJ_MAP (Node tests and tools) or globalThis.JJ_MAP, then a worker name 'jj-map:<id>' (the tile
 // worker has no page URL and no storage), then ?map=<id> (also written to storage), then storage, then 'junkyard'.
-export const MAPS = ['junkyard', 'glacier', 'indy540', 'frozenwood', 'threelines'];
-export const MAP_LABEL = { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD', threelines: 'THREE LINES' };
+export const MAPS = ['junkyard', 'glacier', 'indy540', 'frozenwood', 'peakpark', 'maplepetrov', 'threelines'];
+export const MAP_LABEL = { junkyard: 'JUNKYARD', glacier: 'GLACIER', indy540: '540 INDY', frozenwood: 'FROZEN WOOD', peakpark: 'PEAK PARK', maplepetrov: 'MAPLE & PETROV', threelines: 'THREE LINES' };
+// PEAK PARK and MAPLE & PETROV are THREE LINES cut in two (docs-plan/MAP_SPLIT_STREAMING.md): the same code and the same data, each map with its own lines
+// and ground. The family is the map whose code a map runs (layout, real-map data, props, look); the id itself keeps its own saves and progress.
+export const FAMILY = { peakpark: 'threelines', maplepetrov: 'threelines' };
+export const familyOf = (id) => FAMILY[id] || id;
+// THREE LINES (all three lines from one hub) is left out of the map menu and the map chip's cycle; a link (?map=threelines) still opens it (the tools and
+// tests ride it, and it is the side-by-side reference for the two cut maps)
+export const MENU_HIDDEN = new Set(['threelines']);
+export const MENU_MAPS = MAPS.filter((id) => !MENU_HIDDEN.has(id));
 export const labelOf = (id) => MAP_LABEL[id] || String(id).toUpperCase();
 /** The map menu's card for each map (src/ui/mapMenu.js): a one-line description and an accent. A map without a row still gets a card (its label, a rotating accent). */
 export const MAP_INFO = {
@@ -11,9 +19,11 @@ export const MAP_INFO = {
   glacier: { blurb: 'The Glacier, rebuilt from the game', accent: '#19D3F3' },
   indy540: { blurb: 'Slopestyle course, start to finish', accent: '#FFC21A' },
   frozenwood: { blurb: 'Free ride: forest, villages, four lifts', accent: '#B6F01E' },
+  peakpark: { blurb: 'Big airs from the hub to the bottom lift', accent: '#FF4FA3' },
+  maplepetrov: { blurb: 'One hub, two lines: park and street', accent: '#FF7A1A' },
   threelines: { blurb: 'One hub, three real lines: air, park, street', accent: '#FF7A1A' },
 };
-const ACCENTS = ['#FF2E88', '#19D3F3', '#FFC21A', '#B6F01E', '#FF7A1A'];
+const ACCENTS = ['#FF2E88', '#19D3F3', '#FFC21A', '#B6F01E', '#FF4FA3', '#FF7A1A', '#FF7A1A'];
 export const infoOf = (id) => ({ id, label: labelOf(id), blurb: '', accent: ACCENTS[Math.max(0, MAPS.indexOf(id)) % ACCENTS.length], ...(MAP_INFO[id] || {}) });
 export const MAP_KEY = 'junkyard-jam-map';
 const WORKER_PREFIX = 'jj-map:';
@@ -53,6 +63,8 @@ export const MAP_ID = resolveMap({
   hash: inPage ? safe(() => location.hash) : undefined,
   storage: inPage ? safe(() => localStorage) : undefined,
 });
+/** The family of the chosen map (FAMILY): 'threelines' on PEAK PARK and MAPLE & PETROV. */
+export const MAP_FAMILY = familyOf(MAP_ID);
 
 /** Switch maps from the UI: store the other id and reload (every park module caches at load).
  *  When the choice was stored, a plain reload is enough (and works in a framed page that cannot take a new query);
@@ -72,5 +84,5 @@ export function setMapAndReload(id) {
   } catch (e) { location.reload(); }
 }
 /** The next map in MAPS (wrapping): the map chip cycles junkyard > glacier > 540 INDY > frozen wood > junkyard. */
-export const NEXT_MAP = (id) => MAPS[(MAPS.indexOf(id) + 1) % MAPS.length];
+export const NEXT_MAP = (id) => MENU_MAPS[(MENU_MAPS.indexOf(id) + 1) % MENU_MAPS.length];
 export const OTHER_MAP = NEXT_MAP; // kept for the old name
