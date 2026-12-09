@@ -45,6 +45,14 @@ export const PARAMS = {
     // or 5 m/s down; a pop alone only 1.5 m across and 1.5 / 2 m/s (passive; a pop flying straight along a rail, within 0.8 m and 20 degrees
     // of it, is trued in height as with intent: it is meeting it), so a pop meant for the snow beside a rail still lands there (tools/threelines/landsteal.mjs).
     // A flight with no pop and no tap keeps flightAim's narrow rule
+    // a rail under an overhead object (Peak's billboard 0.45 m over RailPlacer go5887): a hop or flight onto it is not knocked down by the
+    // object's underside on the way in (sim/collide.js; the rail is ridden under it, as in the pack)
+    underRail: { side: 1.0, clear: 2.0 },
+    // a hop onto a rail whose end is buried aims at the first point that stands `clear` m over the ground (in `step` m, at most `maxFrac` of it)
+    hopAboveGround: { clear: 0.15, step: 0.25, maxFrac: 0.5 },
+    // a tap riding into a low rail (one rising out of the snow or a ramp, under the board) takes it before an entry more than this many m ahead
+    rideIntoFirst: 4,
+    rideIntoSide: 1.1, // a tap rides into a low rail this far across its line (the engine's 0.7 with no tap)
     flightCapture: { side: 2.5, sideTap: 3.5, steerAdd: 1.5, steerMin: 0.25, passive: { side: 1.5, up: 1.5, down: 2.0, alongSide: 0.8, alongAngle: 20 * DEG }, side0: 0.8, sideRate: 3.0, angle: 45 * DEG, left: 1.5, over: 0.1, above: 0.35, below: 0.6, up: 3.0, down: 5.0, wDv: 0.3, wT: 0.5, horizon: 2.0, step: 0.04, every: 0.08 } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
@@ -119,6 +127,7 @@ const FEEDERS = [
   { rail: 'PEAK-go1280', end: 0, s0: -13, s1: -0.4, drop: 0.45, w: 1.6, feather: 1.2, k: 1.6 },
   { rail: 'PEAK-go720', end: 1, s0: -12, s1: -0.4, drop: 0.7, w: 2.4, feather: 1.2, k: 1.6 },
   { rail: 'PEAK-go5724', end: 0, s0: -24, s1: -8.3, drop: 0.85, w: 2.0, feather: 1.5, k: 1.3 },
+  { rail: 'PEAK-go9919', end: 0, s0: -17, s1: -4.6, drop: -0.55, w: 3.4, feather: 1.5, k: 1.3 },
 ].map((f) => {
   const q = B.RAILS.find((r) => r.id === f.rail);
   if (!q) return null;

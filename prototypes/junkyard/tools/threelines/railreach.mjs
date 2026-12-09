@@ -22,6 +22,7 @@ if (process.argv.includes('--rails2')) (await import('../../src/config.js')).set
 const { groundAt } = await import('../../src/park/terrain.js');
 const { ADAPT } = await import('../../src/park/layout/threelines/adapt.js');
 const { createAutopilot } = await import('../../src/sim/autopilot.js');
+const { railsNear, nearestOnRail } = await import('../../src/sim/railQuery.js');
 const C = await import('./connect.mjs');
 import fs from 'node:fs';
 
@@ -33,6 +34,8 @@ const ONLY = opt('--only', null)?.split(',');
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const base = (id) => String(id).split('.')[0];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const TRACE = !!process.env.RR_TRACE; const TR = [];
+export { TR, tryHop, geom };
 const short = (id) => String(id).replace(/^[A-Z]+-/, '');
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -57,8 +60,22 @@ function geom(q) {
 /** The hop: on the snow along the rail's axis into one end (dir +1 from its start, -1 from its end), a tap 0.25 s before it. */
 function tryHop(q, dir, vRef, R) {
   const g = geom(q), e = g.at(dir > 0 ? 0 : g.len), tx = dir * e.tx, tz = dir * e.tz, h = Math.atan2(tx, tz);
-  const aim = gauss(R) * 0.6, back = 25;
+  // the run-in is 25 m of snow, or the clear snow after another rail that lies across it (a rider meaning this rail steers past that one, not onto
+  // it: Petrov's Rail 01 go467 crosses Big Red Ledge (2)'s axis 20 m back), at least 10 m
+  let back = 25;
+  for (let al = -25; al <= -10; al += 0.5) {
+    const px = e.x + tx * al, pz = e.z + tz * al;
+    for (const o of railsNear(px, pz, [])) {
+      if (base(o.id) === base(q.id) || C.twinsOf(base(q.id))?.has(base(o.id))) continue;
+      const n = nearestOnRail(o, px, pz, {});
+      if (n.d < 1.5 && n.y - groundAt(px, pz) < 2) back = Math.min(back, -al - 2);
+    }
+  }
+  back = Math.max(10, back);
+  const aim = gauss(R) * 0.6;
   const x0 = e.x - tx * back + tz * aim, z0 = e.z - tz * back - tx * aim;
+  // (no hop up a wall: an end standing more than 2.5 m over the snow 1.5 m before it is no hop approach; the engine would allow a 13 m hop)
+  if (e.y - groundAt(e.x - tx * 1.5, e.z - tz * 1.5) > 2.5) return { outcome: 'stop', usedA: false, vMul: 1 };
   const r = createRider({ spawn: { x: x0, z: z0, y: groundAt(x0, z0), heading: h } });
   // the rider arrives with the line's speed: on a run-in that climbs to the rail (up to 4 m over the 25 m) the start carries the speed that still
   // arrives at 6 m/s (real), as a rider coming off the slope above would
@@ -74,17 +91,21 @@ function tryHop(q, dir, vRef, R) {
     hist.push(clamp(wrap(Math.atan2(px - r.x, pz - r.z) - r.heading) * gain, -1, 1) + wander);
     const inp = { steer: r.mode === 'GRIND' ? 0 : clamp(hist.length > lag ? hist[hist.length - 1 - lag] : 0, -1, 1) };
     const v = Math.max(1, r.mode === 'AIR' ? Math.hypot(r.vx, r.vz) : r.speed); // (on the snow and on a rail vx, vz are not kept: the speed is r.speed)
-    if (!tapped && -al / v < lead) { tapped = true; tapT = t; inp.pop = true; }
-    else if (tapped && !retap && r.mode === 'RIDE' && t - tapT > 0.25 && al < 4) { retap = true; inp.pop = true; } // still on the snow: a second tap, as anyone would
+    if (!tapped && -al / v < lead) { tapped = true; tapT = t; inp.pop = true; if (TRACE) TR.push(`tap al${al.toFixed(1)} lat${((r.x - e.x) * tz - (r.z - e.z) * tx).toFixed(2)} hd${(wrap(r.heading - h) / DEG).toFixed(0)} v${(v / SF).toFixed(1)} y${(r.y - e.y).toFixed(2)}`); }
+    else if (tapped && !retap && r.mode === 'RIDE' && t - tapT > 0.25 && al < 4) { retap = true; inp.pop = true; if (TRACE) TR.push(`retap al${al.toFixed(1)} lat${((r.x - e.x) * tz - (r.z - e.z) * tx).toFixed(2)}`); } // still on the snow: a second tap, as anyone would
     r.step(DT, inp);
     for (; seen < r.events.length; seen++) {
       const ev = r.events[seen];
-      if (ev.type === 'grind' && base(ev.rail) === base(q.id)) return { outcome: 'OK', usedA: true, vMul };
+      if (TRACE && (tapped || ev.type === "grind")) TR.push(`${ev.type}${ev.rail ? " " + short(ev.rail) : ""}${ev.id ? " id=" + ev.id + "/" + (ev.part||"") + "/" + (ev.kind||"") + "/up" + (+ev.speed||0).toFixed(1) : ""} ry${(r.y - geom(q).at(Math.max(0,al)).y).toFixed(2)} al${al.toFixed(1)} lat${((r.x - e.x) * tz - (r.z - e.z) * tx).toFixed(2)} ${r.mode}`);
+      if (ev.type === 'grind' && (base(ev.rail) === base(q.id) || C.twinsOf(base(q.id))?.has(base(ev.rail)))) {
+        if (process.env.RR_AFTER) { const n0 = r.events.length; for (let k = 0; k < 360; k++) r.step(DT, { steer: 0 }); TR.push('AFTER: ' + r.events.slice(n0).map((x) => x.type + (x.id ? ':' + short(x.id) + '/' + (x.part || '') : '')).join(',')); }
+        return { outcome: 'OK', usedA: true, vMul };
+      }
       if (ev.type === 'grind') return { outcome: 'other', usedA: true, vMul };
       if (ev.type === 'respawn') return { outcome: 'respawn', usedA: tapped, vMul };
     }
     if (tapped && al > 4.5 && r.mode === 'RIDE') return { outcome: Math.abs((r.x - e.x) * tz - (r.z - e.z) * tx) > 1.5 ? 'wide' : 'miss', usedA: true, vMul };
-    if (!tapped && r.mode === 'RIDE' && Math.hypot(r.vx, r.vz) < 1.5 * SF && t > 2) return { outcome: 'stop', usedA: false, vMul };
+    if (!tapped && r.mode === 'RIDE' && r.speed < 1.5 * SF && t > 2) return { outcome: 'stop', usedA: false, vMul };
   }
   return { outcome: tapped ? 'miss' : 'stop', usedA: tapped, vMul };
 }
@@ -98,8 +119,9 @@ export function feeders(Bn0, N) {
   const out = [];
   for (const Bn of [Bn0, reversed(Bn0)]) {
   const g = geom(Bn.q), rv = !!Bn.rev;
-  for (const A of N) {
-    if (A === Bn) continue;
+  // (rails ridden either way feed too: Peak's thin bar go8384 rises up the ramp of ParkKickFeature08 (154) into the Moustache bar go9445)
+  for (const A of [...N, ...N.filter((n) => n.kind === 'R').map(reversed)]) {
+    if (A === Bn || A.id === Bn.id) continue;
     const u = [Math.sin(A.hOut), Math.cos(A.hOut)];
     let best = null;
     for (let f = 0; f <= 0.7 + 1e-9; f += 0.1) {
@@ -113,7 +135,7 @@ export function feeders(Bn0, N) {
       const sc = al + 2 * lat;
       if (!best || sc < best.sc) best = { sc, al, lat };
     }
-    if (best) out.push({ A, B: Bn, gap: +best.al.toFixed(1), lat: +best.lat.toFixed(1), line: false, sc: best.sc, rev: rv });
+    if (best) out.push({ A, B: Bn, gap: +best.al.toFixed(1), lat: +best.lat.toFixed(1), line: false, sc: best.sc, rev: rv, arev: !!A.rev });
   }
   }
   out.sort((a, b) => a.sc - b.sc);
@@ -127,13 +149,13 @@ export function runLine(line, { tries = TRIES, seed = SEED, only = ONLY } = {}) 
     const R = rng(seed * 7919 + rows.length * 104729 + line.length), ap = [];
     for (const dir of [1, -1]) {
       const g = geom(Bn.q), e = g.at(dir > 0 ? 0 : g.len), vRef = Math.max(6 * SF, vAt(e.x, e.z));
-      const res = []; for (let i = 0; i < tries; i++) res.push(tryHop(Bn.q, dir, vRef, R));
+      const res = []; for (let i = 0; i < tries; i++) { TR.length = 0; const o = tryHop(Bn.q, dir, vRef, R); res.push(o); if (TRACE) console.error(dir, o.outcome, TR.join(' | ')); }
       ap.push({ how: dir > 0 ? 'hop' : 'hop (other end)', from: null, gap: 0, lat: 0, res });
     }
     for (const pr of feeders(Bn, N)) {
       const vRef = Math.max(6 * SF, vAt(pr.A.entry[0], pr.A.entry[1]));
       const res = []; for (let i = 0; i < tries; i++) res.push(C.tryPair(pr, vRef, R));
-      ap.push({ how: `${pr.A.kind}>R${pr.rev ? ' (rev)' : ''}`, from: pr.A.id, fromName: pr.A.rec.name, gap: pr.gap, lat: pr.lat, res });
+      ap.push({ how: `${pr.A.kind}${pr.arev ? ' (rev)' : ''}>R${pr.rev ? ' (rev)' : ''}`, from: pr.A.id, fromName: pr.A.rec.name, gap: pr.gap, lat: pr.lat, res });
     }
     for (const a of ap) {
       a.used = a.res.filter((q) => q.usedA).length; a.ok = a.res.filter((q) => q.usedA && q.outcome === 'OK').length;
