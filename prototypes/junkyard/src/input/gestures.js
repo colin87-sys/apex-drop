@@ -4,7 +4,7 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB, CHECK, CONTROLS, LAUNCH, CROUCH } from '../config.js';
+import { GESTURE, JIB, CHECK, CONTROLS, LAUNCH, CROUCH, RAILS2 } from '../config.js';
 import { ilog } from './inputlog.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -72,6 +72,20 @@ export function flickDirection(dx, dy, diag = GESTURE.DIAG_SECTOR) {
 }
 
 /** CROUCH.SECTORS: plain snow's wider straight directions (up and down +-32 degrees, left and right +-25); the rest are the diagonals. */
+/**
+ * Rails 2: the right thumb on a rail has three answers, left, right and up. Up is a 60 degree sector (a curved swipe up is a pop, not a spin out); up-left and up-right (the spin outs)
+ * run from there to 67.5 degrees off up; the rest to the side are turns (a stroke a little below the horizontal still turns the board).
+ */
+export function flickDirectionRail(dx, dy) {
+  const side = dx < 0 ? 'left' : 'right';
+  if (dy < 0) {
+    const a = (Math.atan2(Math.abs(dx), -dy) * 180) / Math.PI; // degrees off straight up
+    return a < 30 ? 'up' : a < 67.5 ? `up-${side}` : side;
+  }
+  const b = (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI; // degrees below the horizontal
+  return b < 22.5 ? side : b < 67.5 ? `down-${side}` : 'down';
+}
+
 export function flickDirectionSnow(dx, dy, up = 32, down = 26, side = 25) {
   const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
   const near = (c, w) => Math.abs(((deg - c + 540) % 360) - 180) <= w;
@@ -272,11 +286,12 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
     const airThrow = throwOn() && f.side === 'throw' && inAir();
-    let dir = airThrow ? flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR) : dirOf(f, dx, dy);
+    const railThrow = RAILS2.ON && !inAir() && f.side !== 'hold' && throwOn() && mode && mode() === 'GRIND';
+    let dir = railThrow ? flickDirectionRail(dx, dy) : airThrow ? flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR) : dirOf(f, dx, dy);
     // the pop on a kicker's run (or out of a duck): a thumb's swipe up drifts 20 degrees or more off the vertical, and
     // a diagonal there pops into a spin. Only a clear diagonal (the air throw's narrow sector) does (coin, 8 Dec: a plain
-    // pop kept starting a spin, a 180 on a small air, and the rider landed switch)
-    if (throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) dir = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR);
+    // pop kept starting a spin, a 180 on a small air, and the rider landed switch). Not on a rail (rails 2 reads its own swipes).
+    if (!railThrow && throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) dir = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR);
     // rule E: one crouch at a time: a second finger's stroke down while another is crouched is ignored (it is no slash)
     if (CROUCH.ANY_THUMB && dir === 'down' && !inAir() && mode && mode() === 'RIDE' && crouchedOther(f)) { f.armed = false; f.samples = [[t, f.x, f.y]]; return; }
     if (downPress(f, dir)) {
@@ -416,10 +431,12 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       const air = inAir();
       const m = !air && !f.holding && mode ? mode() : null;
       const rail = m === 'GRIND';
-      const win = f.holding ? GESTURE.HOLD_FLICK_MS : air ? GESTURE.FLICK_MS_AIR : rail ? JIB.FLICK_MS_RAIL : GESTURE.FLICK_MS;
+      // rails 2: the right thumb on a rail reads a swipe like the air does: the air's distance and time, no confirm wait (it never drags there)
+      const rail2 = RAILS2.ON && rail && !f.holding && f.side !== 'hold' && throwOn();
+      const win = f.holding ? GESTURE.HOLD_FLICK_MS : air || rail2 ? GESTURE.FLICK_MS_AIR : rail ? JIB.FLICK_MS_RAIL : GESTURE.FLICK_MS;
       // rule D: out of a crouch on the snow a mostly-upward stroke of STROKE_UP_PX is enough (steering strokes keep FLICK_PX)
       const crouched = CROUCH.STROKE_UP && m === 'RIDE' && f.pressDir === 'down';
-      const px = f.holding ? GESTURE.FLICK_PX : air ? GESTURE.FLICK_PX_AIR : rail ? JIB.FLICK_PX_RAIL : GESTURE.FLICK_PX;
+      const px = f.holding ? GESTURE.FLICK_PX : air || rail2 ? GESTURE.FLICK_PX_AIR : rail ? JIB.FLICK_PX_RAIL : GESTURE.FLICK_PX;
       let o = null;
       for (const sm of f.samples) if (t - sm[0] <= win + 1e-6) { o = sm; break; }
       const upOut = crouched && y < o?.[2] && Math.abs(x - o[1]) < o[2] - y; // (o: the oldest sample inside the window)
@@ -439,7 +456,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
         if (m && f.pressDir && pdir === (f.pressDir === 'down' ? 'up' : 'down')) cross = f.pressDir === 'down' ? -1 : 1;
         if (upOut && cross) cross = 0; // rule D: a quick stroke up out of a crouch is a flick, gate or no gate
         if (cross) gated = true;
-        else if (JIB.FLICK_GATE && !upOut && (rail || (m === 'RIDE' && ((pdir === 'up' && !(CROUCH.KICK_UP_UNGATED && zoneNow())) || (pdir === 'down' && !downPress(f, pdir)))))) {
+        else if (JIB.FLICK_GATE && !upOut && !rail2 && (rail || (m === 'RIDE' && ((pdir === 'up' && !(CROUCH.KICK_UP_UNGATED && zoneNow())) || (pdir === 'down' && !downPress(f, pdir)))))) {
           const fast = rail ? JIB.FLICK_FAST_MS_RAIL : JIB.FLICK_FAST_MS_SNOW;
           let q = null;
           for (const sm of f.samples) if (t - sm[0] <= fast + 1e-6) { q = sm; break; }
@@ -447,7 +464,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
         }
         f.pend = gated
           ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross, pdir, qpx: px, recheck: m === 'RIDE' && !cross }
-          : { x: o[1], y: o[2], t, t0: o[0], px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
+          : { x: o[1], y: o[2], t, t0: o[0], px: air ? GESTURE.FLICK_DIR_PX_AIR : rail2 && flickDirectionRail(x - o[1], y - o[2]) !== 'up' ? 0 : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS }; // (rails 2: a side swipe is read the moment it qualifies, only an upward one waits to tell up from up-left)
         if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px || (cross && (y - f.ay) * cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
         }
       }

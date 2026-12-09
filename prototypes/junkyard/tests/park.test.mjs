@@ -131,7 +131,9 @@ test('rail paths: 0.5 m samples and the plan lengths', () => {
     PLRA: 10, PLRB: 10, PLRC: 10, PLRD: 10, PLR4: 34,
     // park v2 step 6 (with C28, C34): the side lines' rails (YDR6 14 m, not 15: V2-CHANGES)
     BTR6: 12, BTR7: 15, YDR2: 11, YDR6: 14, YDWR1: 9, YDR3: 16, YDR4: 12, YDR5: 22, CTR0: 5, CTR1: 14, CTR2: 14, CTR3: 14,
-    CTR4: 8, CTR5: 8, WAR1: 14, WAR2: 14, TRR1: 19, TRP1: 12, TRR2: 12 };
+    CTR4: 8, CTR5: 8, WAR1: 14, WAR2: 14, TRR1: 19, TRP1: 12, TRR2: 12,
+    // yard gaps plan (the Sidings): the Siding rails and the Spoil rail
+    YGR1: 11, YGR2: 23.1, YGR4: 16.5 };
   // dense park (junkyard-proto/v2-dense/FABLE-REVIEW.md 3.2, 3.3): the spine fills' line rails; YDR6 moves onto the
   // line through the Shell's door and is 10 m, WAR1 moves onto the main line and is 18 m, CTR3 is 10 m before CTK5
   Object.assign(plan, { WRR1: 14, WRR2: 13.5, BTR0: 14, YDR6: 10, YDR7: 18, CTR3: 10, CTR7: 12, CTR8: 19.4, FKR0: 14, WAR1: 17.9,
