@@ -16,7 +16,19 @@ export const SIM = {
   // Landing pass (owner: "way too floaty"): 12.5 real m/s^2, not 10. The air is 9.5% longer than before the feel pass
   // (was 22%); every jump still lands where it did (the clock only changes time). Shredders' 10 would be sqrt(10 / 15).
   WORLD_RATE: Math.sqrt(12.5 / 15),
+  // Feel pass 9 Dec (owner: "still a bit floaty", "raise the gravity"): the air has its own clock. While the rider is off the snow the world runs at AIR_RATE,
+  // so the air's gravity reads AIR_G real m/s^2 (15: the simulation's own, 1.5 x Shredders' 10) and every air is 8.7% shorter, while the speed on the snow,
+  // where the jumps land and how high they go are untouched (only time changes). The rate eases in over AIR_IN real s after the take-off and back over
+  // AIR_OUT after the landing, so a hop over a crease does not pulse. With it on, the old hang-time slow-down at the top of a big air (FEEL.HANG_SLOW)
+  // is off. AIR_G 12.5 (the snow's own clock) switches the pass off; ?airg=N sets it for a side by side on the phone.
+  AIR_G: 15,
+  AIR_IN: 0.2,
+  AIR_OUT: 0.25,
 };
+/** The world clock's rate for a rider `k` of the way into the air's clock (0 on the snow, 1 in the air). */
+export const worldRate = (k) => { const a = Math.sqrt(SIM.AIR_G / 15), e = k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k); return SIM.WORLD_RATE + (a - SIM.WORLD_RATE) * e; };
+/** Is the air's own clock on (AIR_G differs from the snow's)? */
+export const airClockOn = () => Math.abs(Math.sqrt(SIM.AIR_G / 15) - SIM.WORLD_RATE) > 1e-6;
 /** Sim seconds to the seconds the player lives through. */
 export const realTime = (t) => t / SIM.WORLD_RATE;
 /** Sim m/s (or km/h) to what the player sees. */
@@ -813,7 +825,7 @@ export const GESTURE = {
   // controls fix: in the air a shorter, slower stroke is a flick (nothing to steer there), its direction is read
   // over FLICK_DIR_PX of the stroke (or FLICK_DIR_MS after it qualified), and the diagonals are wider sectors
   FLICK_PX_AIR: 26,
-  FLICK_MS_AIR: 180,
+  FLICK_MS_AIR: 280, // (feel pass 9 Dec: was 180; a 34 px stroke taking 240 ms in the air was dropped every time, tools/threelines/feel notes)
   FLICK_DIR_PX: 56,
   FLICK_DIR_MS: 24,
   FLICK_DIR_PX_AIR: 70, // in the air the direction is read over more of the stroke (a trick starting 15 ms later is

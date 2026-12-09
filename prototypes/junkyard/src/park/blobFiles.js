@@ -11,7 +11,7 @@ export const BLOB_FILES = {
   threelines: {
     'tl.heightfield': new URL('./layout/threelines/data/heightfield.b64.txt', import.meta.url), 'tl.diag': new URL('./layout/threelines/data/diag.b64.txt', import.meta.url),
     'tl.features': new URL('./layout/threelines/data/features.b64.txt', import.meta.url), 'tl.meshes': new URL('./layout/threelines/data/meshes.json', import.meta.url),
-    'tl.dress': new URL('./layout/threelines/data/dress.b64.txt', import.meta.url),
+    'tl.dress': new URL('./layout/threelines/data/dress.b64.txt', import.meta.url), 'tl.surface': new URL('./layout/threelines/data/surface.b64.txt', import.meta.url),
   },
   // THREE LINES cut in two (tools/threelines/split.mjs): each map fetches only its own files, under the same keys
   peakpark: {

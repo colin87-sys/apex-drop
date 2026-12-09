@@ -55,6 +55,7 @@ export const STAIRS = M.STAIRS;
 export const STAIR_PROPS = M.STAIR_PROPS;
 export const START_PAD = M.START_PAD;
 export const SURFACES = M.SURFACES;
+export const SURFACE_MAP = M.SURFACE_MAP || null; // Three Lines: Shredders' own groomed / deep / rock map (threelines/surfaceMap.js)
 export const TAG_SPOTS = M.TAG_SPOTS;
 export const TALL_TREES = M.TALL_TREES;
 export const TERRAFORM = M.TERRAFORM;
