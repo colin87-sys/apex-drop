@@ -1,3 +1,4 @@
+import { fetchBinary } from './textures.js';
 // PEAK PARK AAA look: the terrain shadow baked offline at 1.5 m as a SIGNED margin (PLAN.md 2.3, PLAN_REV2.md R2.3.3; owner: WP2).
 // Today's runtime field (terrainShadow.js) stores max(ceiling - ground, 0) on a 3 m grid, blurred: the zero clamp makes the lit/shadow edge the
 // boundary of a 0/positive field, so the bilinear filter draws it as the grid (3 m stair steps on every kicker wall). Here the field keeps its sign:
@@ -90,9 +91,7 @@ export const tshadowEncoding = () => loaded;
 export async function loadPeakTShadow({ rect, sun, url } = {}) {
   loaded = null;
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const h = decodeTShadow(new Uint8Array(await res.arrayBuffer()));
+    const h = decodeTShadow(new Uint8Array(await fetchBinary(url))); // (throws on a 404: caught below, runtime field)
     if (!tshadowMatches(h, rect, sun)) { console.warn('peak tshadow: baked header does not match the scene (re-run tools/peakpark/bake-tshadow.mjs); computing at run time'); return null; }
     loaded = 'signed';
     return h;

@@ -141,13 +141,23 @@ export function isKtx2(buf) {
   return KTX2_ID.every((v, i) => b[i] === v);
 }
 
+/** A host that serves no .ktx2/.bin (the claude.ai artifact host) gets them as base64 text beside the file (`<file>.b64.txt`, written by
+ *  tools/combined-build.mjs, which also sets window.JJ_B64_BIN). Same bytes either way. */
+export const b64Url = (url) => (typeof window !== 'undefined' && window.JJ_B64_BIN && /\.(ktx2|bin)(\?|$)/.test(url) ? url.replace(/(\.(ktx2|bin))/, '$1.b64.txt') : null);
+export async function fetchBinary(url, init) {
+  const alt = b64Url(url);
+  const r = await fetch(alt || url, init);
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  if (!alt) return await r.arrayBuffer();
+  const bin = atob((await r.text()).trim()), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
 async function fetchBuf(url) {
   const ac = typeof AbortController === 'function' ? new AbortController() : null;
   const t = setTimeout(() => ac?.abort(), PERF.netTimeout);
   try {
-    const r = await fetch(url, ac ? { signal: ac.signal } : undefined);
-    if (!r.ok) throw new Error(`${r.status} ${url}`);
-    return await r.arrayBuffer();
+    return await fetchBinary(url, ac ? { signal: ac.signal } : undefined);
   } finally { clearTimeout(t); }
 }
 
