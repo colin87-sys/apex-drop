@@ -23,6 +23,13 @@ import { CAST_LAYER } from './shadows.js';
 import { OBJECT_TREES } from './props/objects.js';
 import { LOOK } from './look.js';
 import { plantYardEdgeTrees } from './yardScenery.js';
+import { classValue } from './peak/propsShading.js';
+
+// PEAK PARK AAA (LOOK.aaa.props, PLAN_REV2 R2.4.4): fir v2, the fir cap, the rocks' class; WP7's generated fir (render/peak/firModel.js) when the file
+// exists and PROPS.firModel asks for it (the glob is empty without the file, and in Node)
+let FIR_MODEL = {};
+try { FIR_MODEL = import.meta.glob('./peak/firModel.js'); } catch { FIR_MODEL = {}; }
+const AAA_PROPS = () => LOOK?.aaa?.props || null;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -153,6 +160,46 @@ function firGeometry() {
   return pb.build().geo;
 }
 
+/** Fir v2 (PEAK PARK AAA, PLAN_REV2 R2.4.4): `tiers` overlapping boughs, each a ring of `sides` round the trunk: a crown (the tier's tip to its shoulder,
+ *  about 36 degrees: holds snow), a skirt (to 0.86 R, still snowy), a drooping hem (about 60 degrees, to a spiky edge: alternate sides reach out
+ *  further; green with a little snow where the detail height lets it) and (`under`) the bough's underside back in to the trunk (dark green). Vertex
+ *  colour: the green, darker toward the trunk, under the boughs and low on the tree; class 'foliage', the trunk 'bark'. The tiers overlap (a tier's
+ *  hem hangs past the next one's shoulder), so the silhouette is a ragged cone, not stacked drums. 12 sides, 6 tiers: ~520 triangles; lo
+ *  (4 tiers, 8 sides, the skirt one band, no underside, no trunk): 96. */
+export function firV2Geometry({ tiers = 6, sides = 12, under = true, trunk = true, skirt = true, green = '#285F66', deep = '#143238', seed = 7 } = {}) {
+  const pb = new PropBuilder(), r = rng(seed), G = lin(green), D = lin(deep), out = new THREE.Color();
+  if (trunk) pb.rod(new THREE.Vector3(0, -0.5, 0), new THREE.Vector3(0, 2.4, 0), 0.24, { colour: lin('#3B2C26'), cap: 0, rust: classValue('bark') }, 6, 0.16);
+  const H = 8.8, y0 = 1.0, step = (H - y0) / (tiers + 0.35);
+  for (let t = 0; t < tiers; t++) {
+    const k = t / Math.max(1, tiers - 1), R = 2.5 * (1 - 0.8 * k) + 0.3, h = (1.75 + 0.55 * (1 - k)) * (6 / tiers) ** 0.5;
+    const top = y0 + step * (t + 1.35) + (t === tiers - 1 ? 0.5 : 0), rot = t * 2.4 + r() * 0.6, pos = [];
+    const ring = (rad, y, jit, spike = 0) => {
+      const a = [];
+      for (let i = 0; i < sides; i++) {
+        const ang = rot + ((i + (r() - 0.5) * 0.25) / sides) * Math.PI * 2, rr = rad * (1 + (r() - 0.5) * jit + (i % 2 ? -spike : spike)), yy = y + (r() - 0.5) * jit * h;
+        a.push([Math.cos(ang) * rr, yy, Math.sin(ang) * rr]);
+      }
+      return a;
+    };
+    const apex = [0, top, 0], shoulder = ring(R * 0.58, top - h * 0.42, 0.1), mid = ring(R * 0.84, top - h * 0.6, 0.1, 0.04);
+    const hem = ring(R, top - h * 1.06, 0.12, 0.1), inner = ring(R * 0.16, top - h * 0.62, 0.05);
+    const tri = (a, b, c) => pos.push(...a, ...b, ...c), quad = (A, B, i, j) => { tri(A[i], A[j], B[j]); tri(A[i], B[j], B[i]); };
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      tri(apex, shoulder[j], shoulder[i]);
+      if (skirt) { quad(shoulder, mid, i, j); quad(mid, hem, i, j); } else quad(shoulder, hem, i, j);
+      if (under) quad(hem, inner, i, j);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    // colour: the green; darker toward the trunk, under the boughs, low on the tree
+    pb.add(g, { flat: true, cap: 1, ink: false, rust: classValue('foliage'), colour: (p, n) => {
+      const toTrunk = 1 - Math.min(1, Math.hypot(p.x, p.z) / Math.max(0.3, R)), below = n.y < -0.05 ? 1 : 0;
+      return out.copy(G).lerp(D, Math.min(1, 0.5 * toTrunk + 0.7 * below + 0.3 * (1 - k))).clone();
+    } });
+  }
+  return pb.build().geo;
+}
+
 /** The far fir: two stacked five-sided cones, no trunk (about 20 triangles). */
 function firLowGeometry() {
   const pb = new PropBuilder();
@@ -166,14 +213,18 @@ function firLowGeometry() {
 }
 
 /** A card: two crossed upright triangles (2 triangles), the silhouette of a tree `h` m tall and `w` m wide. */
-export function cardGeometry(w, h, y0, colour) {
+export function cardGeometry(w, h, y0, colour, fir = true) {
   const pb = new PropBuilder();
+  // PEAK PARK AAA: the far fir cards (here and backdrop/build.js's forest cards) in PROPS.firCard, class 'foliage': a blue-teal that stays lavender
+  // under the haze (the old green-grey came out ~(172,172,197), B - R 25)
+  const AP = fir ? AAA_PROPS() : null, cls = AP ? { rust: classValue('foliage') } : {};
+  if (AP?.firCard) colour = AP.firCard;
   for (const a of [0, Math.PI / 2]) {
     const g = new THREE.BufferGeometry();
     const c = Math.cos(a), sn = Math.sin(a);
     g.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2 * c, y0, -w / 2 * sn, w / 2 * c, y0, w / 2 * sn, 0, y0 + h, 0], 3));
     g.computeVertexNormals();
-    pb.add(g, { colour: lin(colour), cap: 0, ink: false });
+    pb.add(g, { colour: lin(colour), cap: 0, ink: false, ...cls });
   }
   return pb.build().geo;
 }
@@ -221,10 +272,14 @@ export function buildTrees() {
   };
   // birch puffs are all frost: every face takes the snow palette (the trunk has no cap and stays dark)
   const birchMesh = make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
-  withLod(birchMesh, birchGeometry(true), birches, cardGeometry(3.6, 8.4, -0.3, '#E9E8F3'));
-  const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: LOOK?.trees?.firCap ?? 0.42, name: 'Fir' }), 'firs');
+  withLod(birchMesh, birchGeometry(true), birches, cardGeometry(3.6, 8.4, -0.3, '#E9E8F3', false));
+  const AP = AAA_PROPS(), v2 = AP?.fir === 'v2', fg = AP?.firGreen, fd = AP?.firDeep;
+  const firMesh = make(v2 ? firV2Geometry({ green: fg, deep: fd }) : firGeometry(), firs, createJunkMaterial({ capThreshold: AP?.firCap ?? LOOK?.trees?.firCap ?? 0.42, name: 'Fir' }), 'firs');
   firMesh.layers.enable(CAST_LAYER);
-  withLod(firMesh, firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
+  withLod(firMesh, v2 ? firV2Geometry({ tiers: 4, sides: 8, under: false, trunk: false, skirt: false, green: fg, deep: fd }) : firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
+  // (?fir=gen / ?fir=v2: the P07 / P09 side by side, R2.5's gate)
+  const firQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fir') : null;
+  if ((firQ ? firQ === 'gen' : AP?.firModel === 'gen_fir') && AP && FIR_MODEL['./peak/firModel.js']) useGenFir(firMesh, AP);
   // tall bare birches: three skeletons; the branches carry frost on their upper faces
   const bareMat = createJunkMaterial({ capThreshold: 0.35, name: 'Bare birch' });
   for (let v = 0; v < 3; v++) {
@@ -235,8 +290,42 @@ export function buildTrees() {
     const caster = make(bareBirchGeometry(101 + v * 37, true), list, bareMat, `bare:${v}:caster`);
     caster.layers.set(CAST_LAYER);
   }
-  out.push(...buildRocks());
+  const rocks = buildRocks();
+  // PEAK PARK AAA: the rocks are the rock class (junk.x; junk.js shades them with the shared rock texture)
+  if (AP) for (const m of rocks) { const j = m.geometry.getAttribute('junk'); if (j) { for (let i = 0; i < j.count; i++) j.setX(i, classValue('rock')); j.needsUpdate = true; } }
+  out.push(...rocks);
   return out;
+}
+
+/** WP7's generated fir (render/peak/firModel.js loadGenFir() -> { lod0, lod1, map }: 1 m tall, base at 0, uv into one atlas): swapped into the fir
+ *  meshes when it loads (same material, same instances); until then, or if it fails, fir v2 stays. The junk material has no map, so the atlas
+ *  (gen_fir_md.png) is baked to vertex colour (per vertex, nearest texel) and the model scaled to PROPS.genFirHeight; class 'foliage'. */
+function useGenFir(firMesh, P) {
+  const H = P.genFirHeight ?? 9.0;
+  const bake = (geo, img) => {
+    const g = geo.clone(); g.scale(H, H, H);
+    const n = g.getAttribute('position').count, uv = g.getAttribute('uv'), col = new Float32Array(n * 3), junk = new Float32Array(n * 3);
+    let px = null, W = 0, Hh = 0;
+    if (img) { const c = document.createElement('canvas'); W = c.width = img.width; Hh = c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); px = x.getImageData(0, 0, W, Hh).data; }
+    const tmp = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      if (px && uv) { const u = Math.min(W - 1, Math.max(0, Math.floor(uv.getX(i) * W))), v = Math.min(Hh - 1, Math.max(0, Math.floor((1 - uv.getY(i)) * Hh))), o = (v * W + u) * 4; tmp.setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, THREE.SRGBColorSpace); }
+      else tmp.set(lin(P.firGreen || '#285F66'));
+      col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
+      junk[i * 3] = classValue('foliage'); junk[i * 3 + 2] = 1;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('junk', new THREE.BufferAttribute(junk, 3));
+    g.setAttribute('move', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    g.computeBoundingSphere(); g.computeBoundingBox();
+    return g;
+  };
+  const image = () => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'assets/peak/gen_fir_md.png'; });
+  const p = FIR_MODEL['./peak/firModel.js']().then((mod) => Promise.all([mod.loadGenFir(), image()])).then(([fir, img]) => {
+    if (!fir?.lod0) return;
+    firMesh.geometry = bake(fir.lod0, img);
+    if (fir.lod1 && firMesh.userData.lod?.lo) firMesh.userData.lod.lo.geometry = bake(fir.lod1, img);
+  }).catch((e) => console.warn('gen_fir: kept fir v2', e));
+  firMesh.userData.genFir = p;
 }
 
 export const TREE_LOD_NEAR = 45; // m from the camera: the full tree
