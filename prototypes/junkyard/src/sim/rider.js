@@ -387,6 +387,7 @@ const TERRAIN_GLUE = PARAMS?.terrainGlue || null; // { time, height }: per map, 
 // air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
 const HOP_ALT_TAP = PARAMS?.hopOnLineOnly ? new Set(RAILS.filter((q) => q.alt).map((q) => q.id)) : null;
 const SHRED_GROUND = PARAMS?.ground || null;
+const SURF_TABLE = PARAMS?.surfaces || null; // Three Lines: Shredders' groomed / deep snow / rock frictions (layout/threelines/index.js)
 // PARAMS.railLaw (Three Lines): the rail speed follows Shredders' law, a = g (sin - mu cos) - k v^2 (rail mu 0.04, the ground's drag), in place of the
 // engine's SLOPE_ACCEL * sin - FRICTION; GRIND.SPEED_MIN still floors it. Null elsewhere
 const RAIL_LAW = PARAMS?.railLaw || null;
@@ -2476,7 +2477,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // governor brakes (it only pushes), so the burst carries into the lip
     const burst = r.burstT > 0;
     if (garden) return (RIDE.CRUISE + r.boost + (burst ? BOOST.FLOOR_ADD : 0) - r.speed) * (burst ? BOOST.KUP : RIDE.RELAX) + RIDE.SLOPE_ACCEL * Math.sin(slope);
-    const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
+    const s = r.speed, kind = surfaceAt(r.x, r.z), surf = (SURF_TABLE && SURF_TABLE[kind]) || RIDE.SURFACES[kind] || RIDE.SURFACES.groomed;
+    r.surface = kind;
     // S4: open backcountry snow (no placed feature within PARAMS.play.natural.clear m) is faster: its drag is scaled
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
     // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's own ramp: there the crouch only

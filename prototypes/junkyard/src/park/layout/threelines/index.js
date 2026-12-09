@@ -12,6 +12,7 @@ import { PLAY } from './play.js';
 import { makeGuidance, HUB_SPAWN } from './guide.js';
 import { trailOn } from '../../trail/params.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
+import { makeSurfaceMap } from './surfaceMap.js';
 
 const ACTIVE = CHOSEN === 'threelines';
 const DEG = Math.PI / 180;
@@ -54,6 +55,10 @@ export const PARAMS = {
   // tops out near 13 m/s on 10 degrees, so the Peak Park line ran 5 to 10 m/s under the pack between jumps. floor: only a push from a near stop (a flat
   // hub start, Petrov's flat finish), 3 m/s real, not the engine's 9.8. This map only
   ground: { g: GRAVITY.OURS, mu: 0.012, k: 0.004786, edge: 4, floor: 3 * ADAPT.SPEED_FACTOR },
+  // Shredders' ground materials (the shipped WorldMaterialSettings asset, sharedassets4.assets): friction Snow 0.015, DeepSnow 0.05, Rock 0.3, each x 0.8
+  // when sliding; grip (control) 0.9, 0.9, 0.5. mu above is groomed Snow (0.012 = 0.015 x 0.8, which the ghost confirms), so F is the ratio to Snow; the v^2
+  // drag is the air's and does not change. Which one is under the board: SURFACE_MAP (surfaceMap.js), features always Snow. This map only
+  surfaces: { groomed: { F: 1, D: 1 }, deep: { F: 0.05 / 0.015, D: 1 }, rock: { F: 0.3 / 0.015, D: 1 } },
   railLaw: { g: GRAVITY.OURS, mu: 0.04, k: 0.004786 }, // Shredders' rail: mu 0.04 (the pack's method; wood rides like metal, PLAN 7.6), the ground's v^2 drag
   meshRoofs: true, roofStep: 1.0,
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
@@ -133,6 +138,8 @@ export const GROUND = {
 export const TERRAFORM = [];
 export const PAD_RIM = 2;
 export const SURFACES = [];
+// Shredders' own groomed / deep snow / rock map under every block (surfaceMap.js): the sim's ground friction (terrain.js surfaceAt) and the snow's look
+export const SURFACE_MAP = ACTIVE ? makeSurfaceMap() : null;
 
 /** The shortest path of an arc, a straight and an arc (radius R; Dubins' CSC words) from p0 on heading h0 to p1 on heading h1 (headings: 0 = +z,
  *  clockwise to +x), sampled every metre (p1 itself left out). A large turn into a kicker's run-in (Maple Acres' volcano is met 112 degrees off the lane):
