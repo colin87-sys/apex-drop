@@ -12,6 +12,7 @@ import { PLAY } from './play.js';
 import { makeGuidance, HUB_SPAWN } from './guide.js';
 import { trailOn } from '../../trail/params.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
+import { makeSurfaceMap } from './surfaceMap.js';
 
 const ACTIVE = CHOSEN === 'threelines';
 const DEG = Math.PI / 180;
@@ -33,10 +34,14 @@ export const PARAMS = {
   // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
   liftAir: true, // a rider flying over a lift gate takes the lift (sim/rider.js finishAndLift)
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
-  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true } },
+  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true },
+    // the connection pass (tools/threelines/connect.mjs): a flight that comes down beside a rail's middle (a kicker pointed into a rail, a rider 1 m off the
+    // lip's axis) was let fly past it: the air aim reads rail entries only. The rail the flight comes down onto, anywhere along it, is the target (sim/rider.js flightAim)
+    flightAim: { side: 1.5, above: 0.6, below: 0.9, angle: 35 * DEG, left: 1.0, horizon: 1.6, step: 0.05, every: 0.08 } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
+  lipCarry: 0.15, // a take-off at a kicker's knee is carried over the rest of its ramp, its pop kept (sim/rider.js; the connection pass)
   landAssist: false, // the flights are held to the packs' own flight model (G2); the engine's landing trim (landAssist.js) would cut them short
   // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
   // creases, step edges and knuckles), Maple 15, Peak 9. Off the kickers a hop under 0.5 s and 0.6 m is ridden over (glued), as Shredders' board holds the snow
@@ -54,6 +59,11 @@ export const PARAMS = {
   // tops out near 13 m/s on 10 degrees, so the Peak Park line ran 5 to 10 m/s under the pack between jumps. floor: only a push from a near stop (a flat
   // hub start, Petrov's flat finish), 3 m/s real, not the engine's 9.8. This map only
   ground: { g: GRAVITY.OURS, mu: 0.012, k: 0.004786, edge: 4, floor: 3 * ADAPT.SPEED_FACTOR },
+  // Shredders' ground materials (the shipped WorldMaterialSettings asset, sharedassets4.assets): friction Snow 0.015, DeepSnow 0.05, Rock 0.3, each x 0.8
+  // when sliding; grip (control) 0.9, 0.9, 0.5. mu above is groomed Snow (0.012 = 0.015 x 0.8, which the ghost confirms), so F is the ratio to Snow; the v^2
+  // drag is the air's and does not change. Which one is under the board: SURFACE_MAP (surfaceMap.js), features always Snow. This map only
+  // (deep.sink: RidePosePhysics.DeepSnowOffset 0.1 m, the board drawn that far into deep snow: render/riderFrame.js)
+  surfaces: { groomed: { F: 1, D: 1 }, deep: { F: 0.05 / 0.015, D: 1, sink: 0.1 }, rock: { F: 0.3 / 0.015, D: 1 } },
   railLaw: { g: GRAVITY.OURS, mu: 0.04, k: 0.004786 }, // Shredders' rail: mu 0.04 (the pack's method; wood rides like metal, PLAN 7.6), the ground's v^2 drag
   meshRoofs: true, roofStep: 1.0,
   rail: { lockSide: 0.9, magnetRange: 0.9 }, // the Frozen Wood capture radius (0.9 m), PLAN 7.1
@@ -61,6 +71,19 @@ export const PARAMS = {
   railTransfer: { reach: 1.2, above: 0.8, below: 1.5, behind: 0.3, turnMax: 105 * DEG, turnW: 0.1, aimed: true, aimReach: 3.0, aimAbove: 1.6, arrive: 40 * DEG, vyMin: 0.8, vyMax: 7, steerMin: 0.3, sideMin: 0.1, autoTurn: 15 * DEG },
   kickRail: { reach: 30, past: 3, side: 1.0, angle: 25 * DEG, into: 1.0, up: 3.0, down: 7.0 },
   bin2d: 16,
+  // ---- feel pass (coin's phone ride, 9 Dec): each against Shredders' recovered numbers (tools/threelines/feel.mjs prints the comparison) ----
+  // The sharp carve. Shredders turns at omega = 35 tan(lean) grip s / v with s = min(1, (v + 2) / 25), grip 0.9 on snow (PhysicsTurnData.UpdateFromLean).
+  // In our units (speeds x 1.225, so accelerations x 1.5) at a 45 degree lean (tan 1; the code's cap is tan 1.22, the lean a full stick reaches is in
+  // pose assets that were not recovered, so this is the cautious reading) K = 35 x 0.9 x 1.5 = 47.25. The engine's own rate (2.4 x 12 / v) is as tight
+  // up to 16 m/s and falls behind above: radius 13.9 m against 11.5 at 20 m/s, 19.9 against 14.1 at 24, 27.2 against 16.7 at 28. The difference comes in
+  // with steer^2, so a small thumb movement steers as before. max: Shredders' 4 rad/s cap in our time
+  turn: { K: 47.25, sf: ADAPT.SPEED_FACTOR, vOff: 2, vSpan: 25, max: 4 * ADAPT.SPEED_FACTOR, sharp: 2 },
+  // A pop up to 1 s short of a kicker's ramp is kept for its lip (sim/rider.js kickerAhead)
+  popApproach: { time: 1.0 },
+  // A tap beside or across a rail hops onto it (sim/rider.js autoHopOn): the rail within `side` m of the point `lead` s ahead (at least leadMin m), its line
+  // from `down` under to `up` over the board, travelling within `angle` of it, with minLeft m of rail left; a rail's entry ahead is taken from entryTime s
+  // out, entrySide m to the side, within entryAngle. wide: the promised lock on that rail (side, above, below its line)
+  railSnap: { lead: 0.3, leadMin: 3, side: 2.0, up: 1.8, down: 0.3, angle: 65 * DEG, minLeft: 2, entryTime: 0.6, entrySide: 2.25, entryAngle: 40 * DEG, wide: { side: 0.6, above: 0.55, below: 0.5, also: true } },
 };
 
 // ---- terrain smoothing (owner's yes, 2026-12-08): Petrov's deck after kicker 2200 ends in a 25 degree roll-over 13 m past the lip. A rider landing
@@ -133,6 +156,8 @@ export const GROUND = {
 export const TERRAFORM = [];
 export const PAD_RIM = 2;
 export const SURFACES = [];
+// Shredders' own groomed / deep snow / rock map under every block (surfaceMap.js): the sim's ground friction (terrain.js surfaceAt) and the snow's look
+export const SURFACE_MAP = ACTIVE ? makeSurfaceMap() : null;
 
 /** The shortest path of an arc, a straight and an arc (radius R; Dubins' CSC words) from p0 on heading h0 to p1 on heading h1 (headings: 0 = +z,
  *  clockwise to +x), sampled every metre (p1 itself left out). A large turn into a kicker's run-in (Maple Acres' volcano is met 112 degrees off the lane):

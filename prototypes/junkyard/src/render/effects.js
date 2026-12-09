@@ -370,7 +370,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       if (r.mode === 'RIDE' && dt > 0 && FEEL.ROOST_RATE > 0 && sp > FEEL.ROOST_FROM) {
         const st = Math.abs(r.steer ?? (r.lean || 0) / 0.56);
         const idle = st < FEEL.CARVE_SPRAY_STEER ? 1 : 0.3;
-        const pow = surfaceAt(r.x, r.z) === 'powder' || powderLook(r.x, r.z) ? FEEL.ROOST_POWDER : 1;
+        const sk = surfaceAt(r.x, r.z), pow = sk === 'powder' || sk === 'deep' || powderLook(r.x, r.z) ? FEEL.ROOST_POWDER : 1; // (Three Lines' deep snow sprays as powder)
         roostAcc += FEEL.ROOST_RATE * pow * idle * Math.min(1.4, sp / 20) * quality * dt;
         const h = r.heading, tx = Math.sin(h), tz = -Math.cos(h);
         while (roostAcc >= 1) {

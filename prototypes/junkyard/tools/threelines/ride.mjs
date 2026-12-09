@@ -207,7 +207,9 @@ export function lineRide(line, { maxT = 70, until = null } = {}) {
   let t = 0, seen = 0, lift = null;
   const events = [];
   while (t < maxT && !lift) {
-    r.step(DT, ap.input(r)); t += DT;
+    // (linearTurn: this autopilot's gain was set on the plain turn rate; PARAMS.turn's extra at a hard steer is the player's, measured in tools/threelines/feel.mjs)
+    const inp = ap.input(r); inp.linearTurn = true;
+    r.step(DT, inp); t += DT;
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen], tr = t * ADAPT.SPEED_FACTOR, v = (r.mode === 'RIDE' ? r.speedNow : hyp3(r)) / ADAPT.SPEED_FACTOR;
       if (e.type === 'grind') events.push({ type: 'rail', id: e.rail, t: tr, vReal: r.speedNow / ADAPT.SPEED_FACTOR, x: r.x, z: r.z });

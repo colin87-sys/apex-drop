@@ -51,15 +51,17 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const n = nearestOnRail(q, x, z, _n);
     // rails 2: a committed rail (the air's target; every rail when the commit is being predicted) is a promised lock: the commit distance to the side, a wide height window, no angle limit
     const W = opts.wide, wq = !!W && (isT || opts.wideAll);
-    if (wq) {
-      if (n.d > Math.max(q.lockSide, W.side)) continue;
+    // (W.also, PARAMS.railSnap: the wide window is tried first and the engine's own window still holds after it: a tap's hop onto a pipe set in a bank is
+    // caught on the way up, as before)
+    if (wq) wide: {
+      if (n.d > Math.max(q.lockSide, W.side)) { if (W.also) break wide; continue; }
       const wdy = y - n.y;
-      if (wdy > W.above || wdy < -W.below) continue;
+      if (wdy > W.above || wdy < -W.below) { if (W.also) break wide; continue; }
       const wa = railAt(q, n.s, _a), wth = hyp(wa.tx, wa.tz) || 1, whs = hyp(vx, vz) || 1;
       const wc = (vx * wa.tx + vz * wa.tz) / (wth * whs);
       // along the rail the way the rider is moving across it; a dead-square crossing goes downhill
       let wdir = Math.abs(wc) < 0.05 ? (wa.ty > 0 ? -1 : 1) : wc > 0 ? 1 : -1;
-      if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { wdir = -wdir; if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) continue; }
+      if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { wdir = -wdir; if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { if (W.also) break wide; continue; } }
       return { q, s: n.s, dir: wdir };
     }
     const ov = PL ? PLF?.[q.id]?.lock : null;
