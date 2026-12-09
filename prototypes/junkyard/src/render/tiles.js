@@ -153,7 +153,9 @@ export function createTerrain(scene, material, opts = {}) {
         if (e.data.error) { console.warn('tile worker:', e.data.error); fallBack(); return; }
         done.push({ piece: p, arrays: e.data.arrays, frame: frameNo });
       };
-      worker.onerror = (e) => { console.warn('tile worker failed; building on the main thread', e.message || e); fallBack(); };
+      // handled here (the main thread builds instead): preventDefault keeps it from reaching the page as an uncaught error, which the page's
+      // start guard (index.html) would show as "this map did not start" (Safari: a worker file it could not fetch, "Importing a module script failed")
+      worker.onerror = (e) => { e.preventDefault?.(); console.warn('tile worker failed; building on the main thread', e.message || e); fallBack(); };
       worker.send = (p) => {
         const id = nextId++;
         if (!ids.size) oldestSent = performance.now();
