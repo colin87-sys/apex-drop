@@ -68,6 +68,14 @@ export function stickGrab(stick, toeRight = true) {
   if (stick === 'press') return 'stalefish';
   if (stick === 'up') return 'nose';
   if (stick === 'down') return 'tail';
+  // (move list check, 9 Dec: CONTROLS.STICK_DIAG_SECTOR) the diagonals. Up with the side grab beside it: the toe side's
+  // MUTE pulled up the nose is a JAPAN, the heel side's MELON a METHOD. Down: the cross-body grabs, the back hand up the
+  // toe edge (CRAIL) and the front hand across to the tail (SEATBELT). Mirrored riding switch, as the sides are
+  if (stick.includes('-')) {
+    const toe = stick.endsWith('right') === toeRight;
+    if (stick.startsWith('up')) return toe ? 'japan' : 'method';
+    return toe ? 'crail' : 'seatbelt';
+  }
   return (stick === 'right') === toeRight ? 'mute' : 'melon';
 }
 

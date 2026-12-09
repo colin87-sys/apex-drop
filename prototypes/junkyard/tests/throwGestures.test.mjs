@@ -99,7 +99,10 @@ test('hold side: a swipe is a stick (no flick), a quick touch a tap, still 230 m
     assert.ok(!types(ev2).includes('tap'));
     assert.ok(!types(ev2).includes('hold-start'));
   }
-  for (const [dx, dy, want] of [[0, 30, 'down'], [-30, 0, 'left'], [30, 0, 'right']]) {
+  // (move list check: the stick's diagonals, 30 degrees wide; a swipe 25 degrees off straight stays straight)
+  const at = (deg, d = 30) => [Math.round(d * Math.cos(deg * Math.PI / 180)), Math.round(d * Math.sin(deg * Math.PI / 180))];
+  for (const [dx, dy, want] of [[0, 30, 'down'], [-30, 0, 'left'], [30, 0, 'right'], [...at(-45), 'up-right'], [...at(-135), 'up-left'], [...at(45), 'down-right'], [...at(135), 'down-left'],
+    [...at(-90 + 25), 'up'], [...at(90 - 25), 'down'], [...at(-25), 'right']]) {
     const { r } = rec();
     r.down(1, HO[0], HO[1], 0);
     stroke(r, 1, HO[0], HO[1], dx, dy, 120, 0);
