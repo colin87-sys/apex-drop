@@ -23,9 +23,14 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const axisOf = (dir) => (dir === 'up' || dir === 'down' ? 'pitch' : 'yaw');
 const GRAB_NAMES = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH',
   // trick depth A1 and control review C2: grabs by board geometry
-  melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF', japan: 'JAPAN' };
+  melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF', japan: 'JAPAN',
+  // move variants slice 2: the two-hand grabs (AIRFLOW.TWO_HAND_INTO)
+  double: 'DOUBLE HANDER', rocket: 'ROCKET AIR', bloody: 'BLOODY DRACULA' };
 /** The grab's display name: a tweaked MELON is a METHOD and a tweaked MUTE a JAPAN (CONTROLS.TWEAK_INTO); other grabs held past TWEAK_AFTER are TWEAKED. */
-export const grabLabel = (grab, tweaked = false) => {
+export const grabLabel = (grab, tweaked = false, two = false) => {
+  // (slice 2) with the second hand on it is the two-hand grab's name; a two-hand MUTE never becomes a JAPAN
+  const both = two && AIRFLOW.TWO_HAND_INTO[grab];
+  if (both) return `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[both]}`;
   const into = tweaked && CONTROLS.TWEAK_INTO[grab];
   return into ? GRAB_NAMES[into] : `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[grab] || 'INDY'}`;
 };
@@ -97,6 +102,12 @@ export function createTricks(r, emit) {
     set: null, yawSign: 0, pitchSign: 0, axisN: { yaw: 0, pitch: 0 }, minTier: 0,
     // air plan G1: the tap-latched grab { grab, peaked } (held by itself until release()), and the latches this air
     latched: null, latches: 0, peaked: false,
+    // move variants slice 2: the sim holds the grab this step (false from the let-go on: the view's grab is then null);
+    // the second hand is on; the grab the 'hand' tick was given for; when the last grab was let go (r.time)
+    grabOn: false, two: false, twoRefused: null, letGoAt: -1e9,
+    // the lawn dart: { a, base, end, k, out: null | { t, w0, w1 } } while a turn is held open or tucking back; the still
+    // press is down and asks for it; its one tick was given
+    dart: null, dartWant: false, dartRefused: false,
     throw: false, // Throw and Hold: the rider throws (set by the rider each step); false: every rule below is today's
   };
   /** The pace multipliers in force (1 unless the rider throws; CONTROLS.PACE picks which): spins and flips. */
@@ -191,6 +202,41 @@ export function createTricks(r, emit) {
   function flourish(kind) { if (!TRICK.FILL) twist(); emit({ type: 'trick-flourish', kind }); }
   /** A2: an input the lifecycle does not take (the descent, the chain's limit, a dropped buffer): a soft tick. */
   function refuse(why) { emit({ type: 'trick-refused', why }); }
+
+  // ---- move variants slice 2: the lawn dart (a flip, cork or rodeo held open by the throw thumb's still press) ----
+  const dartKind = (a) => !!a && !a.done && (a.kind === 'flip' || a.kind === 'cork' || a.kind === 'rodeo');
+  /** The pace (rad/s) that ends a turn of R rad in U s after easing to it from w0 over TRICK.STRETCH_OUT. */
+  const dartOutPace = (R, U, w0) => { const h = TRICK.STRETCH_OUT / 2; return U > h + 1e-6 ? (R - w0 * h) / (U - h) : Infinity; };
+  /** May a stretch start now: 'ok', 'early' (it waits) or 'no'. */
+  function dartGate(a, left) {
+    if (!st.throw || !dartKind(a) || a.checked || st.queue.length) return 'no';
+    if (st.latched || st.grabHeld || st.grabBlend > 0) return 'no';
+    const f = a.progress / a.target;
+    if (f > TRICK.STRETCH_TO + 1e-9 || left <= BAR.GRAB_LAST + 1e-9) return 'no';
+    // a stretch of STRETCH_MIN must still fit: it stays under STRETCH_FORCE of the turn, and the tuck after it ends
+    // the turn where it was planned to end at no more than SNAP_MAX x its pace
+    const base = a.rate, IN = TRICK.STRETCH_IN, P = TRICK.STRETCH_PACE, M = TRICK.STRETCH_MIN;
+    const turned = base * (IN * (1 + P) / 2 + P * (M - IN));
+    if ((a.progress + turned) / a.target >= TRICK.STRETCH_FORCE) return 'no';
+    if (dartOutPace(remaining(a) - turned, remaining(a) / base - M, base * P) > TRICK.SNAP_MAX * base) return 'no';
+    if ((r.airTime || 0) < AIRFLOW.GRAB_FROM - 1e-9 || f < TRICK.STRETCH_FROM - 1e-9) return 'early';
+    return 'ok';
+  }
+  function dartStart(a) {
+    a.eased = false; // (the stretch sets the pace from here)
+    st.dart = { a, base: a.rate, end: r.time + remaining(a) / a.rate, k: 1, out: null };
+    emit({ type: 'stretch', on: true, kind: a.kind });
+  }
+  /** The stretch ends (the thumb lifted, a flick, a grab, or forced): the tuck, at the pace that ends the turn on time. */
+  function dartEnd() {
+    const d = st.dart;
+    st.dartWant = false;
+    if (!d || d.out) return;
+    const a = d.a, w0 = a.rate * d.k;
+    const w1 = Math.max(a.rate, Math.min(dartOutPace(remaining(a), d.end - r.time, w0), TRICK.SPIN_RATE_RESCUE * pm().spin));
+    d.out = { t: 0, w0, w1 };
+    emit({ type: 'stretch', on: false, kind: a.kind, time: a.dartT || 0 });
+  }
   /** A2: the descent, the last part of the air (no new trick, grab or shifty). */
   const descent = () => (st.air0 && st.air0 < TRICK.DESCENT_SHORT_BELOW ? TRICK.DESCENT_SHORT : TRICK.DESCENT);
 
@@ -307,6 +353,7 @@ export function createTricks(r, emit) {
    * With nothing turning: a spin sized to a 360 (a 180 when a 360 does not fit), or a flip.
    */
   function throwFlick(dir, left, thrown) {
+    dartEnd(); // (slice 2) a flick ends a stretch: the tuck first
     const v = dir.includes('up') ? 'up' : dir.includes('down') ? 'down' : null;
     const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
     const a = st.active && !st.active.done && st.active.kind !== 'shifty' ? st.active : null;
@@ -474,6 +521,8 @@ export function createTricks(r, emit) {
       st.out = opts.out ? { stance: opts.stance || '5050', onSide: opts.onSide || null } : null;
       st.yawSign = st.pitchSign = 0; st.axisN = { yaw: 0, pitch: 0 }; st.minTier = 0;
       st.latched = null; st.latches = 0; st.peaked = false; st.lastRot = null;
+      st.grabOn = false; st.two = false; st.twoRefused = null; st.letGoAt = -1e9; // (slice 2)
+      st.dart = null; st.dartWant = false; st.dartRefused = false;
     },
     /** The tier word a take-off with this set gives its best trick (for the HUD): null with no set. */
     tierName() {
@@ -544,11 +593,18 @@ export function createTricks(r, emit) {
       const stick = place && place.stick ? place.stick : null;
       const grab = stick ? stickGrab(stick, !st.switchAtTakeoff) : grabOf(null, place, !st.switchAtTakeoff);
       if (st.latched && st.latched.grab === grab) return false;
-      if (st.latches >= AIRFLOW.MAX_GRABS) { if (TRICK.FILL) refuse('grab'); return false; }
+      // (slice 2) AIRFLOW.MAX_GRABS different grabs an air: the ones that counted (held GRAB_MIN), with the one on now if
+      // it has; the same grab again is never refused (its time adds to its first entry, closeGrab)
+      const done = st.list.filter((t) => t.kind === 'grab');
+      const onNow = st.grabHeld && st.grabT >= TRICK.GRAB_MIN && !done.some((t) => t.grab === st.grab) ? 1 : 0;
+      const again = done.some((t) => t.grab === grab) || (st.grabHeld && st.grab === grab);
+      if (!again && done.length + onNow >= AIRFLOW.MAX_GRABS) { if (TRICK.FILL) refuse('grab'); return false; }
+      dartEnd(); // (slice 2) a grab asked while stretched wins: the stretch ends
       if (st.latched || st.grabHeld) { api.closeGrab(); st.grabBlend = Math.min(st.grabBlend, 0.6); }
+      st.two = false; st.twoRefused = null;
       st.latches++;
       st.latched = stick ? { grab, peaked, held: stick !== 'tap' } : { grab, peaked };
-      st.grab = grab;
+      st.grab = grab; st.grabOn = true;
       if (!TRICK.FILL) st.flickHold = true; // the latch is the hold for going bigger (A2, decision 7: no longer)
       emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches, place: place && !stick ? { row: place.row, col: place.col } : null, ...(stick ? { stick } : {}) });
       return true;
@@ -560,10 +616,28 @@ export function createTricks(r, emit) {
     wind(axis, left) {
       const a = st.active;
       if (!st.throw || !a || a.done || a.kind === 'shifty' || a.checked || a.axis !== axis) return;
+      dartEnd(); // (slice 2) winding ends a stretch
       if (!bigger(a, left) && !a.windRefused) { a.windRefused = true; refuse('bigger'); }
     },
     /** Air plan G1: let a latched grab go (the landing tap); the grab closes as it blends out. */
-    release() { if (st.latched) { st.closingPeaked = st.latched.peaked; st.latched = null; emit({ type: 'grab-release' }); } },
+    release() { if (st.latched) { st.closingPeaked = st.latched.peaked; st.latched = null; st.grabOn = false; st.letGoAt = r.time; emit({ type: 'grab-release' }); } },
+    /**
+     * Slice 2: the other thumb's tap or still press with a grab on: the second hand. The grab changes in place to its
+     * two-hand name (AIRFLOW.TWO_HAND_INTO), the hold clock runs on and no grab is used up; it stays until the grab ends.
+     * A grab with no two-hand form gets the soft tick once. Returns true when the touch was the second hand's (also when
+     * it changed nothing), false with no grab on.
+     */
+    grabTwo() {
+      if (!st.grab || !(st.latched || (st.grabOn && st.grabBlend >= 0.5))) return false;
+      if (st.two) return true;
+      const into = AIRFLOW.TWO_HAND_INTO[st.grab];
+      if (!into) { if (st.twoRefused !== st.grab) { st.twoRefused = st.grab; refuse('hand'); } return true; }
+      st.two = true;
+      emit({ type: 'grab-two', grab: into, from: st.grab, name: grabLabel(st.grab, false, true) });
+      return true;
+    },
+    /** Slice 2: the throw thumb's still press went down (true: the lawn dart is asked for) or lifted (false: the tuck). */
+    stretch(on) { if (on) { st.dartWant = true; st.dartRefused = false; } else dartEnd(); },
     /** A tap in the air: a shifty, or a flourish (the same twist) while a trick is turning. */
     tap(left) {
       if (TRICK.FILL) return; // A2 (decision 9): a shifty is only the opposite flick; a tap in the air grabs or lands
@@ -580,6 +654,7 @@ export function createTricks(r, emit) {
       const a = st.active;
       const cancelled = !!(a && !a.done && a.kind !== 'shifty');
       if (cancelled) { st.list = st.list.filter((t) => t !== a); st.active = null; }
+      st.dart = null; st.dartWant = false; // (slice 2) a stretch ends with the trick, unscored
       st.queue = [];
       st.yaw = Math.round(st.yaw / PI) * PI; st.pitch = Math.round(st.pitch / (2 * PI)) * 2 * PI; st.tilt = 0;
       api.dropChain();
@@ -657,6 +732,12 @@ export function createTricks(r, emit) {
             a.rate = Math.max(a.rate, a.kind === 'flip' ? (2 * PI) / TRICK.HOLD_FLIP_TIME : a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE);
             extend(a, left, false);
           }
+          // (slice 2) the lawn dart: the still press asks, the gate says when (early: it waits; no: one soft tick)
+          if (st.dartWant && !st.dart && !st.dartRefused) {
+            const g = dartGate(a, left);
+            if (g === 'ok') dartStart(a);
+            else if (g === 'no' && dartKind(a)) { st.dartRefused = true; refuse('stretch'); }
+          }
           // the landing is coming early: turn faster to finish, up to the rescue rate
           const rem = remaining(a);
           const until = left - 0.02;
@@ -669,6 +750,26 @@ export function createTricks(r, emit) {
           // when the landing needs it now; the hold's own ramp (HOLD_RAMP) sets it as before
           if (!a.eased || a.w === undefined || until < TRICK.CARRY_RESCUE) a.w = a.rate;
           else a.w += clamp(a.rate - a.w, -TRICK.SPIN_ACCEL * RS * dt, TRICK.SPIN_ACCEL * RS * dt);
+          const dz = st.dart && st.dart.a === a ? st.dart : null;
+          if (dz && !dz.out) {
+            // held open: the pace eases down to STRETCH_PACE of the turn's own. The tuck is forced at STRETCH_FORCE of
+            // the turn, when a later let-go could not end it on time under SNAP_MAX, or when the landing hurries it
+            dz.k = Math.max(TRICK.STRETCH_PACE, dz.k - (1 - TRICK.STRETCH_PACE) * dt / TRICK.STRETCH_IN);
+            a.dartT = (a.dartT || 0) + dt;
+            if (!a.dartSaid && a.dartT >= TRICK.STRETCH_MIN - 1e-9) { a.dartSaid = true; emit({ type: 'lawn-dart', kind: a.kind, name: `${nameOf(a)} + LAWN DART` }); }
+            const w0 = a.rate * dz.k;
+            if (!st.dartWant || a.rate > dz.base + 1e-9 || a.hurry || a.progress / a.target >= TRICK.STRETCH_FORCE
+              || dartOutPace(rem - w0 * dt, dz.end - r.time - dt, w0) >= TRICK.SNAP_MAX * dz.base) dartEnd();
+            else a.w = w0;
+          }
+          if (dz && dz.out) {
+            // the tuck: the pace eases over STRETCH_OUT to the one that ends the turn where it was planned to end
+            const o = dz.out; o.t += dt;
+            const u = Math.min(1, o.t / TRICK.STRETCH_OUT);
+            a.w = o.w0 + (o.w1 - o.w0) * u;
+            if (a.rate > dz.base + 1e-9) a.w = Math.max(a.w, a.rate);
+            if (u >= 1) { a.rate = Math.max(a.rate, o.w1); a.w = a.rate; st.dart = null; }
+          }
           const d = Math.min(rem, a.w * dt);
           a.progress += d;
           if (a.kind === 'flip') st.pitch += a.sign * d;
@@ -680,6 +781,7 @@ export function createTricks(r, emit) {
           }
           if (a.progress >= a.target - 1e-6) {
             a.done = true; st.tilt = 0; st.completedAt = r.time; st.lastRot = a;
+            if (st.dart && st.dart.a === a) st.dart = null;
             emit({ type: 'trick-done', name: nameOf(a) });
           }
         }
@@ -701,6 +803,10 @@ export function createTricks(r, emit) {
         if (k >= 1) { st.shiftyT = -1; st.shifty = 0; }
       }
       // grabs: blend in while held, out when released or AUTO_LEVEL before the landing
+      // (slice 2) the sim holds the grab while the latch or the finger does (not the AUTO_LEVEL: the hand shown stays to
+      // the landing as before); from the let-go on the view's grab is null, so the hand shown lets go in the air
+      if (st.grabOn && !hold) st.letGoAt = r.time;
+      st.grabOn = hold;
       const want = hold && left > TRICK.AUTO_LEVEL;
       if (want) {
         // controls fix: the grab follows the drag while held (drag up for a method after holding an indy)
@@ -717,14 +823,17 @@ export function createTricks(r, emit) {
     },
     closeGrab() {
       if (!st.grabHeld) return;
-      if (st.grabT < TRICK.GRAB_MIN) { st.grabHeld = false; st.grabT = 0; return; } // too brief to count (a tap or flick ended it)
+      if (st.grabT < TRICK.GRAB_MIN) { st.grabHeld = false; st.grabT = 0; st.two = false; return; } // too brief to count (a tap or flick ended it)
       const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
       const peaked = !!(st.latched && st.latched.peaked && st.latched.grab === st.grab) || !!st.closingPeaked;
       st.closingPeaked = false;
-      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked), ...(peaked ? { peaked: true } : {}) };
-      st.list.push(g);
+      // (slice 2) the same grab again this air: no second entry, its time adds to the first (tweaked or two-hand if
+      // either hold was); a new grab: its own entry
+      let g = st.list.find((t) => t.kind === 'grab' && t.grab === st.grab);
+      if (g) { g.time += st.grabT; g.tweaked = g.tweaked || tweaked; g.two = g.two || st.two; if (peaked) g.peaked = true; g.name = grabLabel(g.grab, g.tweaked, g.two); }
+      else { g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, two: st.two, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked, st.two), ...(peaked ? { peaked: true } : {}) }; st.list.push(g); }
       emit({ type: 'grab', name: g.name, time: g.time });
-      st.grabHeld = false; st.grabT = 0;
+      st.grabHeld = false; st.grabT = 0; st.two = false;
     },
     /**
      * The landing (on snow, a box or a rail): snap to the nearest flat pose and report how unfinished the rotation
@@ -755,11 +864,13 @@ export function createTricks(r, emit) {
       const endedEarly = st.list.length === 0 ? 0 : unfinished ? 0 : st.completedAt === null ? 0 : r.time - st.completedAt;
       // this air's tricks, sized by what was turned (a snapped spin counts the half turns it reached)
       const tricks = [];
+      // (slice 2) a lawn dart held STRETCH_MIN or longer in a turn that landed: its own entry after the turn's
+      const dart = (t, m) => { if ((t.dartT || 0) >= TRICK.STRETCH_MIN - 1e-9) tricks.push({ name: 'LAWN DART', family: 'other', base: SCORE.LAWN_DART * Math.min(1, t.dartT / TRICK.STRETCH_FULL), mult: m, time: t.dartT }); };
       for (const t of st.list) {
         const m = t.mult || 1;
         if (t.kind === 'shifty') { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY, mult: m }); continue; }
         if (t.kind === 'grab') {
-          tricks.push({ name: t.name, family: 'grab', base: (SCORE.GRAB + SCORE.GRAB_PER_S * t.time) * (t.tweaked ? SCORE.TWEAK_MUL : 1) * (t.peaked ? AIRFLOW.PEAK_MUL : 1), mult: m, time: t.time, ...(t.peaked ? { peaked: true } : {}) });
+          tricks.push({ name: t.name, family: 'grab', base: (SCORE.GRAB + SCORE.GRAB_PER_S * t.time) * (t.tweaked ? SCORE.TWEAK_MUL : 1) * (t.peaked ? AIRFLOW.PEAK_MUL : 1) * (t.two ? SCORE.TWO_HAND_MUL : 1), mult: m, time: t.time, ...(t.peaked ? { peaked: true } : {}) });
           continue;
         }
         if (t.kind === 'flip') {
@@ -767,6 +878,7 @@ export function createTricks(r, emit) {
           if (!flips) { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY, mult: m }); continue; }
           const tt = { ...t, target: flips * 2 * PI };
           tricks.push({ name: nameOf(tt), family: 'flip', base: SCORE.FLIP * flips, mult: m });
+          dart(t, m);
           continue;
         }
         const halves = Math.round(t.progress / PI);
@@ -776,6 +888,7 @@ export function createTricks(r, emit) {
         if (!corked) tt.kind = 'spin';
         const hw = (t.hard ? SET.HARDWAY_MUL : 1) * (t.alley ? SET.ALLEY_MUL : 1);
         tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}), ...(t.alley ? { alley: true } : {}) });
+        if (corked) dart(t, m);
       }
       // trick-depth stage 1: spin OUT (the first spin of an air popped off a rail) and spin ON (the last spin of an
       // air that locks onto a rail): (spin + quarter) x ON_OUT_MUL + pretzel (FABLE-TRICK-DEPTH-PLAN 3.1)
@@ -798,6 +911,7 @@ export function createTricks(r, emit) {
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
       st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null; st.qGoal = null;
       st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null; st.latched = null; st.closingPeaked = false;
+      st.grabOn = false; st.two = false; st.dart = null; st.dartWant = false; // (slice 2)
       // yawOff: the board's yaw to its travel at touch-down, radians, signed: plus is turned LEFT (the pose animator's landLeft / landRight)
       return { e, yawOff: -yawRes, endedEarly, switched, tricks, finished, absorbed, onSide, overlap: st.grabOverlap || 0 };
     },
@@ -822,7 +936,8 @@ export function createTricks(r, emit) {
       }
       // target and progress (radians) of the trick turning now, for the view's rotation filter (read-only)
       const a = st.active && !st.active.done ? st.active : null;
-      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
+      // (slice 2) grab: null from the let-go on; two: the second hand is on; stretch: a turn is held open (the lawn dart)
+      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grabOn ? st.grab : null, two: st.grabOn && st.two, stretch: !!(st.dart && !st.dart.out), grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
         target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched };
     },
   };

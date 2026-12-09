@@ -19,7 +19,7 @@ import { toArc } from './arms.js';
 import { ARM_BALANCE as AB } from './shredArmData.js';
 import { RAIL_SEQ as RS } from './shredRailSeqData.js';
 import { LAND_SEQ as LS } from './shredLandSeqData.js';
-import { POSES, RIDE, GRABS, GRAB_BODY } from './poses.js';
+import { POSES, RIDE, GRABS, GRAB_BODY, GRAB_TWO } from './poses.js';
 import { solvePose, gripOf } from './solve.js';
 import { capture } from './capture.js';
 import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
@@ -49,6 +49,25 @@ function sampleFrames(tab, u, out) {
 const _pr = {}, _ld = {}, _rl = {};
 /** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
 export const GRAB_OUT = [0.12, 0.3];
+/** (slice 2) the lawn dart's settle times (s, per channel): the legs first, then the hips, the chest, the arms; the
+ * same on the way back into the tuck, for DART_OUT s after the sim's stretch ends */
+export const DART_T = { bY: 0.2, hipY: 0.2, bend: 0.15, lean: 0.25, hLa: 0.2, hLe: 0.2, hLr: 0.2, hRa: 0.2, hRe: 0.2, hRr: 0.2 };
+/** s: the same channels on the way back into the tuck (slower: the legs fold 0.24 m; on their own 0.07 to 0.1 s springs the
+ * knees turned 41 deg a frame, J3), held for DART_OUT s after the sim's stretch ends */
+export const DART_T_OUT = { bY: 0.3, hipY: 0.3, hipX: 0.3, knee: 0.3, bend: 0.3, lean: 0.25, hLa: 0.2, hLe: 0.2, hLr: 0.2, hRa: 0.2, hRe: 0.2, hRr: 0.2 };
+export const DART_OUT = 0.5;
+/** s: (slice 2) a grab the sim has let go is still shown until its hand (both hands of a two-hand grab) has been on
+ * the board this long, so a quick grab reaches the board, holds a moment and comes off (never a reach that turns back) */
+export const GRAB_SHOWN = 0.15;
+/** s: (slice 2) a two-hand grab's body and board come in over this long (a moving target for every channel at once:
+ * a jump of the target lets the board, on its 0.08 to 0.1 s springs, snap ahead of the body and whip the feet, J3) */
+export const TWO_IN = 0.15;
+/** (slice 2) the second hand sets off only once the first hand's reach is this far in (one hand, then the other: the
+ * two-hand shape coming in under a first hand still reaching takes that hand off its grip) */
+export const TWO_AFTER = 0.95;
+/** s: (slice 2) a tweak already in winds out over this long before the second hand starts (the blend from a tweak
+ * straight into a two-hand shape twists the thighs and takes the first hand off) */
+export const TWO_UNTWEAK = 0.2;
 /** (plan step 3) the arm balance layer: the counter's full turn rate (deg/s), the compression's fade (s), the noise's weight */
 /** s: (step 5) a clean landing's PerfectLanding rise holds this long after the absorb, then lets go over this */
 export const LAND_RISE = [0.75, 0.5];
@@ -127,7 +146,10 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   // facts their conditions read. All of it is skipped when `variants` is null
   const V = variants;
   let vFit = 1, vGrab = null, vSpin = null, vSpinFrom = null, vSpinX = 1, vLand = null, vRel = null, relT = 9, vLastActive = null, lastSteer = 0, vHeadP = 0, vHeadY = 0;
-  const vInfo = { takeoff: null, grab: null, spin: null, flip: null, land: null, n: 0 };
+  const vInfo = { takeoff: null, grab: null, spin: null, flip: null, land: null, dart: null, n: 0 };
+  // (slice 2) the lawn dart: s since the sim's stretch was last on, and its sub-branch
+  let dartOff = 9, dartWas = false, vDart = null;
+  let owed = null, onT = 0, onT2 = 0, twoWant = false, twoT = 9, twoWas = false, twoWantT = 0;
   if (V) info.variants = vInfo;
 
   // the director mixes authored fields (KEYS: the spring channels' names but the hands as hLx..hRz); arcOf() then turns
@@ -157,7 +179,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   const DEGR = 180 / Math.PI;
   /** (variants) the facts a pick in the air reads (plan 2.2) */
   const airCtx = (s, tr) => ({ rate: Math.abs(s.tp ? s.tp.omega || 0 : 0), flip: tr.active === 'flip' || tr.active === 'cork' || tr.active === 'rodeo',
-    spin: tr.active === 'spin', turn: (tr.target || 0) * DEGR, air: airTotal, airLeft: s.airLeft, speed: s.speed });
+    spin: tr.active === 'spin', kind: tr.active || null, turn: (tr.target || 0) * DEGR, air: airTotal, airLeft: s.airLeft, speed: s.speed });
   const pickGrab = (g, s, tr) => {
     vGrab = V.pick(`grab.${g}`, airCtx(s, tr)); vRel = null; relT = 9; vFit = 1;
     vInfo.grab = V.last[`grab.${g}`] ?? null; vInfo.n = V.n; vInfo.fit = 1;
@@ -353,13 +375,34 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           mixArms(want, sampleArms(trickSign > 0 ? SHRED.spinL : SHRED.spinR, time / ARM_LOOP.SPIN, true, _h), 1);
           if (V) spinVariant(dt, s, tr);
         }
-        else mix(POSES.BALL, 1);
-        phase = active;
+        else {
+          mix(POSES.BALL, 1);
+          // (slice 2) the lawn dart: while the sim holds the turn open (tr.stretch) the body is POSES.DART; its
+          // sub-branch is picked as the stretch starts
+          if (tr.stretch) {
+            if (!dartWas && V) { vDart = V.pick('dart', airCtx(s, tr)); vInfo.dart = V.last.dart ?? null; vInfo.n = V.n; }
+            mix(POSES.DART, 1);
+            if (vDart) {
+              addP(vDart.pose && vDart.pose.hold, 1);
+              if (vDart.arms) { handTo('L', vDart.arms.L, vDart.arms.w ?? 1); handTo('R', vDart.arms.R, vDart.arms.w ?? 1); }
+              headOf(vDart, 1);
+            }
+            phase = 'dart';
+          }
+        }
+        if (phase !== 'dart') phase = active;
       }
+      // (slice 2) the stretch's clock (its settle times hold through the tuck after it)
+      dartOff = tr.stretch && active ? 0 : dartOff + dt; dartWas = !!tr.stretch && !!active;
       if (V) vLastActive = active;
       // the grab: the hand shown (held) changes only once the last one has let go, so a grab switch is a let-go and a
       // new reach, never a jump of the hand between two mounts
-      const g = tr.grab && GRABS[tr.grab] ? tr.grab : null;
+      // (slice 2) the sim's grab while it is on (tr.grab is null from its let-go); a grab it has let go stays owed until
+      // its hand has been on the board GRAB_SHOWN s, or the landing's own wind-out has started
+      const gs = tr.grab && GRABS[tr.grab] ? tr.grab : null;
+      if (gs) { if (owed !== gs) { owed = gs; onT = 0; onT2 = 0; } twoWant = !!tr.two; }
+      else if (owed && ((onT >= GRAB_SHOWN && (!twoWant || !GRAB_TWO[owed] || onT2 >= GRAB_SHOWN)) || (s.airLeft > 0 && s.airLeft < GRAB_OUT[0] + GRAB_OUT[1]))) { owed = null; twoWant = false; }
+      const g = gs || owed;
       if (g && !held) { held = g; grabT = 0; if (V) pickGrab(g, s, tr); }
       if (g && held !== g && ch.x.reach < 0.08) { held = g; grabT = 0; if (V) pickGrab(g, s, tr); }
       // (variants) the sim has let go: a sub-branch's release shape starts (tail.quick)
@@ -404,7 +447,9 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         if (G.hand === 'L') { want.hLx = gx; want.hLy = -0.15; want.hLz = Math.min(gz, -0.1); } else { want.hRx = gx; want.hRy = -0.15; want.hRz = Math.max(gz, 0.1); }
         // the tweak, after a third of a second held: the board turns hard
         const tAt = vGrab && vGrab.time && vGrab.time.tweakAt != null ? vGrab.time.tweakAt : 0.35; // (variants H5)
-        const tw = on ? smooth01(vGrab && vGrab.time ? (grabT - tAt) / (vGrab.time.tweakIn ?? 0.3) : (grabT - 0.35) / 0.3) : 0;
+        // (slice 2) a second hand wanted: the tweak winds out first (TWO_UNTWEAK s), and no tweak starts under two hands
+        twoWantT = twoWant && GRAB_TWO[held] ? twoWantT + dt : 0;
+        const tw = (on ? smooth01(vGrab && vGrab.time ? (grabT - tAt) / (vGrab.time.tweakIn ?? 0.3) : (grabT - 0.35) / 0.3) : 0) * (twoWantT > 0 ? 1 - smooth01(twoWantT / TWO_UNTWEAK) : 1);
         // (the tweak of a grab named for another: its pose, its free arm and its grip, the hand's mount kept)
         const into = CONTROLS.TWEAK_POSE_INTO[held], TB = into ? GRAB_BODY[into] : null, TA = into && SHRED.grabs[into] ? SHRED.grabs[into] : A;
         tweakMix.on = !!(into && TB && tw > 0); tweakMix.held = held; tweakMix.into = into; tweakMix.tw = tw;
@@ -423,8 +468,22 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           const FA = vGrab.arms && vGrab.arms.free;
           if (FA && FA.tweak) handTo(free, FA.tweak, tw * (FA.w ?? 1) * vOut);
         }
+        // (slice 2) the second hand: with the sim's `two` the two-hand grab's own fitted body and board come in over
+        // everything above (the first hand stays on its grip), and the other hand goes to its grip by reach2. Out with
+        // the hand: both let go together when the sim lets the grab go
+        info.grab = on ? held : null; // (slice 2) the grab whose hand is wanted on the board now (tests)
+        if (on && ch.x.reach >= 0.97) onT += dt;
+        const T2 = GRAB_TWO[held], twoOn = on && twoWant && !!T2 && (twoWas || (ch.x.reach >= TWO_AFTER && tw <= 0.05));
+        // (the hand sets off as soon as the first hand has settled; the body and board wait for the tweak to wind out)
+        want.reach2 = on && twoWant && !!T2 && (twoWas || ch.x.reach >= TWO_AFTER) ? 1 : 0;
+        if (twoOn && ch.x.reach2 >= 0.97) onT2 += dt;
+        twoT = twoOn ? (twoWas ? twoT + dt : 0) : 9; twoWas = twoOn;
+        if (T2 && (twoOn || ch.x.reach2 > 0.01)) {
+          mixP(inSpin ? T2.holdSpin : T2.hold, (twoOn ? smooth01(twoT / TWO_IN) : smooth01(ch.x.reach2)) * gOut);
+          handTo(T2.hand, inSpin ? T2.preSpin : T2.pre, 1);
+        }
         phase = 'grab';
-      } else { want.reach = 0; tweakMix.on = false; }
+      } else { want.reach = 0; want.reach2 = 0; tweakMix.on = false; twoT = 9; twoWas = false; twoWantT = 0; }
       // the pop's first moment: up tall, arms overhead
       if (popT < SEQ.POP_UP + SEQ.POP_OUT) {
         const w = popT < SEQ.POP_UP ? 1 : 1 - smooth01((popT - SEQ.POP_UP) / SEQ.POP_OUT);
@@ -438,6 +497,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         setT({ hipY: 0.14, hLa: 0.2, hLe: 0.2, hLr: 0.2, bPitch: 0.13, squash: 0.08 });
         if (w > 0.5) phase = 'pop';
       }
+      // (slice 2) the lawn dart's settle times, in and for DART_OUT s after it (after the pop's own, which would clear them)
+      if (dartOff < DART_OUT) Object.assign(overT, dartOff > 0 ? DART_T_OUT : DART_T);
       if (V) {
         // (variants H13) the grab sub-branch's relax times (after the pop's own, which would clear them)
         if (vGrab && held) relaxOf(vGrab, GRABS[held].hand === 'L' ? 'R' : 'L');
@@ -658,7 +719,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           // (step 4) off a rail: RailTakeoff's arms (both hands high), a press's own nollie / ollie off its end
           railOff = lastCap === 'rail' ? (lastStyle === 'nosepress' ? 'noseTakeoff' : lastStyle === 'tailpress' ? 'tailTakeoff' : 'takeoff') : null;
           landT = 9; trickKind = null;
-          if (V) { vGrab = null; vSpin = null; vSpinFrom = null; vSpinX = 1; vRel = null; relT = 9; vLastActive = null; vInfo.grab = null; vInfo.spin = null; }
+          if (V) { vGrab = null; vSpin = null; vSpinFrom = null; vSpinX = 1; vRel = null; relT = 9; vLastActive = null; vInfo.grab = null; vInfo.spin = null; vDart = null; vInfo.dart = null; }
+          dartOff = 9; dartWas = false; owed = null; onT = 0; onT2 = 0; twoWant = false; twoT = 9; twoWas = false; twoWantT = 0;
           if (e.kind !== 'push') popT = e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end' ? 0 : 0.05;
           break;
         case 'land':
@@ -704,6 +766,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // where its pose itself still shows: ANIM: OLD (every rail stance is Shredders' own now, plan step 2: the old
       // pose's mirrored lipslide and blunts, and its feet swapping into them, no longer take over)
       const fallback = !POSEANIM.ON;
+      info.grab = null;
       const phase = director(dt, s, cap);
       if (landGrade === 'HOP' && landT < 1) { /* a hop: half the fold */ }
       // the arms keep real time through hang time (the world slows, the balance does not freeze)
@@ -731,7 +794,9 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         shownHeadY += dy * k; shownHeadP += dp * k;
       }
       ch.x.headY = shownHeadY; ch.x.headP = shownHeadP;
-      ch.x.ground = !air; solvePose(ch.x, mine, g);
+      // (slice 2) the second hand's grip while its reach is in
+      const g2 = held && GRAB_TWO[held] && ch.x.reach2 > 0.01 ? GRAB_TWO[held] : null;
+      ch.x.ground = !air; solvePose(ch.x, mine, g, g2);
       // (variants, rule 1: never changes contact) the contact guard: while the sim holds the grab, a sub-branch whose
       // body or board takes the grab hand off the grip (the arm cannot reach) is taken back toward the main branch (its
       // fitted grab) for the rest of this grab, by how far off (not in the wind-out before the landing, which is the main

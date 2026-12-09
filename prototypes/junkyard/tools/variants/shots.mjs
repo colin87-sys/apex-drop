@@ -26,6 +26,11 @@ export const SHOTS = [
   { id: 'tail.tuck', scenario: 'vTailSpinLong', at: 'tweak', after: 0.6 }, { id: 'tail.main', name: 'tail.main-spin', scenario: 'vTailSpinLong', at: 'tweak', after: 0.6 },
   ...['spin.wrap', 'spin.open', 'spin.tight'].map((id) => ({ id: id === 'spin.wrap' ? 'main' : id, name: id, scenario: 'spinClean', at: 'spin', share: 0.5 })),
   ...['land.rise', 'land.light', 'land.reach', 'land.deep'].map((id) => ({ id: id === 'land.rise' ? 'main' : id, name: id, scenario: 'flowLandClean', at: 'land' })),
+  // (slice 2) the two-hand grabs, 0.7 s after the second hand's tap, calm and in a spin; the lawn dart mid-stretch
+  ...[['bloody', 'Tail'], ['rocket', 'Nose'], ['double-indy', 'Indy'], ['double-mute', 'Mute']].flatMap(([n, sc]) => [
+    { id: 'main', name: `two.${n}`, scenario: `s2${sc}`, at: 1.63 }, { id: 'main', name: `two.${n}-spin`, scenario: `s2${sc}Spin`, at: 1.3 }]),
+  ...['dart.main', 'dart.star', 'dart.pencil', 'dart.reach'].map((id) => ({ id: id === 'dart.main' ? 'main' : id, name: id, scenario: 's2Dart', at: 0.72 })),
+  { id: 'dart.arch', scenario: 's2DartCork', at: 0.68 },
 ];
 
 fs.mkdirSync(out, { recursive: true });

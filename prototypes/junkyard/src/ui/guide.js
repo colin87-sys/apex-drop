@@ -206,6 +206,8 @@ export const PAGES_THROW = [
     ['FLICK UP OR DOWN WHILE YOU SPIN', 'CORK (up) or RODEO (down)'],
     ['FLICK THE OTHER WAY', 'stop at a 180'],
     ['LEFT THUMB', 'the grabs: one an air, it stays on until you land'],
+    ['TAP THE OTHER THUMB', 'for the other hand'],
+    ['PRESS AND HOLD DURING A FLIP', 'to stretch it out; let go to tuck'],
     ['KEEP IT DOWN 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD, a tweaked MUTE a JAPAN)'],
     ['KEEP THE CROUCH THUMB DOWN AND TAP WITH THE OTHER', 'a thumb that lifts at the lip loses the crouch'],
   ] },

@@ -60,12 +60,13 @@ export function createControl(source) {
     actions,
     lastTouch: -Infinity,
     lastTapAt: -Infinity,
+    lastTapSide: null,
     pressWas: null,
     input(r) {
       // Throw and Hold (PLAN-popular-tricks D1): on when the config and the source (the game) both ask for it
       const throwMode = !!(CONTROLS.THROW && source.throwOn && source.throwOn());
       const wind = [];
-      let stickUp = false;
+      let stickUp = false, still = false, stillUp = false;
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false, sled = false;
       const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
       let releaseMs, airRelease = false, switchUp = false, railSpin = null, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
@@ -77,8 +78,11 @@ export function createControl(source) {
         if (throwMode && r.mode === 'AIR') {
           // in the air the right thumb throws (flick, wind) and the left thumb is the stick (tap, swipe, press)
           if (e.type === 'wind') { wind.push(e.axis); continue; }
-          if (e.type === 'stick') { grabTap = { stick: e.dir }; c.lastTouch = r.time; continue; }
+          if (e.type === 'stick') { grabTap = { stick: e.dir, side: 'hold' }; c.lastTouch = r.time; continue; }
           if (e.type === 'stick-up') { stickUp = true; continue; }
+          // (slice 2) the throw thumb put down and kept still (CONTROLS.STILL_MS), and its lift
+          if (e.type === 'still') { still = true; continue; }
+          if (e.type === 'still-up') { stillUp = true; continue; }
         }
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
         if (e.type === 'press-kick') { if (r.mode === 'RIDE') pressKick = true; continue; }
@@ -96,11 +100,14 @@ export function createControl(source) {
         if (e.type === 'tap') {
           const at = Number.isFinite(e.t) ? e.t : r.time * 1000;
           // (only with a full meter: otherwise two quick taps stay a pop and a shifty)
-          if (at - c.lastTapAt <= BOOST.DOUBLE_TAP_MS && (r.meter ?? 0) >= BOOST.COST) { boost = true; c.lastTapAt = -Infinity; continue; }
-          c.lastTapAt = at;
+          // (slice 2) in the air the two thumbs' taps are the two hands: a tap from the other side than the last is never the burst
+          const tapSide = throwMode && r.mode === 'AIR' ? (e.side || 'throw') : null;
+          const twoThumbs = !!tapSide && !!c.lastTapSide && tapSide !== c.lastTapSide;
+          if (!twoThumbs && at - c.lastTapAt <= BOOST.DOUBLE_TAP_MS && (r.meter ?? 0) >= BOOST.COST) { boost = true; c.lastTapAt = -Infinity; continue; }
+          c.lastTapAt = at; c.lastTapSide = tapSide;
         }
         if (e.type === 'tap') {
-          if (throwMode && r.mode === 'AIR') { grabTap = { stick: 'tap' }; continue; }
+          if (throwMode && r.mode === 'AIR') { grabTap = { stick: 'tap', side: e.side || 'throw' }; continue; } // (slice 2: which thumb tapped)
           const size = AIRFLOW.TAP_GRAB && r.mode === 'AIR' && source.screen ? source.screen() : null;
           const place = size && Number.isFinite(e.x) ? placeOf(e.x, e.y, size) : null;
           if (place) grabTap = place;
@@ -144,7 +151,7 @@ export function createControl(source) {
         hold: source.holding && !(throwMode && r.mode === 'AIR') ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
         // control review C2: with grabDir in the source, tricks.js names the grab by board geometry (grabOf)
-        ...(throwMode ? { throwMode: true, wind, stickUp } : {}),
+        ...(throwMode ? { throwMode: true, wind, stickUp, still, stillUp } : {}),
         ...(source.grabDir ? { grabDir: source.grabDir(), grabPlace: source.grabPlace ? source.grabPlace() : null } : {}),
       };
     },

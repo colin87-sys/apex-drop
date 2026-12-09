@@ -21,6 +21,11 @@ const DEG = 180 / Math.PI;
 SCENARIOS.vTailTap = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 1.0, grab: 'tail' }) };
 SCENARIOS.vTailShort = { trick: true, from: 'CRK0', script: (ta) => ({ hold: ta > 0.3, grab: 'tail' }) };
 SCENARIOS.vTailSpin = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27 && ta < 0.62, grab: 'tail' }) };
+// (slice 2) the lawn dart: a frontflip, or a cork, with the throw thumb still from 0.4 to 0.7 s (Throw and Hold inputs)
+const once = (ta, at) => ta >= at && ta < at + 1 / 119;
+const dart = (dir) => (ta) => ({ throwMode: true, flick: once(ta, 0.1) ? dir : null, still: once(ta, 0.4), stillUp: once(ta, 0.7) });
+SCENARIOS.vDart = { trick: true, from: 'BFS1', script: dart('down') };
+SCENARIOS.vDartCork = { trick: true, from: 'BFS1', script: dart('up-left') };
 
 const poseHash = (run) => { const h = createHash('sha256'); for (const f of run.frames) h.update(f.q.map((x) => x.toFixed(9)).join(',') + '|'); return h.digest('hex'); };
 
@@ -75,9 +80,9 @@ test('T6: conditions hold (fast spin: tuck or main; drop 4 m: deep or main; 180:
   assert.ok(fits({ any: [{ rate: [400, 9e9] }, { flip: true }] }, { rate: 0, flip: true }));
   assert.ok(!fits({ air: [1.5, 99] }, {}), 'a fact the context lacks fails its key');
 });
-test('the library: 13 sub-branches in slice 1, ids unique, no Math.random in the picker, URL switches', () => {
-  assert.equal(ALL_IDS.length, 13);
-  assert.equal(new Set(ALL_IDS).size, 13);
+test('the library: 17 sub-branches (13 of slice 1, the lawn dart\'s 4 of slice 2), ids unique, no Math.random in the picker, URL switches', () => {
+  assert.equal(ALL_IDS.length, 17);
+  assert.equal(new Set(ALL_IDS).size, 17);
   for (const id of ALL_IDS) assert.ok(moveOf(id), id);
   const code = readFileSync(new URL('../src/render/poseAnim/variants.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/Math\.random|Date\.now|performance\.now/.test(code), 'no chance or clock in the picker');
@@ -91,10 +96,11 @@ test('the library: 13 sub-branches in slice 1, ids unique, no Math.random in the
 
 // T7, T8, T10: every sub-branch forced through its matching scenario, against the main branch forced through the same
 const MATCH = {
-  'indy.poke': ['tapGrabIndy'], 'indy.twist': ['tapGrabIndy'], 'indy.stretch': ['tapGrabIndy'], 'indy.tuck': ['spin540', 'cork1440'],
+  'indy.poke': ['tapGrabIndy'], 'indy.twist': ['tapGrabIndy'], 'indy.stretch': ['tapGrabIndy'], 'indy.tuck': ['spin540Held', 'cork1440'],
   'tail.bone': ['vTailTap'], 'tail.cross': ['vTailTap'], 'tail.quick': ['vTailShort'], 'tail.tuck': ['vTailSpin'],
-  'spin.open': ['spin540'], 'spin.tight': ['spin540'],
+  'spin.open': ['spin540Held'], 'spin.tight': ['spin540Held'],
   'land.light': ['flowLandClean'], 'land.reach': ['flowLandClean'], 'land.deep': ['flowLandClean'],
+  'dart.star': ['vDart'], 'dart.pencil': ['vDart'], 'dart.arch': ['vDartCork'], 'dart.reach': ['vDart'],
 };
 // the rows as the pose animator's gates hold them (tests/poseAnim.test.mjs: old limits, re-based ones for J3 to J7, J12)
 const ROWS = {
@@ -109,9 +115,11 @@ function forced(sc, id) {
   const run = runScenario(sc, { anim, onFrame: (pose, r, a) => {
     fi++; times[fi] = r.time;
     const tr = r.tricks.view(), vi = a.info.variants;
-    for (const k of ['grab', 'spin', 'land']) if (vi && vi[k]) ids.add(vi[k]);
-    if (r.mode === 'AIR' && tr.grab && GRABS[tr.grab]) {
-      const G = GRABS[tr.grab], g = gripOf(pose, G, [0, 0, 0]), h = [0, 0, 0];
+    for (const k of ['grab', 'spin', 'land', 'dart']) if (vi && vi[k]) ids.add(vi[k]);
+    // (slice 2) the grab the animator shows (the sim's, and after its let-go until the hand has been on GRAB_SHOWN s)
+    const sg = r.mode === 'AIR' ? a.info.grab : null;
+    if (sg && GRABS[sg]) {
+      const G = GRABS[sg], g = gripOf(pose, G, [0, 0, 0]), h = [0, 0, 0];
       riderWorld(pose, `hand${G.hand}`, h, [0, 0, 0, 1]); grip[fi] = Math.hypot(h[0] - g[0], h[1] - g[1], h[2] - g[2]);
     }
     // the first touchdown after the scenario's air (the window's own landing)

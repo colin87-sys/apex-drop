@@ -787,7 +787,10 @@ export const CUES = {
 export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs
-  MAX_GRABS: 1, // active-reload plan R2 (owner decision 8): two taps an air, grab and land; was 2 (a change of grab)
+  MAX_GRABS: 2, // move variants slice 2 (owner decision, 9 Dec): two different grabs an air (a regrab); was 1 (active-reload plan R2, owner decision 8)
+  REGRAB_GAP: simTime(0.12), // s between a let-go and the next latch (= TRICK.GRAB_BLEND: the hand is off the board first)
+  // the two-hand grabs: with a grab on, the other thumb puts the second hand on and the grab is named for both
+  TWO_HAND_INTO: { tail: 'bloody', nose: 'rocket', indy: 'double', mute: 'double' },
   PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
   PEAK_PER_S: 0.07,
   PEAK_MIN: 0.15,
@@ -835,6 +838,17 @@ export const GESTURE = {
 // 420 degrees a real second and an air 22% longer fits 22% more rotation. (The landing windows, LINK, BOOST and the
 // steering rates stay in sim units on purpose: they get 22% more forgiving for the thumb.)
 export const TRICK = {
+  // the lawn dart (move variants slice 2): a flip, cork or rodeo held open. The turn eases to STRETCH_PACE of its pace
+  // over STRETCH_IN, and after the let-go eases over STRETCH_OUT to the pace that ends the turn where it was planned to end
+  STRETCH_PACE: 0.45,
+  STRETCH_IN: simTime(0.12),
+  STRETCH_OUT: simTime(0.15),
+  STRETCH_FROM: 0.05, // of the turn: no stretch before this much is turned (it waits)
+  STRETCH_TO: 0.55, // of the turn: no stretch starts after this
+  STRETCH_FORCE: 0.60, // of the turn: the tuck is forced here
+  SNAP_MAX: 1.5, // the tuck is forced when finishing would take more than this x the planned pace
+  STRETCH_MIN: simTime(0.25), // s stretched before it counts (and a stretch this long must still fit when it starts)
+  STRETCH_FULL: simTime(0.6), // s stretched for the whole of SCORE.LAWN_DART
   SAFETY: simTime(0.12),
   HALF_TURN_TIME: simTime(0.34),
   SPIN_END_EARLY: simTime(0.05),
@@ -919,6 +933,7 @@ export const CONTROLS = {
   CORK_MIN_TURN: 150 * CTL_DEG, // turn left for a cross flick to cork it; under it, a half turn is added first
   STICK_PX: 22, // left thumb: swipe this far from where it landed
   STICK_PRESS_MS: 220, // kept still this long: STALEFISH
+  STILL_MS: 160, // throw thumb put down in the air and kept still this long: the second hand, or the lawn dart's stretch
   STICK_REST_MS: 150, // a thumb down through the take-off: its origin follows it this long
   STICK_REST_SWIPE_MS: 250, // and its swipe must cover STICK_PX inside this (a slow drift never grabs)
   TWEAK_INTO: { melon: 'method', mute: 'japan' }, // what a tweaked grab is named
@@ -944,6 +959,8 @@ export const SCORE = {
   GRAB: 100,
   GRAB_PER_S: 200,
   TWEAK_MUL: 1.5,
+  TWO_HAND_MUL: 1.25, // a two-hand grab's base (DOUBLE HANDER, ROCKET AIR, BLOODY DRACULA)
+  LAWN_DART: 250, // a lawn dart held TRICK.STRETCH_FULL or longer; less by the time held
   RAIL_LAND: 100,
   RAIL_PER_S: 300,
   RAIL_NEW_LEAN: 150,

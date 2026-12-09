@@ -215,9 +215,18 @@ test('control: in the air only the throw thumb flicks; stick, tap and wind becom
   assert.equal(i.throwMode, true);
   assert.equal(i.hold, false, 'no hold in the air');
   q.push({ type: 'stick', dir: 'up', side: 'hold' });
-  assert.deepEqual(c.input(air).grabTap, { stick: 'up' });
+  // (slice 2) every grab pick carries the thumb it came from: the other thumb's tap is the second hand
+  assert.deepEqual(c.input(air).grabTap, { stick: 'up', side: 'hold' });
   q.push({ type: 'tap', x: 100, y: 100, t: 5000 });
-  assert.deepEqual(c.input(air).grabTap, { stick: 'tap' });
+  assert.deepEqual(c.input(air).grabTap, { stick: 'tap', side: 'throw' }, 'a tap with no side is the throw thumb\'s');
+  q.push({ type: 'tap', x: 100, y: 100, t: 9000, side: 'hold' });
+  assert.deepEqual(c.input(air).grabTap, { stick: 'tap', side: 'hold' });
+  // (slice 2) the still throw thumb: `still` and `stillUp`, one step each
+  q.push({ type: 'still' });
+  i = c.input(air); assert.equal(i.still, true); assert.equal(i.stillUp, false);
+  q.push({ type: 'still-up' });
+  i = c.input(air); assert.equal(i.still, false); assert.equal(i.stillUp, true);
+  assert.equal(c.input(air).stillUp, false);
   q.push({ type: 'wind', axis: 'yaw', n: 1 }, { type: 'wind', axis: 'pitch', n: 1 });
   assert.deepEqual(c.input(air).wind, ['yaw', 'pitch']);
   q.push({ type: 'stick-up' });

@@ -165,6 +165,33 @@ export const VARIANTS = {
         src: '6:48.7 [video]; _LandStraightDeep, LandNormalcrouch0_0/0_1 [data]' },
     ],
   },
+  // (slice 2) the lawn dart (POSES.DART is its main branch): picked when the sim's stretch starts. kind: the trick
+  // turning ('flip' | 'cork' | 'rodeo'); air: the air's length (s); turn: the trick's target (deg); rate: deg/s
+  dart: {
+    main: 'dart.main', mainWeight: 2,
+    subs: [
+      { id: 'dart.star', weight: 1,
+        when: { air: [1.4, 99], rate: [0, 300] },
+        pose: { hold: { lean: -0.08 } },
+        arms: { L: [0, 0.42, -0.62], R: [0, 0.42, 0.62], w: 0.9 },
+        src: '8:15 [video]: the arms spread wide' },
+      { id: 'dart.pencil', weight: 2,
+        when: { any: [{ air: [0, 1.4] }, { turn: [720, 9999] }] },
+        pose: { hold: { lean: 0.12, squash: -0.03 } },
+        arms: { L: [0.06, -0.08, -0.36], R: [0.03, -0.05, 0.36], w: 1 },
+        src: 'ANSWERS.md 1.4: the arms by the sides on a short air or a double' },
+      { id: 'dart.arch', weight: 2,
+        when: { kind: ['cork', 'rodeo'] },
+        pose: { hold: { lean: -0.20, bend: -0.08 } },
+        arms: { L: [-0.22, 0.30, -0.52], R: [-0.22, 0.30, 0.52], w: 1 },
+        head: { dP: -0.25 },
+        src: '4:31 [video]: the rodeo 540, the back arched' },
+      { id: 'dart.reach', weight: 1,
+        when: { air: [1.4, 99], kind: ['flip'] },
+        arms: { L: [0.30, 0.45, -0.35], R: [0, -0.12, 0.42], w: 1 },
+        src: 'ANSWERS.md 1.4: one hand up, one down' },
+    ],
+  },
 };
 
 /** Every sub-branch id in the library, and the main branches' ids. */

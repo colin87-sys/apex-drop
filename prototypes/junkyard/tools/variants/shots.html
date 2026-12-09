@@ -17,6 +17,16 @@ SCENARIOS.vTailTap = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 
 SCENARIOS.vTailShort = { trick: true, from: 'CRK0', script: (ta) => ({ hold: ta > 0.3, grab: 'tail' }) };
 SCENARIOS.vIndyLong = { trick: true, from: 'BFS2', script: (ta) => ({ hold: ta > 0.1, grab: 'indy' }) };
 SCENARIOS.vTailSpinLong = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27 && ta < 1.6, grab: 'tail' }) };
+// (slice 2) the two-hand grabs and the lawn dart: Throw and Hold inputs, each sent for one step
+const s2once = (ta, at) => ta >= at && ta < at + 1 / 119;
+const s2 = (list) => (ta) => { const o = { throwMode: true }; for (const [t, k, v] of list) if (s2once(ta, t)) o[k] = v; return o; };
+const s2H = (d) => ({ stick: d, side: 'hold' }), s2T = { stick: 'tap', side: 'throw' };
+for (const [n, d] of [['Tail', 'down'], ['Nose', 'up'], ['Indy', 'tap'], ['Mute', 'right']]) {
+  SCENARIOS[`s2${n}`] = { trick: true, from: 'BFS1', script: s2([[0.5, 'grabTap', s2H(d)], [0.93, 'grabTap', s2T]]) };
+  SCENARIOS[`s2${n}Spin`] = { trick: true, from: 'BFS1', script: s2([[0.05, 'flick', 'left'], [0.4, 'grabTap', s2H(d)], [0.78, 'grabTap', s2T]]) };
+}
+SCENARIOS.s2Dart = { trick: true, from: 'BFS1', script: s2([[0.1, 'flick', 'down'], [0.4, 'still', true], [0.95, 'stillUp', true]]) };
+SCENARIOS.s2DartCork = { trick: true, from: 'BFS1', script: s2([[0.1, 'flick', 'down-left'], [0.4, 'still', true], [0.95, 'stillUp', true]]) };
 SCENARIOS.vTailSpin = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27 && ta < 0.62, grab: 'tail' }) };
 
 const canvas = document.getElementById('c');
@@ -63,7 +73,7 @@ window.__render = (spec) => {
     cam.position.copy(target).add(off); cam.lookAt(target); cam.aspect = W / 2 / H; cam.updateProjectionMatrix();
     renderer.setViewport(x0, 0, W / 2, H); renderer.setScissor(x0, 0, W / 2, H); renderer.render(scene, cam);
   });
-  document.getElementById('lab').textContent = `${spec.id}  (${spec.scenario}, t ${f.t.toFixed(2)} s)  behind | side  ${anim.info.variants ? `[${['grab', 'spin', 'land'].map((k) => anim.info.variants[k]).filter(Boolean).join(' ')}]` : ''}`;
+  document.getElementById('lab').textContent = `${spec.id}  (${spec.scenario}, t ${f.t.toFixed(2)} s)  behind | side  ${anim.info.variants ? `[${['grab', 'spin', 'land', 'dart'].map((k) => anim.info.variants[k]).filter(Boolean).join(' ')}]` : ''}`;
   return { t: f.t, mode: f.mode, ids: anim.info.variants };
 };
 window.__ready = true;

@@ -611,6 +611,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
         if (e.place && !CONTROLS.THROW) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
       }
+      // (slice 2) the second hand: the grab's name changes in place; the lawn dart is named once it has been held STRETCH_MIN
+      if (e.type === 'grab-two') { game.airGrab = e.name; hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400); }
+      if (e.type === 'lawn-dart') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', '', 1000);
       if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
       if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }

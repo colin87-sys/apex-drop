@@ -128,6 +128,8 @@ const INDY = { row: 'bottom', col: 'right' }, MELON = { row: 'top', col: 'left' 
 Object.assign(SCENARIOS, {
   spinStomp: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), land: !!onceAt(ta, 2.2, true) }) },
   spinClean: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left') }) },
+  // (slice 2) spin540 with its grab held to the landing: what spin540 showed before the hand followed the let-go
+  spin540Held: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27, grab: 'indy' }) },
   spinHold: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 1.2 }) },
   spin720Hold: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 1.2, land: !!onceAt(ta, 2.2, true) }) },
   flipStomp: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up'), land: !!onceAt(ta, 2.2, true) }) },

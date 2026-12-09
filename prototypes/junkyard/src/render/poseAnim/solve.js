@@ -20,7 +20,7 @@ const key = { hip: [0, 0.7, 0], head: [0, 0], hL: [0, 0, 0], hR: [0, 0, 0], aL: 
 const _w = [0, 0, 0], _q = [0, 0, 0, 1], _g = [0, 0, 0], _t = [0, 0, 0];
 
 /** Write channel values `c` into `pose`. grab: { hand: 'L' | 'R', mount } or null. */
-export function solvePose(c, pose, grab = null) {
+export function solvePose(c, pose, grab = null, grab2 = null) {
   key.hip[0] = c.hipX; key.hip[1] = Math.max(0.36, Math.min(0.86, c.hipY)); key.hip[2] = c.hipZ;
   key.yaw = c.yaw; key.bend = c.bend; key.roll = c.roll;
   key.twist = c.twist; key.lean = c.lean; key.side = c.side;
@@ -88,6 +88,17 @@ export function solvePose(c, pose, grab = null) {
     const k = r * r * (3 - 2 * r);
     for (let i = 0; i < 3; i++) _t[i] = _w[i] + (_g[i] - _w[i]) * k;
     // the elbow's pole from the same swing as a free arm's, so the reach never turns the upper arm over
+    shoulderOf(pose, side, _sh);
+    armTo(pose, side, _t, elbowPole(side, _sh, _t, _pole));
+  }
+  // (slice 2) a two-hand grab's second hand: grab2 { hand, grip }, from its free target to its grip by `reach2`
+  const r2 = Math.max(0, Math.min(1, c.reach2 || 0));
+  if (grab2 && r2 > 0.01) {
+    const side = grab2.hand;
+    riderWorld(pose, `hand${side}`, _w, _q);
+    gripOf(pose, grab2, _g);
+    const k = r2 * r2 * (3 - 2 * r2);
+    for (let i = 0; i < 3; i++) _t[i] = _w[i] + (_g[i] - _w[i]) * k;
     shoulderOf(pose, side, _sh);
     armTo(pose, side, _t, elbowPole(side, _sh, _t, _pole));
   }
