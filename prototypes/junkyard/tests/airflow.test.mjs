@@ -80,7 +80,7 @@ test('G1: PEAKED window and the scaled grace at T = 1.2, 2.0, 2.6, 4.0 and for a
   }
   assert.ok(near(peakWindow(2.0, 0).top, 2.0 * AIRFLOW.TOP_MIN), 'a step-down: the top clamped to TOP_MIN T (0.40, R2)');
   assert.ok(near(peakWindow(2.0, 1.9).top, 1.1), 'and never past 0.55 T');
-  assert.equal(graceOf(0.8), 0.35); assert.ok(near(graceOf(2.0), 0.6)); assert.ok(near(graceOf(2.6), 0.78)); assert.equal(graceOf(4.0), 0.8);
+  assert.equal(graceOf(0.8), 0.5); // (two-thumb bot test: GRACE_MIN 0.5, was 0.35) assert.ok(near(graceOf(2.0), 0.6)); assert.ok(near(graceOf(2.6), 0.78)); assert.equal(graceOf(4.0), 0.8);
 });
 
 test('G1: a PEAKED grab scores x1.25 and the style mark; a tap outside the window scores as before', () => {
