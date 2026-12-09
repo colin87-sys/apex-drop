@@ -305,7 +305,7 @@ export function createPeakSnowMaterial(opts = {}) {
         vec3 alb = SNOW_ALB * (1.0 + (mac.b - 0.5) * 0.05);
         float trackW = (1.0 - smoothstep(30.0, 70.0, dC)) * (0.15 + 0.85 * grm) * (1.0 - built);
         alb = mix(alb, alb * vec3(0.94, 0.955, 0.99), mac.r * trackW * 0.7); // old board tracks: thin pale-blue arcs
-        alb *= mix(vec3(1.0), vec3(0.99, 0.975, 0.995), grm * (1.0 - built)); // the packed layer a touch greyer-blue than powder
+        alb *= mix(vec3(1.0), ${v3(S.groomedTint || [0.99, 0.975, 0.995])}, grm * (1.0 - built)); // the packed layer a touch greyer-blue than powder
         float gloss = mix(${f(G.powder)}, ${f(G.groomed)}, grm) + ${f(G.crust)} * smoothstep(0.5, 0.8, mac.g) * powW;
         float sss = mix(${f(SS.powder)}, ${f(SS.groomed)}, grm) + ${f(SS.trench)} * trK;
         // the board groove (R): a thin darker, glossier line

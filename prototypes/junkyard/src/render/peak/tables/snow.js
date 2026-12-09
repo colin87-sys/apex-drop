@@ -19,7 +19,8 @@ export const SNOW = {
   // (rock 13 m: the texture's blocks then read as 1.5-3 m crags out to a few hundred metres through its own mips, with no stand-in pattern for
   //  the far field; closer than 10 m the snow grain's normal gives the rock its fine tooth)
   tile: { grain: 1.7, ripple: 11, macro: 48, glitterCell: 0.03, rock: 13, rockFar: 41 },
-  snowAlbedo: [0.813, 0.794, 0.926], // lit flat snow lands at about sRGB (228,222,234) under the R2.2.1 rig and the knee-0.70 grade
+  snowAlbedo: [0.792, 0.796, 0.926], // lit flat snow: a white with a faint cool tint, G within a few levels of R (round 5: it read pink while G sat 8 under R)
+  groomedTint: [0.982, 0.986, 0.996], // the packed layer's albedo against powder: a touch greyer-blue (never less green than red: that is pink)
   shadeTint: [1.06, 1.03, 0.95], // albedo x this in shade: brings the shade core onto the reference's (150,153,188) under the R2.2.1 sky ambient
   packTint: '#B7D7EC', // groomed / built snow in shade (Shredders' packed tint), sRGB
   wideNormal: { e: 3, mix: 0.7 }, // level-0 ground normals (tilebuild.js): this share from a height difference over +-e m, so the low-poly source ground's facets shade as soft folds

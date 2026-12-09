@@ -53,7 +53,7 @@ test('the table: mid, far, town and spindrift off, the skirt material, no cloud 
   assert.equal(MOUNTAINS.layers.mid, false); assert.equal(MOUNTAINS.layers.far, false);
   assert.equal(MOUNTAINS.layers.town, false); assert.equal(MOUNTAINS.layers.spindrift, false);
   assert.equal(MOUNTAINS.material, 'peak'); assert.equal(SKY.cloudBanks, false);
-  assert.deepEqual(RIG.sunCol, [0.77, 0.67, 0.67]);
+  assert.deepEqual(RIG.sunCol, [0.755, 0.70, 0.67]); assert.ok(RIG.sunCol[0] > RIG.sunCol[1] && RIG.sunCol[1] > RIG.sunCol[2]); // a warm white, never pink (G under B)
   assert.equal(LOOK.haze.col, '#BAC4E6'); // the AAA haze lives under aaa.sky.haze, written to uniforms at run time
 });
 

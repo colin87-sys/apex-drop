@@ -30,7 +30,7 @@ export const GRADE = {
 //   rockTint:   the rock's linear albedo (a rock texture normalised to mean 1 is multiplied by it): a vertical face in shade comes out (50,55,85), the same
 //               face in full sun about (94,97,133) before haze (R2.1 rock rows)
 export const RIG = {
-  sunCol: [0.77, 0.67, 0.67],
+  sunCol: [0.755, 0.70, 0.67], // round 5: a warm white (R > G > B). With G = B the sun itself was pink, and every lit snow slope, the skirt and the cloud deck with it
   skyAmb: [0.31, 0.315, 0.49],
   gndAmb: [0.30, 0.30, 0.40],
   sssCol: [0.02, 0.03, 0.05],
