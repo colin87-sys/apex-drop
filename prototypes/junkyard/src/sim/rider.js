@@ -1785,6 +1785,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     takeoff(aimVy === aimVy ? aimVy : Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
       { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer && !target, target },
         trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
+    // PARAMS.hopOnLineOnly: a pop off a rail is a choice, as a pop off a lip is: the neighbour rail it carries the rider to may take it (rail to rail; the
+    // connection pass found Peak's thin bars 9607 into 2277 passing through the lock window 0 of 38 times). A roll off the end chooses nothing
+    if (HOP_ALT_TAP && kind !== 'end' && r.mode === MODE.AIR) r.air.popped = true;
     // play assist (PARAMS.play.sideHop, 540 INDY): the steer held at the hop adds a sideways speed, so a rail 2 to 3 m to the side is a hop away (rail to rail across a gap)
     if (PLAY?.sideHop && r.input && r.mode === MODE.AIR) {
       const st = clamp(r.input.steer || 0, -1, 1) * PLAY.sideHop.speed, ch = Math.cos(r.heading), sh = Math.sin(r.heading);
@@ -3009,11 +3012,50 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'kick-rail', rail: best.q.id, from: r.takeoffFrom });
   }
 
+  /** PARAMS.play.flightAim (Three Lines): the rail this flight is coming down onto, anywhere along it, not only at its entry (a kicker that points into a
+   *  rail's middle: Peak's Jump Takeoff 03 Small (1) into the fallen tree, whose start is buried and whose ridden part rises beside the flight). The
+   *  ballistic path (gravity and the map's air drag, `horizon` s, every `step` s) is read for the first point that is falling and passes within `side` m
+   *  across a rail, from `below` under its riding line to `above` over it, travelling along it within `angle`, with `left` m of rail still ahead. That
+   *  rail becomes the air's target: the air magnet trues the flight onto it and the target's wider lock window catches it. A neighbour rail is taken
+   *  only when chosen (a pop off the lip, or a tap in this air), as every other hopOnLineOnly rule. Read every `every` s. */
+  const _fa = [], _fan = {}, _faa = {};
+  function flightAim() {
+    const FA = PLAY.flightAim;
+    if (r.time < (r.faNext || 0)) return;
+    r.faNext = r.time + FA.every;
+    if (r.landing && r.landing.rail) return;
+    const chosen = r.air.popped || r.tapAt >= r.time - r.airTime - 1e-6, g = AIR.GRAVITY, cosA = Math.cos(FA.angle);
+    let px = r.x, py = r.y, pz = r.z, vx = r.vx, vy = r.vy, vz = r.vz;
+    for (let t = FA.step; t <= FA.horizon + 1e-9; t += FA.step) {
+      const hs = hyp(vx, vz) || 1;
+      if (AIR_DRAG) { const f = 1 / (1 + AIR_DRAG * hs * FA.step); vx *= f; vz *= f; }
+      px += vx * FA.step; pz += vz * FA.step; py += vy * FA.step - 0.5 * g * FA.step * FA.step; vy -= g * FA.step;
+      if (py < groundAt(px, pz) - 0.3) return; // down on the snow (or a feature) first
+      if (vy > 0) continue;
+      const ux = vx / hs, uz = vz / hs;
+      for (const q of railsNear(px, pz, _fa)) {
+        if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+        if (HOP_ALT_TAP && HOP_ALT_TAP.has(q.id) && !chosen) continue;
+        const n = nearestOnRail(q, px, pz, _fan);
+        if (n.d > FA.side) continue;
+        const dy = py - n.y;
+        if (dy > FA.above || dy < -FA.below) continue;
+        const a = railAt(q, n.s, _faa), th = hyp(a.tx, a.tz) || 1, c = (ux * a.tx + uz * a.tz) / th;
+        if (Math.abs(c) < cosA) continue;
+        if ((c > 0 ? spanLeft(q, n.s, 1) : spanLeft(q, n.s, -1)) < FA.left) continue;
+        r.air.target = q.id; r.air.miss = n.d; r.air.ang = Math.acos(Math.min(1, Math.abs(c))); r.air.loose = false;
+        emit({ type: 'flight-aim', rail: q.id, t: +t.toFixed(2), miss: +n.d.toFixed(2) });
+        return;
+      }
+    }
+  }
+
   function airMagnet(dt) {
     const hs = hyp(r.vx, r.vz) || 1;
     const ux = r.vx / hs, uz = r.vz / hs;
     let ax = 0, az = 0;
     if (PLAY?.airAim && (!r.air.target || (PRED && r.air.aimed)) && !r.air.off) airAim(ux, uz);
+    if (PLAY?.flightAim && !r.air.target && !r.air.off) flightAim();
     const tq = r.air.target ? RAIL_Q_BY_ID[r.air.target] : null;
     const pull = (q, sideOnly) => {
       // where the rider comes down to the rail's height, and how far that is from the rail

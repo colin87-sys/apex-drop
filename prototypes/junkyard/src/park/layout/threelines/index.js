@@ -34,7 +34,10 @@ export const PARAMS = {
   // top) is caught from just under its line before the body's face meets the rider, as on 540 INDY (sim/rider.js railCatch); a neighbour only when popped for
   liftAir: true, // a rider flying over a lift gate takes the lift (sim/rider.js finishAndLift)
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
-  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true } },
+  magnetTurnMax: 60 * DEG, play: { ...PLAY, railCatch: { below: 0.6, side: 0.8, ahead: 0.6, angle: 30 * DEG, chosen: true, under: true },
+    // the connection pass (tools/threelines/connect.mjs): a flight that comes down beside a rail's middle (a kicker pointed into a rail, a rider 1 m off the
+    // lip's axis) was let fly past it: the air aim reads rail entries only. The rail the flight comes down onto, anywhere along it, is the target (sim/rider.js flightAim)
+    flightAim: { side: 1.5, above: 0.6, below: 0.9, angle: 35 * DEG, left: 1.0, horizon: 1.6, step: 0.05, every: 0.08 } },
   // PLAN 6.3: Shredders slows the rider in the air, horizontally only: dv/dt = -0.01914 v^2 (per metre, recovered in physics/FRICTION_DRAG_RECOVERED.md).
   // Without it Jump Takeoff 06 flies 48.5 m at the pack speed against 30.0 m (tests/threeLinesFlight.test.mjs). This map only
   airDrag: 0.01914,
