@@ -9,6 +9,7 @@ import { createPoseAnim, GRAB_SHOWN } from '../src/render/poseAnim/index.js';
 import { gripOf } from '../src/render/poseAnim/solve.js';
 import { GRABS, GRAB_TWO, POSES } from '../src/render/poseAnim/poses.js';
 import { riderWorld, mountWorld } from '../src/vendor/apex/ik.js';
+import { FLIP_POSE_DATA, GRAB_TWO_DATA } from '../src/render/poseAnim/shredGrabTwoData.js';
 
 POSEANIM.ON = true;
 const once = (ta, at) => ta >= at && ta < at + 1 / 119;
@@ -39,6 +40,8 @@ test('the two-hand table: the four bases, the second hand is the other hand, its
   for (const [g, T] of Object.entries(GRAB_TWO)) {
     assert.notEqual(T.hand, GRABS[g].hand, g);
     assert.ok(Math.abs(T.grip[0]) <= 0.15 && T.grip[1] > 0.09 && T.grip[1] < 0.17 && Math.abs(T.grip[2]) <= 0.6, `${g} grip ${T.grip}`);
+    // (Shredders' own) the double's and the rocket's second grip is where their other hand locks onto the board
+    if (T.name !== 'bloody') assert.deepEqual(T.grip, GRAB_TWO_DATA[T.name]['grip' + T.hand], `${g} grip is theirs`);
     for (const ph of ['hold', 'holdSpin']) assert.ok(Math.abs(T[ph].bPitch) <= 1.0 && Math.abs(T[ph].bRoll) <= 0.6 && Math.abs(T[ph].side) <= 0.9 && T[ph].bend + T[ph].lean <= 1.53, `${g} ${ph}`);
   }
   assert.deepEqual([GRAB_TWO.tail.name, GRAB_TWO.nose.name, GRAB_TWO.indy.name, GRAB_TWO.mute.name], ['bloody', 'rocket', 'double', 'double']);
@@ -56,6 +59,11 @@ test('the hand follows the let-go: a grab let go in the air comes off the board;
   assert.ok(held[held.length - 1].t < 1.6, `and off by ${held[held.length - 1].t.toFixed(2)} s`);
 });
 
+// s: both hands leave within this of each other. (Shredders' own double) 0.2 for the mute's double in a spin: their grips
+// between the bindings leave our arms no slack (0.93 to 0.95 of the arm, the old design's 0.90), so as the spin ends
+// under a let-go and the body turns from the spin's hold to the calm one, the first wrist is 3 cm off 0.18 s before
+// the second (measured: 1.52 and 1.70 s; every other case within 0.05 s)
+const OFF_TOGETHER = (g, spin) => (g === 'mute' && spin ? 0.2 : 0.12);
 for (const [g, stick] of [['tail', 'down'], ['nose', 'up'], ['indy', 'tap'], ['mute', 'right']]) for (const spin of [false, true]) {
   test(`two hands: ${g}${spin ? ' in a spin' : ''}: the second hand reaches its grip, the first stays on, no row worse than the one-hand grab`, (tc) => {
     const pre = spin ? [[0.05, 'flick', 'left']] : [], t1 = spin ? 0.4 : 0.5, t2 = spin ? 0.78 : 0.93, t3 = spin ? 1.4 : 1.5;
@@ -76,7 +84,8 @@ for (const [g, stick] of [['tail', 'down'], ['nose', 'up'], ['indy', 'tap'], ['m
     assert.ok(two.m.J9thigh <= Math.max(62, one.m.J9thigh + 2) && two.m.J9arm <= 75, `J9 ${two.m.J9thigh.toFixed(0)}; ${two.m.J9arm.toFixed(0)} (one hand ${one.m.J9thigh.toFixed(0)})`);
     // both let go together
     const gone = two.F.find((f) => f.t > off && f.d2 > 0.03), gone1 = two.F.find((f) => f.t > off && f.d1 > 0.03);
-    if (off < two.T - 0.5) assert.ok(gone && gone1 && Math.abs(gone.t - gone1.t) <= 0.12, 'both hands come off together');
+    if (off < two.T - 0.5) tc.diagnostic(`let go at ${off.toFixed(2)} s: the first hand off its grip at ${gone1 ? gone1.t.toFixed(2) : '-'}, the second at ${gone ? gone.t.toFixed(2) : '-'}`);
+    if (off < two.T - 0.5) assert.ok(gone && gone1 && Math.abs(gone.t - gone1.t) <= OFF_TOGETHER(g, spin), 'both hands come off together');
   });
 }
 
@@ -95,8 +104,14 @@ for (const dir of ['down', 'up', 'up-left', 'down-left']) {
   });
 }
 
-test('POSES.DART: the numbers of the spec', () => {
-  const D = POSES.DART;
-  assert.deepEqual([D.hipY, D.bY, D.hipX, D.bend, D.lean, D.yaw, D.knee], [0.74, -0.10, -0.06, 0.05, -0.25, 0.15, 0.05]);
-  assert.deepEqual([D.bPitch, D.bYaw, D.bRoll, D.twist, D.side], [0, 0, 0, 0, 0]);
+// (Shredders' own now) the dart is their stall of a flip, StallTamdog, converted (tools/shredders/gen_shredGrabsTwo.mjs):
+// the hips forward over the toes, the spine arched back 47 deg, the board flat, the arms down by the sides; the board's
+// push away is theirs up to our legs' length (-0.10 of their -0.116)
+test("POSES.DART: Shredders' StallTamdog, converted", () => {
+  const D = POSES.DART, S = FLIP_POSE_DATA.StallTamdog.poses[0];
+  assert.deepEqual([D.hipY, D.bY, D.hipX, D.bend, D.lean, D.yaw, D.knee], [0.74, -0.10, 0.075, 0.032, -0.816, -0.007, 0.05]);
+  assert.deepEqual([D.bPitch, D.bYaw, D.bRoll, D.twist, D.side], [0, 0, 0, 0, -0.02]);
+  assert.deepEqual([[D.hLx, D.hLy, D.hLz], [D.hRx, D.hRy, D.hRz]], [S.armL, S.armR]);
+  assert.deepEqual(S.their.moi, [13.6, 3.3, 12]); // their largest: the turn all but stops
+  assert.ok(D.bY >= S.body.bY && S.body.bY < -0.11);
 });

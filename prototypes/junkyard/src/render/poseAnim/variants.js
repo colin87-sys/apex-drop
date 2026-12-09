@@ -23,6 +23,7 @@
 //   when, weight, src       conditions, share, evidence
 
 import { JIB_VARIANTS } from './variantsJib.js';
+import { DART_SHAPES } from './poses.js';
 
 /** rad: the most a sub-branch's head offset may add (plan H14) */
 export const HEAD_CAP = 0.25;
@@ -263,29 +264,31 @@ export const VARIANTS = {
   },
   // (slice 2) the lawn dart (POSES.DART is its main branch): picked when the sim's stretch starts. kind: the trick
   // turning ('flip' | 'cork' | 'rodeo'); air: the air's length (s); turn: the trick's target (deg); rate: deg/s
+  // (Shredders' own now) each sub-branch's body and arms are one of their stall poses (poses.js DART_SHAPES, from
+  // shredGrabTwoData.js); when each is picked stays ours
   dart: {
     main: 'dart.main', mainWeight: 2,
     subs: [
       { id: 'dart.star', weight: 1,
         when: { air: [1.4, 99], rate: [0, 300] },
-        pose: { hold: { lean: -0.08 } },
-        arms: { L: [0, 0.42, -0.62], R: [0, 0.42, 0.62], w: 0.9 },
-        src: '8:15 [video]: the arms spread wide' },
+        pose: { hold: DART_SHAPES.star.hold },
+        arms: { L: DART_SHAPES.star.L, R: DART_SHAPES.star.R, w: 1 },
+        src: 'StallSpin [data]: the arms up and wide; 8:15 [video]' },
       { id: 'dart.pencil', weight: 2,
         when: { any: [{ air: [0, 1.4] }, { turn: [720, 9999] }] },
-        pose: { hold: { lean: 0.12, squash: -0.03 } },
-        arms: { L: [0.06, -0.08, -0.36], R: [0.03, -0.05, 0.36], w: 1 },
-        src: 'ANSWERS.md 1.4: the arms by the sides on a short air or a double' },
+        pose: { hold: DART_SHAPES.pencil.hold },
+        arms: { L: DART_SHAPES.pencil.L, R: DART_SHAPES.pencil.R, w: 1 },
+        src: 'StallTamdog-Center0 [data]: the body straight, no arch' },
       { id: 'dart.arch', weight: 2,
         when: { kind: ['cork', 'rodeo'] },
-        pose: { hold: { lean: -0.20, bend: -0.08 } },
-        arms: { L: [-0.22, 0.30, -0.52], R: [-0.22, 0.30, 0.52], w: 1 },
-        head: { dP: -0.25 },
-        src: '4:31 [video]: the rodeo 540, the back arched' },
+        pose: { hold: DART_SHAPES.arch.hold },
+        arms: { L: DART_SHAPES.arch.L, R: DART_SHAPES.arch.R, w: 1 },
+        src: 'StallTamdog-LeanRight0 [data]: the stall rolled onto a side; 4:31 [video]: the rodeo 540' },
       { id: 'dart.reach', weight: 1,
         when: { air: [1.4, 99], kind: ['flip'] },
-        arms: { L: [0.30, 0.45, -0.35], R: [0, -0.12, 0.42], w: 1 },
-        src: 'ANSWERS.md 1.4: one hand up, one down' },
+        pose: { hold: DART_SHAPES.reach.hold },
+        arms: { L: DART_SHAPES.reach.L, R: DART_SHAPES.reach.R, w: 1 },
+        src: 'StallTamdog-TiltForward0 [data]: one hand up and back, one forward' },
     ],
   },
 };

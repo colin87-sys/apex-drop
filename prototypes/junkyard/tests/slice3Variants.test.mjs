@@ -117,7 +117,8 @@ test('Crail and Seatbelt: the shapes (one hand of a two-hand grab alone), the ha
   for (const [g, two, hand] of [['crail', 'nose', 'R'], ['seatbelt', 'tail', 'L']]) {
     assert.equal(GRABS[g].hand, hand);
     assert.deepEqual(GRABS[g].grip, GRAB_TWO[two].grip);
-    assert.deepEqual(GRAB3[g].grip, GRAB_TWO[two].grip);
+    // (the rocket's second grip is Shredders' own now, poses.js GRAB_TWO: 3 cm from the copy GRAB3 keeps)
+    assert.ok(Math.hypot(...GRAB3[g].grip.map((v, i) => v - GRAB_TWO[two].grip[i])) <= 0.03);
     assert.equal(GRAB_BODY[g].hold, GRAB_TWO[two].hold);
     for (const sc of [`s3_${g}`, `s3_${g}_late`, `s3_${g}_spin`]) {
       const M = once(sc, 'main');
