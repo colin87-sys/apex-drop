@@ -1711,6 +1711,13 @@ export const POSEANIM = {
   // (27). ?carveroll=45 in the URL for the clips' own angle. 45 at every full steer read as a comic slant (the owner,
   // 2026-12-06): 45 is their deepest carve, not their usual one (RideSettings.RadialLean 22; about 30 in their footage)
   CARVE_ROLL: 30,
+  // move variants (/mnt/project-files/move-variants/PLAN.md, slice 1: Indy, tail grab, spin shape, clean landing): each
+  // move shows today's look or one of its sub-branches, picked by condition then a seeded hash (render only; the sim,
+  // score and grades never see it). ON on this test branch (the plan's default is off); ?variants=0 turns it off,
+  // ?variants=1 on, ?variant=<id> forces one sub-branch (main: every main branch), ?vseed=<int> another seed,
+  // ?variantdebug=1 the on-screen readout. Read when the animator is made (a reload changes it)
+  VARIANTS: true,
+  VARIANT_SEED: 1,
 };
 
 // Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.

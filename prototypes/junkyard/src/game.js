@@ -23,6 +23,7 @@ import { createRiderView } from './render/riderView.js';
 import { createTailsView } from './render/tailsView.js';
 import { riderState } from './render/riderAnim.js';
 import { createPoseAnim } from './render/poseAnim/index.js';
+import { variantsFromParams } from './render/poseAnim/variants.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { buildNaturalCues } from './render/naturalCue.js';
@@ -129,7 +130,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('anim') === 'old') POSEANIM.ON = false;
   if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false, RIDE_HOLD_OFF: false, GATE_RECHECK: false, KICK_UP_UNGATED: false, SHORT_PX: 0, GUARD_VERT: false, KICK_SIDE_WIDE: false, REARM_TURN: 0 }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
-  const anim = createPoseAnim();
+  // move variants (POSEANIM.VARIANTS): ?variants=0 / 1, ?variant=<id>, ?vseed=<int>; each pick logs one console line
+  const variantPicker = variantsFromParams(params, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`));
+  const anim = createPoseAnim({ variants: variantPicker });
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
   scene.add(zones.mesh);
@@ -184,6 +187,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     trickDebug = document.createElement('div');
     trickDebug.style.cssText = 'position:fixed;left:6px;bottom:28px;z-index:50;font:600 11px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,0.55);padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre';
     document.body.appendChild(trickDebug);
+  }
+  // move variants: ?variantdebug=1 shows which sub-branch fired (anim.info.variants), above the trick debug line
+  let variantDebug = null;
+  if (params.get('variantdebug') === '1') {
+    variantDebug = document.createElement('div');
+    variantDebug.style.cssText = 'position:fixed;left:6px;bottom:66px;z-index:50;font:600 11px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,0.55);padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre';
+    document.body.appendChild(variantDebug);
   }
   let flowDebug = null;
   if (params.get('flowdebug') === '1') {
@@ -780,6 +790,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const pull = fingerOn ? gestures.pull() : 0, push = fingerOn ? gestures.push() : 0;
     const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, pull, push });
     if (trickDebug) { const t = anim.trick; trickDebug.textContent = TRICKLAYER.ON ? `trick ${t.phase} tuck ${t.tuck.toFixed(2)} pull ${t.pull.toFixed(2)} gain ${t.gain.toFixed(2)} stage ${TRICKLAYER.STAGE}` : 'trick off'; }
+    if (variantDebug) { const v = anim.info.variants; variantDebug.textContent = v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} n=${v.n}${v.fit != null && v.fit < 1 ? ` fit=${v.fit.toFixed(2)}` : ''}` : 'VAR off'; }
     if (flowDebug) { const f = anim.flow; flowDebug.textContent = FLOWLAYER.ON ? `flow ${f.phase} stretch ${f.stretch.toFixed(2)} own ${f.own.toFixed(2)} apply ${f.apply.toFixed(2)} stage ${FLOWLAYER.STAGE}` : 'flow off'; }
     coilCues(dt);
     if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }

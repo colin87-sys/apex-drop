@@ -5,10 +5,11 @@
 // = tweak). Both thumbs leave ink. The rider is the game's own model, animator (Shredders grab poses) and trick
 // rotation filter, fed a small sim of its own; nothing here changes the game.
 import * as THREE from 'three';
-import { PALETTE } from '../config.js';
+import { PALETTE, POSEANIM } from '../config.js';
 import { SHARED } from '../render/shaderLib.js';
 import { createRiderView } from '../render/riderView.js';
 import { createPoseAnim } from '../render/poseAnim/index.js';
+import { variantsFromParams } from '../render/poseAnim/variants.js';
 import { createTrickPose } from '../render/trickPose.js';
 import { createCarveLean } from '../render/carveLean.js';
 
@@ -81,7 +82,10 @@ function placeTrees(z) {
 
 // the rider: the game's view, animator, trick filter and carve lean
 const view = createRiderView(scene, { shadowKind: 'ellipse' });
-const anim = createPoseAnim();
+// move variants: the game's switches (POSEANIM.VARIANTS, ?variants=0 / 1, ?variant=<id>, ?vseed=), ?variantdebug=1 the label
+const vparams = new URLSearchParams(location.search);
+const anim = createPoseAnim({ variants: variantsFromParams(vparams, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`)) });
+const variantLabel = vparams.get('variantdebug') === '1';
 const trickPose = createTrickPose();
 const carve = createCarveLean();
 
@@ -373,6 +377,12 @@ function drawHud(now) {
     c.globalAlpha = Math.max(0, 1 - Math.max(0, callout.t - 1.6) / 0.6);
     c.fillStyle = callout.col; c.font = `800 ${Math.max(24, Math.min(38, W * 0.045))}px system-ui,sans-serif`; c.fillText(callout.text, W / 2, 84);
     c.fillStyle = '#fff'; c.font = '700 16px system-ui,sans-serif'; c.fillText(callout.sub, W / 2, 110); c.globalAlpha = 1;
+  }
+  if (variantLabel) {
+    const v = anim.info.variants;
+    c.textAlign = 'left'; c.font = '600 12px ui-monospace,monospace'; c.fillStyle = '#fff';
+    c.fillText(v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} n=${v.n}` : 'VAR off', 8, H - 10);
+    c.textAlign = 'center';
   }
   floaters.forEach((p, i) => { c.globalAlpha = Math.max(0, 1 - p.t / 1.1); c.fillStyle = p.col; c.font = '800 18px system-ui,sans-serif'; c.fillText(p.text, W * 0.68, H * 0.4 - p.t * 40 - i * 4); });
   c.globalAlpha = 1; c.shadowBlur = 0;
