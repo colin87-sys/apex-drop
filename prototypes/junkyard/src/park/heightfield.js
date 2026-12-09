@@ -58,7 +58,7 @@ export const mapToWorld = (px, pz, out = [0, 0]) => { out[0] = OX + RX * px + UX
 /** Map (px, pz) of a world point. */
 export const worldToMap = (x, z, out = [0, 0]) => { const dx = x - OX, dz = z - OZ; out[0] = dx * RX + dz * RZ; out[1] = dx * UX + dz * UZ; return out; };
 
-const NX = HF.nx, NZ = HF.nz;
+const NX = HF.nx, NZ = HF.nz, CI = HF.crop ? HF.crop[0] : 0, CJ = HF.crop ? HF.crop[1] : 0;
 // Catmull-Rom weights (tension 0.5) for t in 0..1
 const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 const _s = new Float64Array(4);
@@ -73,11 +73,14 @@ export function sampleAt(i, j) {
 /** Elevation (m, absolute) at a world point. */
 export function elevationAtWorld(x, z) {
   const s = samples();
+  // (a cut map, HF.crop: its samples start at cell (CI, CJ) of the whole map's grid, whose frame it keeps; the cell and its fractions are found in the
+  // whole grid, exactly as there, and only the index into the cut is shifted, so every height reads the same to the last bit)
   let fx = (x - HF.x0) * INV, fz = (z - HF.z0) * INV;
-  fx = fx < 0 ? 0 : fx > NX - 1 ? NX - 1 : fx; fz = fz < 0 ? 0 : fz > NZ - 1 ? NZ - 1 : fz;
+  fx = fx < CI ? CI : fx > CI + NX - 1 ? CI + NX - 1 : fx; fz = fz < CJ ? CJ : fz > CJ + NZ - 1 ? CJ + NZ - 1 : fz;
   let i = Math.floor(fx), j = Math.floor(fz);
-  if (i > NX - 2) i = NX - 2; if (j > NZ - 2) j = NZ - 2;
+  if (i > CI + NX - 2) i = CI + NX - 2; if (j > CJ + NZ - 2) j = CJ + NZ - 2;
   const u = fx - i, v = fz - j;
+  i -= CI; j -= CJ;
   if (HF_CFG.INTERP === 'tri') {
     const k = j * NX + i, a = s[k], b = s[k + 1], c = s[k + NX], d = s[k + NX + 1];
     if (HF_CFG.DIAG === 'mask' ? diagMask()[k] === 1 : HF_CFG.DIAG === 'b') return (u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)) * SC; // diagonal (i + 1, j) - (i, j + 1)

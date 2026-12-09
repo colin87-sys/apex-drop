@@ -4,7 +4,7 @@
 // The profile edits config's PALETTE and LIGHT once, before shaderLib builds its uniforms (shaderLib.js imports this first).
 import * as THREE from 'three';
 import { PALETTE, LIGHT, CAMERA } from '../config.js';
-import { MAP_ID } from '../park/map.js';
+import { MAP_ID, familyOf } from '../park/map.js';
 
 const DEG = Math.PI / 180;
 /** The look the Glacier, 540 Indy and Frozen Wood had before the glacier look plan (PLAN.md PR 1), frozen: `?look=v1` and the two other maps use it. */
@@ -157,7 +157,7 @@ const INDY_LOOK = {
 };
 const wantV1 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('look') === 'v1';
 const PROFILES = { glacier: wantV1 ? REAL_LOOK_V1 : GLACIER_LOOK, junkyard: wantV1 ? null : YARD_LOOK, indy540: wantV1 ? { ...REAL_LOOK_V1 } : INDY_LOOK, frozenwood: { ...REAL_LOOK_V1 }, threelines: THREELINES_LOOK };
-export const LOOK = PROFILES[MAP_ID] || null;
+export const LOOK = PROFILES[MAP_ID] || PROFILES[familyOf(MAP_ID)] || null; // (PEAK PARK and MAPLE & PETROV: Three Lines' look)
 if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); if (LOOK.camera) Object.assign(CAMERA, LOOK.camera); }
 
 /** Uniform values of the slope-keyed rock term (snow.js): off (the smoothstep never leaves 0) for a map without a profile. */

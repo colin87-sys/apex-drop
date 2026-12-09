@@ -4,8 +4,12 @@ import '../../../realmap.js'; // (the blobs are fetched there, with a top-level 
 import { inflateZlib } from '../../../inflate.js';
 import '../../../blobsReady.js';
 import { blob } from '../../../blob.js';
+import { SPLIT_MAP } from './split.js';
 const Z = blob('tl.features', new URL('./features.b64.txt', import.meta.url));
 const bin = atob(Z), zz = new Uint8Array(bin.length);
 for (let i = 0; i < bin.length; i++) zz[i] = bin.charCodeAt(i);
-const D = JSON.parse(new TextDecoder().decode(inflateZlib(zz, 700628)));
+const D = JSON.parse(new TextDecoder().decode(inflateZlib(zz, SPLIT_MAP ? SPLIT_MAP.features : 700628)));
 export const { RECORDS, FRAME, LINES, SPAWNS, LIFT_GATES, PAD_R, BLOCKS, BOUNDS } = D;
+// a cut map (data/split.js): its lines, and Three Lines' route guidance kept for them (null: build it)
+export const ACTIVE = D.ACTIVE || ['peak', 'maple', 'petrov'];
+export const GUIDANCE_BAKED = D.GUIDANCE || null;
