@@ -13,7 +13,21 @@ import { PERF } from './peak/tables/perf.js';
 export const TIER_KEY = 'junkyard-jam-tier';
 const TIERS = ['low', 'medium', 'high'];
 
-export function pickTier({ params = new URLSearchParams(), storage = null, nav = {}, screen = {}, coarse = false } = {}) {
+// how many times the phone dropped the WebGL context in this tab in the last 3 minutes (main.js writes 'jj-gl-lost'); 0 in Node
+export function glLostCount(now = Date.now()) {
+  try { return JSON.parse(globalThis.sessionStorage?.getItem('jj-gl-lost') || '[]').filter((t) => now - t < 180000).length; } catch { return 0; }
+}
+
+/** pickTier, one tier lower per WebGL context loss in this tab (`lost`, from main.js's reload after a loss: less GPU
+ *  memory makes another loss less likely); a tier ?tier= forces is kept. */
+export function pickTier(opts = {}, lost = glLostCount()) {
+  const picked = pickTierRaw(opts);
+  if (!lost || (opts.params && TIERS.includes(opts.params.get('tier')))) return picked;
+  const tier = TIERS[Math.max(0, TIERS.indexOf(picked.tier) - lost)];
+  return tier === picked.tier ? picked : { tier, reason: `${picked.reason}, lowered after a graphics reset` };
+}
+
+function pickTierRaw({ params = new URLSearchParams(), storage = null, nav = {}, screen = {}, coarse = false } = {}) {
   const forced = params.get('tier');
   const store = (v) => { try { if (storage) { if (v) storage.setItem(TIER_KEY, v); else storage.removeItem(TIER_KEY); } } catch { /* no storage */ } };
   if (forced && TIERS.includes(forced)) { store(forced); return { tier: forced, reason: 'forced (?tier)' }; }
