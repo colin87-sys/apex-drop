@@ -227,6 +227,14 @@ test('stickGrab: the six inputs, riding regular and switch', () => {
   assert.deepEqual(['tap', 'press', 'up', 'down', 'right', 'left'].map((s) => stickGrab(s, false)), ['indy', 'stalefish', 'nose', 'tail', 'melon', 'mute']);
 });
 
+test('stickGrab: the four diagonals (move list check): JAPAN, METHOD, CRAIL, SEATBELT, mirrored riding switch; every grab the game names is reachable', () => {
+  const D = ['up-right', 'up-left', 'down-right', 'down-left'];
+  assert.deepEqual(D.map((s) => stickGrab(s, true)), ['japan', 'method', 'crail', 'seatbelt']);
+  assert.deepEqual(D.map((s) => stickGrab(s, false)), ['method', 'japan', 'seatbelt', 'crail']);
+  const all = new Set(['tap', 'press', 'up', 'down', 'left', 'right', ...D].map((s) => stickGrab(s, true)));
+  for (const g of ['indy', 'stalefish', 'nose', 'tail', 'mute', 'melon', 'japan', 'method', 'crail', 'seatbelt']) assert.ok(all.has(g), g);
+});
+
 test('throw grabs: a swiped grab held 0.6 s then released lands JAPAN or METHOD; a tap held to the landing TWEAKED INDY; under 0.5 s MUTE', () => {
   const grabName = (script, T = 2.0, o) => { const r = run(T, script, o); const g = r.land.tricks.find((t) => t.family === 'grab'); return g && g.name; };
   assert.equal(grabName([{ grab: 'right', at: 0.4 }, { release: true, at: 1.0 }]), 'JAPAN');

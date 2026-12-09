@@ -372,7 +372,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     }
     if (d >= CONTROLS.STICK_PX) {
       k.picked = true;
-      emit({ type: 'stick', id: f.id, dir: Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right'), t });
+      // (move list check) with CONTROLS.STICK_DIAG_SECTOR the four diagonals pick JAPAN, METHOD, CRAIL and SEATBELT
+      const dir = CONTROLS.STICK_DIAG_SECTOR > 0 ? flickDirection(dx, dy, CONTROLS.STICK_DIAG_SECTOR) : Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right');
+      emit({ type: 'stick', id: f.id, dir, t });
       f.ax = f.x; f.ay = f.y; // the steering anchor goes to the finger
     }
   }
@@ -612,7 +614,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
   document.addEventListener('dblclick', stop, opts);
 
   const KEY_CORNER = { q: [0.2, 0.2], e: [0.8, 0.2], z: [0.2, 0.85], c: [0.8, 0.85] };
-  const KEY_STICK = { i: 'up', k: 'down', j: 'left', l: 'right', h: 'press' };
+  const KEY_STICK = { i: 'up', k: 'down', j: 'left', l: 'right', h: 'press', y: 'up-left', o: 'up-right', n: 'down-left', ',': 'down-right' };
   const KEY_FLICK = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] };
   const onKey = (e, down) => {
     if (e.repeat) return;
@@ -623,7 +625,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     else if (k === 's' || k === 'S') keys.press = down;
     else if (k === 'w' || k === 'W') keys.pressUp = down; // trick depth: nose press (pressDir 'up')
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
-    // Throw and Hold: I, K, J, L are the left thumb's stick (up, down, left, right), H its press; letting go lifts it
+    // Throw and Hold: I, K, J, L are the left thumb's stick (up, down, left, right), Y, O, N and the comma its diagonals, H its press; letting go lifts it
     // (slice 2) G is the throw thumb's still press (down: still, up: still-up), U a tap of the hold thumb
     else if (CONTROLS.THROW && (k === 'g' || k === 'G')) rec.keyEvents.push({ type: down ? 'still' : 'still-up', key: true, t: now() });
     else if (CONTROLS.THROW && (k === 'u' || k === 'U') && down) rec.keyEvents.push({ type: 'tap', key: true, side: 'hold', t: now() });

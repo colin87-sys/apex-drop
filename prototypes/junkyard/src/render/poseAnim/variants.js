@@ -204,8 +204,10 @@ export const VARIANTS = {
     end3('nose.tw2', [0.298, 0.484, 0.444], 'nosegrabtweak2 [data]', { tweakBody: 0 }),
     tuck3('nose.tuck', [0.104, -0.061, 0.223], 'nosegrabUpsideDown [data]'),
   ] },
-  // (no input latches a japan today: a tweaked MUTE is only named JAPAN. Kept so the grab has its branches the day it is reachable)
-  'grab.japan': { main: 'japan.main', mainWeight: 1, subs: [
+  // (move list check, 9 Dec: the hold thumb's swipe up and toward the toes now latches a JAPAN. Its main branch fails the jank
+  // rows (SLICE3-SPEC 9: J9 arm 173 to 180, J3 179 in a spin) and its sub-branches pass, so the main is never picked: a calm air
+  // shows japan.in or japan.out, a turning one japan.tuck)
+  'grab.japan': { main: 'japan.main', mainWeight: 0, subs: [
     end3('japan.in', [-0.07, 0.58, 0.619], 'japantweak1 key 0 [data]', { tweakBody: 0 }),
     end3('japan.out', [0.178, 0.6, 0.552], 'japantweak1 key 1.0 [data]', { tweakBody: 0 }),
     tuck3('japan.tuck', [0.13, 0.045, 0.228], 'japanUpsideDown [data]'),

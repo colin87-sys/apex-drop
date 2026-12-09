@@ -857,8 +857,11 @@ export const TRICK = {
   STRETCH_OUT: simTime(0.15),
   STRETCH_FROM: 0.05, // of the turn: no stretch before this much is turned (it waits)
   STRETCH_TO: 0.55, // of the turn: no stretch starts after this
-  STRETCH_FORCE: 0.60, // of the turn: the tuck is forced here
-  SNAP_MAX: 1.5, // the tuck is forced when finishing would take more than this x the planned pace
+  // (move list check, 9 Dec: at 0.60 and 1.5 a still press later than 0.40 to 0.45 s into the air was refused on every kicker
+  // under about 1.6 s of air, which is most of them, and a thumb that flicks, lifts and presses still is not down before
+  // about 0.45 s. At 0.70 and 2.0 the press counts to about 0.6 s; the tuck whips round faster, Shredders' "hang and snap")
+  STRETCH_FORCE: 0.70, // of the turn: the tuck is forced here
+  SNAP_MAX: 2.0, // the tuck is forced when finishing would take more than this x the planned pace
   STRETCH_MIN: simTime(0.25), // s stretched before it counts (and a stretch this long must still fit when it starts)
   STRETCH_FULL: simTime(0.6), // s stretched for the whole of SCORE.LAWN_DART
   SAFETY: simTime(0.12),
@@ -945,6 +948,10 @@ export const CONTROLS = {
   CORK_MIN_TURN: 150 * CTL_DEG, // turn left for a cross flick to cork it; under it, a half turn is added first
   STICK_PX: 22, // left thumb: swipe this far from where it landed
   STICK_PRESS_MS: 220, // kept still this long: STALEFISH
+  // (move list check, 9 Dec) the stick's diagonals, each this many degrees wide (the straight swipes get the rest, 60), the
+  // same as the throw thumb's: up and toe JAPAN, up and heel METHOD, down and toe CRAIL, down and heel SEATBELT (stickGrab).
+  // 0: four-way, as before (no input reached JAPAN, CRAIL or SEATBELT)
+  STICK_DIAG_SECTOR: 30,
   STILL_MS: 160, // throw thumb put down in the air and kept still this long: the second hand, or the lawn dart's stretch
   STICK_REST_MS: 150, // a thumb down through the take-off: its origin follows it this long
   STICK_REST_SWIPE_MS: 250, // and its swipe must cover STICK_PX inside this (a slow drift never grabs)
