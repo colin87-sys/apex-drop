@@ -1,0 +1,8 @@
+{
+  "about": "PEAK PARK AAA overhaul caps (/mnt/project-files/aaa-peakpark/PLAN.md 3.6, starting caps; WP6 ratchets them). Checked by node tools/peakpark/census.mjs --check --tier <tier>. texRtMB is the GL ledger's live texture + render-target memory at the end of the Peak ride (the default framebuffer not included). Spray lines (live, draws, overdraw) are checked by WP4/WP5a's own tools once they exist.",
+  "tiers": {
+    "low": { "callsWorst": 75, "trisWorst": 350000, "programsEnd": 32, "compilesAfterStart": 0, "texRtMB": 32, "sprayLive": 256, "sprayDraws": 1, "sprayOverdraw": 0.4, "fxCalls": 3 },
+    "medium": { "callsWorst": 90, "trisWorst": 450000, "programsEnd": 32, "compilesAfterStart": 0, "texRtMB": 48, "sprayLive": 512, "sprayDraws": 1, "sprayOverdraw": 0.6, "fxCalls": 3 },
+    "high": { "callsWorst": 110, "trisWorst": 600000, "programsEnd": 32, "compilesAfterStart": 0, "texRtMB": 110, "sprayLive": 768, "sprayDraws": 1, "sprayOverdraw": 0.8, "fxCalls": 3 }
+  }
+}
