@@ -3,11 +3,13 @@
 // drawn. Pure: no three.js, no DOM.
 //
 //   const tp = createTrickPose();
-//   tp.update(dt, { yaw, pitch, active, sign, target, progress, hold, airLeft, mode, switch, snap })  // each drawn frame
+//   tp.update(dt, { yaw, pitch, active, sign, target, progress, hold, airLeft, mode, switch, snap, rdt })  // each drawn frame
 //     hold         the sim is holding a flick trick (it may still go bigger)
 //     yaw, pitch   the sim's rotation (radians, cumulative over the air), interpolated like the position
 //     snap         the sim's landing residuals ({ yaw, pitch }) on the first frame on the ground, else ignored
 //     lip          optional, pipe plan P4: the lip stall or handplant in progress ({ kind, side }), else null
+//     rdt          optional: the real frame time (dt is the animation's: slowed by hang time). The follow runs in steps
+//                  of REF_DT of real time (see "Frame rate" below); without it dt is taken as real
 //   -> { q: [x, y, z, w], omega, alpha, corkC, phiYaw, phiPitch, forced, residual, spinning }
 //
 // - The shown angle chases the sim's per axis: a critically damped follow of the sim's angle and rate
@@ -21,6 +23,12 @@
 //   a change of target only moves c's goal, so nothing jumps.
 // - Landing: the shown residual (shown angle against the flat pose the sim snapped to) springs to zero from the
 //   rate it had (critically damped, settling in about SNAP_TIME, acceleration at most ACC_LAND).
+// - Frame rate (rider jank J11): the follow is an explicit step, so its numbers depend on the step: against the angle
+//   the sim has now, the shown angle is one step behind, and the shown rate settles (1 + step / 2 LAG) above the sim's
+//   (9% at 60 frames a second, 18% at 30, 5% at 120). The animator's tuck, the trick layer's open and the head read
+//   that rate, so the body differed with the frame rate. The step is now REF_DT of real time whatever the frame: a
+//   longer frame is taken in equal steps of at most REF_DT with the sim's angle moving through it, a shorter one aims
+//   the same REF_DT ahead of the sim's angle. At 60 frames a second nothing changes, bit for bit.
 // - Handplant (pipe plan P4, clip C9): the figure rolls over the lip about the travel axis, PLANT_ROLL toward the
 //   wall's side (lip.side), in over PLANT_IN and back over PLANT_OUT. Drawn only: the sim's angles are untouched.
 import { qaxis, qmul } from '../vendor/apex/ik.js';
@@ -45,6 +53,8 @@ export const TRICK_POSE = {
   CORK_LEVEL_AIR: 0.3, // s of air left: level the axis
   PLANT_ROLL: 150 * DEG, // the handplant's roll over the lip (the wall ride's own lean gives the rest)
   PLANT_IN: 0.22, PLANT_OUT: 0.4, // s, critically damped, 80% there in about this
+  REF_DT: 1 / 60, // s of real time: the follow's reference step (the frame the numbers above were tuned at)
+  REF_TOL: 0.35, // a frame up to this share over REF_DT is still one step (a 60 Hz screen's frames are never exactly even)
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -56,39 +66,49 @@ export function createTrickPose(C = TRICK_POSE) {
   const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false, plant: 0 };
   const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
 
-  /** One axis in the air: follow the sim's angle S (rate omSim) toward its end. */
-  function air(A, S, turning, airLeft, dt, remSim = 0, decel = C.TAIL_DECEL) {
-    const omSim = A.Sprev === null || dt <= 0 ? 0 : (S - A.Sprev) / dt;
+  /**
+   * One axis in the air: follow the sim's angle S (rate omSim) toward its end. `n`: the equal steps the frame is taken
+   * in (the sim's angle moving through them); `lead`: the share of the frame's turn the follow aims ahead by (a frame
+   * shorter than REF_DT; 0 at REF_DT and in a longer frame's steps).
+   */
+  function air(A, S, turning, airLeft, dt, remSim = 0, decel = C.TAIL_DECEL, n = 1, lead = 0) {
+    const S0 = A.Sprev;
+    const omSim = S0 === null || dt <= 0 ? 0 : (S - S0) / dt;
     A.Sprev = S;
     if (dt <= 0) return false;
-    const e = S - A.phi;
-    let acc;
-    if (turning) {
-      const w = 1 / C.LAG;
-      acc = w * w * e + 2 * w * (omSim - A.om);
-    } else {
-      const T = clamp(airLeft - C.LAND_MARGIN, C.TAIL_MIN, C.TAIL_MAX);
-      // (and never slower than the TAIL_DECEL stop curve from the rate it has: the turn keeps braking evenly into
-      // its end instead of dropping to the floor rate when the sim's trick finishes)
-      const curve = Math.sign(A.om) === Math.sign(e) ? Math.min(Math.abs(A.om), Math.sqrt(2 * decel * Math.abs(e))) : 0;
-      let want = Math.abs(e) < 1e-5 ? 0 : Math.sign(e) * Math.max(C.OMEGA_FLOOR, Math.abs(e) / T, curve);
-      const stop = Math.sqrt(2 * C.ACC_MAX * 0.9 * Math.abs(e)); // so it can still stop at S
-      want = clamp(want, -stop, stop);
-      acc = (want - A.om) / dt;
-    }
-    A.om += clamp(acc, -C.ACC_MAX, C.ACC_MAX) * dt;
-    // ease out into the trick's end: never faster than stops there at TAIL_DECEL (the sim's own turn stops dead)
-    const rem = e + remSim;
-    // (the rate from which braking at `decel` frame by frame stops exactly there: v dt + v^2 / 2a <= rem)
-    if (Math.sign(A.om) === Math.sign(rem)) { const cap = decel * (Math.sqrt(dt * dt + 2 * Math.abs(rem) / decel) - dt); if (Math.abs(A.om) > cap) A.om = Math.sign(rem) * cap; }
-    // must finish: never further from the sim at touchdown than the sim is from flat
+    const h = dt / n;
     let forced = false;
-    // (the whole turn left, the sim's included: the average rate that ends it before touchdown)
-    const need = Math.abs(rem) / Math.max(airLeft - 0.03, 0.02);
-    const toward = Math.sign(A.om) === Math.sign(rem) ? Math.abs(A.om) : 0;
-    if ((!turning || airLeft < C.FORCE_WITHIN) && Math.abs(rem) > 1e-4 && need > 0.2 && need > toward) { A.om = Math.sign(rem) * need; forced = true; }
-    const next = A.phi + A.om * dt;
-    if ((S - next) * e < 0 || (Math.abs(e) < 1e-9 && !turning)) { A.phi = S; if (!turning) A.om = 0; } else A.phi = next;
+    for (let j = 1; j <= n; j++) {
+      const Sj = n === 1 || S0 === null ? S : S0 + (S - S0) * (j / n), left = airLeft + (n - j) * h;
+      const e = Sj - A.phi;
+      let acc;
+      if (turning) {
+        const w = 1 / C.LAG;
+        acc = w * w * (e + omSim * dt * lead) + 2 * w * (omSim - A.om);
+      } else {
+        const T = clamp(left - C.LAND_MARGIN, C.TAIL_MIN, C.TAIL_MAX);
+        // (and never slower than the TAIL_DECEL stop curve from the rate it has: the turn keeps braking evenly into
+        // its end instead of dropping to the floor rate when the sim's trick finishes)
+        const curve = Math.sign(A.om) === Math.sign(e) ? Math.min(Math.abs(A.om), Math.sqrt(2 * decel * Math.abs(e))) : 0;
+        let want = Math.abs(e) < 1e-5 ? 0 : Math.sign(e) * Math.max(C.OMEGA_FLOOR, Math.abs(e) / T, curve);
+        const stop = Math.sqrt(2 * C.ACC_MAX * 0.9 * Math.abs(e)); // so it can still stop at S
+        want = clamp(want, -stop, stop);
+        acc = (want - A.om) / h;
+      }
+      A.om += clamp(acc, -C.ACC_MAX, C.ACC_MAX) * h;
+      // ease out into the trick's end: never faster than stops there at TAIL_DECEL (the sim's own turn stops dead)
+      // (the whole turn left: to the sim's angle at the frame's end, and the sim's own from there)
+      const rem = (n === 1 ? e : S - A.phi) + remSim;
+      // (the rate from which braking at `decel` frame by frame stops exactly there: v dt + v^2 / 2a <= rem)
+      if (Math.sign(A.om) === Math.sign(rem)) { const cap = decel * (Math.sqrt(h * h + 2 * Math.abs(rem) / decel) - h); if (Math.abs(A.om) > cap) A.om = Math.sign(rem) * cap; }
+      // must finish: never further from the sim at touchdown than the sim is from flat
+      // (the whole turn left, the sim's included: the average rate that ends it before touchdown)
+      const need = Math.abs(rem) / Math.max(left - 0.03, 0.02);
+      const toward = Math.sign(A.om) === Math.sign(rem) ? Math.abs(A.om) : 0;
+      if ((!turning || left < C.FORCE_WITHIN) && Math.abs(rem) > 1e-4 && need > 0.2 && need > toward) { A.om = Math.sign(rem) * need; forced = true; }
+      const next = A.phi + A.om * h;
+      if ((Sj - next) * e < 0 || (Math.abs(e) < 1e-9 && !turning)) { A.phi = Sj; if (!turning) A.om = 0; } else A.phi = next;
+    }
     return forced;
   }
   /** One axis on the ground: the residual springs to zero from the rate it had. */
@@ -108,6 +128,10 @@ export function createTrickPose(C = TRICK_POSE) {
       const inAir = s.mode === 'AIR';
       const airLeft = s.airLeft ?? 1;
       let forced = false;
+      // the reference step (J11): n equal steps of at most REF_DT of real time; a shorter frame leads by the rest
+      const rdt = s.rdt > 0 ? s.rdt : dt;
+      const n = rdt > 0 ? Math.max(1, Math.ceil(rdt / C.REF_DT - C.REF_TOL)) : 1, h = dt / n;
+      const lead = rdt > 0 ? Math.max(0, C.REF_DT / rdt - 1 / n) : 0;
       if (inAir) {
         if (!wasAir) {
           // take-off: the sim's angle starts at 0 (flat); what is left of a landing unwind carries on from there
@@ -122,7 +146,7 @@ export function createTrickPose(C = TRICK_POSE) {
         if (s.queued && yawTurn) remSim += (s.sign || 0) * PI;
         // while the hold may still add a half turn the end is not known: brake late (ACC_MAX), not early
         const decel = s.hold || airLeft < C.TAIL_MAX ? C.ACC_MAX : C.TAIL_DECEL;
-        forced = air(Y, s.yaw, yawTurn, airLeft, dt, yawTurn ? remSim : 0, decel) | air(P, s.pitch, pitchTurn, airLeft, dt, pitchTurn ? remSim : 0, decel);
+        forced = air(Y, s.yaw, yawTurn, airLeft, dt, yawTurn ? remSim : 0, decel, n, lead) | air(P, s.pitch, pitchTurn, airLeft, dt, pitchTurn ? remSim : 0, decel, n, lead);
         Y.S = s.yaw; P.S = s.pitch;
       } else {
         if (wasAir) {
@@ -135,7 +159,7 @@ export function createTrickPose(C = TRICK_POSE) {
           if (Math.abs(Y.phi) > PI) Y.phi = 0;
           if (Math.abs(P.phi) > PI) P.phi = 0;
         }
-        if (dt > 0) { ground(Y, dt); ground(P, dt); }
+        if (dt > 0) for (let j = 0; j < n; j++) { ground(Y, h); ground(P, h); }
       }
       wasAir = inAir;
       // the cork axis
@@ -148,8 +172,7 @@ export function createTrickPose(C = TRICK_POSE) {
       }
       if (dt > 0) {
         const w = 1.68 / C.CORK_DAMP;
-        cV += (w * w * (goal - c) - 2 * w * cV) * dt;
-        c += cV * dt;
+        for (let j = 0; j < n; j++) { cV += (w * w * (goal - c) - 2 * w * cV) * h; c += cV * h; }
       }
       // the handplant's roll (a critically damped spring toward PLANT_ROLL while planted)
       const planted = !!(s.lip && s.lip.kind === 'plant');

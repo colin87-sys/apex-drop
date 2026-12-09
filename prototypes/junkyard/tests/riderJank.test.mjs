@@ -16,11 +16,10 @@ _POSEANIM.ON = false;
 export const DONE_STAGE = 4;
 // metrics whose stage is built but which do not pass yet (measured and reported as todo; see
 // docs-plan/V2-CHANGES.md, "Smooth trick animation")
-const OPEN = {
-  // (active-reload A3: J3 to J6 and J15 pass; only the frame-rate match is left: a take-off's hand-over and the head's
-  // spot still differ by up to 6 cm between 30 and 120 fps, was 17.4)
-  J11: 'the take-off hand-over and the head still depend on the frame rate (0.84 / 6.2 cm, was 1.03 / 17.4)',
-};
+// (none now. J11, the frame-rate match, was the last: the trick layer's rotation follower and the rider frame now step
+// the same at every frame rate, and the harness starts the script at the take-off's own time; 0.24 / 2.1 cm, was
+// 1.51 / 12.8)
+const OPEN = {};
 // J15 (a grab shown as long as it scores) and J16 (the board's nose) pass since stage A3, so they are held to it
 const STAGE = { ...Object.fromEntries(METRICS.map((m) => [m.id, m.stage])), J10: 1, J11: 2, J15: DONE_STAGE, J16: DONE_STAGE };
 
@@ -35,7 +34,7 @@ for (const id of ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', '
 }
 // J11's mean: the plan hoped for it from stage 1, but body-space landmarks are the pose alone, which the rotation
 // filter does not touch; the frame-rate dependence is the grab layer's (stage 2)
-test('rider jank J11 mean: 30 against 120 fps, mean under 0.5 cm', { todo: DONE_STAGE < 2 ? 'stage 2 of the smooth trick animation' : 'open: the take-off hand-over and the head still depend on the frame rate (mean 0.84 cm)' }, () => {
+test('rider jank J11 mean: 30 against 120 fps, mean under 0.5 cm', { todo: DONE_STAGE < 2 ? 'stage 2 of the smooth trick animation' : false }, () => {
   assert.ok(v.J11.meanOk, v.J11.text);
 });
 
