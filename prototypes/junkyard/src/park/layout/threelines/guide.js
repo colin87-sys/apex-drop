@@ -212,5 +212,23 @@ export function makeGuidance(L) {
     if (!inBounds(px, pz) || guideDist(px, pz) < 22 || featDist(px, pz) < 10 || !(L.slopeAt(px, pz) < 42) || tooClose(FOREST, px, pz, 3.5)) continue;
     FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.9 + r() * 0.8).toFixed(2), rot: +(r() * Math.PI * 2).toFixed(3), zone: 'TL-HUB', solid: false, approx: true });
   }
+  // Peak Park visual pass (Glacier standard): the real Peak Park has snow-loaded firs in clumps across its open slopes, not only beside the line. Clumps
+  // scattered over the slopes 30 to 420 m off the Peak line, clear of the line and every feature, on slopes under 34 degrees; their own seed, after
+  // everything above, so no earlier placement moves. Render only (solid: false), as the frame firs.
+  { const r2 = rng(0x5ea7), P = L.LINES.peak || [], pk = []; for (let i = 0; i < P.length; i += 4) pk.push(P[i]);
+    const peakDist = (px, pz) => { let m = 1e9; for (const q of pk) { const d = Math.hypot(q[0] - px, q[1] - pz); if (d < m) m = d; } return m; };
+    let clumps = 0;
+    for (let tries = 0; tries < 2600 && clumps < 260; tries++) {
+      const q = pk[Math.floor(r2() * pk.length)]; if (!q) break;
+      const a = r2() * Math.PI * 2, d = 30 + Math.pow(r2(), 0.8) * 390, cx = q[0] + Math.cos(a) * d, cz = q[1] + Math.sin(a) * d;
+      if (!inBounds(cx, cz, 30) || peakDist(cx, cz) < 30 || !(L.slopeAt(cx, cz) < 34)) continue;
+      clumps++;
+      const n = 3 + Math.floor(r2() * 9);
+      for (let j = 0; j < n; j++) {
+        const px = cx + (r2() - 0.5) * 26, pz = cz + (r2() - 0.5) * 26;
+        if (!inBounds(px, pz) || Math.hypot(px, pz) < 40 || guideDist(px, pz) < 22 || featDist(px, pz) < 12 || !(L.slopeAt(px, pz) < 36) || tooClose(FOREST, px, pz, 3.4)) continue;
+        FOREST.push({ px: +px.toFixed(2), pz: +pz.toFixed(2), kind: 'fir', scale: +(0.8 + r2() * 1.1).toFixed(2), rot: +(r2() * Math.PI * 2).toFixed(3), zone: 'TL-PEAK-SLOPES', solid: false, approx: true });
+      }
+    } }
   return { HUB_SIGN, EXIT_ARCHES, FINISH_ARCHES, PAINT, ROUTE_FLAGS, FOREST, ROCKS, MAPLES, KICK_FEEDS };
 }

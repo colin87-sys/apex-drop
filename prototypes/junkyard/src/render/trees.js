@@ -15,12 +15,13 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './props/builder.js';
 import { createJunkMaterial } from './junk.js';
-import { TREES, TALL_TREES, FOREST } from '../park/layout.js';
+import { TREES, TALL_TREES, FOREST, LINESIDE_TREES } from '../park/layout.js';
 import { buildRocks } from './rocks.js';
 import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
 import { CAST_LAYER } from './shadows.js';
 import { OBJECT_TREES } from './props/objects.js';
+import { LOOK } from './look.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -164,7 +165,7 @@ function firLowGeometry() {
 }
 
 /** A card: two crossed upright triangles (2 triangles), the silhouette of a tree `h` m tall and `w` m wide. */
-function cardGeometry(w, h, y0, colour) {
+export function cardGeometry(w, h, y0, colour) {
   const pb = new PropBuilder();
   for (const a of [0, Math.PI / 2]) {
     const g = new THREE.BufferGeometry();
@@ -178,8 +179,8 @@ function cardGeometry(w, h, y0, colour) {
 
 export function buildTrees() {
   // the world objects' trees (the Lone Birch, the firs to pass and the fir gates) join the instancing
-  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
-  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
+  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch'), ...LINESIDE_TREES.filter((t) => t.kind === 'birch')];
+  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir'), ...LINESIDE_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
   const make = (geo, list, mat, name) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -218,9 +219,9 @@ export function buildTrees() {
   // birch puffs are all frost: every face takes the snow palette (the trunk has no cap and stays dark)
   const birchMesh = make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
   withLod(birchMesh, birchGeometry(true), birches, cardGeometry(3.6, 8.4, -0.3, '#E9E8F3'));
-  const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: 0.42, name: 'Fir' }), 'firs');
+  const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: LOOK?.trees?.firCap ?? 0.42, name: 'Fir' }), 'firs');
   firMesh.layers.enable(CAST_LAYER);
-  withLod(firMesh, firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, PALETTE.firGreen));
+  withLod(firMesh, firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
   // tall bare birches: three skeletons; the branches carry frost on their upper faces
   const bareMat = createJunkMaterial({ capThreshold: 0.35, name: 'Bare birch' });
   for (let v = 0; v < 3; v++) {

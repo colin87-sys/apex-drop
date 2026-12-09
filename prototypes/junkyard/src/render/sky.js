@@ -5,17 +5,21 @@
 // Park v2: the dome, the clouds and both rings follow the camera across the ground (x and z); their heights
 // stay put, so from the summit the near ring lies below the eye and from the finish both rise above it.
 import * as THREE from 'three';
-import { LOOK } from './look.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
 import { GARDEN } from '../park/layout.js';
 import { SHARED, GLSL_COMMON } from './shaderLib.js';
+import { LOOK } from './look.js';
+import { sharedCirrus, cloudBankCanvas } from './skyTex.js';
+
+// the glacier look's sky (PLAN.md PR 2): glow, horizon haze band, cirrus, cloud banks. Map 1 and `?look=v1` keep the old sky. `?clouds=0` drops the clouds.
+const SKY = LOOK && !LOOK.v1 ? { glow: 0.4, g: 0.74, haze: 0.6, cirrus: 0.35, mass: 0.3, glowCol: '#F4F2F8', ...(LOOK.sky || {}) } : null;
 
 // the rings' and clouds' ground level: today's (the Scrap Garden's) heights, centred on the camera
 const PARK_CENTRE = new THREE.Vector3(0, -12 + GARDEN.DY, 0);
 const followXZ = (mesh) => { mesh.onBeforeRender = (r, s, cam) => { mesh.position.x = cam.position.x; mesh.position.z = cam.position.z; mesh.updateMatrixWorld(); }; };
 
-export function buildSkyDome() {
+export function buildSkyDome({ cirrus = true } = {}) {
   const mat = new THREE.ShaderMaterial({
     name: 'Sky',
     side: THREE.BackSide,
@@ -26,8 +30,9 @@ export function buildSkyDome() {
       uTop: { value: new THREE.Color(PALETTE.skyTop) },
       uMid: { value: new THREE.Color(PALETTE.skyMid) },
       uHorizon: { value: new THREE.Color(PALETTE.skyHorizon) },
-      uHaze: { value: new THREE.Color(PALETTE.haze) },
+      uHaze: { value: new THREE.Color(SKY && LOOK.haze ? LOOK.haze.col : PALETTE.haze) }, // the glacier: the same colour as the depth haze, so far ground meets the sky without a line
       uSun: { value: new THREE.Color(PALETTE.sun) },
+      ...(SKY ? { uGlow: { value: SKY.glow }, uGlowCol: { value: new THREE.Color(SKY.glowCol) }, uHazeBand: { value: SKY.haze }, uCirrusMap: { value: cirrus ? sharedCirrus() : null }, uCirrusAmt: { value: cirrus ? SKY.cirrus : 0 }, uMassAmt: { value: cirrus ? SKY.mass : 0 }, uSkyShape: { value: new THREE.Vector3(SKY.midEnd ?? 0.42, ...(SKY.massEdge || [0, 1])) }, uTime: SHARED.uTime } : {}),
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -36,7 +41,39 @@ export function buildSkyDome() {
         vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position = p.xyww; // on the far plane
       }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: SKY ? /* glsl */ `
+      uniform vec3 uSunDir, uTop, uMid, uHorizon, uHaze, uSun, uGlowCol;
+      uniform float uGlow, uHazeBand, uCirrusAmt, uMassAmt, uTime;
+      uniform vec3 uSkyShape; // x: elevation where the mid blue is reached; y, z: the cloud mass's soft edge (look.js sky.midEnd, massEdge)
+      uniform sampler2D uCirrusMap;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float e = d.y;
+        vec3 col = mix(uHaze, uHorizon, smoothstep(-0.05, 0.03, e));
+        col = mix(col, uMid, smoothstep(0.03, uSkyShape.x, e));
+        col = mix(col, uTop, smoothstep(0.35, 1.0, e));
+        float c = dot(d, uSunDir);
+        // the wide white bloom round the sun: a forward-scattering lobe (Henyey-Greenstein, g = 0.74), 1 at the sun
+        const float G = 0.74;
+        float hg = (1.0 - G * G) / pow(1.0 + G * G - 2.0 * G * clamp(c, -1.0, 1.0), 1.5) / 25.7;
+        // high cloud: one texture read, projected on a plane, drifting slowly, gone below 4 degrees
+        float fade = smoothstep(0.07, 0.2, e);
+        if (uCirrusAmt > 0.0 && fade > 0.0) {
+          vec2 uv = d.xz / (e + 0.15) * vec2(0.22, 0.34) + vec2(uTime * 0.0016, 0.0);
+          vec2 t = texture2D(uCirrusMap, uv).rg;
+          col = mix(col, uGlowCol, smoothstep(uSkyShape.y, uSkyShape.z, t.g) * uMassAmt * fade);
+          col = mix(col, vec3(1.0), t.r * uCirrusAmt * fade);
+        }
+        col = mix(col, uGlowCol, clamp(uGlow * hg, 0.0, 0.9));
+        // the horizon haze band: below 6 degrees it goes to the haze colour, brighter on the sun side
+        float hb = 1.0 - smoothstep(0.0, 0.105, e);
+        col = mix(col, mix(uHaze, uGlowCol, pow(max(c, 0.0), 4.0) * 0.5), hb * uHazeBand);
+        // the disc: larger and softer than before, pure white
+        col = mix(col, vec3(1.0), smoothstep(0.9990, 0.9997, c));
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }` : /* glsl */ `
       uniform vec3 uSunDir, uTop, uMid, uHorizon, uHaze, uSun;
       varying vec3 vDir;
       void main() {
@@ -73,6 +110,7 @@ export function buildGlare() {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     fog: false,
+    defines: SKY ? { BLOOM_R: '22.0', BLOOM_K: '0.18', RAYS_K: '0.053' } : { BLOOM_R: '9.0', BLOOM_K: '0.035', RAYS_K: '0.16' },
     uniforms: { uSunDir: SHARED.uSunDir, uSun: { value: new THREE.Color(PALETTE.sun) } },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
@@ -91,12 +129,12 @@ export function buildGlare() {
         // ridge lines keep their colour a few degrees from the sun
         float core = exp(-pow(r / 1.6, 2.0)) * 0.85;
         float halo = exp(-r / 2.2) * 0.22;
-        float bloom = exp(-pow(r / 9.0, 2.0)) * 0.035;
+        float bloom = exp(-pow(r / BLOOM_R, 2.0)) * BLOOM_K * (1.0 - smoothstep(14.0, 28.0, r)); // windowed: the quad ends at 30 degrees
         // six-point star, thin and short
         vec3 up = vec3(0.0, 1.0, 0.0);
         vec3 ax = normalize(cross(up, uSunDir)), ay = cross(uSunDir, ax);
         float a = atan(dot(d, ay), dot(d, ax));
-        float rays = pow(abs(cos(3.0 * a + 0.3)), 120.0) * exp(-r / 3.5) * 0.16;
+        float rays = pow(abs(cos(3.0 * a + 0.3)), 120.0) * exp(-r / 3.5) * RAYS_K;
         vec3 col = uSun * (core + halo + bloom + rays);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -155,7 +193,54 @@ function cloudCanvas() {
   return tex;
 }
 
+/** The glacier's cloud banks (PLAN.md PR 2): 12 wide layered banks in one mesh, low on the horizon (0 to 7 degrees), most on the valley side (downhill) and
+ *  fewer behind the summit. They sit at the far plane (the sky's xyww trick) and follow the camera fully, so they are at infinity: any ridge in front cuts them. */
+function buildCloudBanks() {
+  const tex = cloudBankCanvas(PALETTE.cloudShade);
+  const quads = [];
+  let seed = 31;
+  const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const DIST = 1800;
+  for (let i = 0; i < 12; i++) {
+    // 8 on the valley side (downhill is world -z, ang 0), 4 spread round the rest
+    const ang = i < 8 ? (i / 7 - 0.5) * 2.4 + (r() - 0.5) * 0.15 : Math.PI * (0.55 + (i - 8) * 0.3) + r() * 0.2;
+    const far = i < 8;
+    const w = (far ? 700 + r() * 500 : 450 + r() * 300) * DIST / 3500 * (SKY.bankScale || 1), h = w * 0.38; // bankScale (look.js sky): review pass 2, big banks behind the ranges as in the clip // angular size of a 700 to 1600 m bank at 3.5 km
+    const elev = THREE.MathUtils.degToRad(far ? 1 + r() * 7 : r() * 3);
+    const g = new THREE.PlaneGeometry(w, h);
+    const v = i % 4, uv = g.getAttribute('uv');
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (v % 2) * 0.5 + uv.getX(k) * 0.5, (1 - Math.floor(v / 2) * 0.5 - 0.5) + uv.getY(k) * 0.5);
+    const x = Math.sin(ang) * DIST, z = -Math.cos(ang) * DIST;
+    g.lookAt(new THREE.Vector3(-x, 0, -z));
+    g.translate(x, Math.tan(elev) * DIST + h * 0.5, z);
+    quads.push(g);
+  }
+  const mat = new THREE.ShaderMaterial({
+    name: 'CloudBanks', transparent: true, depthWrite: false, fog: false,
+    uniforms: { map: { value: tex }, uHorizon: { value: new THREE.Color(PALETTE.skyHorizon) } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying float vElev;
+      void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vElev = normalize(w.xyz - cameraPosition).y; vec4 p = projectionMatrix * viewMatrix * w; gl_Position = p.xyww; }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map; uniform vec3 uHorizon;
+      varying vec2 vUv; varying float vElev;
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        if (t.a < 0.01) discard;
+        // the base fades to the horizon colour
+        vec3 col = mix(uHorizon, t.rgb, smoothstep(0.0, 0.12, vElev) * 0.55 + 0.45);
+        gl_FragColor = vec4(col, t.a * 0.96);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(quads), mat);
+  mesh.name = 'clouds'; mesh.renderOrder = -5; mesh.frustumCulled = false;
+  mesh.onBeforeRender = (rr, sc, cam) => { mesh.position.copy(cam.position); mesh.updateMatrixWorld(); };
+  return mesh;
+}
+
 export function buildClouds() {
+  if (SKY) return buildCloudBanks();
   const tex = cloudCanvas();
   const quads = [];
   let seed = 5;
