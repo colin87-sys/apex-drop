@@ -20,6 +20,8 @@
 //                        a deeply folded leg's knee goes over the toes and up instead of wherever the seed lands
 //   gH, gM               a grab: which hand ('L', 'R' or 'B' for both) holds which board mount (vehicleRigs.js);
 //                        that wrist goes 0.07 above the mount (as the animator's hand IK puts it), replacing aL / aR
+//   thighMax             (feet fix) rad or null: the most a thigh may twist about its own length. Each knee then
+//                        turns off the shared seed, on its own, by the least that keeps its thigh under it (limitThigh)
 // Pure: no three.js, no DOM.
 import { Pose } from '../vendor/apex/pose.js';
 import { TOY_REST } from '../vendor/apex/rig.js';
@@ -35,7 +37,7 @@ export const BASE_KEY = {
   head: [0.75, 0.12],
   hL: [0.14, 0.76, -0.42], hR: [0.06, 0.74, 0.36],
   eL: null, eR: null, knee: 0.15, kneeFlex: null, aL: null, aR: null, elb: null,
-  board: [0, 0, 0], boardP: [0, 0, 0], gH: null, gM: null, kp: null,
+  board: [0, 0, 0], boardP: [0, 0, 0], gH: null, gM: null, kp: null, thighMax: null,
 };
 
 const _q = [0, 0, 0, 1], _a = [0, 0, 0, 1], _b = [0, 0, 0, 1], _c = [0, 0, 0, 1];
@@ -98,7 +100,10 @@ function writeKey(K, pose) {
     qaxis(1, 0, 0, -1.7, _q); set(pose, `knee${s}`, _q);
   }
   if (K.kp) { legTo(pose, 'L', 'bindFront', K.kp); legTo(pose, 'R', 'bindBack', K.kp); }
-  else { ikFootToMount(pose, 'L', 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', 'bindBack', 1, 'board'); }
+  else {
+    ikFootToMount(pose, 'L', 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', 'bindBack', 1, 'board');
+    if (K.thighMax != null) { limitThigh(pose, 'L', 'bindFront', K.thighMax); limitThigh(pose, 'R', 'bindBack', K.thighMax); }
+  }
   const grip = K.gM ? gripPoint(pose, K.gM) : null;
   const held = (side) => grip && (K.gH === side || K.gH === 'B');
   armTo(pose, 'L', held('L') ? grip : K.aL ? fromShoulder(pose, 'L', K.aL, K.elb) : K.hL, held('L') ? gripPole(pose, 'L', 1) : K.eL);
@@ -162,6 +167,57 @@ export function legTo(pose, side, mount, pole = null, w = 1) {
   const qwk = qmul(qw, qk, [0, 0, 0, 1]);
   const qf = qmul(qinv(qwk, qwk), _lb, [0, 0, 0, 1]);
   set(pose, hip, qh); set(pose, knee, qk); set(pose, foot, qf);
+}
+
+/** rad: a thigh's twist about its own length, signed (the hip joint's turn about the thigh: the jank report's J9). */
+export function thighTwistOf(pose, side) {
+  const o = pose.L.index[`hip${side}`] * 4, q = pose.q;
+  return wrapPi(2 * Math.atan2(-q[o + 1], q[o + 3]));
+}
+const wrapPi = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
+const _pole = [0, 0, 0];
+/**
+ * (feet fix) Keep a thigh's twist under `max` (rad) by turning that leg's knee about its hip-to-ankle line, by the
+ * least that does it; the ankle stays on its binding and the boot in the binding's frame. A leg already under the
+ * limit is left exactly as the seed solved it.
+ *
+ * Why: both knees are aimed by one number (key.knee), in the hips' frame. In a deep tuck the knee stands far off the
+ * hip-to-ankle line, so 1 deg of knee direction is 2 to 3 deg of thigh twist, and the two legs need different
+ * directions as soon as the board is turned or shifted under the hips (one foot comes forward, one goes back). One
+ * shared direction then twists one thigh over (the plain air's front thigh 64 deg; a board yawed 1 rad 90 deg).
+ */
+export function limitThigh(pose, side, mount, max) {
+  const t0 = thighTwistOf(pose, side);
+  if (!(Math.abs(t0) > max)) return;
+  const knee = `knee${side}`, foot = `foot${side}`;
+  riderWorld(pose, 'hips', _lh, _lq);
+  const o = qrot(_lq, TOY_REST[`hip${side}`], [0, 0, 0]);
+  const H = [_lh[0] + o[0], _lh[1] + o[1], _lh[2] + o[2]];
+  riderWorld(pose, knee, _lk, _lx); riderWorld(pose, foot, _la, _lx);
+  const d = norm([_la[0] - H[0], _la[1] - H[1], _la[2] - H[2]]), k = [_lk[0] - H[0], _lk[1] - H[1], _lk[2] - H[2]];
+  const kd = dot(k, d), p0 = [k[0] - d[0] * kd, k[1] - d[1] * kd, k[2] - d[2] * kd];
+  if (Math.hypot(p0[0], p0[1], p0[2]) < 1e-5) return; // a straight leg has no knee side to turn
+  const p = norm(p0), e = cross(d, p), want = t0 > 0 ? max : -max;
+  // the twist's error with the knee turned th about the hip-to-ankle line (the pose is left solved at th)
+  const f = (th) => {
+    const c = Math.cos(th), s = Math.sin(th);
+    _pole[0] = p[0] * c + e[0] * s; _pole[1] = p[1] * c + e[1] * s; _pole[2] = p[2] * c + e[2] * s;
+    legTo(pose, side, mount, _pole);
+    return wrapPi(thighTwistOf(pose, side) - want);
+  };
+  // secant from the seed (th 0): which way the knee turns is found by trying
+  let a = 0, fa = wrapPi(t0 - want), b = 0.05, fb = f(b);
+  if (Math.abs(fb) > Math.abs(fa)) { b = -0.05; fb = f(b); }
+  for (let i = 0; i < 12 && Math.abs(fb) > 2e-3; i++) {
+    let c = b - fb * (b - a) / (fb - fa);
+    if (!Number.isFinite(c)) break;
+    c = b + clamp(c - b, -0.5, 0.5);
+    a = b; fa = fb; b = c; fb = f(b);
+  }
+  if (Math.abs(fb) <= 0.02) return;
+  // (no root found from the seed: the nearest knee direction that is under the limit, by a sweep either way)
+  for (let th = 0.1; th <= Math.PI; th += 0.1) for (const sg of [1, -1]) { if (Math.abs(wrapPi(f(sg * th) + want)) <= max) return; }
+  f(0);
 }
 
 const _gp = [0, 0, 0], _gq = [0, 0, 0, 1], _go = [0, 0, 0];

@@ -1957,3 +1957,7 @@ Defaults raised: flow gain 1.25 to 1.5, trick gain 1.0 to 1.4 (caps 1.6 to 3.0),
 ## Trick layer T4: the rotation (stage 4)
 
 The layer's air targets own the body through a trick (flow ownership no longer yields to the old trick body): the tuck curve by kind, the open before the end with the arms out, the arm trail and the stop check. J42 to J45 hard (spin tuck 7.4 cm, flip 13.5, open 11.2 / 15.6, not a statue 9.2 / 18.8, drawn hips 0.6 cm from the asked). J4 and J6 hold (cork1440 J6 4.8 against 5).
+
+## Move variants, slice 2 (9 Dec 2026)
+
+- 9 Dec 2026: owner decision 8 (active reload R2) is reversed: `AIRFLOW.MAX_GRABS` 1 to 2 (move variants slice 2: a regrab, two different grabs an air).

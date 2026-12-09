@@ -420,7 +420,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     switch: false,
     time: 0,
     airTime: 0,
-    grabWait: null, // a grab asked for before AIRFLOW.GRAB_FROM s of air, waiting for it
+    grabWait: null, // a grab asked for before AIRFLOW.GRAB_FROM s of air (or inside AIRFLOW.REGRAB_GAP of a let-go), waiting for it
+    grabSide: null, // (slice 2) the thumb the grab now on came from ('hold' | 'throw'): the other one's tap is the second hand
+    twoWait: false, // (slice 2) the second hand was asked while a grab waits in grabWait: it goes on with it
     assistV: 0, // the landing assist: the horizontal speed this air eases toward (m/s), 0 off (landAssist.js)
     landing: null, // the last air prediction
     predictIn: 0,
@@ -1223,7 +1225,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
-    r.grabWait = null;
+    r.grabWait = null; r.grabSide = null; r.twoWait = false;
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
     r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
@@ -3365,7 +3367,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         }
       }
       if (r.landTouch !== null || r.landJam) {
-        if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= latePopWin)) input = { ...input, pop: false, tap: false, grabTap: null };
+        if ((input.pop || input.tap || input.grabTap || input.still) && !input.flick && !(r.latePop && r.time - r.latePop.t <= latePopWin)) input = { ...input, pop: false, tap: false, grabTap: null, still: false };
         if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
       }
     }
@@ -3436,19 +3438,43 @@ export function createRider({ spawn = SPAWN } = {}) {
     // of the air it is PEAKED
     // a grab asked for in the first GRAB_FROM s waits for it, not dropped (coin, 8 Dec: a grab swiped straight off the lip
     // did nothing); a newer one replaces it
-    if (input.grabTap && r.airTime < AIRFLOW.GRAB_FROM - 1e-9) { r.grabWait = input.grabTap; input = { ...input, grabTap: null }; }
-    else if (!input.grabTap && r.grabWait && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) { input = { ...input, grabTap: r.grabWait }; r.grabWait = null; }
+    // (slice 2) the other thumb. With a grab on, its tap or still press is the second hand (tricks.grabTwo); while a
+    // grab waits (grabWait) it is kept and goes on with it; with free hands the still press asks for the lawn dart
+    // and its lift lets the stretch go
+    const ts = tricks.state;
+    if (input.throwMode) {
+      const gt = input.grabTap;
+      const other = (side) => !!gt && gt.stick === 'tap' && (gt.side || 'hold') !== (side || 'hold');
+      if (ts.latched && (input.still || other(r.grabSide))) { if (tricks.grabTwo() && gt && gt.stick === 'tap') input = { ...input, grabTap: null }; }
+      else if (!ts.latched && r.grabWait && (input.still || other(r.grabWait.side))) { r.twoWait = true; if (gt) input = { ...input, grabTap: null }; }
+      else if (input.still) tricks.stretch(true);
+      if (input.stillUp) tricks.stretch(false);
+    }
+    // (slice 2) a regrab: a grab asked inside REGRAB_GAP of the let-go waits for it too (the hand leaves the board first)
+    const ready = r.airTime >= AIRFLOW.GRAB_FROM - 1e-9 && r.time - ts.letGoAt >= AIRFLOW.REGRAB_GAP - 1e-9;
+    if (input.grabTap && !ready) { r.grabWait = input.grabTap; input = { ...input, grabTap: null }; }
+    else if (!input.grabTap && r.grabWait && ready) { input = { ...input, grabTap: r.grabWait }; r.grabWait = null; }
     else if (input.grabTap) r.grabWait = null;
-    if (input.grabTap && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) {
+    if (input.grabTap && ready) {
       const pk = peakOf();
       // active-reload plan R2: judged at the finger's down (the tap lifts ~60 ms later); PERFECT GRAB in the lime block
       const at = r.time - r.lastAirTouch <= 0.4 ? r.airTime - (r.time - r.lastAirTouch) : r.airTime;
-      const peaked = !!pk && !!pk.block && at >= pk.block[0] - 1e-9 && at <= pk.block[1] + 1e-9;
-      if (BAR.RULES && pk && pk.T >= BAR.MIN_AIR && at > pk.cut + 1e-9 && !tricks.state.latches) {
+      // (slice 2) only the first grab of an air can be PERFECT
+      const peaked = !ts.latches && !!pk && !!pk.block && at >= pk.block[0] - 1e-9 && at <= pk.block[1] + 1e-9;
+      const late = BAR.RULES && pk && pk.T >= BAR.MIN_AIR && at > pk.cut + 1e-9;
+      if (late && !ts.latches) {
         // after the cut-off there is no time to show a grab: a jam (the landing tap is still there); a thumb resting
         // down for the landing (the left stick's press) is not one
         if (input.grabTap.stick === 'press') { /* ignored: no grab, no jam */ } else if (!r.grabJam) { r.grabJam = true; emit({ type: 'grab-jam' }); }
-      } else if ((!AIRFLOW.GRAB_STRICT || peaked) && tricks.grabLatch(input.grabTap, { peaked }) && peaked && BAR.RULES) addMeter(BAR.PERFECT_GRAB_METER);
+      } else if (late) {
+        // (slice 2) the cut-off covers the second grab too: no latch, the soft tick (a resting press: nothing)
+        if (input.grabTap.stick !== 'press') emit({ type: 'trick-refused', why: 'grab' });
+      } else if ((!AIRFLOW.GRAB_STRICT || peaked) && tricks.grabLatch(input.grabTap, { peaked })) {
+        r.grabSide = input.grabTap.side || 'hold';
+        if (peaked && BAR.RULES) addMeter(BAR.PERFECT_GRAB_METER);
+        if (r.twoWait) tricks.grabTwo();
+      }
+      r.twoWait = false;
     }
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
     if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: grabFor(input), left: airLeft() });

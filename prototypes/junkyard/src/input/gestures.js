@@ -316,6 +316,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     }
     if (f.pressDir === 'down') { ilog.lift('lift', t, f.id); f.crouchEnd = t; } // a flick out of the crouch ends it (the pop, if any, comes from control)
     const press0 = f.pressDir || null;
+    if (f.still) { f.still = false; emit({ type: 'still-up', id: f.id, t }); } // (slice 2) a still thumb that flicks: the stretch ends first
     emit({ type: 'flick', id: f.id, dir, dx, dy, t, press: f.pressDir || null, quiet });
     f.pressDir = null; f.pdWant = null;
     // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
@@ -492,7 +493,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (CROUCH.ANY_THUMB && wasAir && !air) {
       for (const f of fingers.values()) {
         if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
-        f.wind = null; f.sk = null; f.airAt = -1; f.flicked = false; f.pend = null;
+        f.wind = null; f.sk = null; f.airAt = -1; f.flicked = false; f.pend = null; f.still = false;
         f.ax = f.x; f.ay = f.y; f.pressDir = null; f.pdWant = null; f.pdBlock = null; f.samples = [[t, f.x, f.y]];
       }
     }
@@ -500,6 +501,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     for (const f of fingers.values()) {
       if (f.pend && t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
       if (air && !f.pend && throwOn() && f.side === 'hold') stickStep(f, t); // Throw and Hold C4: the press comes with time
+      // (slice 2) the throw thumb put down in the air and kept still for STILL_MS: `still` (the second hand, or the lawn
+      // dart's stretch); `still-up` when it lifts or flicks. A touch that fired it gives no tap at its lift
+      if (air && throwOn() && f.side === 'throw' && f.airDown && !f.still && !f.flicked && !f.wind && !f.pend && t - f.t0 >= CONTROLS.STILL_MS && f.moved < GESTURE.TAP_MOVE_PX) { f.still = true; emit({ type: 'still', id: f.id, t }); }
       if (f.holding || f.pend) continue;
       // a finger still down from the ride counts from the take-off
       if (air && f.airAt < 0) { f.airAt = t; f.hx0 = f.x; f.hy0 = f.y; }
@@ -536,7 +540,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     if (f.pressDir) emit({ type: 'release', id, dir: f.pressDir, ms: t - f.pressT0, t });
     ilog.lift('lift', t, id);
     // a quick still touch is a tap, even when the in-air hold had just begun (its grab never shows)
-    if (!f.flicked && t - f.t0 <= GESTURE.TAP_MS && f.moved < GESTURE.TAP_MOVE_PX) emit({ type: 'tap', id, x: f.x, y: f.y, t });
+    if (f.still) emit({ type: 'still-up', id, t }); // (slice 2)
+    else if (!f.flicked && t - f.t0 <= GESTURE.TAP_MS && f.moved < GESTURE.TAP_MOVE_PX) emit({ type: 'tap', id, x: f.x, y: f.y, t });
     if (f.holding) emit({ type: 'hold-end', id, t });
     if (f.sk && f.sk.picked) emit({ type: 'stick-up', id, t });
     fingers.delete(id);
@@ -549,6 +554,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const f = fingers.get(id);
     if (!f) return;
     if (f.holding) emit({ type: 'hold-end', id });
+    if (f.still) emit({ type: 'still-up', id }); // (slice 2)
     if (CROUCH.CANCEL_LIFT && f.pressDir === 'down') { emit({ type: 'release', id, dir: 'down', ms: f.lastT - f.pressT0, t: f.lastT }); ilog.lift('lift', f.lastT, id); }
     else ilog.lift('cancel', f.lastT, id);
     fingers.delete(id);
@@ -618,6 +624,9 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     else if (k === 'w' || k === 'W') keys.pressUp = down; // trick depth: nose press (pressDir 'up')
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
     // Throw and Hold: I, K, J, L are the left thumb's stick (up, down, left, right), H its press; letting go lifts it
+    // (slice 2) G is the throw thumb's still press (down: still, up: still-up), U a tap of the hold thumb
+    else if (CONTROLS.THROW && (k === 'g' || k === 'G')) rec.keyEvents.push({ type: down ? 'still' : 'still-up', key: true, t: now() });
+    else if (CONTROLS.THROW && (k === 'u' || k === 'U') && down) rec.keyEvents.push({ type: 'tap', key: true, side: 'hold', t: now() });
     else if (CONTROLS.THROW && KEY_STICK[k.toLowerCase()]) { rec.keyEvents.push(down ? { type: 'stick', dir: KEY_STICK[k.toLowerCase()], key: true, t: now() } : { type: 'stick-up', key: true, t: now() }); }
     // the corner grabs on the keyboard: Q top left, E top right, Z bottom left, C bottom right (a tap in that corner)
     else if (!CONTROLS.THROW && KEY_CORNER[k.toLowerCase()] && down) { const [u, v] = KEY_CORNER[k.toLowerCase()]; rec.keyEvents.push({ type: 'tap', key: true, x: innerWidth * u, y: innerHeight * v, t: now() }); }
