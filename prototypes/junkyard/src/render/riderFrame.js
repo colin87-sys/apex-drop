@@ -27,6 +27,7 @@ import { createPoseAnim } from './poseAnim/index.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
 import { normalAt } from '../park/terrain.js';
+import { PARAMS } from '../park/layout.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
@@ -37,6 +38,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 /** Fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower. */
+const DEEP_SINK = PARAMS?.surfaces?.deep?.sink || 0, DEEP_LIFT = 0.7, DEEP_PRESS = 1.2;
 export function hangOf(r) {
   if (r.mode === 'AIR' && r.landing && r.landing.time + r.airTime >= FEEL.HANG_AIR) return 1 - FEEL.HANG_SLOW * Math.max(0, 1 - Math.abs(r.vy) / FEEL.HANG_VY);
   return 1;
@@ -117,6 +119,7 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
 export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
   const vAir = [0, 0, 0]; // the rider's velocity in its last airborne frame
   let lastShare = 1, squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
+  let sink = 0; // deep snow: how far the board is drawn under the snow now (m)
   // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
   let squashDur = FEEL.SQUASH_TIME, kickT = 9, kickDeg = 0, kickNx = 0, kickNz = 0;
   const out = { p: null, q: [0, 0, 0, 1], squash: 0, roll: 0, carve: carve.out, trick: null, flow: flow.out, cam: null };
@@ -158,6 +161,14 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
         yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha), steer: lerp(prev.steer ?? now.steer, now.steer, alpha),
       } : { x: now.x, y: now.y, z: now.z, yaw: now.yaw, lean: now.lean, steer: now.steer };
       if (rider.mode === 'AIR') { vAir[0] = rider.vx; vAir[1] = rider.vy; vAir[2] = rider.vz; }
+      // Shredders' deep snow (RidePosePhysics: DeepSnowOffset 0.1 m, DeepSnowLiftSpeed 0.7 m/s): riding off the groomed snow the board sits `sink` m in it;
+      // it goes down quickly and comes up at the lift speed. Drawn only (the camera keeps the snow's height); the surface's friction is the sim's
+      if (DEEP_SINK) {
+        const want = rider.mode === 'RIDE' && rider.surface === 'deep' ? DEEP_SINK : 0;
+        sink += Math.max(-DEEP_LIFT * dt, Math.min(DEEP_PRESS * dt, want - sink));
+        if (rider.mode === 'AIR' && rider.airTime > 0.05) sink = 0;
+        p.y -= sink;
+      }
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
       const state = riderState(rider, { zone, paused });
@@ -230,7 +241,7 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
       out.bank = cv.bank; // P5: the pipe wall's part of the roll (the face's own tilt; the ride metrics leave it out)
       out.viewYaw = p.yaw + tw + fm.yaw;
       const share = portrait ? CAM_SWAY_SHARE.portrait : CAM_SWAY_SHARE.landscape;
-      out.cam = { x: p.x - fm.dx * (1 - share), y: p.y, z: p.z - fm.dz * (1 - share), yaw: p.yaw + fm.yaw * share, lean: p.lean };
+      out.cam = { x: p.x - fm.dx * (1 - share), y: p.y + sink, z: p.z - fm.dz * (1 - share), yaw: p.yaw + fm.yaw * share, lean: p.lean };
       return out;
     },
   };
