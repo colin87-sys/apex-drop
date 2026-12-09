@@ -1,14 +1,14 @@
 {
  "tapGrabIndy": {
   "frames": 225,
-  "sha": "5d7036d6ca19b06853fac1992bd21eea78841d2e9fb7e821c14109aa6576c7d4"
+  "sha": "6d34045bf4110f2bd39b00c277793581bce55f684d93fa70ae05296020ba4e61"
  },
  "spin540": {
   "frames": 225,
-  "sha": "1c56b46af48c10673c307e071118de3eaadb399fd852d46ea14dd0831aa7b26a"
+  "sha": "ae84a1c5d0ec1ee9e0c0d4412b88ae07d66b94bb38d2e419f896ecf5ba5768bb"
  },
  "flowLandClean": {
   "frames": 316,
-  "sha": "e65b4f256a1f6fa590b4adae037e4e149cb16981d1db29162ab960f128aeb443"
+  "sha": "4d4a8956a8c6ec08ad7ee8f028276e713e740e44e75e0e36b6bad6a06053fc01"
  }
 }

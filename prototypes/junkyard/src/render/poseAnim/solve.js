@@ -4,7 +4,8 @@
 // file maps the channels onto a key and adds the grab: the grab hand travels from its free target to the board
 // mount by `reach`.
 import { poseFromKey, armTo, gripPoint } from '../riderAnimKeys.js';
-import { riderWorld, qrot, ankleWorld, mountWorld } from '../../vendor/apex/ik.js';
+import { riderWorld, qrot, qmul, qaxis, ankleWorld, mountWorld } from '../../vendor/apex/ik.js';
+import { ANKLE_HEIGHT } from '../../vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../../vendor/apex/rig.js';
 import { fromArc, ARM } from './arms.js';
 
@@ -13,6 +14,16 @@ export const LEG_FLOOR = 0.6;
 export const LEG_FLOOR_AIR = 0.45;
 /** m: (P12) hip joint to ankle, at least (the J8 gate's 0.34 and a little room) */
 export const LEG_MIN_3D = 0.352;
+/** m: (feet fix) hip joint to ankle, at most: 1.5 cm short of the whole leg (0.65), so a binding the board's turn swings
+ * out of the leg's reach brings the board back in to the foot instead of leaving the ankle short of it (J14). Not
+ * nearer the whole leg than this: a knee within a few mm of straight turns 16 to 22 deg a frame (J3; at 0.635: 12) */
+export const LEG_MAX_3D = 0.635;
+/** rad: (feet fix) the most a thigh twists about its own length (J9's limit is 60 deg); see riderAnimKeys.js limitThigh */
+export const THIGH_MAX = 45 * Math.PI / 180;
+/** (feet fix) the share of the board's yaw the knees' direction takes. 0: `knee` stays in the rider's frame. At 1 the
+ * boots sit squarer on the shins under a yawed board (mute's tweak 80 deg to 30), but the knees then swing with every
+ * fast board turn: J3 15.7 in a cork's indy and 19 under indy.poke (limit 15). Left as the lever for a later pass */
+export const KNEE_FOLLOW = 0;
 /** (grab reach) the board comes to the grab hand where the shoulder is further from the grip than GRAB_REACH x ARM, by at most GRAB_PULL m */
 export const GRAB_REACH = 0.96, GRAB_PULL = 0.06, GRAB_TWIST = 56 * Math.PI / 180;
 const _lh = [0, 0, 0], _lq = [0, 0, 0, 1], _lo = [0, 0, 0], _la = [0, 0, 0];
@@ -47,7 +58,11 @@ export function solvePose(c, pose, grab = null, grab2 = null) {
     const ax = key.boardP[0] - 0.205 * Math.sin(br), ay = key.boardP[1] + 0.205 * Math.cos(br), need = floor - 0.205, dx = key.hip[0] - ax;
     if (dx * dx + (key.hip[1] - ay) ** 2 < need * need) key.hip[1] = ay + Math.sqrt(Math.max(0, need * need - dx * dx));
   }
-  key.knee = c.knee;
+  // (feet fix) the knees' direction, with KNEE_FOLLOW of the board's yaw (0 today)
+  key.knee = c.knee + (c.bYaw || 0) * KNEE_FOLLOW;
+  // (feet fix) the board is placed with the knees as the seed aims them (the guards below read the seed's own thigh
+  // twist, as they always have); the thighs' limit goes on last, once the board is where it stays
+  key.thighMax = null;
   poseFromKey(key, pose);
   // (P12) the legs whole in three dimensions too (J8): a board turned and shifted under the hips (a copied grab, or the
   // blend between two of them) can bring a binding nearer a hip joint than the vertical floor sees; the board then
@@ -74,6 +89,9 @@ export function solvePose(c, pose, grab = null, grab2 = null) {
       }
     }
   }
+  // (feet fix) each knee turned by the least that keeps its thigh's twist under THIGH_MAX (riderAnimKeys.js limitThigh):
+  // the ankles and the board stay where they are
+  key.thighMax = THIGH_MAX; poseFromKey(key, pose);
   // the arms on their arcs, from the shoulders where the spine put them
   for (const side of ['L', 'R']) {
     shoulderOf(pose, side, _sh);
@@ -143,23 +161,62 @@ export function gripOf(pose, grab, out) {
   out[0] = _bp[0] + _bo[0]; out[1] = _bp[1] + _bo[1]; out[2] = _bp[2] + _bo[2]; return out;
 }
 
-/** (P12) the legs' 3D guard: hip joint to ankle at least LEG_MIN_3D (see solvePose) */
+const _TOES = qaxis(0, 1, 0, -Math.PI / 2, [0, 0, 0, 1]), _mp = [0, 0, 0], _mq = [0, 0, 0, 1], _mo = [0, 0, 0];
+const BIND = { L: 'bindFront', R: 'bindBack' };
+/**
+ * The legs' 3D guard: hip joint to ankle at least LEG_MIN_3D (P12, see solvePose) and, (feet fix) to the ankle's place
+ * on its binding, at most LEG_MAX_3D. The leg's solve stops at the leg's whole length: a binding further off than that
+ * (a board yawed or pitched about its centre swings a foot 0.2 m) left the ankle short of it, the foot off the board.
+ */
 function legGuard(c, pose) {
-  for (let pass = 0; pass < 2; pass++) {
+  const air = c.bY > 0.05 && !c.ground;
+  _pin.L = 0; _pin.R = 0;
+  for (let pass = 0; pass < 5; pass++) {
     riderWorld(pose, 'hips', _lh, _lq);
-    let need = 0; const dir = [0, 0, 0];
+    // each leg's hip-to-binding line, and how much longer (+) or shorter (-) it has to be
+    let worst = 0;
     for (const s of ['L', 'R']) {
-      qrot(_lq, TOY_REST[`hip${s}`], _lo); ankleWorld(pose, s, _la);
-      const dx = _la[0] - _lh[0] - _lo[0], dy = _la[1] - _lh[1] - _lo[1], dz = _la[2] - _lh[2] - _lo[2], n = Math.hypot(dx, dy, dz) || 1;
-      if (LEG_MIN_3D - n > need) { need = LEG_MIN_3D - n; dir[0] = dx / n; dir[1] = dy / n; dir[2] = dz / n; }
+      qrot(_lq, TOY_REST[`hip${s}`], _lo);
+      // where the ankle belongs: over its binding (the solved ankle is this, or short of it)
+      mountWorld(pose, BIND[s], _mp, _mq); qmul(_mq, _TOES, _mq); _la[0] = 0; _la[1] = ANKLE_HEIGHT; _la[2] = 0.035; qrot(_mq, _la, _mo);
+      const u = _u[s];
+      u[0] = _mp[0] + _mo[0] - _lh[0] - _lo[0]; u[1] = _mp[1] + _mo[1] - _lh[1] - _lo[1]; u[2] = _mp[2] + _mo[2] - _lh[2] - _lo[2];
+      const n = Math.hypot(u[0], u[1], u[2]) || 1; u[0] /= n; u[1] /= n; u[2] /= n;
+      // (a leg already brought to one of its ends is held there while the other is brought to its own: the board moved
+      // for one leg alone can take the other past its end, back and forth)
+      if (n < LEG_MIN_3D) _pin[s] = LEG_MIN_3D; else if (n > LEG_MAX_3D) _pin[s] = LEG_MAX_3D;
+      _dl[s] = _pin[s] ? _pin[s] - n : 0;
+      if (Math.abs(_dl[s]) > Math.abs(worst)) { worst = _dl[s]; _ws = s; }
     }
-    if (need <= 0) break;
-    // in the air the board moves away from the hip; on the snow (the board stays on it) the hips rise
-    if (c.bY > 0.05 && !c.ground) { key.boardP[0] += dir[0] * need; key.boardP[1] += dir[1] * need; key.boardP[2] += dir[2] * need; }
-    else key.hip[1] += need / Math.max(0.3, -dir[1]);
+    if (Math.abs(worst) <= 1e-5) break;
+    if (air) {
+      // in the air the board moves: along one leg, or (both at an end) by the least shift that sets both lengths
+      const uL = _u.L, uR = _u.R, g = uL[0] * uR[0] + uL[1] * uR[1] + uL[2] * uR[2], den = 1 - g * g;
+      let a = _dl.L, b = _dl.R, last = false;
+      if (_pin.L && _pin.R && den > 0.02) {
+        a = (_dl.L - g * _dl.R) / den; b = (_dl.R - g * _dl.L) / den;
+        // (an end is a limit, not a length to hold: a leg the other's shift already clears is let go, so the board
+        // moves as for the other alone and the pose does not step as a leg comes to its end)
+        if ((_pin.L === LEG_MIN_3D) === (a < 0)) { a = 0; b = _dl.R; _pin.L = 0; }
+        else if ((_pin.R === LEG_MIN_3D) === (b < 0)) { b = 0; a = _dl.L; _pin.R = 0; }
+      } else if (_pin.L && _pin.R && _pin.L !== _pin.R) {
+        // (the legs side by side, one too long and one too short: no shift of the board sets both; the foot stays on
+        // its binding, the other leg folds past its floor)
+        if (_pin.L === LEG_MAX_3D) b = 0; else a = 0;
+        last = true;
+      } else if (_ws === 'L') b = 0; else a = 0;
+      key.boardP[0] += uL[0] * a + uR[0] * b; key.boardP[1] += uL[1] * a + uR[1] * b; key.boardP[2] += uL[2] * a + uR[2] * b;
+      if (last) { poseFromKey(key, pose); break; }
+    } else {
+      // on the snow (the board stays on it) the hips rise, or sink
+      const u = _u[_ws];
+      key.hip[1] += worst / Math.max(0.3, -u[1]);
+    }
     poseFromKey(key, pose);
   }
 }
+const _u = { L: [0, 0, 0], R: [0, 0, 0] }, _dl = { L: 0, R: 0 }, _pin = { L: 0, R: 0 };
+let _ws = 'L';
 
 /** rad: the larger of the two thighs' twist about their own length (the J9 measure). */
 function thighTwist(pose) {

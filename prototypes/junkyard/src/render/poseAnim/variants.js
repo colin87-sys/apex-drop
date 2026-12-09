@@ -38,15 +38,17 @@ export const CONTACT = { ON: 0.97, OFF: 0.02, GAIN: 30 };
 /** channels whose sign flips with `mirror` */
 export const SIDEWAYS = new Set(['twist', 'roll', 'side', 'yaw', 'bYaw', 'bRoll', 'headY']);
 
-// Board yaw caps (plan 3.4, risk 1): our legs allow about a tenth of Shredders' board twist. The plan's 0.55 (indy.twist)
-// and 0.60 (tail.cross) were lowered until the jank rows J8 (hip to ankle) and J9 (thigh twist) pass with the sub-branch
-// forced through the grab scenarios (tests/poseVariants.test.mjs T7).
+// Board yaw caps (plan 3.4, risk 1). They were 0.3 each: the legs then stood only about a tenth of Shredders' board
+// twist. (feet fix, /mnt/project-files/move-variants/FEET-FIX.md) each knee now turns on its own to keep its thigh under
+// 45 deg, the knees turn with the board and a binding swung out of the leg's reach brings the board back to the foot, so
+// the caps are the data's own: indy.twist Shredders' settled indytweak2 (51.6 deg), tail.cross the plan's 0.60. Both
+// pass J8, J9 and J14 forced through the grab scenarios (tests/poseVariants.test.mjs T7) with the hand on the grip (T8).
 // The calm-air grab sub-branches (poke, twist, stretch, bone, cross) also need no spin: inside a spin the fitted
 // spin grab (GRAB_BODY holdSpin / tweakSpin) leaves no room, their board and body take the hand 9 to 15 cm off the grip
 // at any useful size (contact fit, T8), so a slow spin's grab shows the tuck (the sketches' "inside spins") or the main.
 /** s: a tweakAt this late means no tweak in any air */
 export const NO_TWEAK = 99;
-export const YAW_CAP = { 'indy.twist': 0.3, 'tail.cross': 0.3 };
+export const YAW_CAP = { 'indy.twist': 0.9, 'tail.cross': 0.6 };
 
 export const VARIANTS = {
   'grab.indy': {
@@ -63,7 +65,7 @@ export const VARIANTS = {
         src: 'indytweak1 [data]; 1:29.8 [video]' },
       { id: 'indy.twist', weight: 1,
         when: { rate: [0, 400], flip: false, spin: false },
-        pose: { hold: { twist: -0.20 }, tweak: { bYaw: YAW_CAP['indy.twist'], bRoll: 0.05 } }, // plan bYaw 0.55, capped
+        pose: { hold: { twist: -0.20 }, tweak: { bYaw: YAW_CAP['indy.twist'], bRoll: 0.05 } }, // plan bYaw 0.55 (a guess at what the fit would leave); now their own
         tweakScale: 0,
         arms: { free: { tweak: [0.30, 0.22, -0.38], w: 0.9 } },
         time: { tweakAt: 0.40, tweakIn: 0.60 },
