@@ -43,7 +43,7 @@ class Recipe {
 const STEP_TRIS = 6000;
 
 export function buildThreeLinesProps() {
-  const recipes = new Map();
+  const recipes = new Map(), builders = {}; // (builders: eager, unstreamed meshes; the trail's one mesh per line)
   const pick = (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = `tl:${i}:${j}`; let r = recipes.get(k); if (!r) recipes.set(k, r = new Recipe(i * CELL, j * CELL, CELL)); return r; };
   const draw = (tri, hex, o = {}) => {
     const by = new Map();
@@ -129,7 +129,8 @@ export function buildThreeLinesProps() {
     });
   }
   for (const [k, r] of recipes) if (!r.ops.length) recipes.delete(k);
-  return { builders: {}, recipes, extras: buildGuideFaces() };
+  for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
+  return { builders, recipes, extras: buildGuideFaces() };
 }
 
 // ---- the sign faces: a canvas per panel (the line's colour, its name, its kind and an arrow on the line's bearing), drawn both sides ----
