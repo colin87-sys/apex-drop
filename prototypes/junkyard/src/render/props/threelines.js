@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { ROOFS } from '../../park/layout.js';
-import { VISUALS, GUIDANCE, LINES } from '../../park/layout/threelines/index.js';
+import { VISUALS, GUIDANCE, LINES, BUILT } from '../../park/layout/threelines/index.js';
 import { snowAt } from '../../park/terrain.js';
 import { dressData, DRESS_META } from '../../park/layout/threelines/data/dress.js';
 import { PEAK_STAMPS } from '../../park/layout/threelines/data/peakStamps.js';
@@ -16,6 +16,8 @@ import { stroke } from './paint.js';
 import { getTrailRuntime } from '../../park/layout/threelines/trail.js';
 import { trailOn } from '../../park/trail/params.js';
 import { drawTrail, drawMarkers } from './trail.js';
+import { LOOK } from '../look.js';
+import { classOfPart, classValue } from '../peak/propsShading.js';
 
 const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
 const m = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.12, cap: 0, ink: false, ...o });
@@ -42,6 +44,43 @@ class Recipe {
  *  normal is its own face's (non-indexed), so the steps make the same vertices as one add. */
 const STEP_TRIS = 6000;
 
+/** PEAK PARK AAA: a VISUALS part cut into [tri, hex, class, cap] by tables/props.js PROPS (classByName, then the class's rule). Pure: exported for
+ *  tests/peakProps.test.mjs. Shader classes: rock (the rock texture), wood, roof, metal, painted (propsShading.js CLASS_IDS). */
+export function classify(P, v, name) {
+  const kind = classOfPart(P, v.id, name), A = P.albedo, capOf = (k) => P.cap?.[k] ?? 0.3, tri = v.tri, n = tri.length / 9;
+  const one = (hex, cls) => [[tri, hex, cls, capOf(kind)]];
+  if (kind === 'wood') return one(A.wood, 'wood');
+  if (kind === 'rock' || kind === 'stone') return one(kind === 'rock' ? '#5A6078' : A.stone, 'rock');
+  if (kind === 'pillar') return one(A.pillar, 'painted');
+  if (kind === 'painted') return one(A.painted, 'painted');
+  if (kind === 'generic' || kind === 'metal' || !['house', 'flagged'].includes(kind)) return one(A.metal, 'metal');
+  // per triangle: a bucket per (class, colour)
+  const buckets = new Map(), put = (key, hex, cls, i) => { let b = buckets.get(key); if (!b) buckets.set(key, b = { hex, cls, idx: [] }); b.idx.push(i); };
+  if (kind === 'flagged') {
+    if (n >= P.flagPart) return one(A.wood, 'wood');
+    // the string's long axis; a flag's colour by its place along it (about 0.45 m a flag)
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < tri.length; i += 3) { x0 = Math.min(x0, tri[i]); x1 = Math.max(x1, tri[i]); z0 = Math.min(z0, tri[i + 2]); z1 = Math.max(z1, tri[i + 2]); }
+    const ax = x1 - x0 >= z1 - z0 ? 0 : 2;
+    for (let t = 0; t < n; t++) { const i = t * 9, c = (tri[i + ax] + tri[i + 3 + ax] + tri[i + 6 + ax]) / 3, k = ((Math.floor(c / 0.45) % 5) + 5) % 5; put(`f${k}`, P.flags[k], 'painted', t); }
+  } else { // house: roof / wood / stone plinth by height in the part and the face's tilt
+    let y0 = Infinity, y1 = -Infinity;
+    for (let i = 1; i < tri.length; i += 3) { y0 = Math.min(y0, tri[i]); y1 = Math.max(y1, tri[i]); }
+    const H = Math.max(1e-3, y1 - y0), Hc = P.house;
+    for (let t = 0; t < n; t++) {
+      const i = t * 9, ax = tri[i + 3] - tri[i], ay = tri[i + 4] - tri[i + 1], az = tri[i + 5] - tri[i + 2], bx = tri[i + 6] - tri[i], by = tri[i + 7] - tri[i + 1], bz = tri[i + 8] - tri[i + 2];
+      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, ny1 = Math.abs(ny) / (Math.hypot(nx, ny, nz) || 1);
+      const h = ((tri[i + 1] + tri[i + 4] + tri[i + 7]) / 3 - y0) / H;
+      if (h < Hc.plinthTo) put('s', A.stone, 'rock', t); else if (h > Hc.roofFrom && ny1 > Hc.roofNy) put('r', A.roof, 'roof', t); else put('w', A.wood, 'wood', t);
+    }
+  }
+  return [...buckets.values()].map((b) => {
+    const t = new Float32Array(b.idx.length * 9);
+    b.idx.forEach((k, j) => t.set(tri.subarray(k * 9, k * 9 + 9), j * 9));
+    return [t, b.hex, b.cls, capOf(kind)];
+  });
+}
+
 export function buildThreeLinesProps() {
   const recipes = new Map(), builders = {}; // (builders: eager, unstreamed meshes; the trail's one mesh per line)
   const pick = (x, z) => { const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = `tl:${i}:${j}`; let r = recipes.get(k); if (!r) recipes.set(k, r = new Recipe(i * CELL, j * CELL, CELL)); return r; };
@@ -59,7 +98,13 @@ export function buildThreeLinesProps() {
     }
   };
   for (const r of ROOFS) if (r.tri && !r.scenery) draw(r.tri, COL.roof, { cap: 0.4, ink: true });
-  for (const v of VISUALS) draw(v.tri, COL.visual, { cap: 0.3, ink: true });
+  // PEAK PARK AAA (LOOK.aaa.props, PLAN_REV2 R2.4.2): each part in its material class's colour, the class in the junk `rust` slot (class / 8), no ink;
+  // off (every other map, ?look=old, ?aaa=-props) the one grey as before, byte for byte
+  const AP = LOOK?.aaa?.props || null;
+  if (AP) {
+    const names = new Map((BUILT.MANIFEST || []).map((x) => [x.id, x.name || '']));
+    for (const v of VISUALS) for (const [tri, hex, cls, cap] of classify(AP, v, names.get(v.rec) || '')) draw(tri, hex, { cap, ink: false, rust: classValue(cls) });
+  } else for (const v of VISUALS) draw(v.tri, COL.visual, { cap: 0.3, ink: true });
   // Peak Park's painted stamps (tools/threelines/peak_stamps.py): the take-off paint on every Jump Takeoff, the landing lines and the shape stamps, along their
   // connections as on the Glacier (render/props/glacier.js stamps(); the same colours: Shredders' paint colour is not in the pack)
   const STAMP_COL = { takeoff: '#E0359E', landing: '#3E7BE0', shape: '#E8EEF7', park: '#E0359E' };

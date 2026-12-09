@@ -51,3 +51,25 @@ test('riding the line keeps only the cells near the rider, and builds in short s
   const end = P[P.length - 1];
   assert.ok(s.cells.every((c) => !c.main || Math.hypot(Math.max(c.x0 - end[0], 0, end[0] - c.x0 - c.size), Math.max(c.z0 - end[1], 0, end[1] - c.z0 - c.size)) < STREAM.UNLOAD + STREAM.MARGIN + 100), 'far cells dropped');
 });
+
+// PEAK PARK AAA (peak/propsShading.js peakStreamOpts, PLAN.md 3.3): compact buffers and no ink. The same vertices: positions exact, the small
+// attributes quantised (Int8 / Uint8 on a 4-byte stride), `move` left out when all zero, under half the bytes a vertex.
+test('compact streamed cells: the same vertices in under half the bytes, no ink hulls', () => {
+  const s = createPropStream({ scene: new THREE.Scene(), recipes, ...mats(), opts: { LOAD: 1e9, UNLOAD: 1e9, INK_LOAD: 1e9, INK_UNLOAD: 1e9, PIECE_VERTS: 50000, compact: true, ink: false } });
+  s.prebuild(0, 0);
+  let bytes = 0, verts = 0;
+  const near = (a, b, tol) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+  const unpack = (ms, k, size, scale) => { const out = []; for (const m of ms) { const a = m.geometry.getAttribute(k); assert.ok(a.isInterleavedBufferAttribute && a.data.stride === 4 && a.normalized, `${k} packed`); for (let i = 0; i < a.count; i++) for (let c = 0; c < size; c++) out.push(a.data.array[i * 4 + c] / scale); } return out; };
+  for (const c of s.cells) {
+    assert.equal(c.ink, null, `${c.key}: no ink hull`);
+    const pb = new PropBuilder(); for (const op of c.ops) op(pb);
+    const { geo } = pb.build();
+    assert.ok(same(geo.getAttribute('position').array, cat(c.main, 'position')), `${c.key} position`);
+    assert.ok(near(geo.getAttribute('normal').array, unpack(c.main, 'normal', 3, 127), 0.5 / 127 + 1e-6), `${c.key} normal`);
+    for (const k of ['color', 'junk']) assert.ok(near(geo.getAttribute(k).array.map((v) => Math.min(1, Math.max(0, v))), unpack(c.main, k, 3, 255), 0.5 / 255 + 1e-6), `${c.key} ${k}`);
+    const moving = geo.getAttribute('move').array.some((v) => v !== 0);
+    for (const m of c.main) { assert.equal(!!m.geometry.getAttribute('move'), moving, `${c.key} move kept only when it moves`); bytes += m.userData.bytes; verts += m.userData.verts; }
+  }
+  console.log(`# compact: ${(bytes / verts).toFixed(1)} bytes a vertex (56 before)`);
+  assert.ok(bytes / verts <= 28, `${(bytes / verts).toFixed(1)} bytes a vertex`);
+});
