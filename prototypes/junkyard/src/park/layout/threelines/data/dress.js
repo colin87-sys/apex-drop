@@ -5,7 +5,11 @@ import '../../../realmap.js';
 import { inflateZlib } from '../../../inflate.js';
 import '../../../blobsReady.js';
 import { blob } from '../../../blob.js';
-import { META } from './dress.meta.js';
+import { META as FULL_META } from './dress.meta.js';
+import { SPLIT_MAP } from './split.js';
+
+// a cut map (data/split.js) reads its own dressing file, with its own sizes
+const META = SPLIT_MAP ? SPLIT_MAP.dress : FULL_META;
 
 let cache = null;
 /** { meshes: [{ v: Float32Array, f: Uint16Array|Uint32Array }], inst: [{ mesh, colour: [r, g, b] 0..1, m: Float32Array(12) row-major 3x4 }], palette } */

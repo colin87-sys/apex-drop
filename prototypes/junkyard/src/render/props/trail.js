@@ -21,7 +21,7 @@ function collector(pick) { // pick(line): the trail's own builder of that line (
     for (const c of by.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.computeVertexNormals();
       // (a per-vertex colour list is read back in vertex order: PropBuilder asks for the colour of vertex 0, 1, 2 ... of the non-indexed copy)
-      let i = 0; const colour = c.col ? () => c.col[i++] : lin(c.hex);
+      let i = 0; const colour = c.col ? () => { const v = c.col[i]; i = (i + 1) % c.col.length; return v; } : lin(c.hex); // (wraps: a streamed cell replays this add each time it is rebuilt)
       pick(c.line).add(g, { colour, rust: 0, chip: 0.1, cap: 0, ink: false, ...c.opts });
     }
   };
