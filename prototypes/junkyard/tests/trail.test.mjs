@@ -25,7 +25,7 @@ test('graph: every line feature is a node, in order along the line', () => {
     assert.equal(g.edges.length, g.nodes.length - 1);
     for (const e of g.edges) assert.ok(e.len >= 0);
   }
-  assert.deepEqual(LINES.map((k) => T.graph.lines[k].features.length), [8, 7, 14]);
+  assert.deepEqual(LINES.map((k) => T.graph.lines[k].features.length), [8, 8, 14]); // Maple: 8 since #222 made the stair rail 136 the line
 });
 
 test('graph: the ground stretches never overlap the non-snow stretches', () => {
