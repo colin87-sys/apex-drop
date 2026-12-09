@@ -22,6 +22,8 @@
 //   release                 { pose, L, w, time }: (tail.quick) a shape held for `time` s after the sim lets go
 //   when, weight, src       conditions, share, evidence
 
+import { JIB_VARIANTS } from './variantsJib.js';
+
 /** rad: the most a sub-branch's head offset may add (plan H14) */
 export const HEAD_CAP = 0.25;
 /** s: a grab sub-branch comes in over this (plan H3: vIn) */
@@ -288,9 +290,21 @@ export const VARIANTS = {
   },
 };
 
+/** (slice 5) what the picker reads by default: the air moves above and the rail and ground moves (variantsJib.js) */
+export const LIB = { ...VARIANTS, ...JIB_VARIANTS };
+
 /** Every sub-branch id in the library, and the main branches' ids. */
 export const ALL_IDS = Object.values(VARIANTS).flatMap((m) => m.subs.map((v) => v.id));
 export const MAIN_IDS = Object.values(VARIANTS).map((m) => m.main);
+// (slice 4, variants4.js) the air body and the landings: twelve new moves, and the spin's counter. Added after ALL_IDS and
+// MAIN_IDS on purpose: those stay the ids of slices 1 to 3 (their tests count them); slice 4's are ALL_IDS4
+import { VARIANTS4, SPIN4, ALL_IDS4 } from './variants4.js';
+Object.assign(VARIANTS, VARIANTS4);
+VARIANTS.spin.subs.push(...SPIN4);
+// with slice 5 in the tree the picker reads LIB, a copy of VARIANTS made above this line: give it the new moves too
+if (typeof LIB !== 'undefined') Object.assign(LIB, VARIANTS4);
+export { ALL_IDS4 };
+
 /** The move a sub-branch (or main branch) id belongs to. */
 export function moveOf(id) { for (const [k, m] of Object.entries(VARIANTS)) if (m.main === id || m.subs.some((v) => v.id === id)) return k; return null; }
 
@@ -324,7 +338,7 @@ export const rand01 = (seed, key, n) => mix32((mix32((seed ^ strHash(key)) >>> 0
  * main branch), ignoring the conditions and the no-repeat rule; log: called with (move, fit ids, picked id).
  * `n` (the count per move) starts at 0 and is never reset by a respawn.
  */
-export function createVariantPicker({ seed = 1, force = null, lib = VARIANTS, log = null } = {}) {
+export function createVariantPicker({ seed = 1, force = null, lib = LIB, log = null } = {}) {
   const count = {}, last = {};
   let total = 0;
   return {

@@ -8,6 +8,9 @@ import { createCarveLean } from '../render/carveLean.js';
 import { buildRiderGeometry } from '../render/riderModel.js';
 import { PALETTE } from '../config.js';
 import { SHARED } from '../render/shaderLib.js';
+import { loadRigged } from '../render/riggedRider.js';
+import { createPoseAnim } from '../render/poseAnim/index.js';
+import { POSEANIM } from '../config.js';
 
 const BASE = { mode: 'RIDE', speed: 12, steer: 0, switch: false, grind: null, zone: false, press: false, airLeft: 0, paused: false };
 const TRICK0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
@@ -64,19 +67,38 @@ const KNOCKS = [
   { label: 'clip (flinch) 0.08 s', s: {}, ev: { type: 'wall', sev: 'clip' }, t: 0.08 },
 ];
 
+// &set=crouch (head fix): the head through the crouches on the game's own pose animator (poseAnim), from behind with
+// &cam=chase; &head=0 shows the typed head on the chest (before the head look)
+const CROUCH = [
+  { label: 'ride', s: {}, t: 1.2 },
+  { label: 'crouch (duck)', s: { duck: true }, t: 1.2 },
+  { label: 'crouch, half pull', s: { pull: 0.5 }, t: 1.2 },
+  { label: 'gold zone crouch', s: { zone: true }, t: 1.2 },
+  { label: 'carve toe', s: { steer: 0.8 }, t: 1.2 },
+  { label: 'carve heel', s: { steer: -0.8 }, t: 1.2 },
+  { label: 'landing absorb', s: {}, pre: { mode: 'AIR' }, ev: { type: 'land', grade: 'CLEAN', drop: 2 }, t: 0.15 },
+  { label: 'landing deep', s: {}, pre: { mode: 'AIR' }, ev: { type: 'land', grade: 'STOMP', drop: 3 }, t: 0.12 },
+  { label: 'air', s: { mode: 'AIR', airLeft: 1.2 }, ev: { type: 'takeoff', kind: 'pop' }, t: 0.5 },
+  { label: 'indy', s: { mode: 'AIR', airLeft: 1.2 }, trick: { grab: 'indy', grabBlend: 1 } },
+  { label: 'rail 50-50', s: { mode: 'GRIND', grind: { kind: 'rail', style: '5050' } }, t: 1.0 },
+  { label: 'rail boardslide', s: { mode: 'GRIND', grind: { kind: 'rail', style: 'boardslide' } }, t: 1.0 },
+];
+
 export function buildRiderSheet(scene, params) {
   if (params.get('set') === 'strip') return buildStrip(scene);
-  const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face';
+  const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face', back = params.get('cam') === 'back', heel = params.get('cam') === 'heel';
   scene.background = new THREE.Color(PALETTE.skyMid);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: PALETTE.snowSun }));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   const { geometry } = buildRiderGeometry();
-  const list = params.get('set') === 'moves' ? MOVES : params.get('set') === 'rails' ? RAILS : params.get('set') === 'knock' ? KNOCKS : CELLS;
+  const poseSet = params.get('set') === 'crouch';
+  if (params.get('head') === '0') POSEANIM.HEAD_LOOK = false;
+  const list = poseSet ? CROUCH : params.get('set') === 'moves' ? MOVES : params.get('set') === 'rails' ? RAILS : params.get('set') === 'knock' ? KNOCKS : CELLS;
   const cells = list.map((c, i) => {
     const x = (i % 4) * 40, z = Math.floor(i / 4) * 40;
     const view = createRiderView(scene, { geometry });
-    const anim = createRiderAnim();
+    const anim = poseSet ? createPoseAnim() : createRiderAnim();
     const dt = 1 / 60;
     const total = c.t ?? 1.2;
     let yaw = 0;
@@ -98,9 +120,11 @@ export function buildRiderSheet(scene, params) {
     const cam = new THREE.PerspectiveCamera(chase ? 50 : 30, 1, 0.1, 100);
     // three-quarter front on the toe side (the rider faces +X in the park's axes, the board runs down the hill)
     if (face) { cam.fov = 18; cam.position.set(x + 2.2, 1.6, -(z + 1.2)); cam.lookAt(x, 1.2, -z); }
+    else if (heel) { cam.fov = 24; cam.position.set(x - 3.4, 1.5, -z); cam.lookAt(x, 0.95, -z); } // (the rider's back: from the heel side)
+    else if (back) { cam.fov = 26; cam.position.set(x - 0.6, 1.9, -(z - 3.6)); cam.lookAt(x, 0.95, -z); } // (close behind and a little to the heel side, the chase camera's line)
     else if (chase) { cam.position.set(x, 2.3, -(z - 5.2)); cam.lookAt(x, 0.9, -(z + 1)); }
     else { cam.position.set(x + 3.6, 1.7, -(z - 2.2)); cam.lookAt(x, 0.72, -z); }
-    return { ...c, cam };
+    return { ...c, cam, view };
   });
   // labels
   const grid = document.createElement('div');
@@ -109,6 +133,13 @@ export function buildRiderSheet(scene, params) {
   document.body.appendChild(grid);
   const size = new THREE.Vector2();
   let frames = 0;
+  // &rigged=<rider id>: every cell as that rider's rigged model (src/render/riggedRider.js) on the same poses
+  const rid = params.get('rigged');
+  if (rid) {
+    window.__sheetRigged = false;
+    Promise.all(cells.map((c) => loadRigged(`assets/riders/${rid}_rigged.glb`).then((g) => c.view.setRigged(g))))
+      .then(() => { frames = 0; window.__sheetRigged = true; }, (e) => { console.error('rigged sheet', e); window.__sheetRigged = 'failed'; });
+  }
   return {
     // a still picture: draw a few frames (shaders compile on the first), then leave the canvas alone
     render(renderer) {

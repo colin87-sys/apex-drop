@@ -20,6 +20,19 @@ export const SKINS = {
 };
 export const DEFAULT_SKIN = 'marmalade'; // owner decision 5
 
+// The five playable riders' colours (src/ui/riders.js; concept art in project-files characters/). Until a rider's rigged
+// model is in the game, the run uses the procedural rider in these colours. They follow the rules above except where the
+// rider's art needs otherwise, named in `except` (tests/riders.test.mjs checks the rest, and a contrast floor instead):
+//   shadowHue  Dane's royal blue sits in the snow shadow's hues; it is kept darker than the shadow instead
+//   secondary  Freya's trousers are white in her art; the ink outline separates them from the snow
+export const RIDER_SKINS = {
+  kai: { name: 'Kai', primary: '#FF5A1F', secondary: '#12C8B4', accent: '#FFF41E' },
+  mia: { name: 'Mia', primary: '#FF2E88', secondary: '#12C8E6', accent: '#FF1EB4' },
+  dane: { name: 'Dane', primary: '#2456F0', secondary: '#F2FF1E', accent: '#FF6A1E', except: ['shadowHue'] },
+  luna: { name: 'Luna', primary: '#9A38F0', secondary: '#A6E61E', accent: '#D4FF1E' },
+  freya: { name: 'Freya', primary: '#E0123C', secondary: '#F2F4FA', accent: '#FF8A1E', except: ['secondary'] },
+};
+
 // ---- colour maths (sRGB hex) ----
 export function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -69,4 +82,4 @@ export function hudVars(skin) {
 /** Look plan 4.5: the scarf is the skin's accent, its last share the primary. */
 export function tailColours(skin) { return { accent: skin.accent, primary: skin.primary }; }
 
-export const skinOf = (name) => SKINS[name] || SKINS[DEFAULT_SKIN];
+export const skinOf = (name) => SKINS[name] || RIDER_SKINS[name] || SKINS[DEFAULT_SKIN];

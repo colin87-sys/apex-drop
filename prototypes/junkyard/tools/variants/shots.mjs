@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createServer } from 'vite';
+import { SHOTS4 } from './shots4.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -40,8 +41,27 @@ export const SHOTS = [
 ];
 
 fs.mkdirSync(out, { recursive: true });
+// (slice 5) the rail and ground moves (tests/slice5Scenarios.mjs; `jib`: the library limited to the id's move). The
+// lock is at 1.05 s of the rail windows, the rail's end at 2.15 s; the presses start at 0.25 s of theirs
+const J = (id, name, scenario, at) => ({ id, name, scenario, at, jib: true });
+SHOTS.push(
+  J('main', 'railon.land', 's5Rail5050', 1.17), J('railon.soft', 'railon.soft', 's5Rail5050', 1.17),
+  ...['5050.idle', '5050.tall', '5050.low', '5050.wobble'].map((n) => J(n === '5050.idle' ? 'main' : n, n, 's5Rail5050', 1.9)),
+  ...['bs.std', 'bs.low', 'bs.tall', 'bs.back'].flatMap((n) => [J(n === 'bs.std' ? 'main' : n, n, 's5RailBoardslide', 1.9), J(n === 'bs.std' ? 'main' : n, `${n}-lip`, 's5RailLipslide', 1.9)]),
+  ...['railpress.std', 'railpress.deep', 'railpress.quiet'].flatMap((n) => [J(n === 'railpress.std' ? 'main' : n, `${n}-nose`, 's5RailNosepress', 2.1), J(n === 'railpress.std' ? 'main' : n, `${n}-tail`, 's5RailTailpress', 2.1)]),
+  ...['slide.std', 'slide.tweak', 'slide.square'].flatMap((n) => [['noseslide', 's5RailNoseslide'], ['tailslide', 's5RailTailslide'], ['noseblunt', 's5RailNoseblunt'], ['bluntslide', 's5RailBluntslide']].map(([st, sc]) => J(n === 'slide.std' ? 'main' : n, `${n}-${st}`, sc, 2.0))),
+  J('main', 'railoff.pop-end', 's5Rail5050', 2.27), J('railoff.drop', 'railoff.drop', 's5Rail5050', 2.27),
+  J('main', 'railoff.pop', 's5RailPop', 1.93), J('railoff.kick', 'railoff.kick', 's5RailPop', 1.93),
+  ...['tailpress.std', 'tailpress.cruise', 'tailpress.slow'].map((n) => J(n === 'tailpress.std' ? 'main' : n, n, 's5PressTail', 1.35)),
+  J('main', 'tailpress.std-late', 's5PressTail', 1.62), J('tailpress.deep', 'tailpress.deep', 's5PressTail', 1.62),
+  ...['nosepress.std', 'nosepress.cruise', 'nosepress.slow'].map((n) => J(n === 'nosepress.std' ? 'main' : n, n, 's5PressNose', 1.35)),
+  J('main', 'nosepress.std-late', 's5PressNose', 1.8), J('nosepress.deep', 'nosepress.deep', 's5PressNose', 1.8),
+  ...['butter.std', 'butter.whip', 'butter.slow'].flatMap((n) => [J(n === 'butter.std' ? 'main' : n, `${n}-tail`, 's5ButterTail', 1.12), J(n === 'butter.std' ? 'main' : n, `${n}-nose`, 's5ButterNose', 1.12)]),
+  J('main', 'pressoff.std', 's5ButterPop', 1.54), J('butter.pop', 'butter.pop', 's5ButterPop', 1.54),
+);
 const server = await createServer({ configFile: path.join(root, 'vite.config.js'), server: { port: 5193, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
 await server.listen();
+SHOTS.push(...SHOTS4); // (slice 4) the air body and the landings
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 try {
   const page = await browser.newPage({ viewport: { width: 900, height: 520 }, deviceScaleFactor: 2 });

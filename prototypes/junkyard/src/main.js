@@ -170,7 +170,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   if (game) { game.lookLevel = adaptive ? adaptive.level : 0; game.frame(dt, window.innerHeight > window.innerWidth); }
   scene.userData.update?.(dt, simTime, camera);
   const tDraw = performance.now();
-  if (render) { if (sheet) sheet.render(renderer); else renderer.render(scene, camera); }
+  if (render) { if (sheet) sheet.render(renderer); else if (scene.userData.overlay) scene.userData.overlay.render(renderer); else renderer.render(scene, camera); } // (the rider select draws its turntable instead of the world)
   drawMs = render ? performance.now() - tDraw : 0;
   rendered++;
   const info = renderer.info.render;

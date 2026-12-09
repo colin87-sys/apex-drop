@@ -44,7 +44,10 @@ import { createPaintRules, heatOf } from './render/paintRules.js';
 import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
 import { SPOT_IDS, PARAMS } from './park/layout.js';
-import { skinOf, paintColours, hudVars } from './render/skins.js';
+import { skinOf, paintColours, hudVars, rgb } from './render/skins.js';
+import { loadRider, saveRider, riderById } from './ui/riders.js';
+import { createRiderSelect } from './ui/riderSelect.js';
+import { loadRigged } from './render/riggedRider.js';
 import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
 import { createHaptics } from './ui/haptics.js';
@@ -119,10 +122,17 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const chase = createChaseCamera(camera, { high: HIGH_CAM_MAP });
   // look plan L3: the skin (?skin=marmalade | grapeSoda | signal): the rider's parts, the paint slots, the air streak
   // and the HUD's CSS variables (--skin-primary, --skin-secondary, --skin-accent, --skin-ink) take its colours
-  const skin = skinOf(params.get('skin'));
-  paintColours(skin).forEach((h, i) => SHARED.uPaint.value[i].set(h));
-  if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
-  const view = createRiderView(scene, { skin: params.get('skin'), shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
+  // the rider select (src/ui/riderSelect.js): the saved rider's colours on the procedural rider until its rigged model
+  // is in the game; ?skin= still wins (and is not saved)
+  let riderId = loadRider(storage);
+  let skinName = params.get('skin') || riderId;
+  let skin = skinOf(skinName);
+  const applySkinColours = () => {
+    paintColours(skin).forEach((h, i) => SHARED.uPaint.value[i].set(h));
+    if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
+  };
+  applySkinColours();
+  const view = createRiderView(scene, { skin: skinName, shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   // look plan L2: the scarf (tails from the collar). Off: the owner found it janky, coming out of the jacket;
   // ?tails=1 still shows it
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
@@ -130,6 +140,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('anim') === 'old') POSEANIM.ON = false;
   if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false, RIDE_HOLD_OFF: false, GATE_RECHECK: false, KICK_UP_UNGATED: false, SHORT_PX: 0, GUARD_VERT: false, KICK_SIDE_WIDE: false, REARM_TURN: 0 }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
+  if (params.get('head') === '0') POSEANIM.HEAD_LOOK = false; // the head look off: the head as typed on the chest (A/B)
   // move variants (POSEANIM.VARIANTS): ?variants=0 / 1, ?variant=<id>, ?vseed=<int>; each pick logs one console line
   const variantPicker = variantsFromParams(params, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`));
   const anim = createPoseAnim({ variants: variantPicker });
@@ -310,7 +321,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   function openMaps() { hud.showPause(false); mapMenu.open(spawnId); }
-  const shell = createShell(hud, { title: titleMode, save, onMaps: () => mapMenu.open(spawnId), spawnName: spawnById(spawnId).name, spawnCount: SPAWN_LIST.length });
+  const shell = createShell(hud, { title: titleMode, save, onMaps: () => mapMenu.open(spawnId), onRiders: () => { if (!game.playing) game.riderSelect.open(riderId); }, riderName: riderById(riderId)?.name.split(' ')[0] || '', spawnName: spawnById(spawnId).name, spawnCount: SPAWN_LIST.length });
   // arriving from the map menu's RIDE <MAP>: the menu opens again on this map's spawns (when it has a choice)
   { let sw = null; try { sw = sessionStorage.getItem('jj-map-switched'); sessionStorage.removeItem('jj-map-switched'); } catch (e) { sw = null; } if (sw === MAP_ID && titleMode && SPAWN_LIST.length > 1) setTimeout(() => mapMenu.open(spawnId), 300); }
   const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
@@ -398,6 +409,48 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
   if (params.get('play') === '1') start();
   if (hintsAlways) hud.hidePrompt(); // screenshots of the hints on the autopilot ride
+
+  /** The rider select's pick: saved, and the rider, paint, streak, LAND circle and HUD take its colours now. */
+  function setRider(id) {
+    if (!riderById(id)) return;
+    riderId = id;
+    saveRider(id, storage);
+    record({ type: 'rider-pick', id });
+    shell.setRiderName(riderById(id).name.split(' ')[0]);
+    loadRiderModel(id);
+    if (params.get('skin') || skinName === id) return;
+    skinName = id; skin = skinOf(id);
+    applySkinColours();
+    view.setSkin(id);
+    accentC.set(skin.accent);
+    const u = landCircle.mesh.material.uniforms && landCircle.mesh.material.uniforms.uSkin;
+    if (u) u.value.set(...rgb(skin.secondary));
+  }
+  // the rider's rigged model (src/render/riggedRider.js) on the game's poses; the procedural rider until it loads, and
+  // if it fails. ?rigged=0 keeps the procedural rider (in the rider's colours), to compare.
+  let modelWant = null;
+  function loadRiderModel(id) {
+    const r = riderById(id);
+    if (modelWant === id) return;
+    modelWant = id;
+    if (params.get('rigged') === '0' || !r || !r.model || !renderer) { view.setRigged(null); return; }
+    loadRigged(r.model).then((g) => {
+      if (modelWant !== id) return;
+      view.setRigged(g);
+      game.riderModel = { id, tris: view.rigged ? view.rigged.tris : 0 };
+      record({ type: 'rider-model', id });
+    }, (e) => { console.warn('rider model', id, e); if (modelWant === id) { view.setRigged(null); game.riderModel = { id, failed: String(e && e.message || e) }; } });
+  }
+  loadRiderModel(riderId);
+  // before the first ride of a visit (and from the title's RIDER chip): RIDE saves the pick and starts the run. Not on
+  // pages driven by tools (webdriver, ?drive=1, ?play=1, fast-forwards) unless ?riders=1; ?riders=0 never opens it.
+  const riderSelect = createRiderSelect({ scene, current: riderId, onRide: (id) => { setRider(id); start(); }, onBack: () => {} });
+  game.riderSelect = riderSelect; game.setRider = setRider; Object.defineProperty(game, 'riderId', { get: () => riderId });
+  const autoRiders = params.get('riders') === '1' || (params.get('riders') !== '0' && titleMode && !navigator.webdriver && params.get('drive') !== '1');
+  if (autoRiders) {
+    let seen = null; try { seen = sessionStorage.getItem('jj-riders-seen'); sessionStorage.setItem('jj-riders-seen', '1'); } catch (e) { seen = null; }
+    if (!seen || params.get('riders') === '1') riderSelect.open(riderId);
+  }
 
   function restart() {
     rider.respawn('restart', SPAWN);
@@ -803,7 +856,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, pull, push });
     if (trickDebug) { const t = anim.trick; trickDebug.textContent = TRICKLAYER.ON ? `trick ${t.phase} tuck ${t.tuck.toFixed(2)} pull ${t.pull.toFixed(2)} gain ${t.gain.toFixed(2)} stage ${TRICKLAYER.STAGE}` : 'trick off'; }
     if (variantDebug) { const v = anim.info.variants; variantDebug.textContent = v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} n=${v.n}${v.fit != null && v.fit < 1 ? ` fit=${v.fit.toFixed(2)}` : ''}` : 'VAR off'; }
+    if (variantDebug && anim.info.variants) { const v = anim.info.variants; variantDebug.textContent += ` rail=${v.rail || '-'} on=${v.railOn || '-'} off=${v.railOff || v.pressOff || '-'} press=${v.press || '-'} butter=${v.butter || '-'}`; } // (slice 5)
     if (flowDebug) { const f = anim.flow; flowDebug.textContent = FLOWLAYER.ON ? `flow ${f.phase} stretch ${f.stretch.toFixed(2)} own ${f.own.toFixed(2)} apply ${f.apply.toFixed(2)} stage ${FLOWLAYER.STAGE}` : 'flow off'; }
+    if (variantDebug && anim.info.variants) { const v = anim.info.variants; variantDebug.textContent += ` air=${[v.takeoff, v.windup, v.set, v.air, v.flip, v.shifty, v.reach, v.release, v.prep].filter(Boolean).join(',') || '-'}`; } // (slice 4)
     coilCues(dt);
     if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }
     const p = rf.p;

@@ -33,6 +33,7 @@ const GLSL_CONTACT = CONTACT ? /* glsl */ `
   uniform float uContact;
   float jjContactH(vec3 w) { return dot(w - uSnowP, uSnowN); }
 ` : '';
+import { attachRigged } from './riggedRider.js';
 
 export const RIDER_LOOK = {
   RIM: '#FFC98A', // warm rim on the sun side
@@ -368,8 +369,37 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map', sk
   const inkBase = mats.ink.uniforms.uInk.value.clone(), rimTo = new THREE.Color(), rimC = inkBase.clone();
   mats.ink.uniforms.uInk = { value: rimC };
   let rimK = 0;
-  return {
+  let rigged = null, board = null, skinName = skin;
+  const boneByName = Object.fromEntries(bones.map((b) => [b.name, b]));
+  const view = {
     holder, mesh, ink, shadow, skeleton, materials: mats, tris: geo.index.count / 3,
+    /** Rebuild the figure in another skin's colours (the rider select): same skeleton and triangles, new vertex colours. */
+    setSkin(name) {
+      skinName = name;
+      const old = mesh.geometry, g = buildRiderGeometry({ skin: name }).geometry;
+      mesh.geometry = g; ink.geometry = g;
+      old.dispose();
+      if (board) { const ob = board.mesh.geometry, bg = buildRiderGeometry({ skin: name, boardOnly: true }).geometry; board.mesh.geometry = bg; board.ink.geometry = bg; ob.dispose(); }
+    },
+    /** Ride as a rigged rider model (riggedRider.js; a loaded GLTF) on the game's board, or null for the procedural rider. */
+    setRigged(gltf) {
+      if (rigged) { rigged.dispose(); rigged = null; }
+      if (!gltf) {
+        mesh.visible = ink.visible = true;
+        if (board) { body.remove(board.mesh, board.ink); board.mesh.geometry.dispose(); board = null; }
+        view.rigged = null;
+        return null;
+      }
+      rigged = attachRigged(gltf, body);
+      if (!board) {
+        const bg = buildRiderGeometry({ skin: skinName, boardOnly: true }).geometry;
+        board = { mesh: mk(mats.toon, 'rider:board', bg), ink: mk(mats.ink, 'rider:board-ink', bg) };
+      }
+      mesh.visible = ink.visible = false;
+      rigged.retarget(boneByName);
+      view.rigged = rigged;
+      return rigged;
+    },
     /** Apply an animator Pose (22 bones, translations for root and board). */
     applyPose(pose) {
       const q = pose.q, t = pose.t;
@@ -377,6 +407,7 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map', sk
       const lt = pose.L.tindex;
       bones[pose.L.index.root].position.set(t[lt.root * 3], t[lt.root * 3 + 1], t[lt.root * 3 + 2]);
       bones[pose.L.index.board].position.set(t[lt.board * 3], t[lt.board * 3 + 1], t[lt.board * 3 + 2]);
+      if (rigged) rigged.retarget(boneByName);
     },
     /** The rim glow: hex colour (0xC6F432 lime, 0xFFC83D gold) or null; 0.06 s in, 0.1 s out. */
     rim(hex, dt) {
@@ -436,4 +467,5 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map', sk
       }
     },
   };
+  return view;
 }
