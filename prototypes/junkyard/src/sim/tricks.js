@@ -179,8 +179,10 @@ export function createTricks(r, emit) {
     // control review decision 10: a switch frontside spin is a CAB
     const side = st.switchAtTakeoff && SET.CAB_NAMES && t.sign < 0 ? 'CAB' : `${sw()}${sideName(t.sign)}`;
     if (t.kind === 'spin') return `${hw}${side} ${halves * 180}`;
-    if (t.kind === 'cork') return `${hw}${side} CORK ${halves * 180}`;
-    if (t.kind === 'rodeo') return `${hw}${sw()}RODEO ${halves * 180}`;
+    // flashier tricks: from a 1080 the drawn cork goes upside down twice (render/trickPose.js CORK_INVERT)
+    const dbl = halves >= 6 ? 'DOUBLE ' : '';
+    if (t.kind === 'cork') return `${hw}${side} ${dbl}CORK ${halves * 180}`;
+    if (t.kind === 'rodeo') return `${hw}${sw()}${dbl}RODEO ${halves * 180}`;
     const n = Math.max(1, Math.round(t.target / (2 * PI)));
     const base = t.sign < 0 ? 'BACKFLIP' : 'FRONTFLIP';
     return `${sw()}${n === 2 ? 'DOUBLE ' : n >= 3 ? 'TRIPLE ' : ''}${base}`;
@@ -887,7 +889,7 @@ export function createTricks(r, emit) {
         const corked = (t.kind === 'cork' || t.kind === 'rodeo') && halves >= 2;
         if (!corked) tt.kind = 'spin';
         const hw = (t.hard ? SET.HARDWAY_MUL : 1) * (t.alley ? SET.ALLEY_MUL : 1);
-        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}), ...(t.alley ? { alley: true } : {}) });
+        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS * (halves >= 6 ? 2 : 1) : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}), ...(t.alley ? { alley: true } : {}) });
         if (corked) dart(t, m);
       }
       // trick-depth stage 1: spin OUT (the first spin of an air popped off a rail) and spin ON (the last spin of an

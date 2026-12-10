@@ -47,8 +47,12 @@ export const TRICK_POSE = {
   LAND_MARGIN: 0.15, // s, the shown turn ends this long before touchdown when it can
   SNAP_TIME: 0.18, // s, landing unwind (a critically damped spring that settles in about this time)
   ACC_LAND: 20000 * DEG, // rad/s2, the landing unwind's largest acceleration (an unfinished spin turns back)
-  CORK_AXIS: 35 * DEG, // axis tilt (body 70 deg off at half turns)
-  CORK_DAMP: 0.18, // s, axis tilt smoothing (half way in this time)
+  CORK_AXIS: 35 * DEG, // axis tilt on the turns that stay off axis (body 70 deg off at their half turn)
+  // flashier tricks (PLAN.md 1.1): a real cork goes upside down. On its inverting turns the axis tilts CORK_INVERT, so at that turn's half
+  // the body is 2 x CORK_INVERT off (124 deg: head below the board). A 360 stays off axis; one inverting turn (the first) from a 540 to a 900, two (the first and the
+  // last) from a 1080 up: the double cork. ?cork=flat keeps the old 35 deg on every turn.
+  CORK_INVERT: 62 * DEG,
+  CORK_DAMP: 0.24, // s, axis tilt smoothing (half way in this time)
   CORK_LEVEL_WITHIN: 120 * DEG, // level the axis over the last part of an odd half-turn target
   CORK_LEVEL_AIR: 0.3, // s of air left: level the axis
   PLANT_ROLL: 150 * DEG, // the handplant's roll over the lip (the wall ride's own lean gives the rest)
@@ -58,6 +62,7 @@ export const TRICK_POSE = {
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('cork') === 'flat') TRICK_POSE.CORK_INVERT = 0;
 
 export function createTrickPose(C = TRICK_POSE) {
   const ax = () => ({ phi: 0, om: 0, S: 0, Sprev: null, res: 0 });
@@ -165,8 +170,10 @@ export function createTrickPose(C = TRICK_POSE) {
       // the cork axis
       let goal = 0;
       if (inAir && (s.active === 'cork' || s.active === 'rodeo')) {
-        goal = (s.active === 'cork' ? 1 : -1) * C.CORK_AXIS;
         const halves = Math.round((s.target || 0) / PI), rem = (s.target || 0) - (s.progress || 0);
+        const turn = Math.floor(Math.max(0, s.progress || 0) / (2 * PI)), last = Math.floor((halves - 1) / 2);
+        const inverts = C.CORK_INVERT > C.CORK_AXIS && halves >= 3 && (turn === 0 || (halves >= 6 && turn === last));
+        goal = (s.active === 'cork' ? 1 : -1) * (inverts ? C.CORK_INVERT : C.CORK_AXIS);
         if (halves % 2 === 1 && rem < C.CORK_LEVEL_WITHIN) goal *= clamp(rem / C.CORK_LEVEL_WITHIN, 0, 1);
         if (airLeft < C.CORK_LEVEL_AIR) goal = 0;
       }
