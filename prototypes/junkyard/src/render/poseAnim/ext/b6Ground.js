@@ -67,32 +67,32 @@ const moves = {
   'x.check': {
     main: 'x.check.main', mainWeight: 1, over: [],
     subs: [
-      { id: 'x.check.straight', weight: 1, when: { steer: [0, STRAIGHT_STEER] }, clips: ['ridingSkid'], shot: { scenario: 'xCheckFlick' } },
-      { id: 'x.check.flip', weight: 1, when: { flip: true }, clips: ['ridingSkidLeftTransition', 'ridingSkidRightTransition'], shot: { scenario: 'xCheckFlip' } },
+      { id: 'x.check.straight', weight: 1, when: { steer: [0, STRAIGHT_STEER] }, clips: ['ridingSkid'], check: ['xCheckFlick'], shot: { scenario: 'xCheckFlick' } },
+      { id: 'x.check.flip', weight: 1, when: { flip: true }, clips: ['ridingSkidLeftTransition', 'ridingSkidRightTransition'], check: ['xCheckFlip'], shot: { scenario: 'xCheckFlip' } },
     ],
   },
   'x.brake': {
     main: 'x.brake.main', mainWeight: 1, over: [],
     subs: [
-      { id: 'x.brake.edge', weight: 2, clips: ['brakeLeftTransition', 'brakeRightTransition', 'brakeLeft', 'brakeRight'], shot: { scenario: 'xBrakeHeld' } },
-      { id: 'x.brake.hard', weight: 2, when: { speed: [0, HARD_SPEED + 1e-9] }, label: 'hard brake near the 12 m/s floor', clips: ['brakeStraight'], shot: { scenario: 'xBrakeSlow' } },
+      { id: 'x.brake.edge', weight: 2, clips: ['brakeLeftTransition', 'brakeRightTransition', 'brakeLeft', 'brakeRight'], check: ['xBrakeHeld', 'xBrakeHeel'], shot: { scenario: 'xBrakeHeld' } },
+      { id: 'x.brake.hard', weight: 2, when: { speed: [0, HARD_SPEED + 1e-9] }, label: 'hard brake near the 12 m/s floor', clips: ['brakeStraight'], check: ['xBrakeSlow'], shot: { scenario: 'xBrakeSlow' } },
     ],
   },
   'x.pump': {
     main: 'x.pump.main', mainWeight: 1, over: [],
     subs: [
-      { id: 'x.pump.side', weight: 1, clips: ['flatleft', 'flatright'], shot: { scenario: 'xPump' } },
-      { id: 'x.pump.straight', weight: 1, clips: ['flatstraight'], shot: { scenario: 'xPump' } },
+      { id: 'x.pump.side', weight: 1, clips: ['flatleft', 'flatright'], check: ['xPump'], shot: { scenario: 'xPump' } },
+      { id: 'x.pump.straight', weight: 1, clips: ['flatstraight'], check: ['xPump'], shot: { scenario: 'xPump' } },
     ],
   },
   'x.railGrind': {
     main: 'x.railGrind.main', mainWeight: 1, over: ['rail.press'],
     subs: [
-      { id: 'x.railGrind.nose', weight: 1, when: { style: 'nosepress', speed: [0, FAST_GRIND] }, clips: ['nosegrind'], check: ['s5RailNosepress'], shot: { scenario: 's5RailNosepress' } },
-      { id: 'x.railGrind.tail', weight: 1, when: { style: 'tailpress', speed: [0, FAST_GRIND] }, clips: ['tailgrind'], check: ['s5RailTailpress'], shot: { scenario: 's5RailTailpress' } },
+      { id: 'x.railGrind.nose', weight: 1, when: { style: 'nosepress', speed: [0, FAST_GRIND] }, clips: ['nosegrind'], check: ['xGrindNose'], shot: { scenario: 'xGrindNose' } },
+      { id: 'x.railGrind.tail', weight: 1, when: { style: 'tailpress', speed: [0, FAST_GRIND] }, clips: ['tailgrind'], check: ['xGrindTail'], shot: { scenario: 'xGrindTail' } },
       // at speed the main branch weighs 2: the same grinds at half weight (0.5 against 1 is 1 against 2)
-      { id: 'x.railGrind.noseFast', weight: 0.5, when: { style: 'nosepress', speed: [FAST_GRIND, 1e9] }, clips: ['nosegrind'], check: ['s5RailNosepress'] },
-      { id: 'x.railGrind.tailFast', weight: 0.5, when: { style: 'tailpress', speed: [FAST_GRIND, 1e9] }, clips: ['tailgrind'], check: ['s5RailTailpress'] },
+      { id: 'x.railGrind.noseFast', weight: 0.5, when: { style: 'nosepress', speed: [FAST_GRIND, 1e9] }, clips: ['nosegrind'], check: ['xGrindNose'] },
+      { id: 'x.railGrind.tailFast', weight: 0.5, when: { style: 'tailpress', speed: [FAST_GRIND, 1e9] }, clips: ['tailgrind'], check: ['xGrindTail'] },
     ],
   },
 };

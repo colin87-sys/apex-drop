@@ -8,10 +8,14 @@
 //   xBrakeSlow        the thumb kept up 1.2 s at about 12.6 m/s (near the 12 m/s floor): the hard brake can fit
 //   xPump             a weave in rhythm (0.45 s strokes) over the rollers below the first kicker: pumps
 //   xCheckFlickSwitch, xBrakeHeldSwitch   the same, ridden switch
+//   xGrindNose, xGrindTail   the main line's first rail (WRR1) held in a nose / tail press (tests/slice5Scenarios.mjs
+//                     s5RailNosepress / s5RailTailpress, copied so this file stands alone)
 import { SCENARIOS } from './jank.mjs';
 
 const once = (st, k, c) => (c && !st[k] ? (st[k] = true) : false);
 const brake = (from, to) => (t) => (t >= from && t < to ? { pressDir: 'up' } : {});
+const onRail = (t, r) => r.mode === 'GRIND' || (t > 0.9 && t < 2.1);
+const railPress = (pressDir) => ({ ground: { at: 2.6, dur: 2.9, steer: () => null, input: (t, r) => (onRail(t, r) ? { pressDir } : {}) } });
 
 export const B6_SCENARIOS = {
   xCheckFlick: { ground: { at: 9.0, dur: 1.4, steer: () => 0, input: (t, r, st) => ({ slash: once(st, 's', t >= 0.5) }) } },
@@ -22,5 +26,7 @@ export const B6_SCENARIOS = {
   xPump: { ground: { at: 8.8, dur: 3.2, steer: (t) => (Math.floor(t / 0.45) % 2 ? -0.8 : 0.8) } },
   xCheckFlickSwitch: { ground: { at: 9.0, dur: 1.4, steer: () => 0, sw: true, input: (t, r, st) => ({ slash: once(st, 's', t >= 0.5) }) } },
   xBrakeHeldSwitch: { ground: { at: 10.2, dur: 1.6, steer: () => 0.5, sw: true, input: brake(0.1, 1.3) } },
+  xGrindNose: railPress('up'),
+  xGrindTail: railPress('down'),
 };
 Object.assign(SCENARIOS, B6_SCENARIOS);

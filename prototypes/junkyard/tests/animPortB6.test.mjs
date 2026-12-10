@@ -137,10 +137,10 @@ const CASES = [
   ['x.brake.hard', ['xBrakeSlow'], 'snow'],
   ['x.pump.side', ['xPump'], 'snow'],
   ['x.pump.straight', ['xPump'], 'snow'],
-  ['x.railGrind.nose', ['s5RailNosepress'], 'rail'],
-  ['x.railGrind.tail', ['s5RailTailpress'], 'rail'],
-  ['x.railGrind.noseFast', ['s5RailNosepress'], 'rail'],
-  ['x.railGrind.tailFast', ['s5RailTailpress'], 'rail'],
+  ['x.railGrind.nose', ['xGrindNose', 's5RailNosepress'], 'rail'],
+  ['x.railGrind.tail', ['xGrindTail', 's5RailTailpress'], 'rail'],
+  ['x.railGrind.noseFast', ['xGrindNose', 's5RailNosepress'], 'rail'],
+  ['x.railGrind.tailFast', ['xGrindTail', 's5RailTailpress'], 'rail'],
 ];
 const moveOfId = (id) => MOVES.find((k) => LIB[k].subs.some((v) => v.id === id));
 const fmt = (m) => `G3 ${m.G3.toFixed(1)}, G4 ${m.G4.toFixed(1)}, G8 ${m.G8.toFixed(3)}, G9 ${m.G9thigh.toFixed(0)};${m.G9arm.toFixed(0)}, G14 ${m.G14.toFixed(2)}`;
