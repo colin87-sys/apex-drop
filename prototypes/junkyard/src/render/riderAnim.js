@@ -127,7 +127,10 @@ export const ANIM = {
   GRAB_ARM_BLEND: 1, // the reach below which the pose's own arm blends in (the hand is near it there)
   GRAB_BODY_T: 0.3, // s, the body's shape following the reach
   GRAB_BODY_LEAD: 0.35, // s before the hand's let-go that the shape starts to unwind
-  GRAB_BODY_T_OUT: 0.5, // s, and following the let-go (the plan's staged let-go: the shape is gone by touchdown)
+  // (rider jank J4: 0.5 to 0.7. The eased weight falls at up to 2.45 / T_OUT of itself a second, and a grab's shape
+  // carries the head up to 0.7 m: a method let go moved it 5.8 cm a frame at 0.5, 4.4 at 0.7, with 2% of the shape
+  // left at touchdown)
+  GRAB_BODY_T_OUT: 0.7, // s, and following the let-go (the plan's staged let-go: the shape is gone by touchdown)
   GRAB_V_IN: 1.5, GRAB_V_IN_MAX: 3.0, GRAB_SHOW: 0.3, // m/s; s at full reach a late grab still gets
   GRAB_V: 2.0, GRAB_A: 20, // m/s, m/s^2: a hand's speed in (V_IN) and out (V), and its acceleration, along its reach
   POP_CUT: 0.1, // s: a trick starting cuts the pop, which fades over this
@@ -779,7 +782,10 @@ export function createRiderAnim() {
       // (A3) the body's shape follows the reach on its own clock, so the hand's rest point never runs off with it
       // (A3's staged let-go: from the let-go the shape unwinds on its own clock, GRAB_BODY_T_OUT, not after the hand)
       const letting = s.mode === 'AIR' && s.airLeft > 0 && s.airLeft < letGo + ANIM.GRAB_BODY_LEAD;
-      crit(grab.body, letting ? 0 : rMax, letting ? ANIM.GRAB_BODY_T_OUT : ANIM.GRAB_BODY_T, dt);
+      // (rider jank J4: every unwind is on that clock, a grab let go early too: following the hand out at GRAB_BODY_T
+      // took the shape off at up to 4.9 of its weight a second, the head 6.6 cm a frame out of a stalefish)
+      const out = letting || (!wanted && rMax < grab.body.x);
+      crit(grab.body, letting ? 0 : rMax, out ? ANIM.GRAB_BODY_T_OUT : ANIM.GRAB_BODY_T, dt);
       const bodyW = clamp(grab.body.x, 0, 1) ** 2;
       if (mixSum > 0 && bodyW > 1e-4) {
         // breathe inside the hold window
@@ -859,13 +865,19 @@ export function createRiderAnim() {
       // mode, through the spring (the roll's own target goes to 0 in tricks, lip stalls and styled rails)
       if (s.carve) {
         // (P3: half in the gold zone, where board_preload's own spine leads)
-        const back = s.carve.body * (s.switch ? -1 : 1) * (s.zone && !land ? 0.5 : 1);
+        const side = s.carve.body * (s.switch ? -1 : 1), back = side * (s.zone && !land ? 0.5 : 1);
         if (Math.abs(back) > 1e-4) {
           // (flow layer 2.2: the rider stands taller at full lean, so the head swings further out: more counter-lean while the
           // layer owns the height keeps J17b)
           const ang = FLOWLAYER.ON ? CARVE.ANGULATE + (FLOWLAYER.ANGULATE - CARVE.ANGULATE) * flowInfo.apply : CARVE.ANGULATE;
-          rotateBody(pose, 'torso', 0, 0, 1, back * ang);
-          rotateBody(pose, 'head', 0, 0, 1, back * (1 - ang) * CARVE.HEAD_LEVEL);
+          // (rider jank J17b: and more again deep in a toe turn. The stance's own spine leans 16 deg over the toes, so
+          // a toe turn threw the head 65 cm out and a heel turn 35. ANGULATE_TOE of the roll at the cap, eased in from
+          // TOE_FROM of the cap: none in light steering or through an edge change. Of the roll before the gold zone
+          // halves it, so it never steps; part of the riding posture, so by the ride layer's weight)
+          const toeK = FLOWLAYER.ON ? smooth01((side / CARVE.ROLL_MAX - FLOWLAYER.TOE_FROM) / (1 - FLOWLAYER.TOE_FROM)) : 0;
+          const toe = toeK > 0 ? FLOWLAYER.ANGULATE_TOE * rw * toeK * side : 0;
+          rotateBody(pose, 'torso', 0, 0, 1, back * ang + toe);
+          rotateBody(pose, 'head', 0, 0, 1, (back * (1 - ang) - toe) * CARVE.HEAD_LEVEL);
         }
       }
       // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head). P2: on the carve's

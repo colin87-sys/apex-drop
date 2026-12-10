@@ -1659,6 +1659,11 @@ export const FLOWLAYER = {
   // the arms' lift targets (rest 0.3; the output is relative to it)
   ARMS: { rest: 0.3, edge: 0.1, pop: 0.55, popKick: 0.3, air: 0.7, tuck: -0.3, prepare: 0.15, land: 0.15 },
   ANGULATE: 0.62, // CARVE.ANGULATE while the layer owns the height (was 0.45)
+  // (rider jank J17b) on the snow, deep in a toe turn, the spine leans back by this much more of the roll at the cap,
+  // eased in from TOE_FROM of the cap: the stance's own spine leans over the toes, so the head hung 65.2 cm out on a
+  // toe turn (61.4 with it, 63.8 at the cap). The posture test (tests/riderAnim.test.mjs: the spine within 21 deg
+  // of its own 13) allows 0.22
+  ANGULATE_TOE: 0.2, TOE_FROM: 0.35,
   ARMS_GAIN: 0.6, ARM_LIFT: 0.9, // the share added onto the clips', rad of the upper arm per unit
   STAGE_OUT_T: 0.4, REF_EASE_T: 0.3, // s: a phase handed back to the old body, the frozen reference eased back to the live one
   OWN_T_FAST: 0.04, // s: the crouch and the pop take the body over this fast (the finger moves the rider inside 50 ms)
