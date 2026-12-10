@@ -46,31 +46,32 @@ export const BOARD_AT = 0.1, BOARD_SLOW = 1.5, BOARD_IN = 0.12, BOARD_OUT = 0.15
 export const BOARD_K = { bPitch: 0.5, bYaw: 0.5, bRoll: 0.5, bX: 0.5, bY: 0.5, bZ: 0.5 };
 const DEGR = 180 / Math.PI;
 
+// (check: tools/variants/rigged-check.mjs's scenarios for the sub, where it shows at vseed 1; shot: extShots.mjs's)
 const sub = (id, weight, when, clips, extra) => ({ id, weight, when, clips, ...extra });
 const MOVES = {
   'x.wind': {
     main: 'x.wind.main', mainWeight: 1, over: ['windup'],
     subs: [
-      sub('x.wind.toe', 2, { side: 1 }, ['prepareleft'], { rec: 'prepareleft', src: 'prepareleft n:3 against preparestraight @0 (our wind-up pose); scrubbed by the lean [data]' }),
-      sub('x.wind.heel', 2, { side: -1 }, ['prepareright'], { rec: 'prepareright', src: 'prepareright n:3 against preparestraight @0; scrubbed by the lean [data]' }),
+      sub('x.wind.toe', 2, { side: 1 }, ['prepareleft'], { rec: 'prepareleft', check: ['xWindToe'], shot: { scenario: 'xWindToe', phases: ['pop'] }, src: 'prepareleft n:3 against preparestraight @0 (our wind-up pose); scrubbed by the lean [data]' }),
+      sub('x.wind.heel', 2, { side: -1 }, ['prepareright'], { rec: 'prepareright', check: ['xWindHeel'], shot: { scenario: 'xWindHeel', phases: ['pop'] }, src: 'prepareright n:3 against preparestraight @0; scrubbed by the lean [data]' }),
     ],
   },
   'x.popTurn': {
     main: 'x.popTurn.main', mainWeight: 1, over: ['takeoff.pop', 'x.spinEnter'],
     subs: [
       sub('x.popTurn.turn', 2, { turn: [0, 540], dir: false }, ['takeoffleft', 'takeoffright'],
-        { rec: { L: 'takeoffleft', R: 'takeoffright' }, src: 'takeoffleft / takeoffright n:4 against olly @0.333 (our pop), yaw twist side hands, hipY x 0.5 [data; scale ours]' }),
+        { rec: { L: 'takeoffleft', R: 'takeoffright' }, check: ['xPopSpinLip', 'xPopSpinLipR'], shot: { scenario: 'xPopSpinLip', phases: ['pop', 'spin'] }, src: 'takeoffleft / takeoffright n:4 against olly @0.333 (our pop), yaw twist side hands, hipY x 0.5 [data; scale ours]' }),
       sub('x.popTurn.full', 2, { any: [{ turn: [540, 1e9] }, { dir: true }] }, ['takeoffLeftFull', 'takeoffrightfull'],
-        { rec: { L: 'takeoffLeftFull', R: 'takeoffrightfull' }, src: 'takeoffLeftFull n:3 / takeoffrightfull n:4 against olly @0.333, over 0.33 s [data; time ours]' }),
+        { rec: { L: 'takeoffLeftFull', R: 'takeoffrightfull' }, check: ['spin540', 'xPopSpin540R'], shot: { scenario: 'spin540', phases: ['pop', 'spin'] }, src: 'takeoffLeftFull n:3 / takeoffrightfull n:4 against olly @0.333, over 0.33 s [data; time ours]' }),
     ],
   },
   'x.popBoard': {
     main: 'x.popBoard.main', mainWeight: 1, over: ['takeoff.pop', 'x.popTurn'],
     subs: [
       sub('x.popBoard.board', 1, { edge: [EDGE, 9] }, ['boardTakeoffLeft', 'boardTakeoffRight'],
-        { rec: { toe: 'boardTakeoffRight', heel: 'boardTakeoffLeft' }, src: 'boardTakeoffLeft / Right n:4 against olly @0.333, board channels x 0.5 [data; scale ours]' }),
-      sub('x.popBoard.snap', 1, { edge: [0, EDGE] }, ['jumpBoardFB'], { rec: 'jumpBoardFB', src: 'jumpBoardFB n:3, board channels x 0.5 [data; scale ours]' }),
-      sub('x.popBoard.snap2', 1, { edge: [0, EDGE] }, ['boardTakeoffFB'], { rec: 'boardTakeoffFB', src: 'boardTakeoffFB n:3 (within 1.5 cm of jumpBoardFB), board channels x 0.5 [data; scale ours]' }),
+        { rec: { toe: 'boardTakeoffRight', heel: 'boardTakeoffLeft' }, check: ['perfectPop'], shot: { scenario: 'perfectPop', phases: ['pop'] }, src: 'boardTakeoffLeft / Right n:4 against olly @0.333, board channels x 0.5 [data; scale ours]' }),
+      sub('x.popBoard.snap', 1, { edge: [0, EDGE] }, ['jumpBoardFB'], { rec: 'jumpBoardFB', check: ['perfectPop'], shot: { scenario: 'perfectPop', phases: ['pop'] }, src: 'jumpBoardFB n:3, board channels x 0.5 [data; scale ours]' }),
+      sub('x.popBoard.snap2', 1, { edge: [0, EDGE] }, ['boardTakeoffFB'], { rec: 'boardTakeoffFB', check: ['perfectPop'], shot: { scenario: 'perfectPop', phases: ['pop'] }, src: 'boardTakeoffFB n:3 (within 1.5 cm of jumpBoardFB), board channels x 0.5 [data; scale ours]' }),
     ],
   },
 };
