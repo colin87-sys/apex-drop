@@ -77,7 +77,9 @@ test('B1b data: every record n:4 frame grab, a delta against its grab\'s tweak (
 
 const CLIPS_JSON = '/home/user/shredclips/clips.json';
 test('B1b generated files: gen_shredClips.py and fit_ext.mjs reproduce shredClipData_b1b.js and shredClipFit_b1b.js byte for byte',
-  { skip: !fs.existsSync(CLIPS_JSON) && 'no /home/user/shredclips (gen_shredClips.py header: data setup)', timeout: 600000 }, () => {
+  // (grabsrc: the Crail's and Seatbelt's records are fitted with their bodies kept out of the board, fit_grabs.mjs PEN: about
+  // 1.7 h of the fit's checks)
+  { skip: !fs.existsSync(CLIPS_JSON) && 'no /home/user/shredclips (gen_shredClips.py header: data setup)', timeout: 3 * 3600000 }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b1b-'));
     execFileSync('python3', ['-I', 'tools/shredders/gen_shredClips.py', 'tools/shredders/spec_b1b.json', '--out', path.join(dir, 'd.js')], { cwd: root, stdio: 'ignore' });
     assert.equal(fs.readFileSync(path.join(dir, 'd.js'), 'utf8'), fs.readFileSync(path.join(root, 'src/render/poseAnim/shredClipData_b1b.js'), 'utf8'));
