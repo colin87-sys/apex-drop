@@ -10,6 +10,8 @@ import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { SCENERY } from './data/scenery.js';
 import { DRESS_SOLIDS } from './data/dressSolids.js';
+import { DECOR_MODELS, DECOR_ITEMS } from './data/peakDecor.js';
+import { MAP_ID } from '../../map.js';
 import { GROUND_SHIFT, GROUND_HIDE } from './data/groundShift.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
@@ -370,5 +372,34 @@ export function addScenery(B, on = ['peak', 'maple', 'petrov']) {
     });
     DRESS_SOLIDS.posts.forEach(([line, name, x, z, y0, y1, r], i) => mine(line) && !foreign(line, x, z) && !onGuide(x, z, 2.5) && posts.push({ id: `${line.toUpperCase()}-dp${i}`, name, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: Math.min(y0, hfAt(x, z)) - 0.2, y1 }));
   }
+  // PEAK PARK's own Tripo decorations (data/peakDecor.js, render/peak/decor.js): the houses, cars and helipad decks as prisms (a top 1.5 m or more
+  // above the snow is ridden, as the dressing's), pillars, eagle rocks, gate posts and the flag pole as posts; the snow fences have none (they break
+  // in Shredders). ?decor=0 / TL_NO_DECOR: none (and none drawn)
+  const decorOff = env('TL_NO_DECOR') || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('decor') === '0');
+  if (MAP_ID === 'peakpark' && mine('peak') && !decorOff && !IN_TILE_WORKER) DECOR_ITEMS.forEach((it, i) => {
+    const M = DECOR_MODELS[it[0]], [, px, pz, yaw] = it, col = M.col;
+    if (!col) return;
+    const s = it[4] ?? M.s, sy = M.sy ?? s, c = Math.cos(yaw), sn = Math.sin(yaw);
+    // a model point (x, z) -> map (px, pz): three (x c + z s, -x s + z c), pz = -three z (render/peak/decor.js decorPlacements)
+    const at = (x, z) => [px + (x * c + z * sn) * s, pz + (x * sn - z * c) * s];
+    const id = `PEAK-decor${i}`, name = `decor ${M.name}`;
+    if (col.box) {
+      const [hx, hz, top] = col.box, P = [at(-hx, -hz), at(hx, -hz), at(hx, hz), at(-hx, hz)];
+      const ground = Math.min(...P.map(([x, z]) => hfAt(x, z)), hfAt(px, pz));
+      const foot = ground - 0.2, y1 = ground - 0.15 + top * sy; // (decor.js sinks the model 0.15 m)
+      const V = [...P.map(([x, z]) => [x, foot, z]), ...P.map(([x, z]) => [x, y1, z])], I = [];
+      for (let k = 1; k + 1 < 4; k++) I.push(0, k + 1, k, 4, 4 + k, 4 + k + 1);
+      for (let k = 0; k < 4; k++) { const a = k, b = (k + 1) % 4; I.push(a, b, 4 + b, a, 4 + b, 4 + a); }
+      B.SOLIDS3D.push({ id, name: `${id} ${name}`, cls: 'solid', body: { ...makeHull(V, I), verts: V }, extra: { group: id } });
+      if (y1 - ground >= 1.5) {
+        const tri = new Float64Array([P[0][0], y1, P[0][1], P[1][0], y1, P[1][1], P[2][0], y1, P[2][1], P[0][0], y1, P[0][1], P[2][0], y1, P[2][1], P[3][0], y1, P[3][1]]);
+        B.ROOFS.push({ id, surface: makeMeshSurface({ id, tri, strict: true }), solid: true, tri, scenery: true });
+      }
+    }
+    for (const [k, [x, z, r, top]] of (col.posts || []).entries()) {
+      const [cx, cz] = at(x, z), R = r * s, g = hfAt(cx, cz);
+      posts.push({ id: `${id}.${k}`, name, x0: cx - R, x1: cx + R, z0: cz - R, z1: cz + R, y0: g - 0.2, y1: g - 0.15 + top * sy });
+    }
+  });
   return { rails: rails.length, solids: SCENERY.solids.length, posts };
 }

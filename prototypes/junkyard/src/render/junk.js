@@ -19,7 +19,7 @@ const VERT = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vColor;
   varying vec3 vJunk;
-  #ifdef USE_DECAL
+  #if defined(USE_DECAL) || defined(JJ_DECOR_MAP)
   varying vec2 vUv;
   #endif
   #include <fog_pars_vertex>
@@ -37,7 +37,7 @@ const VERT = /* glsl */ `
     vNormal = normalize(mat3(modelMatrix) * ln);
     vColor = color;
     vJunk = junk;
-    #ifdef USE_DECAL
+    #if defined(USE_DECAL) || defined(JJ_DECOR_MAP)
     vUv = uv;
     #endif
     vec4 mvPosition = viewMatrix * wp;
@@ -135,6 +135,10 @@ const FRAG_AAA = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vColor;
   varying vec3 vJunk;
+  #ifdef JJ_DECOR_MAP
+  uniform sampler2D uDecorMap;
+  varying vec2 vUv;
+  #endif
   #include <fog_pars_fragment>
   ${GLSL_SHADOW}
   ${GLSL_HAZE}
@@ -159,6 +163,9 @@ const FRAG_AAA = /* glsl */ `
     if (!gl_FrontFacing) n = -n;
     float cls = floor(vJunk.x * 8.0 + 0.5);
     vec3 base = vColor, w = vWorld, V = normalize(cameraPosition - w);
+    #ifdef JJ_DECOR_MAP
+    base *= texture2D(uDecorMap, vUv).rgb; // our textured decorations (peak/decor.js): the model's own base colour, lit by its class
+    #endif
     float dC = distance(w, cameraPosition);
     // the one material tap: planar on the dominant axis (gradients taken outside the class branch)
     vec3 an = abs(n);
@@ -283,12 +290,13 @@ function aaaParts(P, capThreshold) {
 
 /** The junk toon material. opts: { map } for a decal, { capThreshold } for how flat a surface must be to hold snow (default 0.72; PEAK PARK AAA:
  *  PROPS.capThreshold), { aaa } to force the PEAK PARK AAA program on or off (default: on under LOOK.aaa.props shading 'peak', except decals and the
- *  rider). */
-export function createJunkMaterial({ map = null, capThreshold, side = THREE.FrontSide, name = 'Junk', aaa } = {}) {
+ *  rider), { decorMap } (AAA only) a base-colour texture multiplied into the vertex colour, sampled at the geometry's `uv` (peak/decor.js). */
+export function createJunkMaterial({ map = null, capThreshold, side = THREE.FrontSide, name = 'Junk', aaa, decorMap = null } = {}) {
   const P = LOOK?.aaa?.props;
   const useAaa = aaa ?? (!!P && P.shading === 'peak' && !map && name !== 'Rider');
   if (useAaa && P) {
     const { uniforms, defines } = aaaParts(P, capThreshold);
+    if (decorMap) { uniforms.uDecorMap = { value: decorMap }; defines.JJ_DECOR_MAP = 1; }
     const m = new THREE.ShaderMaterial({ name, fog: true, vertexColors: true, side, uniforms: withShared(uniforms), vertexShader: VERT, fragmentShader: FRAG_AAA });
     m.defines = { ...(LOOK?.haze ? { JJ_HAZE: 1 } : {}), ...defines };
     m.defaultAttributeValues = { ...m.defaultAttributeValues, move: [0, 0], junk: [0, 0, 0] }; // (compact buffers drop an all-zero `move`)

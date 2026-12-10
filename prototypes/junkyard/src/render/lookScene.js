@@ -170,6 +170,12 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     propStream.prebuild(c0.px, c0.pz);
     scene.userData.propStream = propStream;
   }
+  // PEAK PARK: our own Tripo decorations at the Shredders placements the map was missing (peak/decor.js; ?decor=0 off)
+  let decor = null;
+  if (AAA?.props && (await import('../park/map.js')).MAP_ID === 'peakpark') {
+    decor = await (await import('./peak/decor.js')).buildPeakDecor({ scene, castLayer: CAST_LAYER, tier: tierName });
+    scene.userData.decor = decor;
+  }
   const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
     if (!pb.parts.length) continue; // (a map with no tows or no Garden props has empty builders)
@@ -294,6 +300,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     for (const k of inks) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.OUTLINE_FADE_END;
     for (const k of farProps) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.PROPS_FAR;
     if (propStream) propStream.update(cameraNow, f, (dt || 0.016) * 1000);
+    if (decor) decor.update(cameraNow);
     renderer.getDrawingBufferSize(res);
     SHARED.uResolution.value.copy(res);
     SHARED.uPixelRatio.value = renderer.getPixelRatio();
