@@ -58,9 +58,10 @@ test('no bar under MIN_AIR', () => {
 
 test("the plan's tuning table (top 0.5 T, d 1, ARM 3 W, top clamp 0.40): within 10 ms and 2 px", () => {
   // T: [show, S, L, speed, grab, cut, pale from, bright]
+  // (two-thumb bot test, 9 Dec: the cut-off scales on short airs, grabLastOf: 0.8 s cuts at 0.48, was 0.25; 1.5 s at 0.975, was 0.95)
   const TABLE = {
-    0.8: [0.25, 0.61, 140, 230, null, 0.25, 0.455, [0.685, 0.86]],
-    1.5: [0.33, 1.23, 185, 150, [0.58, 0.95], 0.95, 1.10, [1.37, 1.56]],
+    0.8: [0.25, 0.61, 140, 230, null, 0.48, 0.455, [0.685, 0.86]],
+    1.5: [0.33, 1.23, 185, 150, [0.58, 0.955], 0.975, 1.10, [1.37, 1.56]],
     2.5: [0.55, 2.01, 300, 149, [0.98, 1.53], 1.95, 2.03, [2.34, 2.56]],
     4.0: [0.60, 3.46, 300, 87, [1.65, 2.35], 3.45, 3.46, [3.82, 4.06]],
   };

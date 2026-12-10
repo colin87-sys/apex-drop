@@ -3445,6 +3445,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.throwMode) {
       const gt = input.grabTap;
       const other = (side) => !!gt && gt.stick === 'tap' && (gt.side || 'hold') !== (side || 'hold');
+      // (two-thumb bot test) a throw-thumb tap just off a kicker's lip with no grab on or waiting: a pop that came late, not an INDY
+      if (gt && gt.stick === 'tap' && gt.side === 'throw' && AIRFLOW.THROW_TAP_POP > 0 && !ts.latched && !r.grabWait && r.airTime <= AIRFLOW.THROW_TAP_POP + 1e-9 && KICKER_BY_ID[r.takeoffFrom]) {
+        input = { ...input, grabTap: null };
+      }
       if (ts.latched && (input.still || other(r.grabSide))) { if (tricks.grabTwo() && gt && gt.stick === 'tap') input = { ...input, grabTap: null }; }
       else if (!ts.latched && r.grabWait && (input.still || other(r.grabWait.side))) { r.twoWait = true; if (gt) input = { ...input, grabTap: null }; }
       else if (input.still) tricks.stretch(true);
