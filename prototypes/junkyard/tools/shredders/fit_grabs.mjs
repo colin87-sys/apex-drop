@@ -7,7 +7,11 @@
 // hand 20 to 40 cm short (PLAN-grab-reach.md). Also fits the spin variants (their turn of the hips, chest and board
 // left to the spin). Writes src/render/poseAnim/shredGrabFit.js.
 //   node tools/shredders/fit_grabs.mjs [--only indy,tail] [--phases hold,tweak] [--out file]
+// (animation port B0, PLAN_REV.md 6.7) also a module: measure, fit, arcs, the limits and fitPhase (one phase's fit, the
+// per-phase loop below) are exported for tools/shredders/fit_ext.mjs; the CLI runs only when this file is the script.
+// NEVER run it without --out: today it does not reproduce the committed shredGrabFit.js.
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { Pose } from '../../src/vendor/apex/pose.js';
 import { riderWorld, mountWorld, qrot, qinv } from '../../src/vendor/apex/ik.js';
 import { createRiderAnim } from '../../src/render/riderAnim.js';
@@ -16,25 +20,25 @@ import { GRAB_FIT } from '../../src/render/poseAnim/shredGrabFit.js';
 import { solvePose, gripOf } from '../../src/render/poseAnim/solve.js';
 import { toArc, ARM } from '../../src/render/poseAnim/arms.js';
 import { TOY_REST } from '../../src/vendor/apex/rig.js';
-const REACH = 0.9, LEG_MIN = 0.37, TWIST_MAX = 46, TWIST_LAG = 50, D = 180 / Math.PI;
+export const REACH = 0.9, LEG_MIN = 0.37, TWIST_MAX = 46, TWIST_LAG = 50, D = 180 / Math.PI;
 // (feet fix) the solver now keeps each thigh under 45 deg on its own (riderAnimKeys.js limitThigh) and the knees turn
 // with the board, so the thighs no longer cost the board its turn; what a turned board asks of the legs is the boots'
 // turn on the shins (the ankles), eased by the hips turning with the board (`yaw`, a fitted variable now)
-const ANKLE_MAX = 40;
+export const ANKLE_MAX = 40;
 // (feet fix) with their whole turn kept a grip can come right up to the shoulder (the nose grab's tweak: 0.24 of the
 // arm, the elbow folded shut): the shoulder is kept at least this far from it
-const REACH_LO = 0.62;
+export const REACH_LO = 0.62;
 const ANG_MAX = 0.6, POS_MAX = 0.4, FOLD_MAX = 1.45; // rad: the chest never past level // the most the torso (rad) and the board's centre (m) move off theirs
 const L = createRiderAnim().pose.L; const p = new Pose(L);
 const W = (b) => { const P = [0, 0, 0], Q = [0, 0, 0, 1]; riderWorld(p, b, P, Q); return P; };
 const M = (m) => { const P = [0, 0, 0], Q = [0, 0, 0, 1]; mountWorld(p, m, P, Q); return [P, Q]; };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = (a) => Math.hypot(...a);
-const arcs = (c) => { const a = {}; toArc('L', c.hLx, c.hLy, c.hLz, a); c.hLa = a.a; c.hLe = a.e; c.hLr = a.r; toArc('R', c.hRx, c.hRy, c.hRz, a); c.hRa = a.a; c.hRe = a.e; c.hRr = a.r; return c; };
+export const arcs = (c) => { const a = {}; toArc('L', c.hLx, c.hLy, c.hLz, a); c.hLa = a.a; c.hLe = a.e; c.hLr = a.r; toArc('R', c.hRx, c.hRy, c.hRz, a); c.hRa = a.a; c.hRe = a.e; c.hRr = a.r; return c; };
 // each foot's rest place on its binding, in the binding's frame (the ride)
 solvePose(arcs({ ...POSES.RIDE }), p);
 const rest = {};
 for (const [f, m] of [['footL', 'bindFront'], ['footR', 'bindBack']]) { const [mp, mq] = M(m); rest[f] = qrot(qinv(mq, [0, 0, 0, 1]), sub(W(f), mp), [0, 0, 0]); }
-function measure(c, G) {
+export function measure(c, G) {
   c.noPull = true; solvePose(c, p, G);
   let off = 0, leg = 9;
   for (const [f, m, h] of [['footL', 'bindFront', 'hipL'], ['footR', 'bindBack', 'hipR']]) {
@@ -71,7 +75,7 @@ function cost(c, base, G, vars, from) {
 }
 // init: a second start (the fit as it stood before, where it is inside the limits): the descent is local, and the
 // better of the two is kept, so a re-fit never does worse than the last one by where it happened to start
-function fit(base, G, vars, from, init = null) {
+export function fit(base, G, vars, from, init = null) {
   const a = fit1(base, { ...base }, G, vars, from);
   if (!init) return a;
   const c0 = { ...base };
@@ -97,6 +101,33 @@ function fit1(base, c, G, vars, from) {
   }
   return { c, m: best.m, v: best.v };
 }
+export const ANG = ['bPitch', 'bYaw', 'bRoll', 'yaw', 'twist'];
+export const SPIN_KEEP = new Set(['yaw', 'twist', 'bYaw']); // a spin's own
+/**
+ * One phase's fit (the per-phase loop of the CLI below): their pose `raw` (channels) for grab `g` (a GRABS entry), the
+ * turn kept w stepped down from turnMax by 0.05 until the feet, legs, thighs, ankles and reach are inside the limits.
+ * from: the fitted pose a tweak blends in from (or null); init: a second start (the last fit) or null; vars: the
+ * channels fitted (default: the board's centre and the torso, plus twist and yaw off a spin); spin: a spin variant (the
+ * spin's own turn kept); turnFrom: the pose the turn (ANG) is kept from (default POSES.GRAB: w is the share of their whole
+ * turn; fit_ext.mjs passes the grab's fitted hold, so w is the share of a record's own added turn).
+ * Returns { c, m, v, base, w } (w below 0 when no turn fits: the last try's numbers).
+ */
+export function fitPhase(raw, g, { from = null, init = null, vars = null, turnMax = 1, spin = false, label = '', turnFrom = POSES.GRAB } = {}) {
+  const G = g, V = vars || (spin ? ['bX', 'bY', 'bZ', 'bend', 'lean', 'side'] : ['bX', 'bY', 'bZ', 'bend', 'lean', 'side', 'twist', 'yaw']);
+  let res, w;
+  for (w = turnMax; w >= 0; w = +(w - 0.05).toFixed(2)) {
+    const base = arcs({ ...POSES.GRAB, ...raw, reach: 1 });
+    for (const k of ANG) base[k] = spin && SPIN_KEEP.has(k) ? (POSES.GRAB[k] || 0) : (turnFrom[k] || 0) + (raw[k] - (turnFrom[k] || 0)) * w;
+    res = fit(base, G, V, from, init); res.base = base;
+    const m = res.m;
+    if (process.env.FIT_LOG) console.log(`  ${label} w ${w}: off ${(m.off * 100).toFixed(1)} leg ${m.leg.toFixed(3)} tw ${m.tw.toFixed(0)} atw ${m.atw.toFixed(0)} need ${m.need.toFixed(2)}`);
+    if (m.off < 0.01 && m.leg >= LEG_MIN - 0.01 && m.tw <= TWIST_MAX + 1 && m.atw <= ANKLE_MAX + 10 && m.need <= REACH + 0.03) break;
+  }
+  return { ...res, w };
+}
+
+const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
 // --two: the two-hand grabs (shredGrabTwoData.js: Shredders' DoubleHander, Rocket and Bloodydracula2 holds, converted
 // from their pose files). Both hands on their grips: the first hand keeps the one-hand grab's grip, the second takes
 // the grip their other hand holds. Their turn (the board's yaw, the hips' and chest's) is kept as far as our legs stand
@@ -232,8 +263,6 @@ export const GRAB_TWO_FIT = ${JSON.stringify(out2).replace(/\},"(\w+)":\{"name"/
   console.log(rep.join('\n'));
   process.exit(0);
 }
-const ANG = ['bPitch', 'bYaw', 'bRoll', 'yaw', 'twist'];
-const SPIN_KEEP = new Set(['yaw', 'twist', 'bYaw']); // a spin's own
 const out = {}; const report = [];
 // --phases hold,tweak: of those grabs, only these phases (the rest kept)
 const phAt = process.argv.indexOf('--phases'), phOnly = phAt > 0 ? process.argv[phAt + 1].split(',') : null;
@@ -254,18 +283,8 @@ for (const g of Object.keys(GRAB_BODY_RAW)) {
   for (const ph of ['hold', 'tweak', 'holdSpin', 'tweakSpin']) {
     if (phOnly && !phOnly.includes(ph)) { out[g][ph] = GRAB_FIT[g][ph]; fitted[ph] = arcs({ ...POSES.GRAB, ...GRAB_BODY_RAW[g][ph.endsWith('Spin') ? ph.slice(0, -4) : ph], reach: 1, ...GRAB_FIT[g][ph] }); report.push(...kept.filter((l) => l.startsWith(`${g} ${ph}:`))); continue; }
     const spin = ph.endsWith('Spin'), raw = GRAB_BODY_RAW[g][spin ? ph.slice(0, -4) : ph];
-    const vars = spin ? ['bX', 'bY', 'bZ', 'bend', 'lean', 'side'] : ['bX', 'bY', 'bZ', 'bend', 'lean', 'side', 'twist', 'yaw'];
-    let res, w;
-    for (w = TURN_MAX[g]?.[ph] ?? 1; w >= 0; w = +(w - 0.05).toFixed(2)) {
-      const base = arcs({ ...POSES.GRAB, ...raw, reach: 1 });
-      for (const k of ANG) base[k] = spin && SPIN_KEEP.has(k) ? (POSES.GRAB[k] || 0) : (POSES.GRAB[k] || 0) + (raw[k] - (POSES.GRAB[k] || 0)) * w;
-      const from = ph === 'tweak' ? fitted.hold : ph === 'tweakSpin' ? fitted.holdSpin : null;
-      res = fit(base, G, vars, from, GRAB_FIT[g]?.[ph]); res.base = base;
-      const m = res.m;
-      if (process.env.FIT_LOG) console.log(`  ${g} ${ph} w ${w}: off ${(m.off * 100).toFixed(1)} leg ${m.leg.toFixed(3)} tw ${m.tw.toFixed(0)} atw ${m.atw.toFixed(0)} need ${m.need.toFixed(2)}`);
-      if (m.off < 0.01 && m.leg >= LEG_MIN - 0.01 && m.tw <= TWIST_MAX + 1 && m.atw <= ANKLE_MAX + 10 && m.need <= REACH + 0.03) break;
-    }
-    const { c, m, base } = res;
+    const from = ph === 'tweak' ? fitted.hold : ph === 'tweakSpin' ? fitted.holdSpin : null;
+    const { c, m, base, w } = fitPhase(raw, G, { from, init: GRAB_FIT[g]?.[ph], turnMax: TURN_MAX[g]?.[ph] ?? 1, spin, label: `${g} ${ph}` });
     const keys = ['bX', 'bY', 'bZ', 'bPitch', 'bRoll', 'bend', 'lean', 'side', ...(spin ? [] : ['bYaw', 'yaw', 'twist'])];
     out[g][ph] = Object.fromEntries(keys.map((k) => [k, +c[k].toFixed(3)])); fitted[ph] = { ...c };
     report.push(`${g} ${ph}: wrist to grip ${(m.d * 100).toFixed(1)} cm, reach ${m.need.toFixed(2)} of the arm, feet off ${(m.off * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg, turn kept ${Math.round(w * 100)}%, board moved ${(len(sub([c.bX, c.bY, c.bZ], [raw.bX, raw.bY, raw.bZ])) * 100).toFixed(1)} cm, torso ${['bend', 'lean', 'side'].map((k) => ((c[k] - base[k]) * D).toFixed(0)).join('/')} deg`);
@@ -281,3 +300,4 @@ ${report.map((r) => `//   ${r}`).join('\n')}
 export const GRAB_FIT = ${JSON.stringify(out).replace(/\},"/g, '},\n  "')};
 `);
 console.log(report.join('\n'));
+}

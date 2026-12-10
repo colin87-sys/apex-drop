@@ -29,8 +29,13 @@ import { GROUND_DATA as GD } from './shredGroundData.js';
 import { RAIL_DATA as RD } from './shredRailData.js';
 import { HEAD_CAP, V_IN, V_OUT, V_SWAP, SIDEWAYS, CONTACT } from './variants.js';
 import { RAIL_MOVE, END_CH } from './variantsJib.js';
+import { HOOKS as XH } from './ext/registry.js';
+import { sample as xSample, mirror as xMirror } from './ext/clipSample.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+/** (B0) the take-off edge: the mean edge over this long on the snow (s), from a ring of the last EDGE_RING frames */
+export const EDGE_FOR = 0.3;
+const EDGE_RING = 64;
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 
 /** Times (s) of the one-shot sequences. */
@@ -162,6 +167,12 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   let vOn = null, vSt = null, stStyle = null, stT = 0, vOff = null, vPr = null, prT = 0, prWas = false, vBu = null, buT = 0, buWas = 0, prButter = false, vPo = null;
   let railFacts = { air: 0, after: null, loose: false, miss: 0 }, onWall = false, jibNoise = 1, jibNoiseTo = 1;
   if (V) Object.assign(vInfo, { railOn: null, rail: null, railOff: null, press: null, butter: null, pressOff: null });
+  // (animation port B0, /mnt/project-files/animation-port/PLAN_REV.md 6.2, 6.3) the EXT hooks (ext/registry.js): each point's
+  // functions, called only with variants on and only where that point has any; X is their API, built once (null when off)
+  const XN = Object.fromEntries(Object.entries(XH).map(([k, a]) => [k, a.length]));
+  let extFit = 1, calmFor = 0, goodRow = 0, xGood = false, xSpun = false, edgeN = 0, edgeI = 0;
+  const edgeE = V ? new Float64Array(EDGE_RING) : null, edgeT = V ? new Float64Array(EDGE_RING) : null;
+  if (V) Object.assign(vInfo, { ext: {}, shown: {} });
 
   // the director mixes authored fields (KEYS: the spring channels' names but the hands as hLx..hRz); arcOf() then turns
   // the hands into their arcs for the springs
@@ -181,6 +192,38 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   };
   /** (variants) a sub-branch's head offsets, kept for after the look layer */
   const headOf = (v, w) => { if (v && v.head && w > 0) { vHeadP += clamp(v.head.dP || 0, -HEAD_CAP, HEAD_CAP) * w; vHeadY += clamp(v.head.dY || 0, -HEAD_CAP, HEAD_CAP) * w; } };
+  /** (B0) the EXT hooks' API (registry.js lists it); facts are written in place by xSync and at the hook points */
+  function createX() {
+    return {
+      addP, mixP, handTo, sample: xSample, mirror: xMirror,
+      /** the move's last pick (in this air or ride: call it right after that move's own pick) was its main branch, or a sub in compat */
+      ownMain: (move, compat = null) => { const id = V.last[move]; return id == null || id === V.mainOf(move) || (!!compat && compat.includes(id)); },
+      /** an EXT pick: the picker's, recorded for the readout and the census */
+      pick: (move, ctx) => { const v = V.pick(move, ctx); vInfo.ext[move] = V.last[move] ?? null; vInfo.n = V.n; return v; },
+      /** the census: id shown at weight w this frame */
+      shown: (id, w) => { const S = vInfo.shown; if (!(S[id] >= w)) S[id] = w; },
+      time: 0, dt: 0, popT: 9, landT: 9, airTotal: 0, airRun: 0, grabT: 0, tweakAt: 0, tw: 0, gOut: 1, vIn: 0, vOut: 0, held: null, grabOn: false, inSpin: false,
+      trickKind: null, trickSign: 1, landGrade: 'CLEAN', landYaw: null, landSide: 1, checkSideW: 1, takeoffEdge: 0, calmFor: 0, goodRow: 0,
+      spinAfterTakeoff: 9, extFit: 1, carveK: 0, windLean: 0, windSign: 1, windStart: false, spinFirst: false, shiftyK: 0, shiftyStart: false, grabNew: false, prepNew: false,
+      windScale: 1, throwScale: 1, shiftyScale: 1, landTab: null, railTab: null, extGrabOn: false,
+    };
+  }
+  /** (B0) the facts every hook reads, written in place (no allocation) */
+  const xSync = () => {
+    X.time = time; X.popT = popT; X.landT = landT; X.airTotal = airTotal; X.airRun = airRun; X.grabT = grabT; X.held = held;
+    X.trickKind = trickKind; X.trickSign = trickSign; X.landGrade = landGrade; X.landYaw = landYaw; X.landSide = landSide; X.checkSideW = checkSideW;
+    X.calmFor = calmFor; X.goodRow = goodRow; X.extFit = extFit;
+  };
+  /** (B0) at a take-off (and a respawn): the edge latched, the per-air facts cleared, the settable scales back to today's */
+  const xTakeoff = (respawn) => {
+    let se = 0, st = 0;
+    for (let j = 0; j < edgeN && st < EDGE_FOR - 1e-9; j++) { const i = (edgeI - 1 - j + EDGE_RING) % EDGE_RING; se += edgeE[i] * edgeT[i]; st += edgeT[i]; }
+    X.takeoffEdge = respawn || st <= 0 ? 0 : se / st;
+    xSpun = false; X.spinAfterTakeoff = 9; calmFor = 0;
+    X.windScale = 1; X.throwScale = 1; X.shiftyScale = 1; X.landTab = null; X.extGrabOn = false;
+    if (respawn) { X.railTab = null; edgeN = 0; goodRow = 0; extFit = 1; }
+  };
+  const X = V ? createX() : null;
   /** (variants) a sub-branch's relax times on overT (`free`: the free arm's three arc channels) */
   const relaxOf = (v, free) => {
     if (!v) return;
@@ -258,7 +301,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     if ((prepN === 0 && left < (active ? PREP_FLAIL : PREP_PICK)) || (prepN === 1 && active && left < PREP_FLAIL)) {
       prepN = active ? 2 : 1; prepT = 0;
       vPrep = V.pick('prep', { ...airCtx(s, tr), airLeft: left, after: trickKind, turning: !!active });
-      vInfo.prep = V.last.prep ?? null; vInfo.n = V.n;
+      vInfo.prep = V.last.prep ?? null; vInfo.n = V.n; X.prepNew = true;
     }
     return vPrep && vPrep.prep && vPrep.prep.from != null ? vPrep.prep.from : SEQ.PREPLAND;
   }
@@ -288,7 +331,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   const airCtx = (s, tr) => ({ rate: Math.abs(s.tp ? s.tp.omega || 0 : 0), flip: tr.active === 'flip' || tr.active === 'cork' || tr.active === 'rodeo',
     spin: tr.active === 'spin', kind: tr.active || null, turn: (tr.target || 0) * DEGR, air: airTotal, airLeft: s.airLeft, speed: s.speed });
   const pickGrab = (g, s, tr) => {
-    vGrab = V.pick(`grab.${g}`, airCtx(s, tr)); vRel = null; relT = 9; vFit = 1;
+    vGrab = V.pick(`grab.${g}`, airCtx(s, tr)); vRel = null; relT = 9; vFit = 1; extFit = 1; X.grabNew = true;
     vInfo.grab = V.last[`grab.${g}`] ?? null; vInfo.n = V.n; vInfo.fit = 1;
     // (slice 4, M9) the reach's own sub-branch, picked with the grab
     vReach = V.pick('reach', airCtx(s, tr)); vInfo.reach = V.last.reach ?? null; relPicked = false; vInfo.release = null; vInfo.n = V.n;
@@ -375,8 +418,10 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     setT(null);
     vHeadP = 0; vHeadY = 0;
     if (V) { jibNoiseTo = 1; if (prWas && !(cap === 'press' && s.pressSide)) prWas = false; } // (slice 5)
+    if (V) { X.extGrabOn = false; for (const k in vInfo.shown) vInfo.shown[k] = 0; xSync(); } // (B0)
     const air = s.mode === 'AIR';
     const tr = s.trick || {};
+    if (V && (air || cap)) { calmFor = 0; X.calmFor = 0; } // (B0: the calm ride is on the snow only)
     let phase = 'ride';
     if (cap === 'press' && s.pressSide) {
       // (P11) a press or a butter on the snow: Shredders' jibbingnose / jibbingtail (the board tipped 15 deg, its centre
@@ -397,12 +442,13 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // rail's frame (the travel), so the board's yaw, pitch and place on the rail are theirs: across it for a
       // boardslide, the other way for a lipslide and the blunts, one end on it for the slides. A crouch-scrub clip is
       // one frame (held), a loop clip turns
-      const tab = RD[s.grind.style];
+      const tab = (X && X.railTab && X.railTab[s.grind.style]) || RD[s.grind.style]; // (B0: X.railTab)
       if (tab.length > 1) sampleFrames(tab, time / RAIL_LOOP, _rl); else Object.assign(_rl, tab[0]);
       // (step 4) a stance change across the rail (a boardslide to a lipslide: the board half a turn round) turns
       // through the 50-50, the board's way along the rail, never past its back
       for (const n in _rl) if (ANGLES.has(n)) { const d = wrapA(_rl[n] - ch.x[n]); want[n] = Math.abs(d) > 2.4 && Math.abs(_rl[n]) < Math.PI ? _rl[n] : ch.x[n] + d; } else want[n] = _rl[n];
       if (V) railVariant(dt, s); // (slice 5) the stance's sub-branch over their pose
+      if (V && XN.rail) for (let i = 0; i < XN.rail; i++) XH.rail[i](dt, s, X); // (B0)
       // (step 4) the lock: the fold scales with the drop onto the rail (the owner's reference footage: a hop on from
       // the snow barely gives, a drop from a gap folds deep, to the rail clip's deepest frame, and holds 0.5 to 0.8 s
       // with the hands low and wide: RailLand; a board landed across the rail RailLandBoardLeft / Right's arms)
@@ -463,6 +509,13 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       const pump = smooth01(edgeRate / 3) * sp * (1 - k);
       // (P8) the edge change: carveRightTransition / carveLeftTransition, low and back over the heels, toward the new edge
       if (pump > 0.01) { mixP(sampleTable(e >= 0 ? RIDE_DATA.toToe : RIDE_DATA.toHeel, pump, _cv), pump * 0.85); want.squash += 0.05 * pump; }
+      if (V) {
+        // (B0, PLAN_REV.md 6.3) the take-off edge's ring (the edge over the last EDGE_FOR s on the snow) and the calm ride
+        edgeE[edgeI] = e; edgeT[edgeI] = dt; edgeI = (edgeI + 1) % EDGE_RING; if (edgeN < EDGE_RING) edgeN++;
+        const calm = Math.abs(s.steer || 0) < 0.3 && k < 0.1 && !s.zone && !(s.set && s.set.zone) && !s.speedCheck && landT > 1.0;
+        calmFor = calm ? calmFor + dt : 0; X.calmFor = calmFor; X.carveK = k;
+        if (XN.ride) for (let i = 0; i < XN.ride; i++) XH.ride[i](dt, s, X);
+      }
       // (P8) the ride never locks: DefaultStraight's breathing (the spine folding and the hips sinking over 2.9 s) and
       // IdleArmSwing's arms (2.8 s), fading out as the carve takes over
       const calm = 1 - Math.max(k, pump);
@@ -490,12 +543,13 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       if (landT < 2) {
         let hold = SEQ.LAND_HOLD[landGrade] ?? SEQ.LAND_HOLD.CLEAN;
         if (vLand && vLand.time && vLand.time.hold) hold = Math.max(0.04, hold + vLand.time.hold);
+        if (V && XN.land) for (let i = 0; i < XN.land; i++) XH.land[i](dt, s, X); // (B0)
         // (step 5) a landing off its line (the sim's yawOff: the board's yaw to its travel, + turned left): Shredders'
         // landLeft / landRight over their 0.33 s, by how far off (full at LAND_OFF[1] rad), out over the next 0.3 s
         if (landYaw !== null && Math.abs(landYaw) > LAND_OFF[0]) {
           const w = smooth01((Math.abs(landYaw) - LAND_OFF[0]) / (LAND_OFF[1] - LAND_OFF[0])) * (1 - smooth01((landT - 0.33) / 0.3));
           if (w > 0.001) {
-            const tab = landYaw > 0 ? GD.landL : GD.landR, x = Math.min(1, landT / 0.33) * (tab.length - 1), i = Math.min(tab.length - 2, Math.floor(x)), f = x - i;
+            const tab = (X && X.landTab) || (landYaw > 0 ? GD.landL : GD.landR), x = Math.min(1, landT / 0.33) * (tab.length - 1), i = Math.min(tab.length - 2, Math.floor(x)), f = x - i;
             for (const k in tab[i]) _ld[k] = tab[i][k] + (tab[i + 1][k] - tab[i][k]) * f;
             mixP(_ld, w);
           }
@@ -574,6 +628,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // shape, shifty.std, shown only with variants on: without them the pose animator shows no shifty, as before)
       if (V) {
         const sim = active ? 0 : tr.shifty || 0, simOn = Math.abs(sim) > 1e-3;
+        X.shiftyStart = simOn && !shiftyWas; // (B0)
         if (simOn && !shiftyWas) { vShifty = V.pick('shifty', airCtx(s, tr)); vInfo.shifty = V.last.shifty ?? null; vInfo.n = V.n; shHeld = 0; }
         shiftyWas = simOn;
         // (shifty.slow) the turn kept at its peak after the sim's twist comes back; let go by a trick or a grab
@@ -583,7 +638,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         shiftyOn = Math.abs(sh) > 1e-3;
         if (shiftyOn) {
           const k = shOut(s) * (1 - clamp(ch.x.reach, 0, 1));
-          want.bYaw += sh * SHIFTY4.BOARD * (S ? S.board ?? 1 : 1) * k; want.twist -= sh * SHIFTY4.TORSO * (S ? S.torso ?? 1 : 1) * k;
+          if (XN.shifty) { X.shiftyK = k; for (let i = 0; i < XN.shifty; i++) XH.shifty[i](dt, s, tr, sh, X); } // (B0)
+          want.bYaw += sh * SHIFTY4.BOARD * (S ? S.board ?? 1 : 1) * k * X.shiftyScale; want.twist -= sh * SHIFTY4.TORSO * (S ? S.torso ?? 1 : 1) * k * X.shiftyScale;
           if (vShifty) { addP(vShifty.pose && vShifty.pose.hold, Math.min(1, Math.abs(sh) / SHIFTY4.AMP) * k); headOf(vShifty, k); }
           phase = 'shifty';
         }
@@ -595,7 +651,11 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign;
           // (P7) the arms wrapped with the turn: SpinLeft when the chest turns toward the nose, else SpinRight
           mixArms(want, sampleArms(trickSign > 0 ? SHRED.spinL : SHRED.spinR, time / ARM_LOOP.SPIN, true, _h), 1);
-          if (V) spinVariant(dt, s, tr);
+          if (V) {
+            X.spinFirst = vLastActive !== 'spin'; if (!xSpun) { xSpun = true; X.spinAfterTakeoff = popT; } // (B0)
+            spinVariant(dt, s, tr);
+            if (XN.spin) for (let i = 0; i < XN.spin; i++) XH.spin[i](dt, s, tr, X); // (B0)
+          }
         }
         else {
           mix(POSES.BALL, 1);
@@ -618,6 +678,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // (slice 2) the stretch's clock (its settle times hold through the tuck after it)
       dartOff = tr.stretch && active ? 0 : dartOff + dt; dartWas = !!tr.stretch && !!active;
       if (V) vLastActive = active;
+      if (V && XN.air) for (let i = 0; i < XN.air; i++) XH.air[i](dt, s, tr, active, X); // (B0)
       // the grab: the hand shown (held) changes only once the last one has let go, so a grab switch is a let-go and a
       // new reach, never a jump of the hand between two mounts
       // (slice 2) the sim's grab while it is on (tr.grab is null from its let-go); a grab it has let go stays owed until
@@ -705,6 +766,13 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           const FA = vGrab.arms && vGrab.arms.free;
           if (FA && FA.tweak) handTo(free, FA.tweak, tw * (FA.w ?? 1) * vOut);
         }
+        if (V && XN.grab) {
+          // (B0) the grab's facts; vIn / vOut here are the sub-branch timing for any layer (the main branch's vIn and vOut are 0)
+          X.grabT = grabT; X.tweakAt = tAt; X.tw = tw; X.gOut = gOut; X.grabOn = on; X.inSpin = inSpin; X.held = held;
+          X.vIn = smooth01(grabT / V_IN) * smooth01((ch.x.reach - 0.5) / 0.5); X.vOut = s.airLeft > 0 ? smooth01((s.airLeft - GRAB_OUT[0] - GRAB_OUT[1] - V_OUT[0]) / V_OUT[1]) : 1;
+          for (let i = 0; i < XN.grab; i++) XH.grab[i](dt, s, tr, X);
+        }
+        if (V) X.grabNew = false;
         // (slice 2) the second hand: with the sim's `two` the two-hand grab's own fitted body and board come in over
         // everything above (the first hand stays on its grip), and the other hand goes to its grip by reach2. Out with
         // the hand: both let go together when the sim lets the grab go
@@ -756,6 +824,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         if (w > 0) { if (T) { handTo('L', T.L, (S.w ?? 1) * w); handTo('R', T.R, (S.w ?? 1) * w); } handBy('L', S.dL, w); handBy('R', S.dR, w); addP(S.pose, w); }
         else if (setAt > S.for) vSet = null;
       }
+      if (V && XN.pop) for (let i = 0; i < XN.pop; i++) XH.pop[i](dt, s, tr, X); // (B0)
       if (V) {
         // (variants H13) the grab sub-branch's relax times (after the pop's own, which would clear them)
         if (vReach && held) relaxOf(vReach, GRABS[held].hand === 'L' ? 'R' : 'L'); // (slice 4, M9: before the grab's own, which wins)
@@ -791,6 +860,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         if (w > 0.5) phase = 'prepland';
       }
       if (V && vPrep) prepShape(dt, left, g); // (slice 4, M25)
+      if (V && XN.prep) for (let i = 0; i < XN.prep; i++) XH.prep[i](dt, s, tr, left, X); // (B0)
+      if (V) X.prepNew = false;
     }
     if (!cap) responses(dt, s, air, tr);
     balance(dt, s, air, cap);
@@ -822,13 +893,15 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     // (slice 4, M2) the wind-up's sub-branch: picked when the lean first winds the shoulders in this zone, kept through
     // the pop's throw; cleared on the snow outside a zone
     if (V) {
+      X.windStart = lean > 0 && !windWas; // (B0)
       if (lean > 0 && !windWas) { windWas = true; vWind = V.pick('windup', { lean: Math.abs(sv.lean || 0), speed: s.speed }); vInfo.windup = V.last.windup ?? null; vInfo.n = V.n; }
       if (!air && !(sv && sv.zone)) { windWas = false; vWind = null; }
     }
     const WV = vWind ? vWind.wind : null;
-    if (lean > 0) { want.twist -= windSign * SEQ.WIND_TWIST * lean * (WV ? WV.scale ?? 1 : 1); want.roll += windSign * 0.08 * lean; }
+    if (V && XN.wind) { X.windLean = lean; X.windSign = windSign; for (let i = 0; i < XN.wind; i++) XH.wind[i](dt, s, X); } // (B0)
+    if (lean > 0) { want.twist -= windSign * SEQ.WIND_TWIST * lean * (WV ? WV.scale ?? 1 : 1) * (X ? X.windScale : 1); want.roll += windSign * 0.08 * lean; }
     if (lean > 0 && WV) { handTo('L', WV.L, (WV.aw ?? 1) * lean); handTo('R', WV.R, (WV.aw ?? 1) * lean); if (WV.dy) { want.hLy += WV.dy * lean; want.hRy += WV.dy * lean; } }
-    if (air && popT < SEQ.POP_UP + SEQ.POP_OUT && tr.active === 'spin') want.twist += (tr.sign || windSign) * SEQ.THROW_TWIST * (WV ? WV.throw ?? 1 : 1) * (1 - smooth01(popT / (SEQ.POP_UP + SEQ.POP_OUT)));
+    if (air && popT < SEQ.POP_UP + SEQ.POP_OUT && tr.active === 'spin') want.twist += (tr.sign || windSign) * SEQ.THROW_TWIST * (WV ? WV.throw ?? 1 : 1) * (X ? X.throwScale : 1) * (1 - smooth01(popT / (SEQ.POP_UP + SEQ.POP_OUT)));
     // a flip opens out of its ball for its last third (flipcrouch, then flipstretch)
     if (air && tr.active === 'flip' && tr.target > 0) {
       const o = smooth01(((tr.progress || 0) / tr.target - (vFlip && vFlip.time && vFlip.time.openAt != null ? vFlip.time.openAt : 0.62)) / 0.28); // (slice 4, M6: time.openAt)
@@ -999,6 +1072,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     event(e) {
       legacy.event(e);
       if (V && e.type === 'respawn') reset4(); // (slice 4)
+      if (X && (e.type === 'takeoff' || e.type === 'respawn')) xTakeoff(e.type === 'respawn'); // (B0)
       switch (e.type) {
         case 'takeoff':
           airTotal = e.air || 0; airRun = 0;
@@ -1056,10 +1130,19 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         case 'respawn': landT = 9; popT = 9; hitT = 0.3; ch.reset(arcOf({ ...RIDE })); first = true; if (V) { vGrab = vSpin = vSpinFrom = vLand = vRel = null; vOn = vSt = vOff = vPr = vBu = vPo = null; stStyle = null; prWas = false; } break;
         default: break;
       }
+      if (X) {
+        // (B0) the land's facts; the calm ride ends on a pump or a slash; then the EXT event hooks, after this
+        // animator's own handling (its picks and facts are this event's)
+        if (e.type === 'land' && !e.rail) { goodRow = landGrade === 'PERFECT' || landGrade === 'STOMPED' ? goodRow + 1 : 0; xGood = goodRow > 0; }
+        if (e.type === 'stomp' && landGrade === 'STOMPED' && !xGood) { goodRow++; xGood = true; }
+        if (e.type === 'pump' || e.type === 'slash') calmFor = 0;
+        if (XN.event) { xSync(); for (let i = 0; i < XN.event; i++) XH.event[i](e, X); }
+      }
     },
     update(dt, s) {
       legacy.update(dt, s);
       if (V) lastSteer = s.steer || 0;
+      if (V) X.dt = dt; // (B0)
       time += Math.max(dt, s.rdt ?? 0); popT += dt; flinchT += dt; flickT += dt; checkT += dt; dipT += dt; landT += dt; slashT += dt; hitT += dt;
       const air = s.mode === 'AIR';
       if (air && !wasAir && popT > 1) popT = 0.08; // left the snow without a take-off event (a roll off a lip)
@@ -1105,11 +1188,14 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // body or board takes the grab hand off the grip (the arm cannot reach) is taken back toward the main branch (its
       // fitted grab) for the rest of this grab, by how far off (not in the wind-out before the landing, which is the main
       // branch's own)
-      if (vGrab && g && air && s.trick && s.trick.grab === held && ch.x.reach > CONTACT.ON && !(s.airLeft > 0 && s.airLeft < GRAB_OUT[0] + GRAB_OUT[1])) {
+      // (B0, PLAN_REV.md 6.2) the same guard for the port's grab layers (X.extGrabOn), on a fit of their own (extFit)
+      const xg = !!(X && X.extGrabOn);
+      if ((vGrab || xg) && g && air && s.trick && s.trick.grab === held && ch.x.reach > CONTACT.ON && !(s.airLeft > 0 && s.airLeft < GRAB_OUT[0] + GRAB_OUT[1])) {
         riderWorld(mine, `hand${g.hand}`, _vs, _vq); gripOf(mine, g, _vg);
         const short = Math.hypot(_vs[0] - _vg[0], _vs[1] - _vg[1], _vs[2] - _vg[2]) - CONTACT.OFF - (CONTACT.SLACK[held] || 0);
-        if (short > 0) vFit = Math.max(0, vFit - short * CONTACT.GAIN);
-        vInfo.fit = vFit;
+        if (short > 0 && vGrab) vFit = Math.max(0, vFit - short * CONTACT.GAIN);
+        if (short > 0 && xg) { extFit = Math.max(0, extFit - short * CONTACT.GAIN); X.extFit = extFit; }
+        if (vGrab) vInfo.fit = vFit;
       }
       ch.x.headY = hy; ch.x.headP = hp;
       limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
