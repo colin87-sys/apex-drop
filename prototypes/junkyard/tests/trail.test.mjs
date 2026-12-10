@@ -25,7 +25,7 @@ test('graph: every line feature is a node, in order along the line', () => {
     assert.equal(g.edges.length, g.nodes.length - 1);
     for (const e of g.edges) assert.ok(e.len >= 0);
   }
-  assert.deepEqual(LINES.map((k) => T.graph.lines[k].features.length), [8, 8, 14]); // Maple: 8 since #222 made the stair rail 136 the line
+  assert.deepEqual(LINES.map((k) => T.graph.lines[k].features.length), [12, 8, 14]); // Maple: 8 since #222 made the stair rail 136 the line; Peak: 12 since its guide takes rails go9919, go9721 (with kicker go7747) and go3159
 });
 
 test('graph: the ground stretches never overlap the non-snow stretches', () => {
@@ -183,11 +183,14 @@ test('PR4 a fence stands on the drift side of every leave zone; a return path st
     const g = T.graph.lines[k], pc = T.pieces[k];
     for (const z of CENSUS.zones[k]) {
       const f = pc.fences.find((q) => q.sFeature === z.sFeature);
-      // (no fence only where the whole drift side is other features: every post spot of the first 45 m stands in one; listed, at most one per line)
+      // (no fence only where the drift side is taken by other features: as in leave.js, under 60 percent of the post spots of the first 45 m are clear (a
+      // fence needs 60); listed, at most one per line. Peak's go9919, a line rail since the guide was routed over it: its left run-out is the next features)
       if (!f) {
         const skip = pc.noFence.find((q) => q.sFeature === z.sFeature), side = z.side === 'right' ? 1 : -1;
         assert.ok(skip, `${k}: a fence at ${z.features.join('+')}`);
-        for (let s = z.sFeature + T.P.fence.after; s <= z.sFeature + T.P.fence.after + T.P.fence.length; s += T.P.fence.span) { const q = sampleAt(g.R, s), off = T.P.fence.start; assert.ok(T.keepOut(q.x + q.tz * off * side, q.z - q.tx * off * side) < 1.2, `${k}: ${z.features.join('+')} has room for a fence at ${s}`); }
+        let spots = 0, room = 0;
+        for (let s = z.sFeature + T.P.fence.after; s <= z.sFeature + T.P.fence.after + T.P.fence.length; s += T.P.fence.span) { const q = sampleAt(g.R, s), off = T.P.fence.start; spots++; if (T.keepOut(q.x + q.tz * off * side, q.z - q.tx * off * side) >= 1.2) room++; }
+        assert.ok(room < Math.ceil(spots * 0.6), `${k}: ${z.features.join('+')} has room for a fence at ${room} of ${spots} post spots`);
         assert.ok(pc.noFence.length <= 1, `${k}: ${pc.noFence.length} zones without a fence`);
         assert.ok(pc.returns.some((r) => r.features.join() === z.features.join()), `${k}: a return path for ${z.features.join('+')}`);
         continue;

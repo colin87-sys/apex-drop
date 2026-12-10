@@ -284,7 +284,7 @@ function onKickers(name, pts) {
 // down: a rider following the guide straight to the entry arrives across it and the air aim takes the donkey rail that starts at the same point instead
 function onRails(name, pts) {
   // (Maple Acres' 136 runs into 134, one stair rail with a kink: the guide goes on as for 134 alone, along their shared axis)
-  const rs = B.RAILS.filter((q) => q.line === name && !q.alt && q.id !== 'MAPLE-cat136');
+  const rs = B.RAILS.filter((q) => q.line === name && !q.alt && !q.promoted && q.id !== 'MAPLE-cat136'); // (the promoted rails: onPromoted below)
   let out = pts, lock = 0; // (lock: the end of the last axis put in; a later lead-in never reaches back into it)
   const near = (px, pz) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - pz); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
   for (const q of rs) {
@@ -307,8 +307,53 @@ function onRails(name, pts) {
   }
   return out;
 }
+// PEAK PARK's guide over more rails (project files peakpark-objects-audit/REPORT.md, "Recommended fix" 3): Shredders' peak line takes one rail (the fallen
+// tree) in 2.25 km, and from 1,750 to 2,000 m there is none. The rails listed here, beside it, become line rails (role 'line', not alt: the line rail's
+// magnet and the autopilot take them), and the guide is routed over each (onPromoted):
+//   go9919  Thin bar 10 - Battleship, s 1147: 15 m right of the old guide, on a run-out where every rider is on the snow (its run-in is eased: SMOOTH)
+//   go9721  Pipe 09 - Up down, s 1716: a kick-to-rail, 9 m past the lip of Jump Takeoff 03 Small (30) (go7747) on its axis, which the old guide crossed;
+//           the jump is promoted with it (a line kicker: the guide's lip marks, and a pop there is what lands a rider on the rail)
+//   go3159  Tanker 03 - Flat - Long, s 2172: 3 to 6 m left of the old guide on the last run-out
+// TL_NO_PROMOTE=1: none (the old guide), for comparisons
+const NO_PROMOTE = typeof process !== 'undefined' && !!process.env?.TL_NO_PROMOTE;
+const PROMOTED = NO_PROMOTE ? {} : { peak: ['PEAK-go9919', 'PEAK-go9721', 'PEAK-go3159'] };
+const PROMOTED_KICKERS = NO_PROMOTE ? {} : { peak: ['PEAK-go7747'] };
+if (ACTIVE) {
+  for (const [line, ids] of Object.entries(PROMOTED)) for (const id of ids) { const q = B.RAILS.find((r) => r.id === id && r.line === line); if (q) Object.assign(q, { role: 'line', alt: false, promoted: true }); }
+  for (const [line, ids] of Object.entries(PROMOTED_KICKERS)) for (const id of ids) { const k = B.KICKERS.find((q) => q.id === id && q.line === line); if (k) Object.assign(k, { role: 'line', alt: false, promoted: true }); }
+}
+/** The guide routed over the promoted rails: a smooth lead-in (cubic Hermite) from the guide 45 m before the rail onto its axis 10 m before its entry, the
+ *  axis to 6 m past its exit, and a smooth rejoin to the guide 30 m past the exit, arriving on the guide's heading (onRails' own rejoin is a step to the
+ *  nearest guide point, which on a rail 15 m off would be a sideways jump). */
+function onPromoted(name, pts) {
+  let out = pts;
+  const near = (px, pz) => { let bi = 0, bd = Infinity; out.forEach((p, i) => { const d = Math.hypot(p[0] - px, p[1] - pz); if (d < bd) { bd = d; bi = i; } }); return [bi, bd]; };
+  const along = (i, len, dir) => { let j = i, acc = 0; while (j + dir >= 0 && j + dir < out.length && acc < len) { acc += Math.hypot(out[j + dir][0] - out[j][0], out[j + dir][1] - out[j][1]); j += dir; } return j; };
+  const herm = (p0, h0, p1, h1) => {
+    const D = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), n = Math.max(2, Math.round(D)), res = [];
+    for (let j = 1; j < n; j++) {
+      const t = j / n, a = 2 * t ** 3 - 3 * t * t + 1, b = t ** 3 - 2 * t * t + t, c = -2 * t ** 3 + 3 * t * t, d = t ** 3 - t * t;
+      res.push([0, 1].map((k) => a * p0[k] + b * D * (k ? Math.cos(h0) : Math.sin(h0)) + c * p1[k] + d * D * (k ? Math.cos(h1) : Math.sin(h1))));
+    }
+    return res;
+  };
+  const head = (i) => { const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)]; return Math.atan2(b[0] - a[0], b[1] - a[1]); };
+  for (const id of PROMOTED[name] || []) {
+    const q = B.RAILS.find((r) => r.id === id);
+    if (!q) continue;
+    const P0 = q.pts[0], P1 = q.pts[q.pts.length - 1];
+    const [e, x] = near(P0[0], P0[1])[0] <= near(P1[0], P1[1])[0] ? [P0, P1] : [P1, P0];
+    const L = Math.hypot(x[0] - e[0], x[1] - e[1]), ux = (x[0] - e[0]) / L, uz = (x[1] - e[1]) / L, rh = Math.atan2(ux, uz);
+    const a0 = [e[0] - ux * 10, e[1] - uz * 10], a1 = [x[0] + ux * 6, x[1] + uz * 6];
+    const ib = along(near(a0[0], a0[1])[0], 45, -1), ir = along(near(a1[0], a1[1])[0], 30, 1);
+    if (ir <= ib) continue;
+    const axis = []; for (let t = -10; t <= L + 6 + 1e-9; t += 1) axis.push([e[0] + ux * t, e[1] + uz * t]);
+    out = [...out.slice(0, ib + 1), ...herm(out[ib], head(ib), axis[0], rh), ...axis, ...herm(axis[axis.length - 1], rh, out[ir], head(ir)), ...out.slice(ir)];
+  }
+  return out;
+}
 // (a cut map keeps all three guides in its data for the checks above and in build.js; only its own lines are ridden, zoned and guided)
-export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).filter(([k]) => ON_LINES.includes(k)).map(([k, v]) => [k, onRails(k, onKickers(k, v.pts.map((p) => [p[0], p[1]])))])) : {};
+export const LINES = ACTIVE ? Object.fromEntries(Object.entries(GUIDES).filter(([k]) => ON_LINES.includes(k)).map(([k, v]) => [k, onPromoted(k, onRails(k, onKickers(k, v.pts.map((p) => [p[0], p[1]]))))])) : {};
 // the smoothed deck (SMOOTH above): from the end of 2200's axis (10 m past its lip) the guide leaves WallSlider 625 to its right, down the eased slope,
 // onto 2090's run-in (on 2090's own heading), by a cubic Hermite in place of the old straight run along the wall
 function bend(pts, a, b, ha, hb) {
