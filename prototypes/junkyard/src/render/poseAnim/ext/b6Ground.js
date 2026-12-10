@@ -50,6 +50,10 @@ export const STRAIGHT_STEER = 0.1, FLIP_EDGE = 0.3, HARD_SPEED = 13.5, FAST_GRIN
 const PEND_FOR = 0.25;
 
 const R = DATA;
+/** the snow records' sample: a scratch of this module's own (every snow record has the same channels, so it never
+ *  loses a key), not clipSample's shared one, which other batches' records with other channels clear and refill */
+const _f = {};
+{ const f0 = R['x.check.straight'] ? R['x.check.straight'].frames[0] : {}; for (const k in f0) _f[k] = 0; }
 /** m: half the board's length (gen_shredGround.py / gen_shredRails.py HALF): a pitched board's low end is bY - HALF sin|pitch| */
 export const HALF = 0.64;
 const lowEnd = (f) => f.bY - HALF * Math.sin(Math.abs(f.bPitch));
@@ -146,7 +150,7 @@ function ground(dt, s, X) {
     if (S.puT >= PUMP_IN + PUMP_OUT) S.pu = null;
     else if (w > 0) {
       const rec = S.pu.id === 'x.pump.side' ? (S.puSide > 0 ? R['x.pump.toe'] : R['x.pump.heel']) : R['x.pump.straight'];
-      X.mixP(X.sample(rec, S.puT / PUMP_IN), w); X.shown(S.pu.id, w);
+      X.mixP(X.sample(rec, S.puT / PUMP_IN, _f), w); X.shown(S.pu.id, w);
     }
   }
   // the flick check
@@ -155,11 +159,11 @@ function ground(dt, s, X) {
     S.ckW += ((sc ? 1 : 0) - S.ckW) * Math.min(1, dt / CHECK_EASE);
     const w = smooth01(S.ckW);
     if (!sc && S.ckW < 0.01) S.ck = null;
-    else if (S.ck.id === 'x.check.straight') { X.mixP(X.sample(R['x.check.straight'], S.ckT / SKID), w); X.shown(S.ck.id, w); }
+    else if (S.ck.id === 'x.check.straight') { X.mixP(X.sample(R['x.check.straight'], S.ckT / SKID, _f), w); X.shown(S.ck.id, w); }
     else {
       // (the sub is the transition, then today's skid end: shown for the whole check)
       const k = w * (1 - smooth01((S.ckT - TRANS) / XF));
-      if (k > 0) X.mixP(X.sample(S.ckSide > 0 ? R['x.check.toToe'] : R['x.check.toHeel'], S.ckT / TRANS), k);
+      if (k > 0) X.mixP(X.sample(S.ckSide > 0 ? R['x.check.toToe'] : R['x.check.toHeel'], S.ckT / TRANS, _f), k);
       X.shown(S.ck.id, w);
     }
   }
@@ -169,10 +173,10 @@ function ground(dt, s, X) {
     S.brW += ((sc ? 1 : 0) - S.brW) * Math.min(1, dt / CHECK_EASE);
     const w = smooth01(S.brW);
     if (!sc && S.brW < 0.01) S.br = null;
-    else if (S.br.id === 'x.brake.hard') { X.mixP(X.sample(R['x.brake.hard'], S.brT / SKID), w); X.shown(S.br.id, w); }
+    else if (S.br.id === 'x.brake.hard') { X.mixP(X.sample(R['x.brake.hard'], S.brT / SKID, _f), w); X.shown(S.br.id, w); }
     else {
       const toe = S.brSide > 0;
-      X.mixP(X.sample(toe ? R['x.brake.toeIn'] : R['x.brake.heelIn'], S.brT / TRANS), w);
+      X.mixP(X.sample(toe ? R['x.brake.toeIn'] : R['x.brake.heelIn'], S.brT / TRANS, _f), w);
       const b = smooth01((S.brT - TRANS) / XF);
       if (b > 0) X.mixP((toe ? R['x.brake.toe'] : R['x.brake.heel']).frames[0], w * b);
       X.shown(S.br.id, w);
