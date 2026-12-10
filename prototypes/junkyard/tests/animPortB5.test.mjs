@@ -48,7 +48,11 @@ function forcedPicker(map = {}) {
 }
 const moveOfX = (id) => Object.keys(MOVES).find((k) => MOVES[k].subs.some((v) => v.id === id));
 
-/** one scenario with the forced map: the metrics, the max shown weight per id, the touchdown of the longest air (channels) */
+/**
+ * One scenario with the forced map: the metrics, the max shown weight per id over the run, and every touchdown (its
+ * channels, and the max shown weight per id in the air before it). The sim is the same in every run (T9), so the n-th
+ * touchdown is the same landing in two runs.
+ */
 const WATCH = ['hipY', 'bend', 'lean', 'side', 'twist', 'bPitch', 'bYaw', 'bRoll', 'bY'];
 const RUNS = new Map();
 function forcedRun(sc, map = {}) {
@@ -56,19 +60,23 @@ function forcedRun(sc, map = {}) {
   if (RUNS.has(k)) return RUNS.get(k);
   const anim = createPoseAnim({ variants: forcedPicker(map) });
   const shown = {}, downs = [];
-  let airFrom = null, wasAir = false;
+  let inAir = {}, wasAir = false;
   const run = runScenario(sc, { anim, onFrame: (pose, r, a) => {
-    const S = a.info.variants.shown; for (const id in S) if (S[id] > (shown[id] || 0)) shown[id] = S[id];
-    const air = r.mode === 'AIR';
-    if (air && !wasAir) airFrom = r.time;
-    if (!air && wasAir && airFrom !== null) downs.push({ t: r.time, air: r.time - airFrom, ch: Object.fromEntries(WATCH.map((n) => [n, a.info.onCh[n]])) });
+    const S = a.info.variants.shown, air = r.mode === 'AIR';
+    for (const id in S) { if (S[id] > (shown[id] || 0)) shown[id] = S[id]; if (S[id] > (inAir[id] || 0)) inAir[id] = S[id]; }
+    if (!air && wasAir) { downs.push({ t: r.time, shown: inAir, ch: Object.fromEntries(WATCH.map((n) => [n, a.info.onCh[n]])) }); inAir = {}; }
     wasAir = air;
   } });
-  const down = downs.filter((d) => d.t > 15).sort((a, b) => b.air - a.air)[0] || null;
-  const out = { m: scenarioMetrics(run), shown, down };
+  const out = { m: scenarioMetrics(run), shown, downs };
   RUNS.set(k, out);
   return out;
 }
+/** T10: the largest channel gap to main at the touchdowns after an air where `id` showed (>= 0.3) */
+const t10 = (S, M, id) => {
+  let off = -1;
+  S.downs.forEach((d, i) => { if ((d.shown[id] || 0) >= 0.3 && M.downs[i]) off = Math.max(off, ...WATCH.map((n) => Math.abs(d.ch[n] - M.downs[i].ch[n]))); });
+  return off;
+};
 // the T7 air rows (tests/poseVariants.test.mjs ROWS, PLAN_REV.md 10.1 check 3)
 const ROWS = {
   J3: (m) => m.J3 <= 15, J4: (m) => m.J4 <= 14, J5: (m) => m.J5 <= 11, J6: (m) => m.J6 <= 11, J7: (m) => m.J7move <= 12 && m.J7bone <= 18,
@@ -80,10 +88,10 @@ const MATCH = {
   'x.air.lean': ['xAirLean', 'xAirLeanHeel', 'xAirLeanSwitch'],
   'x.air.base': ['xAirLong', 'plain'],
   'x.corkBall.side': ['corkPlain', 'rodeoPlain', 'cork1440', 'corkPopped'],
-  'x.prepDir.twist': ['xPrepSpin540'],
-  'x.prepDir.spin': ['xAirLong', 'xPrepSpin360'],
-  'x.prepDir.flip': ['flip', 'xPrepFront'],
-  'x.landDeep.deep': ['xLandOffDeep', 'xLandOffDeepR', 'flowLandClean', 'flowLandStomp'],
+  'x.prepDir.twist': ['xPrepSpin540', 'xPrepWrcTwist'],
+  'x.prepDir.spin': ['xAirLong', 'xPrepSpin360', 'xPrepWrcSpin'],
+  'x.prepDir.flip': ['flip', 'xPrepFront', 'xPrepWrcFront', 'xPrepWrcBack'],
+  'x.landDeep.deep': ['xLandOffDeep', 'xLandOffDeepR', 'xLandOffStomp', 'flowLandClean', 'flowLandStomp'],
 };
 const LANDS = new Set(['x.landDeep.deep']);
 
@@ -143,16 +151,18 @@ test('B5 exclusivity: an existing move\'s sub-branch keeps the B5 move off (air,
 for (const id of B5_IDS) {
   test(`B5 T7 / T10: ${id} forced through ${MATCH[id].join(', ')}`, { timeout: 600000 }, (tc) => {
     const move = moveOfX(id);
-    MATCH[id].forEach((sc, i) => {
+    MATCH[id].forEach((sc) => {
       const M = forcedRun(sc), S = forcedRun(sc, { [move]: id });
-      if (i === 0 || !['flowLandClean', 'flowLandStomp'].includes(sc)) assert.ok((S.shown[id] || 0) >= 0.5, `${sc}: ${id} never shown (max ${S.shown[id] || 0})`);
+      // (flowLandClean / Stomp land on their line: nothing to show; xLandOffStomp's 0.4 rad off shows the table at 0.1)
+      if (!['flowLandClean', 'flowLandStomp', 'xLandOffStomp'].includes(sc)) assert.ok((S.shown[id] || 0) >= 0.5, `${sc}: ${id} never shown (max ${S.shown[id] || 0})`);
       const bad = Object.entries(ROWS).filter(([, ok]) => ok(M.m) && !ok(S.m)).map(([k]) => k);
       tc.diagnostic(`${sc}: shown ${(S.shown[id] || 0).toFixed(2)}; J3 ${S.m.J3.toFixed(1)} (main ${M.m.J3.toFixed(1)}), J5 ${S.m.J5.toFixed(1)} (${M.m.J5.toFixed(1)}), J6 ${S.m.J6.toFixed(1)} (${M.m.J6.toFixed(1)}), J7 ${S.m.J7move.toFixed(1)}/${S.m.J7bone.toFixed(1)} (${M.m.J7move.toFixed(1)}/${M.m.J7bone.toFixed(1)}), J9 ${S.m.J9thigh.toFixed(0)};${S.m.J9arm.toFixed(0)} (${M.m.J9thigh.toFixed(0)};${M.m.J9arm.toFixed(0)}), J14 ${S.m.J14.toFixed(2)}, J16 ${S.m.J16.toFixed(1)}`);
       assert.deepEqual(bad, [], `${sc}: ${id} fails ${bad.join(', ')} that main passes`);
       // T10: an air id is wound out by the touchdown (body and board as main's, 0.05)
       if (!LANDS.has(id)) {
-        assert.ok(M.down && S.down, `${sc}: no touchdown`);
-        const off = Math.max(...WATCH.map((n) => Math.abs(S.down.ch[n] - M.down.ch[n])));
+        assert.equal(S.downs.length, M.downs.length, `${sc}: the same landings`);
+        const off = t10(S, M, id);
+        assert.ok(off >= 0, `${sc}: no touchdown after ${id}`);
         tc.diagnostic(`${sc}: at touchdown ${(off * DEG).toFixed(1)} deg / ${(off * 100).toFixed(1)} cm from main`);
         assert.ok(off < 0.05, `${sc}: ${id} not wound out at touchdown (${off.toFixed(3)})`);
       }
@@ -165,7 +175,7 @@ test('B5 combined row (10.2): x.air then x.prepDir in one air (xAirLong)', (tc) 
   for (const id of Object.values(map)) assert.ok(S.shown[id] >= 0.5, `${id} shown`);
   const bad = Object.entries(ROWS).filter(([, ok]) => ok(M.m) && !ok(S.m)).map(([k]) => k);
   assert.deepEqual(bad, []);
-  const off = Math.max(...WATCH.map((n) => Math.abs(S.down.ch[n] - M.down.ch[n])));
+  const off = Math.max(t10(S, M, 'x.air.jump'), t10(S, M, 'x.prepDir.spin'));
   tc.diagnostic(`touchdown ${(off * 100).toFixed(1)} cm / ${(off * DEG).toFixed(1)} deg off main`);
   assert.ok(off < 0.05);
 });
