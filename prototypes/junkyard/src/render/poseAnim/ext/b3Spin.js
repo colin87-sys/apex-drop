@@ -52,24 +52,26 @@ const clipsOf = (k) => [R[k].L, R[k].R].filter(Boolean).map((r) => r.src.split('
 /** how a sub's record plays: 'turn' a loop, one per 360 deg of the spin; 'spin' once over the whole turn; 'hold' one frame */
 const PLAY = { wrap: 'turn', smooth: 'turn', one: 'spin', slowR: 'hold' };
 
-const sub = (key, weight, when) => ({ id: `x.spinBody.${key}`, weight, when, clips: clipsOf(key), rec: key });
+// check: the scenarios tools/variants/rigged-check.mjs runs each id on; shot: extShots.mjs's scenario and phases (s after
+// the take-off, or 'spin': mid-turn) (tests/animPortB3.scenarios.mjs)
+const sub = (key, weight, when, check) => ({ id: `x.spinBody.${key}`, weight, when, clips: clipsOf(key), rec: key, check, shot: { scenario: check[0], phases: ['spin', 0.7, 1.1, 'land'] } });
 const moves = {
   'x.spinBody': {
     main: 'x.spinBody.main', mainWeight: 1, over: ['spin'],
     subs: [
-      sub('wrap', 1, { rate: [300, 550], turn: [360, 900] }),
-      sub('smooth', 1, { rate: [0, 300], air: [1.2, 99] }),
-      sub('one', 1, { turn: [360, 541] }),
-      sub('slowR', 1, { right: true, rate: [0, 450] }),
+      sub('wrap', 1, { rate: [300, 550], turn: [360, 900] }, ['spinClean', 'xSpinRight', 'xSpinEnter']),
+      sub('smooth', 1, { rate: [0, 300], air: [1.2, 99] }, ['spinClean', 'xSpinRight', 'xSpinEnter']),
+      sub('one', 1, { turn: [360, 541] }, ['spinClean', 'xSpinRight', 'xSpinEnter']),
+      sub('slowR', 1, { right: true, rate: [0, 450] }, ['spinClean', 'xSpinSlow']),
     ],
   },
   'x.spinEnter': {
     main: 'x.spinEnter.main', mainWeight: 1, over: ['spin', 'x.popTurn'],
-    subs: [{ id: 'x.spinEnter.rot', weight: 1, clips: clipsOf('enter'), rec: 'enter' }],
+    subs: [{ id: 'x.spinEnter.rot', weight: 1, clips: clipsOf('enter'), rec: 'enter', check: ['xSpinSlow', 'xSpinEnter'], shot: { scenario: 'xSpinSlow', phases: [0.5, 0.6, 0.7, 'land'] } }],
   },
   'x.spinCheck': {
     main: 'x.spinCheck.main', mainWeight: 1, over: [],
-    subs: [{ id: 'x.spinCheck.rev', weight: 2, clips: clipsOf('check'), rec: 'check' }],
+    subs: [{ id: 'x.spinCheck.rev', weight: 2, clips: clipsOf('check'), rec: 'check', check: ['xSpinCheck'], shot: { scenario: 'xSpinCheck', phases: [0.55, 0.7, 0.85, 'land'] } }],
   },
 };
 
