@@ -17,7 +17,8 @@
 //   [ours] `scale`, the layer's weight scaled down where the whole shape breaks a jank row forced through its scenario:
 //          stalefish both sides x 0.6 (at 0.65 / 0.85 and over the left thigh's twist flips over in one frame, J3 41 to
 //          54 deg: the main stalefish never reaches its grip, 17 cm short, and the fitted path pulls the hand onto it);
-//          melontweakright x 0.8 (whole: J3 15.1 deg against the limit 15; x 0.9 14.2).
+//          melontweakright x 0.8 (whole: J3 15.1 deg against the limit 15; x 0.9 14.2); the crail's and seatbelt's
+//          tweaks x 0.8 (CLEAR below: whole, they clip the board into the free arm / deeper into the chest).
 //
 // Toe / heel (registry.js: measured, never from the name): the solved head and chest's mean X (+X = the toes) over the
 // kept frames, against the main tweak target. Of a pair the one further toward +X is `toe`; a single clip is the side its
@@ -45,6 +46,12 @@ export const DROP_FIRST = { indytweakleft: true, indytweakright: true, methodtwe
 
 // [grab, [id, clip, side ('toe' | 'heel' | null: either), extra]]
 const T = (id, clip, side, more = {}) => ({ id, clip, side, ...more }); // more: scale [ours] (see above)
+/** [ours] the Crail's and Seatbelt's tweaks x 0.8: the board / body clipping check (tests/animPortPen.test.mjs, CLIPPING.md).
+ * Whole, the crail tweaks put the free upper arm 5.9 cm into the deck (main's stays 37 cm clear) and hold it over 1 cm
+ * for 0.6 s; the seatbelt tweaks take the tail 2.8 cm deeper into the chest than today's seatbelt already does (13.7
+ * against 10.9 cm). At 0.85 the crail's still adds 15 frames over 1 cm, at 0.9 the seatbelt's +0.3 cm; at 0.8 neither
+ * adds any depth over main (+0.07 cm) nor frames past main's + 4. */
+const CLEAR = { scale: 0.8 };
 export const SUBS = {
   indy: [T('x.indy.tweakToe', 'indytweakleft', 'toe'), T('x.indy.tweakHeel', 'indytweakright', 'heel')],
   method: [T('x.method.tweakToe', 'methodtweakleft', 'toe'), T('x.method.tweakHeel', 'methodtweakright', 'heel')],
@@ -53,8 +60,8 @@ export const SUBS = {
   stalefish: [T('x.stalefish.tweakToe', 'stalefishtweakleft', 'toe', { scale: 0.6 }), T('x.stalefish.tweakHeel', 'stalefishtweakright', 'heel', { scale: 0.6 })],
   melon: [T('x.melon.tweakToe', 'melontweakleft', 'toe'), T('x.melon.tweakHeel', 'melontweakright', 'heel', { scale: 0.8 })],
   nose: [T('x.nose.tweakToe', 'nosegrabtweakright', 'toe')],
-  crail: [T('x.crail.tweak', 'crailtweak', null), T('x.crail.tweakL', 'crailtweakleft', 'toe'), T('x.crail.tweakR', 'crailtweakright', 'heel')],
-  seatbelt: [T('x.seatbelt.tweak', 'seatbelttweak', null), T('x.seatbelt.tweakL', 'seatbelttweakleft', 'heel'), T('x.seatbelt.tweakR', 'seatbelttweakright', 'toe')],
+  crail: [T('x.crail.tweak', 'crailtweak', null, CLEAR), T('x.crail.tweakL', 'crailtweakleft', 'toe', CLEAR), T('x.crail.tweakR', 'crailtweakright', 'heel', CLEAR)],
+  seatbelt: [T('x.seatbelt.tweak', 'seatbelttweak', null, CLEAR), T('x.seatbelt.tweakL', 'seatbelttweakleft', 'heel', CLEAR), T('x.seatbelt.tweakR', 'seatbelttweakright', 'toe', CLEAR)],
 };
 /** the scenarios each grab's subs are judged on (tests/animPortB1b.test.mjs, rigged-check `check`, extShots `shot`) */
 export const SCEN = { indy: ['tapGrabIndy'], method: ['plainMethod'], tail: ['vTailTap'], mute: ['xTweakMute'], stalefish: ['xTweakStale'],
