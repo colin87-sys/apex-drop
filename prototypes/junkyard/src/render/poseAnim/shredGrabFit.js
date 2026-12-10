@@ -21,10 +21,12 @@
 //   stalefish tweak: wrist to grip 12.6 cm, reach 1.29 of the arm, feet off 0.0 cm, leg 0.417 m, thigh twist 47 deg, turn kept -5%, board moved 23.7 cm, torso 0/2/-34 deg
 //   stalefish holdSpin: wrist to grip 11.5 cm, reach 1.26 of the arm, feet off 0.0 cm, leg 0.530 m, thigh twist 46 deg, turn kept -5%, board moved 39.7 cm, torso -15/15/-34 deg
 //   stalefish tweakSpin: wrist to grip 16.5 cm, reach 1.38 of the arm, feet off 0.0 cm, leg 0.399 m, thigh twist 47 deg, turn kept -5%, board moved 23.3 cm, torso -1/3/-34 deg
-//   japan hold: wrist to grip 0.0 cm, reach 0.93 of the arm, feet off 0.0 cm, leg 0.360 m, thigh twist 46 deg, turn kept 70%, board moved 21.1 cm, torso 10/-1/26 deg
-//   japan tweak: wrist to grip 0.0 cm, reach 0.85 of the arm, feet off 0.7 cm, leg 0.402 m, thigh twist 46 deg, turn kept 95%, board moved 19.2 cm, torso -34/-34/34 deg
-//   japan holdSpin: wrist to grip 0.0 cm, reach 0.92 of the arm, feet off 0.0 cm, leg 0.365 m, thigh twist 9 deg, turn kept 35%, board moved 42.2 cm, torso -34/-32/34 deg
-//   japan tweakSpin: wrist to grip 0.0 cm, reach 0.90 of the arm, feet off 0.2 cm, leg 0.368 m, thigh twist 18 deg, turn kept 100%, board moved 24.3 cm, torso -10/-1/14 deg
+//   japan hold: wrist to grip 0.0 cm, reach 0.89 of the arm, feet off 0.0 cm, leg 0.374 m, thigh twist 21 deg, ankle twist 13 deg, turn kept 100%, board moved 32.6 cm, torso -34/-9/31 deg; body into the board (cm, - clear) held -10.3 forearmL, reach -2.0 forearmL (reach 0.98), out -10.9 forearmL
+//   japan tweak: wrist to grip 0.0 cm, reach 0.86 of the arm, feet off 0.0 cm, leg 0.369 m, thigh twist 17 deg, ankle twist 29 deg, turn kept 100%, board moved 15.0 cm, torso -16/-2/11 deg; body into the board (cm, - clear) held -2.0 upperArmL, calm in -3.9 upperArmL (reach 1.00), in -7.5 forearmL (reach 1.01), out -3.9 upperArmL
+//   japan holdSpin: wrist to grip 0.0 cm, reach 0.86 of the arm, feet off 0.0 cm, leg 0.452 m, thigh twist 14 deg, ankle twist 41 deg, turn kept 100%, board moved 40.4 cm, torso -34/-34/11 deg; body into the board (cm, - clear) held -11.0 shinL, reach -1.6 handL (reach 1.00), calm -10.9 forearmL (reach 1.01), out -11.1 shinL
+//   japan tweakSpin: wrist to grip 0.0 cm, reach 0.78 of the arm, feet off 0.0 cm, leg 0.412 m, thigh twist 45 deg, ankle twist 40 deg, turn kept 100%, board moved 9.6 cm, torso 6/-1/8 deg; body into the board (cm, - clear) held -2.0 upperArmL, calm -3.9 upperArmL (reach 1.00), in -9.9 shinL (reach 0.99), out -3.2 shinL
+//   japan in: (the end japan.in on the fitted hold) wrist to grip 0.0 cm, reach 0.90 of the arm, feet off 0.0 cm, leg 0.424 m, thigh twist 31 deg, ankle twist 30 deg, turn kept 100% of the end's, board moved 4.3 cm, torso -1/0/-0 deg off the hold; body into the board (cm, - clear) held -8.2 forearmL, in -10.9 forearmL (reach 1.00), out -2.1 handL
+//   japan out: (the end japan.out on the fitted hold) wrist to grip 0.0 cm, reach 0.90 of the arm, feet off 0.0 cm, leg 0.425 m, thigh twist 33 deg, ankle twist 30 deg, turn kept 100% of the end's, board moved 4.0 cm, torso -3/0/-1 deg off the hold; body into the board (cm, - clear) held -7.3 forearmL, in -10.9 forearmL (reach 0.99), out -2.4 handL
 //   melon hold: wrist to grip 0.0 cm, reach 0.91 of the arm, feet off 0.0 cm, leg 0.368 m, thigh twist 46 deg, turn kept 90%, board moved 9.2 cm, torso -11/-19/34 deg
 //   melon tweak: wrist to grip 0.0 cm, reach 0.91 of the arm, feet off 0.0 cm, leg 0.368 m, thigh twist 46 deg, turn kept 100%, board moved 8.0 cm, torso 6/-26/34 deg
 //   melon holdSpin: wrist to grip 0.0 cm, reach 0.99 of the arm, feet off 0.0 cm, leg 0.352 m, thigh twist 26 deg, turn kept -5%, board moved 30.5 cm, torso -34/-34/34 deg
@@ -33,6 +35,18 @@
 //   nose tweak: wrist to grip 0.0 cm, reach 0.90 of the arm, feet off 0.0 cm, leg 0.370 m, thigh twist 46 deg, turn kept 40%, board moved 11.7 cm, torso 9/7/14 deg
 //   nose holdSpin: wrist to grip 0.0 cm, reach 0.76 of the arm, feet off 0.0 cm, leg 0.369 m, thigh twist 27 deg, turn kept 100%, board moved 5.2 cm, torso 1/0/0 deg
 //   nose tweakSpin: wrist to grip 0.0 cm, reach 0.90 of the arm, feet off 0.0 cm, leg 0.370 m, thigh twist 36 deg, turn kept 95%, board moved 4.5 cm, torso 3/0/0 deg
+//   crail hold: wrist to grip 0.0 cm, reach 0.77 of the arm, feet off 0.0 cm, leg 0.369 m, thigh twist 45 deg, ankle twist 42 deg, turn kept 100%, board moved 20.1 cm, torso -19/9/-4 deg; body into the board (cm, - clear) held -2.0 thighR, reach -3.2 handR (reach 0.97), out -4.4 thighR
+//   crail tweak: wrist to grip 0.0 cm, reach 0.80 of the arm, feet off 0.0 cm, leg 0.370 m, thigh twist 45 deg, ankle twist 25 deg, turn kept 100%, board moved 4.6 cm, torso 4/2/2 deg; body into the board (cm, - clear) held -7.0 thighL, calm in -6.2 thighL (reach 0.99), in -4.4 thighR (reach 0.96), out -9.8 shinL
+//   crail holdSpin: wrist to grip 0.0 cm, reach 0.79 of the arm, feet off 0.0 cm, leg 0.496 m, thigh twist 45 deg, ankle twist 42 deg, turn kept 100%, board moved 28.7 cm, torso 4/0/34 deg; body into the board (cm, - clear) held -1.8 thighL, reach -3.5 handR (reach 0.99), calm -3.7 thighR (reach 1.06), out -6.2 thighL
+//   crail tweakSpin: wrist to grip 0.0 cm, reach 0.89 of the arm, feet off 0.0 cm, leg 0.482 m, thigh twist 45 deg, ankle twist 34 deg, turn kept 100%, board moved 21.1 cm, torso -2/-6/21 deg; body into the board (cm, - clear) held -1.6 chest, calm -2.9 forearmL (reach 1.07), in -1.5 chest (reach 0.98), out -6.4 thighL
+//   crail tw1: (the end crail.tw1 on the fitted hold) wrist to grip 0.0 cm, reach 0.79 of the arm, feet off 0.0 cm, leg 0.370 m, thigh twist 32 deg, ankle twist 34 deg, turn kept 100% of the end's, board moved 2.8 cm, torso -3/4/-1 deg off the hold; body into the board (cm, - clear) held -2.0 thighL, in -4.4 thighR (reach 0.96), out -6.7 thighL
+//   crail tw2: (the end crail.tw2 on the fitted hold) wrist to grip 0.0 cm, reach 0.77 of the arm, feet off 0.0 cm, leg 0.481 m, thigh twist 38 deg, ankle twist 41 deg, turn kept 100% of the end's, board moved 32.3 cm, torso -34/15/-34 deg off the hold; body into the board (cm, - clear) held -7.7 thighR, in -2.0 thighR (reach 1.00), out -8.7 thighR
+//   seatbelt hold: wrist to grip 0.0 cm, reach 0.80 of the arm, feet off 0.0 cm, leg 0.370 m, thigh twist 45 deg, ankle twist 40 deg, turn kept 100%, board moved 13.2 cm, torso -0/3/-5 deg; body into the board (cm, - clear) held -5.2 thighR, reach -6.7 thighR (reach 0.91), out -9.3 shinR
+//   seatbelt tweak: wrist to grip 0.0 cm, reach 0.78 of the arm, feet off 0.0 cm, leg 0.364 m, thigh twist 38 deg, ankle twist 33 deg, turn kept 90%, board moved 4.8 cm, torso -32/32/-20 deg; body into the board (cm, - clear) held -2.0 thighR, calm in 1.1 thighR (reach 0.92), in -7.9 thighR (reach 0.98), out -7.5 thighR
+//   seatbelt holdSpin: wrist to grip 0.0 cm, reach 1.00 of the arm, feet off 0.0 cm, leg 0.441 m, thigh twist 40 deg, ankle twist 52 deg, turn kept 60%, board moved 51.8 cm, torso 6/-34/34 deg; body into the board (cm, - clear) held -1.6 thighR, reach -2.1 thighR (reach 1.08), calm 1.0 thighR (reach 1.24), out -4.2 thighR
+//   seatbelt tweakSpin: wrist to grip 0.0 cm, reach 0.99 of the arm, feet off 0.0 cm, leg 0.465 m, thigh twist 21 deg, ankle twist 69 deg, turn kept 35%, board moved 55.5 cm, torso -8/7/34 deg; body into the board (cm, - clear) held -4.9 thighR, calm 3.4 thighR (reach 1.12), in 1.3 thighR (reach 1.04), out -6.1 thighR
+//   seatbelt tw1: (the end seatbelt.tw1 on the fitted hold) wrist to grip 0.0 cm, reach 0.81 of the arm, feet off 0.0 cm, leg 0.369 m, thigh twist 45 deg, ankle twist 48 deg, turn kept 90% of the end's, board moved 15.9 cm, torso -32/2/-1 deg off the hold; body into the board (cm, - clear) held -1.9 thighR, in -5.5 thighL (reach 0.90), out -6.3 thighL
+//   seatbelt tw2: (the end seatbelt.tw2 on the fitted hold) wrist to grip 0.0 cm, reach 0.83 of the arm, feet off 0.0 cm, leg 0.373 m, thigh twist 45 deg, ankle twist 32 deg, turn kept 100% of the end's, board moved 4.2 cm, torso 2/2/-1 deg off the hold; body into the board (cm, - clear) held -2.0 thighR, in -4.2 thighR (reach 0.91), out -6.3 thighR
 export const GRAB_FIT = {"indy":{"hold":{"bX":0.073,"bY":0.271,"bZ":0.001,"bPitch":-0.14,"bRoll":0.011,"bend":0.683,"lean":0.835,"side":0.01,"bYaw":-0.007,"yaw":-0.124,"twist":0.868},
   "tweak":{"bX":0.14,"bY":0.29,"bZ":0.044,"bPitch":-0.045,"bRoll":-0.098,"bend":0.661,"lean":0.789,"side":-0.326,"bYaw":0.608,"yaw":0.383,"twist":0.87},
   "holdSpin":{"bX":0.005,"bY":0.288,"bZ":0.104,"bPitch":0,"bRoll":0,"bend":0.683,"lean":0.835,"side":-0.436},
@@ -53,10 +67,12 @@ export const GRAB_FIT = {"indy":{"hold":{"bX":0.073,"bY":0.271,"bZ":0.001,"bPitc
   "tweak":{"bX":0.146,"bY":0.231,"bZ":0.001,"bPitch":0,"bRoll":0,"bend":0.639,"lean":0.81,"side":0.056,"bYaw":0,"yaw":0.311,"twist":0.799},
   "holdSpin":{"bX":0.344,"bY":0.29,"bZ":-0.064,"bPitch":0,"bRoll":0,"bend":0.398,"lean":1.052,"side":0.136},
   "tweakSpin":{"bX":0.134,"bY":0.245,"bZ":0.001,"bPitch":0,"bRoll":0,"bend":0.613,"lean":0.837,"side":0.056}},
-  "japan":{"hold":{"bX":-0.272,"bY":0.29,"bZ":-0.421,"bPitch":0.83,"bRoll":-0.395,"bend":0.737,"lean":0.678,"side":0.98,"bYaw":0.069,"yaw":0.086,"twist":-0.255},
-  "tweak":{"bX":-0.489,"bY":0.29,"bZ":-0.065,"bPitch":1.167,"bRoll":-0.631,"bend":-0.574,"lean":-0.568,"side":1.254,"bYaw":0.977,"yaw":-0.168,"twist":0.891},
-  "holdSpin":{"bX":-0.485,"bY":0.29,"bZ":-0.199,"bPitch":0.415,"bRoll":-0.197,"bend":-0.031,"lean":0.129,"side":1.125},
-  "tweakSpin":{"bX":-0.394,"bY":0.29,"bZ":0.234,"bPitch":1.228,"bRoll":-0.664,"bend":-0.142,"lean":0.021,"side":0.897}},
+  "japan":{"hold":{"bX":-0.394,"bY":0.17,"bZ":-0.381,"bPitch":1.186,"bRoll":-0.564,"bend":-0.03,"lean":0.547,"side":1.073,"bYaw":0.099,"yaw":-0.064,"twist":0.15},
+  "tweak":{"bX":-0.411,"bY":0.32,"bZ":-0.093,"bPitch":1.228,"bRoll":-0.664,"bend":-0.256,"lean":0.001,"side":0.842,"bYaw":1.028,"yaw":0.102,"twist":0.556},
+  "holdSpin":{"bX":-0.485,"bY":0.2,"bZ":-0.339,"bPitch":1.186,"bRoll":-0.564,"bend":-0.031,"lean":0.095,"side":0.721},
+  "tweakSpin":{"bX":-0.371,"bY":0.276,"bZ":-0.069,"bPitch":1.228,"bRoll":-0.664,"bend":0.13,"lean":0.019,"side":0.796},
+  "in":{"bX":-0.429,"bY":0.172,"bZ":-0.406,"bPitch":1.305,"bRoll":-1.225,"bend":-0.054,"lean":0.549,"side":1.066,"bYaw":-0.341,"yaw":-0.124,"twist":0.211},
+  "out":{"bX":-0.415,"bY":0.172,"bZ":-0.415,"bPitch":1.308,"bRoll":-1.31,"bend":-0.081,"lean":0.551,"side":1.063,"bYaw":-0.412,"yaw":-0.179,"twist":0.248}},
   "melon":{"hold":{"bX":0.124,"bY":0.237,"bZ":-0.074,"bPitch":-0.054,"bRoll":-0.184,"bend":0.382,"lean":0.363,"side":1.172,"bYaw":-0.175,"yaw":0.162,"twist":-0.42},
   "tweak":{"bX":0.074,"bY":0.275,"bZ":-0.13,"bPitch":0.08,"bRoll":-0.689,"bend":0.627,"lean":0.188,"side":1.126,"bYaw":-0.813,"yaw":-0.251,"twist":0.165},
   "holdSpin":{"bX":-0.139,"bY":0.29,"bZ":-0.176,"bPitch":0,"bRoll":0,"bend":-0.034,"lean":0.092,"side":1.172},
@@ -64,4 +80,16 @@ export const GRAB_FIT = {"indy":{"hold":{"bX":0.073,"bY":0.271,"bZ":0.001,"bPitc
   "nose":{"hold":{"bX":0.094,"bY":0.111,"bZ":-0.185,"bPitch":0.718,"bRoll":0.176,"bend":0.617,"lean":0.674,"side":0.104,"bYaw":0.228,"yaw":0.089,"twist":-0.033},
   "tweak":{"bX":0.21,"bY":0.227,"bZ":-0.032,"bPitch":0.286,"bRoll":0.225,"bend":0.677,"lean":0.758,"side":0.255,"bYaw":0.311,"yaw":0.197,"twist":-0.174},
   "holdSpin":{"bX":0.099,"bY":0.131,"bZ":-0.221,"bPitch":0.897,"bRoll":0.22,"bend":0.539,"lean":0.64,"side":0.035},
-  "tweakSpin":{"bX":0.179,"bY":0.187,"bZ":-0.131,"bPitch":0.678,"bRoll":0.535,"bend":0.56,"lean":0.63,"side":0.009}}};
+  "tweakSpin":{"bX":0.179,"bY":0.187,"bZ":-0.131,"bPitch":0.678,"bRoll":0.535,"bend":0.56,"lean":0.63,"side":0.009}},
+  "crail":{"hold":{"bX":-0.067,"bY":0.229,"bZ":0.183,"bPitch":0.455,"bRoll":0.037,"bend":0.28,"lean":0.914,"side":-0.034,"bYaw":-0.946,"yaw":0.077,"twist":0.994},
+  "tweak":{"bX":0.067,"bY":0.134,"bZ":0.021,"bPitch":0.771,"bRoll":0.035,"bend":0.672,"lean":0.778,"side":0.118,"bYaw":0.036,"yaw":0.015,"twist":1.15},
+  "holdSpin":{"bX":0.186,"bY":0.196,"bZ":0.27,"bPitch":0.455,"bRoll":0.037,"bend":0.695,"lean":0.755,"side":0.638},
+  "tweakSpin":{"bX":0.244,"bY":0.174,"bZ":0.042,"bPitch":0.771,"bRoll":0.035,"bend":0.572,"lean":0.631,"side":0.436},
+  "tw1":{"bX":-0.054,"bY":0.21,"bZ":0.199,"bPitch":0.565,"bRoll":-0.013,"bend":0.223,"lean":0.98,"side":-0.048,"bYaw":-0.135,"yaw":0.187,"twist":1.103},
+  "tw2":{"bX":-0.319,"bY":0.225,"bZ":0.385,"bPitch":0.53,"bRoll":0.079,"bend":-0.319,"lean":1.18,"side":-0.634,"bYaw":-1.405,"yaw":0.174,"twist":0.749}},
+  "seatbelt":{"hold":{"bX":-0.039,"bY":0.196,"bZ":-0.021,"bPitch":-0.601,"bRoll":-0.241,"bend":0.592,"lean":0.784,"side":0.285,"bYaw":0.992,"yaw":0.108,"twist":-0.828},
+  "tweak":{"bX":0.07,"bY":0.186,"bZ":-0.006,"bPitch":-0.845,"bRoll":-0.242,"bend":-0.071,"lean":1.166,"side":0.097,"bYaw":0.18,"yaw":0.327,"twist":-1.348},
+  "holdSpin":{"bX":-0.25,"bY":0.326,"bZ":-0.353,"bPitch":-0.361,"bRoll":-0.145,"bend":0.696,"lean":0.128,"side":0.973},
+  "tweakSpin":{"bX":-0.339,"bY":0.305,"bZ":-0.36,"bPitch":-0.329,"bRoll":-0.094,"bend":0.357,"lean":0.725,"side":1.049},
+  "tw1":{"bX":0.067,"bY":0.315,"bZ":-0.011,"bPitch":-0.859,"bRoll":-0.443,"bend":0.037,"lean":0.812,"side":0.272,"bYaw":1.438,"yaw":0.29,"twist":-0.871},
+  "tw2":{"bX":-0.004,"bY":0.174,"bZ":-0.032,"bPitch":-0.754,"bRoll":-0.087,"bend":0.623,"lean":0.82,"side":0.265,"bYaw":-0.035,"yaw":0.002,"twist":-1.097}}};
