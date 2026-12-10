@@ -97,7 +97,7 @@ function cost(c, base, G, vars, from) {
  * fit_ext.mjs's records over it, as they were.
  */
 export const PEN_GRABS = new Set(['japan', 'crail', 'seatbelt']);
-export const REACH_PEN = 1.02, PEN_OK = 0.005;
+export const REACH_PEN = 1.02;
 // from: the pose the checks come in from, where it is not the fit's own (fit_ext.mjs: a record over the hold)
 export const PEN = { on: false, W: 3000, CLEAR: 0.02, JUMP: 0.08, ARM_TW: 70, DT: 1 / 60, IN_T: 0.3, grab: null, arm: null, calm: null, calmIn: null, from: undefined };
 // the board up in the air: the solver keeps the legs whole by moving the board only where bY > 0.05 (solve.js legGuard;
@@ -278,12 +278,9 @@ export function fitPhase(raw, g, { from = null, init = null, vars = null, turnMa
     for (const k of ANG) base[k] = spin && SPIN_KEEP.has(k) ? (POSES.GRAB[k] || 0) : (turnFrom[k] || 0) + (raw[k] - (turnFrom[k] || 0)) * w;
     res = fit(base, G, V, from, init); res.base = base;
     const m = res.m;
-    // (grabsrc) and, where the board is kept out of the body, the body out of it on every way checked (PEN_OK): a share
-    // of the turn that the torso and the board's place cannot clear is given up as one the legs cannot stand on is
-    const pd = PEN.on ? Math.max(...penChecks(res.c, G, PEN.from !== undefined ? PEN.from : from).map(([, r]) => r.d)) : -1;
-    if (process.env.FIT_LOG) console.log(`  ${label} w ${w}: off ${(m.off * 100).toFixed(1)} leg ${m.leg.toFixed(3)} tw ${m.tw.toFixed(0)} atw ${m.atw.toFixed(0)} need ${m.need.toFixed(2)}${PEN.on ? ` pen ${(pd * 100).toFixed(1)}` : ''}`);
-    if (m.off < 0.01 && m.leg >= LEG_MIN - 0.01 && m.tw <= TWIST_MAX + 1 && m.atw <= ANKLE_MAX + 10 && m.need <= REACH + 0.03 && pd <= PEN_OK) break;
-    if (PEN.on) tries.push({ res, w, pd });
+    if (process.env.FIT_LOG) console.log(`  ${label} w ${w}: off ${(m.off * 100).toFixed(1)} leg ${m.leg.toFixed(3)} tw ${m.tw.toFixed(0)} atw ${m.atw.toFixed(0)} need ${m.need.toFixed(2)}`);
+    if (m.off < 0.01 && m.leg >= LEG_MIN - 0.01 && m.tw <= TWIST_MAX + 1 && m.atw <= ANKLE_MAX + 10 && m.need <= REACH + 0.03) break;
+    if (PEN.on) tries.push({ res, w });
   }
   // (grabsrc) with the board kept out of the body the elbow may have to open further: where no share of the turn passes
   // the limits above, the share that comes nearest them (the least excess over the reach and the ankles' turn; the hand
@@ -291,8 +288,7 @@ export function fitPhase(raw, g, { from = null, init = null, vars = null, turnMa
   // theirs). The Seatbelt in a spin: without the term its shin is 3.3 cm in the deck
   if (w < 0 && PEN.on) {
     const ok = tries.filter(({ res: { m } }) => m.off < 0.01 && m.leg >= LEG_MIN - 0.01 && m.tw <= TWIST_MAX + 1 && m.need <= REACH_PEN);
-    // (and the deepest into the board over PEN_OK, a centimetre counting as 0.1 of the arm's reach)
-    const over = ({ res: { m }, pd }) => Math.max(0, m.need - REACH - 0.03) * 10 + Math.max(0, m.atw - ANKLE_MAX - 10) / 10 + Math.max(0, pd - PEN_OK) * 100;
+    const over = ({ res: { m } }) => Math.max(0, m.need - REACH - 0.03) * 10 + Math.max(0, m.atw - ANKLE_MAX - 10) / 10;
     const t = ok.reduce((a, b) => (!a || over(b) < over(a) - 1e-4 ? b : a), null);
     if (t) ({ res, w } = t);
   }
