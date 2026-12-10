@@ -23,7 +23,7 @@
 //   when, weight, src       conditions, share, evidence
 
 import { JIB_VARIANTS } from './variantsJib.js';
-import { DART_SHAPES } from './poses.js';
+import { DART_SHAPES, GRAB_BODY, GRAB_END } from './poses.js';
 
 /** rad: the most a sub-branch's head offset may add (plan H14) */
 export const HEAD_CAP = 0.25;
@@ -92,6 +92,15 @@ const CALM = { rate: [0, 400], flip: false, spin: false };
 const TURNING = { any: [{ rate: [400, 99999] }, { flip: true }, { spin: true }] };
 /** (slice 3) a tweak end: the board delta at the tweak over the hold's board (tweakScale 0), the free hand thrown to Shredders' target */
 const end3 = (id, free, src, more = {}) => ({ id, weight: 1, when: CALM, pose: { tweak: B3(id) }, tweakScale: 0, arms: { free: { tweak: free, w: 0.9 } }, src, ...more });
+/** (grabsrc) a tweak end of the Crail, Seatbelt or Japan, fitted on the grab's hold (poses.js GRAB_END, fit_grabs.mjs): the
+ * fitted end's change from the hold, body and board (BOARD3 keeps Shredders' own board change it is fitted from), laid over
+ * the hold (tweakBody 0, as the nose's ends) */
+const endFit = (id) => {
+  const H = GRAB_BODY[id.split('.')[0]].hold, E = GRAB_END[id], d = {};
+  for (const k in E) { const v = E[k] - (H[k] ?? 0); if (typeof E[k] === 'number' && Math.abs(v) >= 0.0005) d[k] = +v.toFixed(3); }
+  return d;
+};
+const end3f = (id, free, src, more = {}) => end3(id, free, `${src}; fitted on the hold (fit_grabs.mjs)`, { pose: { tweak: endFit(id) }, tweakBody: 0, ...more });
 /** (slice 3) the tuck: no tweak, the free arm in with a swing out once a turn, head down; `hold` the plan's bY 0.05, bend 0.08 where the grab's fit has room */
 const tuck3 = (id, free, src, hold = true) => ({ id, weight: 2, when: TURNING, ...(hold ? { pose: { hold: { bY: 0.05, bend: 0.08 } } } : {}), time: { tweakAt: NO_TWEAK },
   arms: { free: { hold: free, w: 0.8 } }, pulse: { amp: 0.25 }, head: { dP: 0.2 }, src });
@@ -204,21 +213,23 @@ export const VARIANTS = {
     end3('nose.tw2', [0.298, 0.484, 0.444], 'nosegrabtweak2 [data]', { tweakBody: 0 }),
     tuck3('nose.tuck', [0.104, -0.061, 0.223], 'nosegrabUpsideDown [data]'),
   ] },
-  // (no input latches a japan today: a tweaked MUTE is only named JAPAN. Kept so the grab has its branches the day it is reachable)
-  'grab.japan': { main: 'japan.main', mainWeight: 1, subs: [
-    end3('japan.in', [-0.07, 0.58, 0.619], 'japantweak1 key 0 [data]', { tweakBody: 0 }),
-    end3('japan.out', [0.178, 0.6, 0.552], 'japantweak1 key 1.0 [data]', { tweakBody: 0 }),
+  // (move list check, 9 Dec: the hold thumb's swipe up and toward the toes now latches a JAPAN. Its main branch fails the jank
+  // rows (SLICE3-SPEC 9: J9 arm 173 to 180, J3 179 in a spin) and its sub-branches pass, so the main is never picked: a calm air
+  // shows japan.in or japan.out, a turning one japan.tuck)
+  'grab.japan': { main: 'japan.main', mainWeight: 0, subs: [
+    end3f('japan.in', [-0.07, 0.58, 0.619], 'japantweak1 key 0 [data]'),
+    end3f('japan.out', [0.178, 0.6, 0.552], 'japantweak1 key 1.0 [data]'),
     tuck3('japan.tuck', [0.13, 0.045, 0.228], 'japanUpsideDown [data]'),
   ] },
   'grab.crail': { main: 'crail.main', mainWeight: 1, subs: [
-    end3('crail.tw1', [-0.361, 0.307, -0.407], 'crailtweak1 [data]'),
-    end3('crail.tw2', [-0.102, 0.096, -0.444], 'crailtweak2 [data]'),
+    end3f('crail.tw1', [-0.361, 0.307, -0.407], 'crailtweak1 [data]'),
+    end3f('crail.tw2', [-0.102, 0.096, -0.444], 'crailtweak2 [data]'),
     tuck3('crail.tuck', [-0.12, 0.04, -0.277], 'crailUpsideDown [data]'),
   ] },
   'grab.seatbelt': { main: 'seatbelt.main', mainWeight: 1, subs: [
-    end3('seatbelt.tw1', [-0.263, 0.324, 0.405], 'seatbelttweak1 key 0 [data]'),
+    end3f('seatbelt.tw1', [-0.263, 0.324, 0.405], 'seatbelttweak1 key 0 [data]'),
     // (their target 0.456, 0.426, 0.226 is up and across the chest: our upper arm turns over there, J9 arm 97 to 132; moved 0.17 m out along the board: 54)
-    end3('seatbelt.tw2', [0.456, 0.426, 0.4], 'seatbelttweak1 key 1.0 [data]; the hand 0.17 m further out [ours]'),
+    end3f('seatbelt.tw2', [0.456, 0.426, 0.4], 'seatbelttweak1 key 1.0 [data]; the hand 0.17 m further out [ours]'),
     tuck3('seatbelt.tuck', [0.006, -0.057, 0.297], 'seatbeltUpsideDown [data]', false),
   ] },
   spin: {
@@ -307,6 +318,19 @@ VARIANTS.spin.subs.push(...SPIN4);
 // with slice 5 in the tree the picker reads LIB, a copy of VARIANTS made above this line: give it the new moves too
 if (typeof LIB !== 'undefined') Object.assign(LIB, VARIANTS4);
 export { ALL_IDS4 };
+// (animation port B0, /mnt/project-files/animation-port/PLAN_REV.md 6.1) the Shredders port's moves (ext/registry.js): every
+// key and id starts with `x.`, each move is stamped `ext: true`. Added to LIB only: VARIANTS, ALL_IDS, MAIN_IDS, ALL_IDS4 and
+// moveOf stay the ids of slices 1 to 4
+import { EXT_MOVES } from './ext/registry.js';
+for (const k in EXT_MOVES) {
+  const M = EXT_MOVES[k];
+  if (k in LIB) throw new Error(`variants: EXT move ${k} collides with an existing move`);
+  for (const id of [M.main, ...M.subs.map((v) => v.id)]) if (Object.values(LIB).some((m) => m.main === id || m.subs.some((v) => v.id === id))) throw new Error(`variants: EXT id ${id} collides with an existing id`);
+}
+Object.assign(LIB, EXT_MOVES);
+/** (B0) every EXT sub-branch id, and the EXT moves' main ids */
+export const EXT_IDS = Object.values(EXT_MOVES).flatMap((m) => m.subs.map((v) => v.id));
+export const EXT_MAIN_IDS = Object.values(EXT_MOVES).map((m) => m.main);
 
 /** The move a sub-branch (or main branch) id belongs to. */
 export function moveOf(id) { for (const [k, m] of Object.entries(VARIANTS)) if (m.main === id || m.subs.some((v) => v.id === id)) return k; return null; }
@@ -340,8 +364,13 @@ export const rand01 = (seed, key, n) => mix32((mix32((seed ^ strHash(key)) >>> 0
  * The picker (plan 2.2, 2.3). seed: one integer; force: a sub-branch id shown whenever its move comes up ('main': every
  * main branch), ignoring the conditions and the no-repeat rule; log: called with (move, fit ids, picked id).
  * `n` (the count per move) starts at 0 and is never reset by a respawn.
+ * (animation port B0, PLAN_REV.md 6.1) for EXT moves only (`ext: true`, ext/registry.js): no-repeat drops only the last
+ * sub-branch and only while another sub-branch also fits (`repeat: 'sub'`, their default; main is never dropped); a forced
+ * id the move does not own gives its main branch; `extForce: 'main'` gives every EXT move its main branch (every other move
+ * picks as without it); their picks are logged only with `logExt`, and roll on the key 'x:' + move. Every other move picks
+ * exactly as before.
  */
-export function createVariantPicker({ seed = 1, force = null, lib = LIB, log = null } = {}) {
+export function createVariantPicker({ seed = 1, force = null, lib = LIB, log = null, extForce = null, logExt = false } = {}) {
   const count = {}, last = {};
   let total = 0;
   return {
@@ -349,25 +378,32 @@ export function createVariantPicker({ seed = 1, force = null, lib = LIB, log = n
     pick(move, ctx) {
       const M = lib[move]; if (!M) return null;
       total++;
+      const ext = !!M.ext, lg = ext ? (logExt ? log : null) : log;
+      if (ext && extForce === 'main') { last[move] = M.main; if (lg) lg(move, [M.main], M.main); return null; }
       if (force) {
-        if (force === 'main') { last[move] = M.main; if (log) log(move, [M.main], M.main); return null; }
+        if (force === 'main') { last[move] = M.main; if (lg) lg(move, [M.main], M.main); return null; }
         const f = M.subs.find((v) => v.id === force);
-        if (f) { last[move] = f.id; if (log) log(move, [f.id], f.id); return f; }
+        if (f) { last[move] = f.id; if (lg) lg(move, [f.id], f.id); return f; }
+        if (ext) { last[move] = M.main; if (lg) lg(move, [M.main], M.main); return null; }
       }
       const fit = M.subs.filter((v) => fits(v.when, ctx || {}));
       const pool = [{ id: M.main, weight: M.mainWeight ?? 1, main: true }, ...fit];
-      const open = pool.length > 1 ? pool.filter((v) => v.id !== last[move]) : pool;
-      const n = count[move] = (count[move] ?? -1) + 1;
-      let r = rand01(seed, move, n) * open.reduce((a, v) => a + (v.weight ?? 1), 0), got = open[open.length - 1];
+      const open = !ext || (M.repeat ?? 'sub') !== 'sub' ? (pool.length > 1 ? pool.filter((v) => v.id !== last[move]) : pool)
+        : fit.length > 1 && fit.some((v) => v.id === last[move]) ? pool.filter((v) => v.id !== last[move]) : pool;
+      const key = ext ? `x:${move}` : move;
+      const n = count[key] = (count[key] ?? -1) + 1;
+      let r = rand01(seed, key, n) * open.reduce((a, v) => a + (v.weight ?? 1), 0), got = open[open.length - 1];
       for (const v of open) { r -= v.weight ?? 1; if (r < 0) { got = v; break; } }
       last[move] = got.id;
-      if (log) log(move, pool.map((v) => v.id), got.id);
+      if (lg) lg(move, pool.map((v) => v.id), got.id);
       return got.main ? null : got;
     },
     /** the spec of a sub-branch id (the spin's grow to tight) */
     spec(move, id) { const M = lib[move]; return M ? M.subs.find((v) => v.id === id) || null : null; },
     /** mark a sub-branch as shown without a roll (a condition change, not a pick) */
     note(move, id) { last[move] = id; },
+    /** (B0) the main branch's id of a move in this picker's library (null: no such move) */
+    mainOf(move) { const M = lib[move]; return M ? M.main : null; },
     last, // for the debug readout
     get n() { return total; },
   };
@@ -380,5 +416,6 @@ export function variantsFromParams(params, POSEANIM, log = null) {
   const s = parseInt(params.get('vseed'), 10);
   if (Number.isFinite(s)) POSEANIM.VARIANT_SEED = s;
   if (!POSEANIM.VARIANTS) return null;
-  return createVariantPicker({ seed: POSEANIM.VARIANT_SEED ?? 1, force: params.get('variant') || null, log });
+  // (animation port B0) the port's EXT picks are logged only with ?variantdebug=1
+  return createVariantPicker({ seed: POSEANIM.VARIANT_SEED ?? 1, force: params.get('variant') || null, log, logExt: params.get('variantdebug') === '1' });
 }
