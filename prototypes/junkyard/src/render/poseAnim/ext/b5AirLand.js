@@ -55,29 +55,29 @@ export const MOVES = {
     main: 'x.air.main', mainWeight: 1, over: ['air'],
     subs: [
       { id: 'x.air.jump', weight: 1, when: { air: [0.9, 99], edge: [0, 0.15] }, clips: ['jumpstraight'],
-        check: ['xAirLong', 'plain'], shot: { scenario: 'xAirLong', phases: [0.3, 0.5] } },
+        check: ['xAirLong', 'plain'], shot: { scenario: 'plain', phases: [0.6, 1.2] } },
       { id: 'x.air.lean', weight: 1, when: { air: [0.9, 99], edge: [0.15, 99] }, clips: ['jumpstraightLeft', 'jumpstraightRight'],
-        check: ['xAirLean', 'xAirLeanHeel'], shot: { scenario: 'xAirLean', phases: [0.3, 0.5] } },
+        check: ['xAirLean', 'xAirLeanHeel'], shot: { scenario: 'xAirLean', phases: [0.9, 1.4] } },
       { id: 'x.air.base', weight: 1, when: { air: [1.4, 99] }, clips: ['airbase'],
-        check: ['xAirLong', 'plain'], shot: { scenario: 'xAirLong', phases: [0.3, 0.5] } },
+        check: ['xAirLong', 'plain'], shot: { scenario: 'plain', phases: [0.6, 1.2] } },
     ],
   },
   'x.corkBall': {
     main: 'x.corkBall.main', mainWeight: 1, over: ['cork'],
     subs: [
       { id: 'x.corkBall.side', weight: 2, clips: ['flipcrouchside'], check: ['corkPlain', 'corkPopped', 'rodeoPlain'],
-        shot: { scenario: 'corkPlain', phases: [0.3, 0.5] } },
+        shot: { scenario: 'corkPlain', phases: [0.5, 1.0] } },
     ],
   },
   'x.prepDir': {
     main: 'x.prepDir.main', mainWeight: 1, over: ['prep'],
     subs: [
       { id: 'x.prepDir.twist', weight: 1, when: { after: ['spin'], turning: false, turn: [540, 99999] }, clips: ['prepareland2'],
-        check: ['xPrepSpin540'], shot: { scenario: 'xPrepSpin540', phases: [0.75, 0.85] } },
+        check: ['xPrepSpin540', 'xPrepWrcTwist'], shot: { scenario: 'xPrepWrcTwist', phases: [1.4, 1.48] } },
       { id: 'x.prepDir.spin', weight: 1, when: { after: ['spin'], turning: false, turn: [0, 540] }, clips: ['preparelandLeft', 'preparelandRight'],
-        check: ['xPrepSpin360', 'xAirLong'], shot: { scenario: 'xPrepSpin360', phases: [0.75, 0.85] } },
+        check: ['xPrepSpin360', 'xPrepWrcSpin'], shot: { scenario: 'xPrepWrcSpin', phases: [1.4, 1.48] } },
       { id: 'x.prepDir.flip', weight: 1, when: { flipDir: ['front', 'back'], turning: false }, clips: ['preparelandFront', 'preparelandBack'],
-        check: ['flip', 'xPrepFront'], shot: { scenario: 'flip', phases: [0.75, 0.85] } },
+        check: ['flip', 'xPrepWrcFront'], shot: { scenario: 'xPrepWrcFront', phases: [1.4, 1.48] } },
     ],
   },
   'x.landDeep': {
@@ -88,7 +88,7 @@ export const MOVES = {
       // landing's LAND_IN + hold, which is most of the table's 0.33 s, so on xLandOffDeep / R the pose moves under 0.06
       // (rad or m) from today's. Visible only once that table is read after the absorb (a B0 follow-up, not this batch's)
       { id: 'x.landDeep.deep', weight: 2, clips: ['landLeftDeep', 'landRightDeep'], cut: true, check: ['xLandOffDeep', 'xLandOffDeepR'],
-        shot: { scenario: 'xLandOffDeep', phases: [0.95, 1.0] } },
+        shot: { scenario: 'xLandOffDeep', phases: [2.95, 3.3] } },
     ],
   },
 };
