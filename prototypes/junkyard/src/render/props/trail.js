@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { lin } from './builder.js';
 import { snowAt } from '../../park/terrain.js';
 import { pale } from '../../park/trail/geom.js';
+import { LOOK as PROFILE } from '../look.js';
+import { classValue } from '../peak/propsShading.js';
 
 const LOOK = {
   laneCore: '#dfe5ee', laneEdge: '#f4f7fc', // the groomed lane: snow about 4 percent darker, a lighter feather
@@ -21,7 +23,7 @@ function collector(pick) { // pick(line): the trail's own builder of that line (
     for (const c of by.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.computeVertexNormals();
       // (a per-vertex colour list is read back in vertex order: PropBuilder asks for the colour of vertex 0, 1, 2 ... of the non-indexed copy)
-      let i = 0; const colour = c.col ? () => c.col[i++] : lin(c.hex);
+      let i = 0; const colour = c.col ? () => { const v = c.col[i]; i = (i + 1) % c.col.length; return v; } : lin(c.hex); // (wraps: a streamed cell replays this add each time it is rebuilt)
       pick(c.line).add(g, { colour, rust: 0, chip: 0.1, cap: 0, ink: false, ...c.opts });
     }
   };
@@ -39,17 +41,23 @@ function strip(out, pts, lift, widen = 0) {
   for (let i = 0; i + 1 < v.length; i++) q(v[i][0], v[i][1], v[i + 1][1], v[i + 1][0]);
 }
 /** The lane: five vertices across each point (outer, inner, centre, inner, outer: the centre keeps a wide lane's middle on the snow) so the feather is one gradient, no layered ribbons (layers fight in the depth buffer). */
-function lane(c, pts, feather, lift, core, edge) {
+function lane(c, pts, feather, lift, core, edge, groomed = null) {
+  const dirs = [];
   const v = pts.map(([x, z, w], i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1, ux = -tz / l, uz = tx / l;
+    dirs.push([tx / l, tz / l]);
     return [-(w / 2 + feather), -w / 2, 0, w / 2, w / 2 + feather].map((o) => { const X = x + ux * o, Z = z + uz * o; return [X, y(X, Z, lift), Z]; });
   });
   const C = [edge, core, core, core, edge].map((h) => new THREE.Color(h));
-  const push = (p, ci) => { c.pos.push(p[0], p[1], -p[2]); c.col.push(C[ci]); };
+  // PEAK PARK AAA (groomed: tables/props.js PROPS.trail): the lane is groomed snow lit as snow (junk.js class 'snow'); its colour carries the travel direction
+  // in world x / z (R, B: 0.5 + 0.5 * t, for the corduroy) and the albedo scale in G (the core a shade darker, the feather the snow's own)
+  const at = (i, ci) => (groomed ? new THREE.Color(0.5 + 0.5 * dirs[i][0], ci === 0 || ci === 4 ? 1 : groomed.core, 0.5 - 0.5 * dirs[i][1]) : C[ci]);
+  let row = 0;
+  const push = (p, ci) => { c.pos.push(p[0], p[1], -p[2]); c.col.push(at(row, ci)); };
   for (let i = 0; i + 1 < v.length; i++) for (let k = 0; k < 4; k++) {
     const a = v[i][k], b = v[i][k + 1], d = v[i + 1][k + 1], e = v[i + 1][k];
     // (the winding of strip(): the higher-offset side first)
-    push(b, k + 1); push(a, k); push(e, k); push(b, k + 1); push(e, k); push(d, k + 1);
+    row = i; push(b, k + 1); push(a, k); row = i + 1; push(e, k); row = i; push(b, k + 1); row = i + 1; push(e, k); push(d, k + 1);
   }
 }
 /** A straight bar a -> b of width w, cut every 2 m so it follows the snow. */
@@ -59,7 +67,8 @@ function bar(out, a, b, w, lift) {
   strip(out, pts, lift);
 }
 
-const NAVY = '#1b1f3b';
+// (PEAK PARK AAA: PROPS.trail.navy, bluer: the old navy lit by the rig came out (38,41,60), B - R 22, under the lavender rule)
+const NAVY = PROFILE?.aaa?.props?.trail?.navy || '#1b1f3b';
 /** A square pole (r half-width) from the snow to h m, 6 triangles (a triangular prism); (x, z) in the map frame. */
 function pole(out, x, z, h, r = 0.05) {
   const y0 = snowAt(x, z) - 0.2, y1 = snowAt(x, z) + h;
@@ -142,9 +151,10 @@ export function drawMarkers(pick, T) {
 /** Draws the ground pieces (lane, paint, lip and landing lines). pick(line): the trail's PropBuilder of that line. */
 export function drawTrail(pick, T) {
   const C = collector(pick);
+  const GROOMED = PROFILE?.aaa?.props?.trail?.groomed ? PROFILE.aaa.props.trail : null; // PEAK PARK AAA only
   for (const [k, pc] of Object.entries(T.pieces)) {
     const hex = T.graph.lines[k].hex;
-    for (const l of pc.lane) lane(C.at(k, l.pts[0][0], l.pts[0][1], 'vertex'), l.pts, T.P.lane.feather, LOOK.lift.lane, LOOK.laneCore, LOOK.laneEdge);
+    for (const l of pc.lane) lane(C.at(k, l.pts[0][0], l.pts[0][1], 'vertex', GROOMED ? { rust: classValue('snow'), chip: 0 } : {}), l.pts, T.P.lane.feather, LOOK.lift.lane, LOOK.laneCore, LOOK.laneEdge, GROOMED);
     for (let i = 0; i < pc.dashes.length; i += 4) {
       const d = pc.dashes, a = [d[i], d[i + 1]], b = [d[i + 2], d[i + 3]];
       bar(C.at(k, a[0], a[1], hex).pos, a, b, T.P.paint.width, LOOK.lift.paint);

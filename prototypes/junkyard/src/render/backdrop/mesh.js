@@ -33,10 +33,14 @@ export const LAYERS = [
 
 /**
  * @param B createBackdrop(...)
- * @param opt { sun: [x, y, z] in park axes (toward the sun), colours: { snowSun, snowAway, snowShadow, rock } hex, layers }
- * @returns { layers: [{ name, pos: Float32Array (world x, y, -pz), col: Float32Array, tris }] }
+ * @param opt { sun: [x, y, z] in park axes (toward the sun), colours: { snowSun, snowAway, snowShadow, rock } hex, layers,
+ *              extra: PEAK PARK's AAA skirt (peak/mountains.js), lit per pixel: each layer comes back INDEXED, one vertex per grid point, with
+ *              pos (world x, y, -pz), nrm (the smoothed vertex normal, world axes), shd (1 where the sun's march found a cast shadow), out (metres outside
+ *              the play rect) and index (Uint32Array); no baked colours. sink { from, to, y } (extra only) lowers the outer ring under a cloud deck; ground(px, pz) (extra only) pins the
+ *              first 150 m to the play terrain's own border height. Off (the glacier family): the arrays below, as before }
+ * @returns { layers: [{ name, pos: Float32Array (world x, y, -pz), col: Float32Array, tris }] } (extra: [{ name, pos, nrm, shd, out, index, tris }])
  */
-export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
+export function buildBackdropMesh(B, { sun, colours, layers = LAYERS, extra = false, sink = null, ground = null }) {
   const rect = B.rect, C = Object.fromEntries(Object.entries({ forest: '#1F2B2A', forestShade: '#161F22', lake: '#56688A', ...colours }).map(([k, v]) => [k, srgb(v)]));
   // a coarse copy of the height function over everything, for the cast-shadow march (256 m cells, bilinear)
   const CELL = 256, gx0 = rect.x0 - 15000, gz0 = rect.z0 - 15000, gN = Math.ceil((15000 * 2 + (rect.x1 - rect.x0 + 3 * 256)) / CELL), gM = Math.ceil((15000 * 2 + (rect.z1 - rect.z0)) / CELL);
@@ -56,12 +60,18 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
     const R = radii(L.r0, L.r1, L.nR, L.q), nS = L.nS;
     // vertex grid
     const V = new Float32Array((L.nR + 1) * nS * 3);
-    for (let k = 0; k <= L.nR; k++) for (let i = 0; i < nS; i++) { const [px, pz] = offsetPoint(rect, R[k], i / nS), o = (k * nS + i) * 3; V[o] = px; V[o + 2] = pz; V[o + 1] = B.heightAt(px, pz) - (k === 0 ? 0.5 : 0); }
+    for (let k = 0; k <= L.nR; k++) for (let i = 0; i < nS; i++) { const [px, pz] = offsetPoint(rect, R[k], i / nS), o = (k * nS + i) * 3; V[o] = px; V[o + 2] = pz; V[o + 1] = B.heightAt(px, pz) - (k === 0 ? 0.5 : 0);
+      // (extra only) ground(px, pz): the play terrain's own height at the nearest border point, eased into heightAt over the first 150 m, so the ring
+      // meets the tiles' edge exactly (heightAt's seam follows edgeAt, smoothed over 400 m of border, which leaves the tiles' side walls in view)
+      if (extra && ground) { const d = B.outside(px, pz), t = clamp(d / 150, 0, 1), g = ground(clamp(px, rect.x0 + 1, rect.x1 - 1), clamp(pz, rect.z0 + 1, rect.z1 - 1)) - 0.3; V[o + 1] = g + (V[o + 1] - g) * t * t * (3 - 2 * t); }
+      // (extra only) sink { from, to, y }: the ground eases down to y between `from` and `to` m outside the rect
+      if (extra && sink && V[o + 1] > sink.y) { const t = clamp((B.outside(px, pz) - sink.from) / (sink.to - sink.from), 0, 1); V[o + 1] += (sink.y - V[o + 1]) * t * t * (3 - 2 * t); } }
     const tris = L.nR * nS * 2, pos = new Float32Array(tris * 9), col = new Float32Array(tris * 9), rcol = new Float32Array(tris * 9), ramt = new Float32Array(tris * 3);
     // Review pass 2: one colour per VERTEX, from a normal smoothed over the neighbouring grid points, with soft ramps between the tones. Shading each
     // triangle on its own with hard lit / away / rock thresholds drew a checkerboard of light and dark triangles on every slope; now the faces keep
     // their faceted silhouette but the tones run along the ridges: snow on the shoulders, dark rock ribs on the steep faces and the convex crests.
     const nV = (L.nR + 1) * nS, VC = new Float32Array(nV * 3), RC = new Float32Array(nV * 3), RA = new Float32Array(nV);
+    const VN = extra ? new Float32Array(nV * 3) : null, VS = extra ? new Float32Array(nV) : null, VO = extra ? new Float32Array(nV) : null;
     const P = (k, i) => (clamp(k, 0, L.nR) * nS + ((i % nS) + nS) % nS) * 3;
     const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
     const mix3 = (x, y, t) => [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t];
@@ -82,6 +92,7 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
       const RS = B.comp.rockSlope || [0.16, 0.25]; // a map's composition may keep more of its faces snow (Three Lines: [0.24, 0.34])
       const rockAmt = clamp(smooth(RS[0], RS[1], slope + 0.05 * strata) + smooth(0.035, 0.1, convex) * smooth(0.07, 0.15, slope), 0, 1) * (0.35 + 0.65 * smooth(80, 400, outD));
       const inShadow = ndl > 0 && shadowed(px, pz, py);
+      if (extra) { VN[o] = nx; VN[o + 1] = ny; VN[o + 2] = -nz; VS[o / 3] = inShadow ? 1 : 0; VO[o / 3] = outD; continue; } // (world axes: z = -pz)
       const lit = inShadow ? 0 : smooth(0.0, 0.3, ndl);
       // snow: away tone to the lit tone along the sun, the cast shadow its own deeper tone
       let rgb = mix3(C.snowAway, C.snowSun, lit);
@@ -98,6 +109,17 @@ export function buildBackdropMesh(B, { sun, colours, layers = LAYERS }) {
         RA[o / 3] = 0;
       }
       VC[o] = rgb[0] * jitter; VC[o + 1] = rgb[1] * jitter; VC[o + 2] = rgb[2] * jitter;
+    }
+    if (extra) {
+      const pos = new Float32Array(nV * 3), index = new Uint32Array(tris * 3);
+      for (let v = 0; v < nV; v++) { pos[v * 3] = V[v * 3]; pos[v * 3 + 1] = V[v * 3 + 1]; pos[v * 3 + 2] = -V[v * 3 + 2]; }
+      let n = 0;
+      for (let k = 0; k < L.nR; k++) for (let i = 0; i < nS; i++) {
+        const i1 = (i + 1) % nS, a = k * nS + i, b = k * nS + i1, c = (k + 1) * nS + i1, d = (k + 1) * nS + i;
+        index[n++] = a; index[n++] = d; index[n++] = b; index[n++] = b; index[n++] = d; index[n++] = c;
+      }
+      out.push({ name: L.name, pos, nrm: VN, shd: VS, out: VO, index, tris });
+      continue;
     }
     let f = 0;
     const emit = (a, b, c) => {

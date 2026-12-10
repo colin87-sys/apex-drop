@@ -108,7 +108,43 @@ async function buildView() {
   return {};
 }
 
-let simTime = 0, game = null, sheet = null;
+let simTime = 0, game = null, sheet = null, lodUniform = null;
+
+// A lost WebGL context leaves the canvas empty, so only the page's blue shows: iOS drops the context under GPU memory
+// pressure (or while the app is in the background) and the ride turns into a blue screen. three.js cannot bring this
+// scene back on 'webglcontextrestored' (the snow tiles and streamed props free their CPU copies once uploaded), so the
+// page loads itself again at once, one quality tier lower for the rest of the tab (lookScene.js pickTier reads
+// GL_LOST_KEY), to make another loss less likely. A third loss within 3 minutes asks before reloading again.
+// ?glLost=1 loses the context on purpose 5 s after the start, to test this.
+const GL_LOST_KEY = 'jj-gl-lost';
+let glLost = false;
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  if (glLost) return;
+  glLost = true;
+  const now = Date.now();
+  let times = [];
+  try { times = JSON.parse(sessionStorage.getItem(GL_LOST_KEY) || '[]').filter((t) => now - t < 180000); } catch { /* no storage */ }
+  times.push(now);
+  try { sessionStorage.setItem(GL_LOST_KEY, JSON.stringify(times)); } catch { /* no storage: the reload keeps the tier */ }
+  console.warn(`[jj] WebGL context lost (${times.length} in 3 min, hidden ${document.hidden}, map ${params.get('map') || ''})`);
+  const d = document.createElement('div');
+  d.id = 'jj-gl-lost';
+  d.style.cssText = 'position:fixed;inset:auto 16px 40% 16px;padding:14px;border-radius:10px;background:rgba(27,31,59,.85);font:14px/1.4 system-ui,sans-serif;text-align:center;z-index:20;color:#fff';
+  document.body.appendChild(d);
+  if (times.length <= 2) {
+    d.textContent = 'The phone reset the graphics. Loading the map again\u2026';
+    setTimeout(() => location.reload(), 400);
+  } else {
+    d.textContent = 'The phone keeps resetting the graphics (it is short of memory). Close other apps or tabs, then reload.';
+    const b = document.createElement('button');
+    b.textContent = 'Reload';
+    b.style.cssText = 'display:block;margin:12px auto 0;padding:10px 16px;font:600 15px system-ui,sans-serif;border:0;border-radius:8px';
+    b.onclick = () => location.reload();
+    d.appendChild(b);
+  }
+}, false);
+if (params.get('glLost') === '1') setTimeout(() => renderer.getContext().getExtension('WEBGL_lose_context')?.loseContext(), 5000);
 const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => { simTime += dt; } });
 const mapOverlay = createMapOverlay();
 window.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') mapOverlay.toggle(); });
@@ -152,7 +188,17 @@ let streamMs = 0, worstAfterTitle = 0, workMax = 0, lastWorkMs = 0;
 const driven = params.get('drive') === '1';
 const wantJJ = !!navigator.webdriver || driven || params.has('stats');
 let drivenNow = 0;
-function frame(now, { fixedDt = 0, render = true } = {}) {
+// A frame that throws must not end the loop: the next frame is still asked for (a one-off error then costs one
+// frame, not the ride). Tools that drive frames themselves (window.__tick) still see the error.
+let frameErrors = 0;
+function frame(now, opts) {
+  if (opts) return frameBody(now, opts);
+  try { frameBody(now); } catch (e) {
+    if (frameErrors++ < 3) console.error('[jj] frame error', e);
+    if (!(driven && rendered >= 3)) requestAnimationFrame(frame);
+  }
+}
+function frameBody(now, { fixedDt = 0, render = true } = {}) {
   const t0 = performance.now();
   const realMs = fixedDt ? fixedDt * 1000 : now - last;
   const dt = Math.min(0.25, realMs / 1000);
@@ -166,10 +212,11 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   }
   loop.advance(dt);
   if (game) game.govLevel = adaptive ? adaptive.level : 0;
+  if (lodUniform) lodUniform.value = adaptive ? adaptive.level : 0; // PEAK PARK AAA look: shaderLib SHARED.uLod (peak/README.md), the look's own steps
   if (game) { game.lookLevel = adaptive ? adaptive.level : 0; game.frame(dt, window.innerHeight > window.innerWidth); }
   scene.userData.update?.(dt, simTime, camera);
   const tDraw = performance.now();
-  if (render) { if (sheet) sheet.render(renderer); else renderer.render(scene, camera); }
+  if (render) { if (sheet) sheet.render(renderer); else if (scene.userData.overlay) scene.userData.overlay.render(renderer); else renderer.render(scene, camera); } // (the rider select draws its turntable instead of the world)
   drawMs = render ? performance.now() - tDraw : 0;
   rendered++;
   const info = renderer.info.render;
@@ -238,6 +285,7 @@ async function warmShaders() {
 
 resize();
 buildView().then(async (r) => {
+  if (game) lodUniform = (await import('./render/shaderLib.js')).SHARED.uLod; // (already loaded by the look scene)
   if (!r.static && game) await warmShaders();
   if (r.static) { window.__shotReady = true; return; }
   basePR = scene.userData.shadowInfo?.basePixelRatio || renderer.getPixelRatio();

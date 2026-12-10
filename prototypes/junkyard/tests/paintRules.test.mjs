@@ -163,3 +163,39 @@ test('the rules allocate nothing over a main-line ride (18,000 steps)', async ()
   assert.ok(n > 10000, `stamps were made (${n})`);
   assert.ok(kb < 16, `${kb.toFixed(1)} KB over two rides of 18,000 steps`);
 });
+
+// PEAK PARK AAA deep snow (WP3, PLAN.md 2.8): the trench (A) rides on the groove
+test('deep snow: a TRENCH record with each groove while S.trench is over 0, as wide as the carve, never on its own; none without the deep look', () => {
+  const { recs, sink } = recorder();
+  const rules = createPaintRules({ sink });
+  ride(rules, 6, { trench: 0.5, powder: 1 });
+  const g = of(recs, STAMP.GROOVE), t = of(recs, STAMP.TRENCH);
+  assert.ok(t.length > 40 && t.length === g.length, `${t.length} trench, ${g.length} groove`);
+  for (let i = 0; i < t.length; i++) {
+    assert.deepEqual([t[i].z0, t[i].x0, t[i].z1, t[i].x1], [g[i].z0, g[i].x0, g[i].z1, g[i].x1], 'the same segment');
+    assert.equal(t[i].a, 0.5); assert.equal(t[i].hw, 0.25); // 0.5 m straight
+  }
+  // the record order keeps every trench right after its groove (so a frame stamps exactly when it did before)
+  for (let i = 0; i < recs.length; i++) if (recs[i].kind === STAMP.TRENCH) assert.equal(recs[i - 1].kind, STAMP.GROOVE);
+  const c = recorder(); ride(createPaintRules({ sink: c.sink }), 4, { trench: 0.5, lean: 0.6, steer: 0.1 });
+  assert.equal(of(c.recs, STAMP.TRENCH)[0].hw, 0.5, '1.0 m carving');
+  for (const tr of [0, undefined]) { const n = recorder(); ride(createPaintRules({ sink: n.sink }), 4, { trench: tr }); assert.equal(of(n.recs, STAMP.TRENCH).length, 0); }
+  // the paint and the groove are the same records with and without the trench
+  const a = recorder(), b = recorder();
+  ride(createPaintRules({ sink: a.sink }), 8, { speed: 16, steer: 0.5, lean: 0.3 });
+  ride(createPaintRules({ sink: b.sink }), 8, { speed: 16, steer: 0.5, lean: 0.3, trench: 0.4, powder: 1 });
+  assert.deepEqual(b.recs.filter((r) => r.kind !== STAMP.TRENCH), a.recs);
+});
+
+test('deep snow: a landing in powder leaves a crater with the next groove (deeper and wider with the drop); none on groomed, rails or without the deep look', () => {
+  const land = (s, ev = {}) => { const { recs, sink } = recorder(); const rules = createPaintRules({ sink, paint: false }); rules.event({ type: 'land', grade: 'CLEAN', x: 1, z: 2, drop: 3, surface: 'snow', ...ev }, base(s)); ride(rules, 1, s); return of(recs, STAMP.CRATER); };
+  const c = land({ trench: 0, powder: 1 });
+  assert.equal(c.length, 1);
+  assert.deepEqual([c[0].x0, c[0].z0], [1, 2]);
+  assert.ok(c[0].a > 0.5 && c[0].a <= 1 && c[0].hw >= 0.55 && c[0].hw <= 0.9);
+  const big = land({ trench: 0, powder: 1 }, { drop: 6 })[0], small = land({ trench: 0, powder: 1 }, { drop: 0.5 })[0];
+  assert.ok(big.a > small.a && big.hw > small.hw);
+  assert.equal(land({ trench: 0, powder: 0 }).length, 0);
+  assert.equal(land({ trench: 0, powder: 1 }, { rail: true }).length, 0);
+  assert.equal(land({ powder: 1 }).length, 0, 'S.trench undefined: no deep look');
+});

@@ -84,6 +84,7 @@ function placeTrees(z) {
 const view = createRiderView(scene, { shadowKind: 'ellipse' });
 // move variants: the game's switches (POSEANIM.VARIANTS, ?variants=0 / 1, ?variant=<id>, ?vseed=), ?variantdebug=1 the label
 const vparams = new URLSearchParams(location.search);
+if (vparams.get('head') === '0') POSEANIM.HEAD_LOOK = false; // the head look off (A/B)
 const anim = createPoseAnim({ variants: variantsFromParams(vparams, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`)) });
 const variantLabel = vparams.get('variantdebug') === '1';
 const trickPose = createTrickPose();

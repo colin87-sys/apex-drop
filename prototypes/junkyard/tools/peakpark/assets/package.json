@@ -1,0 +1,15 @@
+{
+  "name": "peakpark-generated-assets",
+  "private": true,
+  "type": "module",
+  "description": "WP7 (PLAN_REV2 R2.5): Tripo/GPT Image sources -> seamless textures (make-tile.py, check-tile.py: numpy + Pillow) and the fir LODs (glb2bin.mjs: the game's own three). No dependencies of its own.",
+  "scripts": {
+    "rock": "python3 make-tile.py rock /mnt/project-files/aaa-peakpark/assets/src/rock_a2.png --spread 0.26",
+    "cirrus": "python3 make-tile.py cirrus /mnt/project-files/aaa-peakpark/assets/src/cirrus_a.png",
+    "wood": "python3 make-tile.py wood /mnt/project-files/aaa-peakpark/assets/src/wood_a.png",
+    "fir": "node glb2bin.mjs /mnt/project-files/aaa-peakpark/assets/src/fir.glb",
+    "check": "python3 check-tile.py ../../../public/assets/peak/gen_rock_cliff.png ../../../public/assets/peak/gen_rock_cliff_md.png ../../../public/assets/peak/gen_rock_cliff_n.png ../../../public/assets/peak/gen_cirrus.png ../../../public/assets/peak/wood_lum.png ../../../public/assets/peak/wood_lum_md.png",
+    "ktx2": "cd ../../.. && node tools/peakpark/encode-ktx2.mjs public/assets/peak/gen_rock_cliff.png public/assets/peak/gen_rock_cliff_md.png --kind data && node tools/peakpark/encode-ktx2.mjs public/assets/peak/gen_rock_cliff_n.png --kind normal && node tools/peakpark/encode-ktx2.mjs public/assets/peak/gen_cirrus.png --kind colour",
+    "fir-still": "node fir-still.mjs --port 5373"
+  }
+}

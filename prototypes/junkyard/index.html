@@ -26,21 +26,62 @@
   <canvas id="game"></canvas>
   <div id="fps">-- fps</div>
   <script>
-    // a map that fails to start leaves only the sky colour on screen: show what failed and offer the default map
+    // a map that fails to start leaves only the sky colour on screen: show what failed and offer the default map.
+    // A file the page could not fetch (the artifact host refused it, or a phone's network dropped it: Safari says only "Importing a module
+    // script failed") is not a fault of the map: the page first loads itself again, once per tab, which fetches everything afresh.
     (function () {
-      function fail(msg) {
-        if (window.__ready || document.getElementById('jj-fail')) return;
-        var d = document.createElement('div'); d.id = 'jj-fail';
+      var RETRY = 'jj-load-retry', LOAD_FAIL = /Importing a module script failed|dynamically imported module|Failed to load module script|Unable to preload|Load failed|Failed to fetch|NetworkError|could not load /i;
+      var bad = []; // the page's own files that did not load (scripts and module preloads report it on their element)
+      var tries = function () { try { return +sessionStorage.getItem(RETRY) || 0; } catch (e) { return 9; } };
+      // which of the page's own files failed, where the browser says (resource timing's status; Safari's message names none)
+      var failedUrls = function () {
+        try { return performance.getEntriesByType('resource').filter(function (r) { return r.responseStatus >= 300 && r.name.indexOf(location.origin) === 0; }).map(function (r) { return r.name; }); } catch (e) { return []; }
+      };
+      var failedFile = function () {
+        var all = bad.concat(failedUrls().filter(function (u) { return bad.indexOf(u) < 0; }));
+        return all.length ? ' (' + all.map(function (u) { return u.split('?')[0].split('/').pop(); }).slice(0, 3).join(', ') + ')' : '';
+      };
+      var box = function (text) {
+        var d = document.getElementById('jj-fail') || document.createElement('div'); d.id = 'jj-fail'; d.textContent = '';
         d.style.cssText = 'position:fixed;inset:auto 16px 40% 16px;padding:14px;border-radius:10px;background:rgba(27,31,59,.85);font:14px/1.4 system-ui,sans-serif;text-align:center;z-index:9';
-        d.textContent = 'This map did not start: ' + String(msg).slice(0, 160);
-        var b = document.createElement('button'); b.textContent = 'Play Junkyard instead';
+        d.appendChild(document.createTextNode(text)); document.body.appendChild(d); return d;
+      };
+      var button = function (d, label, go) {
+        var b = document.createElement('button'); b.textContent = label;
         b.style.cssText = 'display:block;margin:12px auto 0;padding:10px 16px;font:600 15px system-ui,sans-serif;border:0;border-radius:8px';
-        b.onclick = function () { try { localStorage.setItem('junkyard-jam-map', 'junkyard'); } catch (e) {} location.reload(); };
-        d.appendChild(b); document.body.appendChild(d);
+        b.onclick = go; d.appendChild(b);
+      };
+      var reload = function () { location.reload(); };
+      function fail(msg) {
+        if (window.__ready || window.__jjFailed) return;
+        msg = String(msg);
+        if (LOAD_FAIL.test(msg) && tries() < 1) {
+          window.__jjFailed = true;
+          try { sessionStorage.setItem(RETRY, String(tries() + 1)); } catch (e) { /* no storage: no retry */ }
+          box('Loading the map again\u2026');
+          // fetch the failed files afresh first: Safari otherwise reuses its failed copy from memory on the reload
+          var refetch = bad.concat(failedUrls()).map(function (u) { return fetch(u, { cache: 'reload', credentials: 'same-origin' }).catch(function () {}); });
+          Promise.all(refetch).then(function () { setTimeout(reload, 100); });
+          return;
+        }
+        window.__jjFailed = true;
+        var d = box('This map did not start: ' + msg.slice(0, 160) + (LOAD_FAIL.test(msg) && !/^could not load /.test(msg) ? failedFile() : ''));
+        if (LOAD_FAIL.test(msg)) button(d, 'Try again', function () { try { sessionStorage.removeItem(RETRY); } catch (e) {} reload(); });
+        button(d, 'Play Junkyard instead', function () { try { localStorage.setItem('junkyard-jam-map', 'junkyard'); sessionStorage.removeItem(RETRY); } catch (e) {} reload(); });
       }
-      window.addEventListener('error', function (e) { fail(e.message || 'script error'); });
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        // a script or module preload that did not load fires on its element (capture), not as a script error
+        if (t && t !== window && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && /preload/.test(t.rel)))) { var u = String(t.src || t.href); if (bad.indexOf(u) < 0) bad.push(u); fail('could not load ' + u.split('?')[0].split('/').pop()); return; }
+        if (t && t !== window) return; // an image or other file: its own code decides
+        fail(e.message || 'script error');
+      }, true);
       window.addEventListener('unhandledrejection', function (e) { fail((e.reason && e.reason.message) || e.reason || 'load error'); });
+      // Vite's own signal that a lazily loaded file's dependencies failed: same retry
+      window.addEventListener('vite:preloadError', function (e) { if (!window.__ready) { e.preventDefault(); fail((e.payload && e.payload.message) || 'Unable to preload a file'); } });
       setTimeout(function () { if (!window.__ready) fail('still loading after 60 s'); }, 60000);
+      // started: the next failure (a later visit or another map) gets its own retry
+      var tick = setInterval(function () { if (window.__ready) { clearInterval(tick); try { sessionStorage.removeItem(RETRY); } catch (e) {} } }, 1000);
     })();
   </script>
   <script type="module" src="./src/main.js"></script>

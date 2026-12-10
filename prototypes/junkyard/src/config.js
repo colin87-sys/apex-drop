@@ -853,6 +853,25 @@ export const GESTURE = {
   GRAB_DEAD_PX: 16,
   PRESS_PX: 30, // drag down this far below the anchor and keep it there for a press (not in the plan)
   EDGE_GUARD_PX: 20,
+  // steering through a landing (coin, 10 Dec: "when I land there's a delay before I can steer ... I have to swipe
+  // repeatedly"; tests/landSteer.test.mjs). Each was measured with simulated thumbs (tests/landSteer.mjs):
+  // CARVE_KEEP: a quick sideways swipe on the snow fires a flick (the carve / pre-wind), and the flick used to reset the
+  //   steering anchor to the thumb, so the steer fell back to 0 about 60 ms into the swipe and stayed there while the
+  //   thumb was held out (the rider's steer peaked at 0.33). On the snow a carve flick now keeps the anchor, so the swipe
+  //   steers as a drag does. A straight up or down flick, a flick on a kicker's run (the pre-wind), a pop into a spin and
+  //   a flick in the air still reset it.
+  // STEER_ANY: on the snow a second finger that swipes sideways takes the steering while the steering finger is still
+  //   (a grab thumb kept down through the touchdown used to own the steer, and the other thumb's swipes did nothing).
+  // LAND_STROKE: a sideways stroke still moving at the touchdown, or ended under LAND_STROKE_MS before it with the thumb
+  //   kept out, steers from where it began (the touchdown re-anchors every finger kept from the air, which cancelled a
+  //   swipe made as the board landed).
+  CARVE_KEEP: true,
+  LAND_CARVE_MS: 600, // on a kicker's run a carve flick keeps the anchor only this long after a touchdown
+  STEER_ANY: true,
+  STEER_ANY_FROM: 0.15, // the new finger's steer that takes over ...
+  STEER_ANY_IDLE: 0.1, // ... while the steering finger's steer is under this
+  LAND_STROKE: true,
+  LAND_STROKE_MS: 150,
 };
 
 // ---- Tricks ----
@@ -1685,6 +1704,11 @@ export const FLOWLAYER = {
   // the arms' lift targets (rest 0.3; the output is relative to it)
   ARMS: { rest: 0.3, edge: 0.1, pop: 0.55, popKick: 0.3, air: 0.7, tuck: -0.3, prepare: 0.15, land: 0.15 },
   ANGULATE: 0.62, // CARVE.ANGULATE while the layer owns the height (was 0.45)
+  // (rider jank J17b) on the snow, deep in a toe turn, the spine leans back by this much more of the roll at the cap,
+  // eased in from TOE_FROM of the cap: the stance's own spine leans over the toes, so the head hung 65.2 cm out on a
+  // toe turn (61.4 with it, 63.8 at the cap). The posture test (tests/riderAnim.test.mjs: the spine within 21 deg
+  // of its own 13) allows 0.22
+  ANGULATE_TOE: 0.2, TOE_FROM: 0.35,
   ARMS_GAIN: 0.6, ARM_LIFT: 0.9, // the share added onto the clips', rad of the upper arm per unit
   STAGE_OUT_T: 0.4, REF_EASE_T: 0.3, // s: a phase handed back to the old body, the frozen reference eased back to the live one
   OWN_T_FAST: 0.04, // s: the crouch and the pop take the body over this fast (the finger moves the rider inside 50 ms)
@@ -1773,6 +1797,10 @@ export const POSEANIM = {
   // ?variantdebug=1 the on-screen readout. Read when the animator is made (a reload changes it)
   VARIANTS: true,
   VARIANT_SEED: 1,
+  // the head look (poseAnim/index.js LOOK.AIM, headLook): the head aimed in the body's frame at the snow ahead (level,
+  // looking down 16 to 40 deg), the neck taking the chest's fold, instead of a typed angle on the chest (which rode
+  // the fold: in the crouch the head lay 53 deg onto the shoulder). ?head=0 for the typed head (A/B). Read every frame
+  HEAD_LOOK: true,
 };
 
 // Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.

@@ -8,10 +8,26 @@
 //
 //   createGovernor(opts) -> the render resolution from missed frames (below, perf plan v2-perf2 stage 1).
 
+import { PERF } from './peak/tables/perf.js';
+
 export const TIER_KEY = 'junkyard-jam-tier';
 const TIERS = ['low', 'medium', 'high'];
 
-export function pickTier({ params = new URLSearchParams(), storage = null, nav = {}, screen = {}, coarse = false } = {}) {
+// how many times the phone dropped the WebGL context in this tab in the last 3 minutes (main.js writes 'jj-gl-lost'); 0 in Node
+export function glLostCount(now = Date.now()) {
+  try { return JSON.parse(globalThis.sessionStorage?.getItem('jj-gl-lost') || '[]').filter((t) => now - t < 180000).length; } catch { return 0; }
+}
+
+/** pickTier, one tier lower per WebGL context loss in this tab (`lost`, from main.js's reload after a loss: less GPU
+ *  memory makes another loss less likely); a tier ?tier= forces is kept. */
+export function pickTier(opts = {}, lost = glLostCount()) {
+  const picked = pickTierRaw(opts);
+  if (!lost || (opts.params && TIERS.includes(opts.params.get('tier')))) return picked;
+  const tier = TIERS[Math.max(0, TIERS.indexOf(picked.tier) - lost)];
+  return tier === picked.tier ? picked : { tier, reason: `${picked.reason}, lowered after a graphics reset` };
+}
+
+function pickTierRaw({ params = new URLSearchParams(), storage = null, nav = {}, screen = {}, coarse = false } = {}) {
   const forced = params.get('tier');
   const store = (v) => { try { if (storage) { if (v) storage.setItem(TIER_KEY, v); else storage.removeItem(TIER_KEY); } } catch { /* no storage */ } };
   if (forced && TIERS.includes(forced)) { store(forced); return { tier: forced, reason: 'forced (?tier)' }; }
@@ -177,3 +193,40 @@ export function createGovernor(opts = {}) {
   };
   return g;
 }
+
+// ---- PEAK PARK AAA look: the governor's look steps (PLAN.md 3.4; table: peak/tables/perf.js PERF.LOD) ----
+// main.js writes the governor level into shaderLib's SHARED.uLod every frame. The look's own steps hang on that uniform:
+//   level 1: one glitter layer fewer, spray x0.7; level 2: + no trench bump, one snow detail tap fewer, spray x0.6;
+//   level 3 (last resort): + no glitter, no rock bump, no cirrus, spray x0.5.
+// Shaders branch on the uniform (a uniform branch: every pixel takes the same side, no recompile); a define is never flipped after the start.
+
+/** What the look draws at governor level `level` (CPU users: spray spawn share, debug). Fills and returns `out` (no allocation per frame). */
+export function lodLook(level = 0, out = {}) {
+  const L = PERF.LOD, l = Math.max(0, Math.min(3, level | 0));
+  out.level = l;
+  out.glitterDrop = l >= L.glitterDrop ? 1 : 0;
+  out.glitterOff = l >= L.glitterOff;
+  out.sprayScale = L.sprayScale[l];
+  out.trenchBump = l < L.trenchBump;
+  out.detailTapDrop = l >= L.detailTapDrop ? 1 : 0;
+  out.rockBump = l < L.rockBumpOff;
+  out.cirrus = l < L.cirrusOff;
+  return out;
+}
+
+/** GLSL for the look steps: include once in a fragment shader of a material that carries SHARED (uLod). Safe to include twice.
+ *  jjLodOn(n): 1.0 while the governor is below level n (the feature stays on), else 0.0. Use it as `if (jjLodOn(JJ_LOD_TRENCH) > 0.5) { ... }`
+ *  around a texture tap (a uniform branch skips the tap), or as a multiplier for cheap terms. */
+export const LOD_GLSL = `
+#ifndef JJ_LOD_GLSL
+#define JJ_LOD_GLSL
+uniform float uLod;
+#define JJ_LOD_GLITTER1 ${PERF.LOD.glitterDrop.toFixed(1)}
+#define JJ_LOD_TRENCH ${PERF.LOD.trenchBump.toFixed(1)}
+#define JJ_LOD_DETAIL2 ${PERF.LOD.detailTapDrop.toFixed(1)}
+#define JJ_LOD_GLITTER ${PERF.LOD.glitterOff.toFixed(1)}
+#define JJ_LOD_ROCKBUMP ${PERF.LOD.rockBumpOff.toFixed(1)}
+#define JJ_LOD_CIRRUS ${PERF.LOD.cirrusOff.toFixed(1)}
+float jjLodOn(float n) { return uLod < n - 0.5 ? 1.0 : 0.0; }
+#endif
+`;

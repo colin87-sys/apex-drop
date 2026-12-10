@@ -250,9 +250,13 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
           continue;
         }
         if (t0 === null) {
-          if (sc.from && e.type === 'takeoff' && e.from === sc.from) t0 = r.time;
-          if (sc.pop && e.type === 'takeoff' && (e.kind === 'perfect-pop' || e.kind === 'pop') && r.landing && r.landing.time > 1.5) t0 = r.time;
-          if (sc.rail && e.type === 'grind' && r.grind && r.grind.kind === 'rail') t0 = r.time;
+          // (rider jank J11) the script's clock starts at the event's own time (e.t, the sim step it happened in), not at
+          // the end of the drawn frame that saw it: a 30 fps frame ends up to 3 sim steps later than a 120 fps one, which
+          // fed the two runs of one scenario different input timing (the BFS2 take-off: 21.4417 / 21.4333 / 21.4250 s at
+          // 30 / 60 / 120 fps) and so compared two different rides
+          if (sc.from && e.type === 'takeoff' && e.from === sc.from) t0 = e.t;
+          if (sc.pop && e.type === 'takeoff' && (e.kind === 'perfect-pop' || e.kind === 'pop') && r.landing && r.landing.time > 1.5) t0 = e.t;
+          if (sc.rail && e.type === 'grind' && r.grind && r.grind.kind === 'rail') t0 = e.t;
         } else if (landT === null) {
           if (sc.rail && e.type === 'grind-end') railEnd = r.time;
           if (e.type === 'land' && (!sc.rail || railEnd !== null)) landT = r.time;

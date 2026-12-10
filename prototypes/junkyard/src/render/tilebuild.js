@@ -292,7 +292,9 @@ export function* buildCoarse(level, x0, z0, { step: stepOver = 0, skirt = LEVELS
  * samples only in cells near a feature, today's 2 m and 4 m merges on smooth snow, contact shadow only near
  * props. Yields; returns the arrays.
  */
-export function* buildTile(x0, z0) {
+export function* buildTile(x0, z0, opts = {}) {
+  // opts.wideNormal { e, mix } (PEAK PARK's AAA snow, tables/snow.js; absent everywhere else): see the grid normal below
+  const WIDE = opts.wideNormal?.e | 0, WIDE_MIX = opts.wideNormal?.mix ?? 0.7, nWide = [0, 0, 0];
   const size = LEVELS[0].size;
   const C = counter();
   const n = size + 1, g = n + 2;
@@ -495,7 +497,18 @@ export function* buildTile(x0, z0) {
     if (!onGrid || isSplit(i, j) || isSplit(i - 1, j) || isSplit(i, j - 1) || isSplit(i - 1, j - 1)) {
       const e = 0.5;
       normalFrom(height(px - e, pz), height(px + e, pz), height(px, pz - e), height(px, pz + e), e, nTmp);
-    } else normalFrom(hAt(i - 1, j), hAt(i + 1, j), hAt(i, j - 1), hAt(i, j + 1), 1, nTmp);
+    } else {
+      normalFrom(hAt(i - 1, j), hAt(i + 1, j), hAt(i, j - 1), hAt(i, j + 1), 1, nTmp);
+      if (WIDE) {
+        // the source ground is low-poly: flat facets some metres across with hard creases, and a 1 m difference shades each one flat. Most of
+        // the normal from a difference over +-e m instead (heights are a pure function of the place, so neighbouring tiles agree): the creases
+        // become soft folds. Built shapes keep their own normals (the branch above)
+        const hw = (a, b) => (a >= -1 && b >= -1 && a <= n && b <= n ? hAt(a, b) : C.h(x0 + a, z0 + b));
+        normalFrom(hw(i - WIDE, j), hw(i + WIDE, j), hw(i, j - WIDE), hw(i, j + WIDE), WIDE, nWide);
+        const ax = nTmp[0] + (nWide[0] - nTmp[0]) * WIDE_MIX, ay = nTmp[1] + (nWide[1] - nTmp[1]) * WIDE_MIX, az = nTmp[2] + (nWide[2] - nTmp[2]) * WIDE_MIX, al = Math.hypot(ax, ay, az) || 1;
+        nTmp[0] = ax / al; nTmp[1] = ay / al; nTmp[2] = az / al;
+      }
+    }
     const powder = ((!SURFACE_MAP && surfaceAt(px, pz) === 'powder') || powderLook(px, pz)); // (Three Lines: its surface map is the snow shader's texture, not this attribute)
     const gr = powder ? 0 : Math.max(groomNear(px, pz), corduroyAt(px, pz));
     const a = fd <= 6 ? (onGrid ? gridAo(px, pz, i, j) : latticeAo(px, pz)) : 1;

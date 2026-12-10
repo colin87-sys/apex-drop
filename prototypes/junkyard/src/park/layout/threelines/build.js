@@ -10,6 +10,8 @@ import { RECORDS, FRAME, LINES as GUIDES } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { SCENERY } from './data/scenery.js';
 import { DRESS_SOLIDS } from './data/dressSolids.js';
+import { DECOR_MODELS, DECOR_ITEMS } from './data/peakDecor.js';
+import { MAP_ID } from '../../map.js';
 import { GROUND_SHIFT, GROUND_HIDE } from './data/groundShift.js';
 import { makeMeshes } from '../real/meshes.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
@@ -17,6 +19,7 @@ import { makeHull, planPolygon } from '../../../sim/convex.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { exitOf, makeRotOf } from '../real/lib.js';
 import { ourSpeed, TL } from './adapt.js';
+import { IN_TILE_WORKER } from '../../map.js';
 
 /** The last plan step built (PLAN 8). 1: the bare map (no features). */
 export const BUILT_STEP = 17;
@@ -182,7 +185,8 @@ export function build(step = BUILT_STEP) {
     r.parts.forEach((p, i) => {
       if (p.role === 'ground') { const s = makeMeshSurface({ id: i ? `${r.id}.${i}` : r.id, tri: tri64(p), strict: true }); MESH_SURFACES.push(s); surface = surface || s; }
       else if (p.role === 'roof') { const tri = tri64(p); ROOFS.push({ id: i ? `${r.id}.${i}` : r.id, surface: makeMeshSurface({ id: `${r.id}.${i}`, tri, strict: true }), solid: true, tri }); }
-      else if (p.role === 'visual') VISUALS.push({ id: `${r.id}.${i}`, rec: r.id, tri: tri64(p) });
+      // (drawn only: kept in float32, as drawn; not built in the snow worker, which never draws)
+      else if (p.role === 'visual') { if (!IN_TILE_WORKER) VISUALS.push({ id: `${r.id}.${i}`, rec: r.id, tri: Float32Array.from(tri64(p)) }); }
       used[p.role] = (used[p.role] || 0) + 1;
     });
     const chains = new Map();
@@ -306,11 +310,15 @@ function onGuide(x, z, r) {
 }
 const centre = (tri) => { let x = 0, z = 0, n = 0; for (let i = 0; i < tri.length; i += 3) { x += tri[i]; z += tri[i + 2]; n++; } return [x / n, z / n]; };
 
-export function addScenery(B) {
+/** `on`: the lines this map rides (data/features.real.js ACTIVE; a cut map's): the scenery of another line is not built. The checks against the guides
+ *  (foreign, onGuide, lowOnLine) read all three guides on every map, so a kept piece is kept or left out exactly as on Three Lines. */
+export function addScenery(B, on = ['peak', 'maple', 'petrov']) {
+  const mine = (line) => on.includes(String(line).toLowerCase());
   const segD = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2)); return hyp(p[0] - a[0] - dx * u, p[1] - a[1] - dz * u, p[2] - (a[2] + (b[2] - a[2]) * u)); };
   const nearBuilt = (q) => B.RAILS.some((r) => { const R = r.ptsFull || r.pts; return q.pts.every((p) => { for (let i = 1; i < R.length; i++) if (segD(p, R[i - 1], R[i]) < 0.5) return true; return false; }); }); // (a trimmed rail: its whole pipe)
   const rails = [], posts = [];
   for (const q of SCENERY.rails) {
+    if (!mine(q.line)) continue;
     if (nearBuilt(q)) continue;
     { const m = q.pts[Math.floor(q.pts.length / 2)]; if (foreign(q.line, m[0], m[1])) continue; }
     // the same pipe twice in the scene (Petrov's R8 Pipe 2886 is WallRAIL 2881's own collider again): one rail
@@ -331,7 +339,9 @@ export function addScenery(B) {
   }
   if (!(typeof process !== "undefined" && process.env?.TL_NO_SC_RAILS)) B.RAILS.push(...rails);
   const env = (k) => typeof process !== 'undefined' && process.env?.[k];
-  if (!env('TL_NO_SC_SOLIDS')) SCENERY.solids.forEach((q, i) => {
+  // (the snow worker needs the rails, which shape the snow's detail near features; the solid scenery and posts it never reads)
+  if (!env('TL_NO_SC_SOLIDS') && !IN_TILE_WORKER) SCENERY.solids.forEach((q, i) => {
+    if (!mine(String(q.id).split('-')[0])) return;
     const tri = Float64Array.from(q.tri);
     { const [cx, cz] = centre(tri); if (foreign(String(q.id).split('-')[0].toLowerCase(), cx, cz)) return; }
     B.ROOFS.push({ id: q.id, surface: makeMeshSurface({ id: q.id, tri, strict: true }), solid: true, tri, scenery: true });
@@ -339,11 +349,12 @@ export function addScenery(B) {
     // was the only collider. A box collider is one convex body; a mesh collider, one body for each of its convex pieces (solidPieces)
     for (const [j, v] of solidPieces(tri).entries()) if (!buriedStub(v.verts) && !lowOnLine(v.verts)) B.SOLIDS3D.push({ id: `${q.id}#${i}.${j}`, name: q.name || q.id, cls: 'solid', body: { ...makeHull(v.verts, v.idx), verts: v.verts }, extra: { group: q.id } });
   });
-  if (!env('TL_NO_SC_POSTS')) for (const q of SCENERY.posts) if (!foreign(String(q.id).split('-')[0].toLowerCase(), (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)) posts.push({ ...q });
+  if (!env('TL_NO_SC_POSTS') && !IN_TILE_WORKER) for (const q of SCENERY.posts) if (mine(String(q.id).split('-')[0]) && !foreign(String(q.id).split('-')[0].toLowerCase(), (q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2)) posts.push({ ...q });
   // the drawn scenery with no collider in the game data (data/dressSolids.js, tools/threelines/dress_solids.py): snow fences, walls, pipes, pillars,
   // tanks and huts as prisms from their foot to their top (a wall at the side; a top 1.5 m or taller and 2 m2 or larger is ridden), poles and trunks as posts
-  if (!env('TL_NO_DRESS_SOLIDS')) {
+  if (!env('TL_NO_DRESS_SOLIDS') && !IN_TILE_WORKER) {
     DRESS_SOLIDS.prisms.forEach(([line, name, y0, y1, xz], i) => {
+      if (!mine(line)) return;
       const n = xz.length / 2, P = Array.from({ length: n }, (_, k) => [xz[2 * k], xz[2 * k + 1]]);
       if (foreign(line, P.reduce((m, p) => m + p[0], 0) / n, P.reduce((m, p) => m + p[1], 0) / n)) return;
       if (P.some(([x, z]) => onGuide(x, z, 2.5))) return;
@@ -359,7 +370,36 @@ export function addScenery(B) {
         B.ROOFS.push({ id, surface: makeMeshSurface({ id, tri, strict: true }), solid: true, tri, scenery: true });
       }
     });
-    DRESS_SOLIDS.posts.forEach(([line, name, x, z, y0, y1, r], i) => !foreign(line, x, z) && !onGuide(x, z, 2.5) && posts.push({ id: `${line.toUpperCase()}-dp${i}`, name, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: Math.min(y0, hfAt(x, z)) - 0.2, y1 }));
+    DRESS_SOLIDS.posts.forEach(([line, name, x, z, y0, y1, r], i) => mine(line) && !foreign(line, x, z) && !onGuide(x, z, 2.5) && posts.push({ id: `${line.toUpperCase()}-dp${i}`, name, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: Math.min(y0, hfAt(x, z)) - 0.2, y1 }));
   }
+  // PEAK PARK's own Tripo decorations (data/peakDecor.js, render/peak/decor.js): the houses, cars and helipad decks as prisms (a top 1.5 m or more
+  // above the snow is ridden, as the dressing's), pillars, eagle rocks, gate posts and the flag pole as posts; the snow fences have none (they break
+  // in Shredders). ?decor=0 / TL_NO_DECOR: none (and none drawn)
+  const decorOff = env('TL_NO_DECOR') || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('decor') === '0');
+  if (MAP_ID === 'peakpark' && mine('peak') && !decorOff && !IN_TILE_WORKER) DECOR_ITEMS.forEach((it, i) => {
+    const M = DECOR_MODELS[it[0]], [, px, pz, yaw] = it, col = M.col;
+    if (!col) return;
+    const s = it[4] ?? M.s, sy = M.sy ?? s, c = Math.cos(yaw), sn = Math.sin(yaw);
+    // a model point (x, z) -> map (px, pz): three (x c + z s, -x s + z c), pz = -three z (render/peak/decor.js decorPlacements)
+    const at = (x, z) => [px + (x * c + z * sn) * s, pz + (x * sn - z * c) * s];
+    const id = `PEAK-decor${i}`, name = `decor ${M.name}`;
+    if (col.box) {
+      const [hx, hz, top] = col.box, P = [at(-hx, -hz), at(hx, -hz), at(hx, hz), at(-hx, hz)];
+      const ground = Math.min(...P.map(([x, z]) => hfAt(x, z)), hfAt(px, pz));
+      const foot = ground - 0.2, y1 = ground - 0.15 + top * sy; // (decor.js sinks the model 0.15 m)
+      const V = [...P.map(([x, z]) => [x, foot, z]), ...P.map(([x, z]) => [x, y1, z])], I = [];
+      for (let k = 1; k + 1 < 4; k++) I.push(0, k + 1, k, 4, 4 + k, 4 + k + 1);
+      for (let k = 0; k < 4; k++) { const a = k, b = (k + 1) % 4; I.push(a, b, 4 + b, a, 4 + b, 4 + a); }
+      B.SOLIDS3D.push({ id, name: `${id} ${name}`, cls: 'solid', body: { ...makeHull(V, I), verts: V }, extra: { group: id } });
+      if (y1 - ground >= 1.5) {
+        const tri = new Float64Array([P[0][0], y1, P[0][1], P[1][0], y1, P[1][1], P[2][0], y1, P[2][1], P[0][0], y1, P[0][1], P[2][0], y1, P[2][1], P[3][0], y1, P[3][1]]);
+        B.ROOFS.push({ id, surface: makeMeshSurface({ id, tri, strict: true }), solid: true, tri, scenery: true });
+      }
+    }
+    for (const [k, [x, z, r, top]] of (col.posts || []).entries()) {
+      const [cx, cz] = at(x, z), R = r * s, g = hfAt(cx, cz);
+      posts.push({ id: `${id}.${k}`, name, x0: cx - R, x1: cx + R, z0: cz - R, z1: cz + R, y0: g - 0.2, y1: g - 0.15 + top * sy });
+    }
+  });
   return { rails: rails.length, solids: SCENERY.solids.length, posts };
 }

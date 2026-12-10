@@ -44,7 +44,10 @@ import { createPaintRules, heatOf } from './render/paintRules.js';
 import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
 import { SPOT_IDS, PARAMS } from './park/layout.js';
-import { skinOf, paintColours, hudVars } from './render/skins.js';
+import { skinOf, paintColours, hudVars, rgb } from './render/skins.js';
+import { loadRider, saveRider, riderById } from './ui/riders.js';
+import { createRiderSelect } from './ui/riderSelect.js';
+import { loadRigged } from './render/riggedRider.js';
 import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
 import { createHaptics } from './ui/haptics.js';
@@ -67,7 +70,7 @@ import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 import { GLACIER_SPAWNS } from './park/layout/glacier/spawns.js';
 import { spawnsOf, chosenSpawn, spawnAt, spawnKey } from './park/spawnList.js';
-import { MAPS, infoOf, setMapAndReload } from './park/map.js';
+import { MENU_MAPS, MAP_FAMILY, infoOf, setMapAndReload } from './park/map.js';
 import { SPAWNS as LAYOUT_SPAWNS, PARK as LAYOUT_PARK } from './park/layout.js';
 import { createMapMenu } from './ui/mapMenu.js';
 import { createSpawnMap } from './ui/spawnMap.js';
@@ -78,7 +81,7 @@ const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./
 // the trail's off-trail pointer (src/park/trail/pointer.js): Three Lines only for now; a map with a trail adapter adds its own row here
 const TRAIL_MOD = MAP_ID === 'threelines' && trailOn() ? await import('./park/layout/threelines/trail.js') : null;
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
-const { GUIDANCE: TL_GUIDE } = MAP_ID === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
+const { GUIDANCE: TL_GUIDE } = MAP_FAMILY === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -119,10 +122,17 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const chase = createChaseCamera(camera, { high: HIGH_CAM_MAP });
   // look plan L3: the skin (?skin=marmalade | grapeSoda | signal): the rider's parts, the paint slots, the air streak
   // and the HUD's CSS variables (--skin-primary, --skin-secondary, --skin-accent, --skin-ink) take its colours
-  const skin = skinOf(params.get('skin'));
-  paintColours(skin).forEach((h, i) => SHARED.uPaint.value[i].set(h));
-  if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
-  const view = createRiderView(scene, { skin: params.get('skin'), shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
+  // the rider select (src/ui/riderSelect.js): the saved rider's colours on the procedural rider until its rigged model
+  // is in the game; ?skin= still wins (and is not saved)
+  let riderId = loadRider(storage);
+  let skinName = params.get('skin') || riderId;
+  let skin = skinOf(skinName);
+  const applySkinColours = () => {
+    paintColours(skin).forEach((h, i) => SHARED.uPaint.value[i].set(h));
+    if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
+  };
+  applySkinColours();
+  const view = createRiderView(scene, { skin: skinName, shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   // look plan L2: the scarf (tails from the collar). Off: the owner found it janky, coming out of the jacket;
   // ?tails=1 still shows it
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
@@ -130,6 +140,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('anim') === 'old') POSEANIM.ON = false;
   if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false, RIDE_HOLD_OFF: false, GATE_RECHECK: false, KICK_UP_UNGATED: false, SHORT_PX: 0, GUARD_VERT: false, KICK_SIDE_WIDE: false, REARM_TURN: 0 }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
+  if (params.get('head') === '0') POSEANIM.HEAD_LOOK = false; // the head look off: the head as typed on the chest (A/B)
   // move variants (POSEANIM.VARIANTS): ?variants=0 / 1, ?variant=<id>, ?vseed=<int>; each pick logs one console line
   const variantPicker = variantsFromParams(params, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`));
   const anim = createPoseAnim({ variants: variantPicker });
@@ -227,7 +238,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }) : null;
   // the map menu (src/ui/mapMenu.js): every map, and this map's spawns. From the title's map chip and the pause menu's EXIT TO MAPS
   const mapMenu = createMapMenu({
-    maps: MAPS.map(infoOf), current: MAP_ID, spawns: SPAWN_LIST,
+    maps: MENU_MAPS.map(infoOf), current: MAP_ID, spawns: SPAWN_LIST,
     onSpawn: (id) => pickSpawn(id),
     onMap: (id) => setMapAndReload(id),
     onClose: () => { if (game.paused) hud.showPause(true); },
@@ -310,7 +321,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   function openMaps() { hud.showPause(false); mapMenu.open(spawnId); }
-  const shell = createShell(hud, { title: titleMode, save, onMaps: () => mapMenu.open(spawnId), spawnName: spawnById(spawnId).name, spawnCount: SPAWN_LIST.length });
+  const shell = createShell(hud, { title: titleMode, save, onMaps: () => mapMenu.open(spawnId), onRiders: () => { if (!game.playing) game.riderSelect.open(riderId); }, riderName: riderById(riderId)?.name.split(' ')[0] || '', spawnName: spawnById(spawnId).name, spawnCount: SPAWN_LIST.length });
   // arriving from the map menu's RIDE <MAP>: the menu opens again on this map's spawns (when it has a choice)
   { let sw = null; try { sw = sessionStorage.getItem('jj-map-switched'); sessionStorage.removeItem('jj-map-switched'); } catch (e) { sw = null; } if (sw === MAP_ID && titleMode && SPAWN_LIST.length > 1) setTimeout(() => mapMenu.open(spawnId), 300); }
   const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
@@ -399,6 +410,48 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('play') === '1') start();
   if (hintsAlways) hud.hidePrompt(); // screenshots of the hints on the autopilot ride
 
+  /** The rider select's pick: saved, and the rider, paint, streak, LAND circle and HUD take its colours now. */
+  function setRider(id) {
+    if (!riderById(id)) return;
+    riderId = id;
+    saveRider(id, storage);
+    record({ type: 'rider-pick', id });
+    shell.setRiderName(riderById(id).name.split(' ')[0]);
+    loadRiderModel(id);
+    if (params.get('skin') || skinName === id) return;
+    skinName = id; skin = skinOf(id);
+    applySkinColours();
+    view.setSkin(id);
+    accentC.set(skin.accent);
+    const u = landCircle.mesh.material.uniforms && landCircle.mesh.material.uniforms.uSkin;
+    if (u) u.value.set(...rgb(skin.secondary));
+  }
+  // the rider's rigged model (src/render/riggedRider.js) on the game's poses; the procedural rider until it loads, and
+  // if it fails. ?rigged=0 keeps the procedural rider (in the rider's colours), to compare.
+  let modelWant = null;
+  function loadRiderModel(id) {
+    const r = riderById(id);
+    if (modelWant === id) return;
+    modelWant = id;
+    if (params.get('rigged') === '0' || !r || !r.model || !renderer) { view.setRigged(null); return; }
+    loadRigged(r.model).then((g) => {
+      if (modelWant !== id) return;
+      view.setRigged(g);
+      game.riderModel = { id, tris: view.rigged ? view.rigged.tris : 0 };
+      record({ type: 'rider-model', id });
+    }, (e) => { console.warn('rider model', id, e); if (modelWant === id) { view.setRigged(null); game.riderModel = { id, failed: String(e && e.message || e) }; } });
+  }
+  loadRiderModel(riderId);
+  // before the first ride of a visit (and from the title's RIDER chip): RIDE saves the pick and starts the run. Not on
+  // pages driven by tools (webdriver, ?drive=1, ?play=1, fast-forwards) unless ?riders=1; ?riders=0 never opens it.
+  const riderSelect = createRiderSelect({ scene, current: riderId, onRide: (id) => { setRider(id); start(); }, onBack: () => {} });
+  game.riderSelect = riderSelect; game.setRider = setRider; Object.defineProperty(game, 'riderId', { get: () => riderId });
+  const autoRiders = params.get('riders') === '1' || (params.get('riders') !== '0' && titleMode && !navigator.webdriver && params.get('drive') !== '1');
+  if (autoRiders) {
+    let seen = null; try { seen = sessionStorage.getItem('jj-riders-seen'); sessionStorage.setItem('jj-riders-seen', '1'); } catch (e) { seen = null; }
+    if (!seen || params.get('riders') === '1') riderSelect.open(riderId);
+  }
+
   function restart() {
     rider.respawn('restart', SPAWN);
     score.line = null;
@@ -478,6 +531,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         S.ny = 1 / Math.sqrt(1 + (hx * hx + hz * hz) / (4 * e * e));
       }
       S.heat = heatOf(score.shownMul(), score.flowOn); S.line = !!score.line;
+      // PEAK PARK AAA deep snow (src/render/peak/README.md): the last drawn frame's trench depth and powder weight for the ground map's A stamp (WP3);
+      // undefined until riderFrame.js fills out.deep
+      S.trench = game.deep?.trench; S.powder = game.deep?.d;
       tracks.rider(S.px, S.pz, dt);
       paint.step(S);
       for (let i = game.scoreSeen; i < rider.events.length; i++) paint.event(rider.events[i], S);
@@ -807,7 +863,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }
     const p = rf.p;
     view.applyPose(anim.pose);
-    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
+    game.deep = rf.deep; // PEAK PARK AAA deep snow: { d, sink, pitch, trench } from riderFrame.js (WP3), else undefined
+    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash, pitch: rf.pitch, deep: rf.deep }, adt);
     if (tails) tails.update(rf, anim.pose, game.paused ? 0 : adt, game.govLevel || 0); // (main.js sets govLevel from the governor)
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
@@ -831,7 +888,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     if (sledView) sledView.update(rider, p);
-    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
+    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz, deep: rf.deep }, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
     // once per air per object, while there is still time to steer or flip

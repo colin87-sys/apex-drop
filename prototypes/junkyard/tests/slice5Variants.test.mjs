@@ -37,12 +37,16 @@ test('U1: the library: 24 sub-branches over 10 moves, ids unique and apart from 
 });
 
 test('U2: with variants off (null) the rail and press windows are today\'s pose, frame for frame; a picker forced to every main branch too', () => {
-  for (const [name, b] of Object.entries(BASE)) {
-    const run = runS5(runScenario, name, { anim: createPoseAnim() });
-    assert.equal(run.frames.length, b.frames, `${name} frames`);
-    assert.equal(poseHash(run), b.sha, `${name}: the pose differs from the stored baseline`);
-    assert.equal(poseHash(runS5(runScenario, name, { anim: createPoseAnim({ variants: createVariantPicker({ force: 'main' }) }) })), b.sha, `${name}: forced main`);
-  }
+  // (the hashes were taken before the head look, POSEANIM.HEAD_LOOK: with it off the pose is still theirs, to the bit)
+  POSEANIM.HEAD_LOOK = false;
+  try {
+    for (const [name, b] of Object.entries(BASE)) {
+      const run = runS5(runScenario, name, { anim: createPoseAnim() });
+      assert.equal(run.frames.length, b.frames, `${name} frames`);
+      assert.equal(poseHash(run), b.sha, `${name}: the pose differs from the stored baseline`);
+      assert.equal(poseHash(runS5(runScenario, name, { anim: createPoseAnim({ variants: createVariantPicker({ force: 'main' }) }) })), b.sha, `${name}: forced main`);
+    }
+  } finally { POSEANIM.HEAD_LOOK = true; }
 });
 
 // 40 locks: speeds 9 to 20 m/s, some loose

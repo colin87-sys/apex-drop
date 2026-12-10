@@ -86,6 +86,7 @@ function freeArray() { this.array = null; }
 
 export function createTerrain(scene, material, opts = {}) {
   const T = { ...TILES, ...opts };
+  const TILE_OPTS = opts.tile || {}; // level-0 build options (tilebuild.js buildTile; PEAK PARK's AAA snow: wideNormal), the same on the worker
   const group = new THREE.Group();
   group.name = 'snow';
   scene.add(group);
@@ -152,13 +153,15 @@ export function createTerrain(scene, material, opts = {}) {
         if (e.data.error) { console.warn('tile worker:', e.data.error); fallBack(); return; }
         done.push({ piece: p, arrays: e.data.arrays, frame: frameNo });
       };
-      worker.onerror = (e) => { console.warn('tile worker failed; building on the main thread', e.message || e); fallBack(); };
+      // handled here (the main thread builds instead): preventDefault keeps it from reaching the page as an uncaught error, which the page's
+      // start guard (index.html) would show as "this map did not start" (Safari: a worker file it could not fetch, "Importing a module script failed")
+      worker.onerror = (e) => { e.preventDefault?.(); console.warn('tile worker failed; building on the main thread', e.message || e); fallBack(); };
       worker.send = (p) => {
         const id = nextId++;
         if (!ids.size) oldestSent = performance.now();
         ids.set(id, p);
         pending.set(keyOf(p), p);
-        if (p.level === 0) worker.postMessage({ id, kind: 'tile', x0: p.tile.x0, z0: p.tile.z0 });
+        if (p.level === 0) worker.postMessage({ id, kind: 'tile', x0: p.tile.x0, z0: p.tile.z0, opts: TILE_OPTS });
         else if (p.q !== undefined) worker.postMessage({ id, kind: 'coarse', level: 1, x0: p.node.tiles[p.q].x0, z0: p.node.tiles[p.q].z0, opts: { size: L0 } });
         else worker.postMessage({ id, kind: 'coarse', level: 1, x0: p.node.x0, z0: p.node.z0 });
       };
@@ -229,7 +232,7 @@ export function createTerrain(scene, material, opts = {}) {
       for (const t of n.tiles) {
         if (tileDone(t)) { cache.get(t.key).used = frameNo; continue; }
         if (sameJob({ level: 0, tile: t })) job = null;
-        finishPiece({ level: 0, tile: t }, runToEnd(buildTile(t.x0, t.z0)));
+        finishPiece({ level: 0, tile: t }, runToEnd(buildTile(t.x0, t.z0, TILE_OPTS)));
       }
     }
   }
@@ -309,7 +312,7 @@ export function createTerrain(scene, material, opts = {}) {
       if (!job) {
         const p = nextPiece(px, pz, hx, hz);
         if (!p) break;
-        job = { piece: p, gen: p.level === 1 ? (p.q !== undefined ? buildQuad(p.node, p.q) : buildCoarse(1, p.node.x0, p.node.z0)) : buildTile(p.tile.x0, p.tile.z0), t0: performance.now() };
+        job = { piece: p, gen: p.level === 1 ? (p.q !== undefined ? buildQuad(p.node, p.q) : buildCoarse(1, p.node.x0, p.node.z0)) : buildTile(p.tile.x0, p.tile.z0, TILE_OPTS), t0: performance.now() };
       }
       const s0 = performance.now();
       const r = job.gen.next();
