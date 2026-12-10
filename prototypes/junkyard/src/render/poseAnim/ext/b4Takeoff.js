@@ -28,6 +28,9 @@
 // No allocation per frame: the per-animator state is made once (a WeakMap on X), the frame scratch is module level.
 import { DATA as D } from '../shredClipData_b4.js';
 
+/** x.wind: the hips' turn and the sideways bend's share (prepareleft's yaw -0.89 and side -0.62 at full lean: on PR 244's
+ * rigged riders the feet left the bindings 2.1 to 2.3 cm more than today's at that; tools/variants/rigged-check.mjs) [ours] */
+export const WIND_K = { yaw: 0.75, side: 0.75 };
 /** the take-off edge that picks a side (registry.js: |X.takeoffEdge| >= 0.15) */
 export const EDGE = 0.15;
 /** a spin started under this long after the take-off is thrown at the lip: x.popTurn's (B3's x.spinEnter has the rest) */
@@ -52,8 +55,8 @@ const MOVES = {
   'x.wind': {
     main: 'x.wind.main', mainWeight: 1, over: ['windup'],
     subs: [
-      sub('x.wind.toe', 2, { side: 1 }, ['prepareleft'], { rec: 'prepareleft', check: ['xWindToe'], shot: { scenario: 'xWindToe', phases: ['pop'] }, src: 'prepareleft n:3 against preparestraight @0 (our wind-up pose); scrubbed by the lean [data]' }),
-      sub('x.wind.heel', 2, { side: -1 }, ['prepareright'], { rec: 'prepareright', check: ['xWindHeel'], shot: { scenario: 'xWindHeel', phases: ['pop'] }, src: 'prepareright n:3 against preparestraight @0; scrubbed by the lean [data]' }),
+      sub('x.wind.toe', 2, { side: 1 }, ['prepareleft'], { rec: 'prepareleft', check: ['xWindToe'], shot: { scenario: 'xWindToe', phases: ['pop'] }, src: 'prepareleft n:3 against preparestraight @0 (our wind-up pose); scrubbed by the lean; yaw and side x 0.75 [data; scale ours]' }),
+      sub('x.wind.heel', 2, { side: -1 }, ['prepareright'], { rec: 'prepareright', check: ['xWindHeel'], shot: { scenario: 'xWindHeel', phases: ['pop'] }, src: 'prepareright n:3 against preparestraight @0; scrubbed by the lean; yaw and side x 0.75 [data; scale ours]' }),
     ],
   },
   'x.popTurn': {
@@ -120,7 +123,7 @@ function wind(dt, s, X) {
   const lean = X.windLean;
   if (!st.wind || !(lean > 0)) return;
   X.windScale = 0;
-  X.addP(X.sample(st.windRec, lean), lean);
+  X.addP(scaled(X.sample(st.windRec, lean), WIND_K), lean);
   X.shown(st.wind.id, lean);
 }
 
