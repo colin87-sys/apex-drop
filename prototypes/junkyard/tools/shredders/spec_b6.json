@@ -1,0 +1,13 @@
+[{"key":"x.check.straight","clip":"ridingSkid","frame":"snow","at":"n:4","ref":null},
+ {"key":"x.check.toHeel","clip":"ridingSkidLeftTransition","frame":"snow","at":"n:3","ref":null},
+ {"key":"x.check.toToe","clip":"ridingSkidRightTransition","frame":"snow","at":"n:3","ref":null},
+ {"key":"x.brake.heelIn","clip":"brakeLeftTransition","frame":"snow","at":"n:3","ref":null},
+ {"key":"x.brake.toeIn","clip":"brakeRightTransition","frame":"snow","at":"n:3","ref":null},
+ {"key":"x.brake.heel","clip":"brakeLeft","frame":"snow","at":"end","ref":null},
+ {"key":"x.brake.toe","clip":"brakeRight","frame":"snow","at":"end","ref":null},
+ {"key":"x.brake.hard","clip":"brakeStraight","frame":"snow","at":"n:4","ref":null},
+ {"key":"x.pump.heel","clip":"flatleft","frame":"snow","at":"n:3","ref":null},
+ {"key":"x.pump.toe","clip":"flatright","frame":"snow","at":"n:3","ref":null},
+ {"key":"x.pump.straight","clip":"flatstraight","frame":"snow","at":"n:4","ref":null},
+ {"key":"x.rail.nosegrind","clip":"nosegrind","frame":"rail","at":"loop:6","ref":null},
+ {"key":"x.rail.tailgrind","clip":"tailgrind","frame":"rail","at":"loop:6","ref":null}]
