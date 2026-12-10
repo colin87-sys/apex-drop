@@ -9,6 +9,7 @@ argv = [a for a in sys.argv if a != '--verify']; verify = '--verify' in sys.argv
 summ, root = argv[1], argv[2]
 extmap = json.load(open(argv[3])) if len(argv) > 3 else {}    # { id: [clip, ...] }  (census.mjs)
 cens = json.load(open(argv[4])) if len(argv) > 4 else {}      # { id: { typical: shownEpisodes, cut: bool } }
+cens = cens.get('ids', cens) if isinstance(cens.get('ids'), dict) else cens   # census.mjs writes { ..., ids: {...} }
 names = []
 for l in open(summ):
     if 'HUMANOID' in l or 'len=' not in l: continue
