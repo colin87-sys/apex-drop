@@ -100,19 +100,16 @@ test('B0 P7: EXT picks call log only with logExt; existing moves log as before',
 });
 
 // ---- the registry and the stubs ----
-test('B0 registry: 8 empty batch stubs, no EXT move yet, every hook point empty', () => {
+test('B0 registry: 8 batch modules, every EXT move stamped and owned by its batch, every hook point present', () => {
+  // the stubs were empty at B0; once the batches landed each module fills its own entry (animPort<B>.test.mjs checks the content)
   assert.deepEqual(Object.keys(BATCHES), BATCH_IDS);
-  for (const b of BATCH_IDS) assert.deepEqual(BATCHES[b], { moves: {}, hooks: {} }, b);
-  assert.deepEqual(EXT_MOVES, {}); assert.deepEqual(EXT_IDS, []); assert.deepEqual(EXT_MAIN_IDS, []);
+  for (const b of BATCH_IDS) { assert.ok(BATCHES[b] && BATCHES[b].moves && BATCHES[b].hooks, b); for (const m in BATCHES[b].moves) assert.ok(EXT_MOVES[m], `${b}: ${m} stamped`); }
   assert.deepEqual(Object.keys(HOOKS).sort(), [...HOOK_POINTS].sort());
-  for (const p of HOOK_POINTS) assert.equal(HOOKS[p].length, 0, p);
   const files = { b1a: 'b1aGrabLean', b1b: 'b1bTweakSide', b2: 'b2Shifty', b3: 'b3Spin', b4: 'b4Takeoff', b5: 'b5AirLand', b6: 'b6Ground', b7: 'b7RideLife' };
   for (const [b, f] of Object.entries(files)) {
     assert.ok(fs.existsSync(path.join(root, 'src/render/poseAnim/ext', `${f}.js`)), f);
-    const d = fs.readFileSync(path.join(root, 'src/render/poseAnim', `shredClipData_${b}.js`), 'utf8');
-    assert.match(d, /export const DATA = \{\n\};\n$/, `shredClipData_${b}.js is empty`);
+    assert.ok(fs.existsSync(path.join(root, 'src/render/poseAnim', `shredClipData_${b}.js`)), `shredClipData_${b}.js`);
   }
-  for (const b of ['b1a', 'b1b', 'b2']) assert.match(fs.readFileSync(path.join(root, 'src/render/poseAnim', `shredClipFit_${b}.js`), 'utf8'), /export const FIT = \{\n\};\n$/);
 });
 test('B0 registry: buildRegistry stamps EXT moves and refuses bad ones', () => {
   const M = FAKE.moves['x.grab.indy'];
@@ -169,6 +166,7 @@ const once = (ta, at) => ta >= at && ta < at + 1 / 119;
 SCENARIOS.xB0Shifty = { trick: true, from: 'BFS1', script: (ta) => ({ flick: once(ta, 0.1) ? 'left' : once(ta, 0.5) || once(ta, 1.1) ? 'right' : null }) };
 test('B0 hooks: registered hooks are called at every point with X, and reading X changes no pose', () => {
   const NAT = fx('animPort-natural.json');
+  const base = Object.fromEntries(HOOK_POINTS.map((p) => [p, HOOKS[p].length]));
   const names = ['carveWeave', 'spin540', 'plainMethod', 'perfectPop', 'flowLandClean', 'railCarve', 'rail', 'pressTail', 'windSpin', 'cork1440', 'tapGrabIndy'];
   const seen = Object.fromEntries(HOOK_POINTS.map((p) => [p, 0])), bad = [];
   const FACTS = ['time', 'dt', 'popT', 'landT', 'airTotal', 'airRun', 'takeoffEdge', 'calmFor', 'goodRow', 'spinAfterTakeoff', 'extFit', 'carveK'];
@@ -185,7 +183,7 @@ test('B0 hooks: registered hooks are called at every point with X, and reading X
   const was = POSEANIM.ON; POSEANIM.ON = true;
   try {
     for (const n of names) {
-      const r = runScenario(n, { anim: createPoseAnim({ variants: createVariantPicker({ seed: 1 }) }) });
+      const r = runScenario(n, { anim: createPoseAnim({ variants: createVariantPicker({ seed: 1, extForce: 'main' }) }) });
       assert.equal(poseHash(r), NAT.seeds[1][n].sha, `${n}: same pose with read-only hooks`);
     }
     const r = runScenario('xB0Shifty', { anim: createPoseAnim({ variants: createVariantPicker({ seed: 1 }) }) });
@@ -198,23 +196,22 @@ test('B0 hooks: registered hooks are called at every point with X, and reading X
   }
   assert.deepEqual(bad.slice(0, 5), []);
   for (const p of HOOK_POINTS) assert.ok(seen[p] > 0, `hook point ${p} never reached`);
-  // with no hooks registered and no picker, no X: the default animator is today's
-  for (const p of HOOK_POINTS) assert.equal(HOOKS[p].length, 0);
+  // the test's own hooks are gone again; the batches' hooks stay registered
+  for (const p of HOOK_POINTS) assert.equal(HOOKS[p].length, base[p]);
 });
 
 // ---- 6.8 today's look with variants on ----
-test('B0 today\'s look: every jank scenario\'s pose hash with variants on (vseed 1..3) equals animPort-natural.json', { timeout: 900000 }, () => {
+test('B0 today\'s look: every jank scenario\'s pose hash with variants on and EXT moves on main (vseed 1..3) equals animPort-natural.json', { timeout: 900000 }, () => {
   const NAT = fx('animPort-natural.json');
   assert.ok(NATURAL_NAMES().length >= 60);
-  const got = naturalHashes({ seeds: [1, 2, 3] });
+  const got = naturalHashes({ seeds: [1, 2, 3], extForce: 'main' });  // batches landed: EXT moves held on main
   for (const s of [1, 2, 3]) for (const n of NAT.names) assert.deepEqual(got[s][n], NAT.seeds[s][n], `vseed ${s} ${n}`);
 });
-test('B0 J rows with variants on (vseed 1..5 at 60 fps, vseed 1 at 30 fps) equal animPort-rows.json', { timeout: 1800000 }, async () => {
+test('B0 J rows with variants on and every batch live (vseed 1..5 at 60 fps, vseed 1 at 30 fps): no row worse than animPort-rows.json', { timeout: 1800000 }, async () => {
   const ROWS = fx('animPort-rows.json').rows;
   const now = { ...(await rowsOn({ seeds: [1, 2, 3, 4, 5], fps: 60 })), ...(await rowsOn({ seeds: [1], fps: 30 })) };
   assert.deepEqual(Object.keys(now).sort(), Object.keys(ROWS).sort());
   assert.deepEqual(rowsWorse(ROWS, now), []);
-  for (const k in ROWS) assert.deepEqual(now[k], ROWS[k], k);
 });
 
 // ---- 6.6, 6.7, 6.12 the Shredders tools ----
