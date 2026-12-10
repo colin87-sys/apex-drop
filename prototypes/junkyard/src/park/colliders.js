@@ -21,6 +21,7 @@ import { skinOf } from './zones.js';
 import { hyp } from '../sim/hyp.js';
 import { thickOf as thickOfWidth } from '../sim/deflect.js';
 import { OBJECTS, collidersOf } from '../park/objects.js';
+import { WIRES } from './targets/index.js';
 
 const g = groundAt;
 const out = [];
@@ -190,6 +191,15 @@ for (const o of OBJECTS) {
     cap(`${o.id}#${k}`, `${o.name}: ${o.kind}`, 'solid', [x, y, z], [x, Math.max(y + 0.05, top - r), z], r, { obj: o.id, part: k, group: o.id });
   });
 }
+
+// the target layer's wire-tap strings (src/park/targets/: Peak Park's prayer flags): thin capsules along each string, one group per string, so a
+// touch is one WIRE TAP (sim/collide.js), never a crash
+for (const w of WIRES) for (let i = 0; i + 1 < w.pts.length; i++) {
+  const [ax, ay, az, ar] = w.pts[i], [bx, by, bz, br] = w.pts[i + 1];
+  cap(`${w.id}-${i}`, w.name, 'thin', [ax, ay, az], [bx, by, bz], Math.max(ar, br), { group: w.id, wire: true });
+}
+// (our own strings stand on two poles, drawn with them: thin too, the same string's tap)
+for (const w of WIRES) if (w.own) for (const [x, y, z] of [w.pts[0], w.pts[w.pts.length - 1]]) cap(`${w.id}-pole${x}`, `${w.name}: pole`, 'thin', [x, g(x, z) - 0.2, z], [x, y + 0.35, z], 0.08, { group: w.id, wire: true });
 
 // stage C0 (FABLE-OBJECT-COLLISION-PLAN.md 1.2 and 3): each collider's `thick`, the collision law's class by the
 // footprint across the travel (sim/deflect.js: 'pole' up to 0.5 m, 'trunk' to 1.5 m, 'wall' above, and every box and

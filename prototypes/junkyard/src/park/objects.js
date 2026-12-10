@@ -12,11 +12,11 @@ import { OBJECTS as MAP1_OBJECTS } from './layout/objects.js';
 import { MAP_ID } from './map.js';
 import { snowAt, BIN } from './terrain.js';
 import { KICKERS } from './layout.js';
-import { ARCS } from './targets/index.js';
+import { ARCS, TARGET_OBJECTS } from './targets/index.js';
 
 // map 1's world objects are solid colliders; another map has only the target layer's token arcs (src/park/targets/,
-// TARGET_LAYER_PLAN.md 2.1): the same scrap sensor, look, sound and score as the Yard's
-export const OBJECTS = MAP_ID === 'junkyard' ? MAP1_OBJECTS : ARCS;
+// TARGET_LAYER_PLAN.md 2.1): the same scrap sensor, look, sound and score as the Yard's; and its own objects (Peak Park's limbo banners)
+export const OBJECTS = MAP_ID === 'junkyard' ? MAP1_OBJECTS : TARGET_OBJECTS.length ? [...ARCS, ...TARGET_OBJECTS] : ARCS;
 
 /** Sensor and body sizes (plan 3.3 and 4.1). */
 export const OBJ = {

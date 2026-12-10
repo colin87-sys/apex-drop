@@ -17,6 +17,7 @@ import { getTrailRuntime } from '../../park/layout/threelines/trail.js';
 import { trailOn } from '../../park/trail/params.js';
 import { drawTrail, drawMarkers } from './trail.js';
 import { LOOK } from '../look.js';
+import { WIRES } from '../../park/targets/index.js';
 import { classOfPart, classValue } from '../peak/propsShading.js';
 
 const COL = { roof: '#8C93A3', visual: '#6a6f7a' };
@@ -124,6 +125,26 @@ export function buildThreeLinesProps() {
     pb.add(g, m(f.hex, { ink: false, sway: 0.7 }));
     const g2 = g.clone(); g2.index = null; const a = g2.getAttribute('position'); [a.array[3], a.array[6]] = [a.array[6], a.array[3]]; [a.array[4], a.array[7]] = [a.array[7], a.array[4]]; [a.array[5], a.array[8]] = [a.array[8], a.array[5]]; g2.computeVertexNormals();
     pb.add(g2, m(f.hex, { ink: false, sway: 0.7 }));
+  }
+  // the target layer's own prayer-flag strings (src/park/targets/peakpark.js WIRES `own`: a WIRE TAP when touched): two poles, the cord, and a flag
+  // every 0.55 m in the five prayer colours, hanging under the cord, both faces
+  const FLAG_COLS = ['#2F5FB3', '#E6E6F0', '#B8323A', '#3D8C5A', '#E0B43A'];
+  for (const w of WIRES) {
+    if (!w.own) continue;
+    const P = w.pts, pb = pick(P[0][0], P[0][2]), pole = m('#6b4a2e', { cap: 0, ink: false }), cord = m('#d8d2c4', { cap: 0, ink: false });
+    for (const [x, y, z] of [P[0], P[P.length - 1]]) pb.rod(V(x, snowAt(x, z) - 0.3, z), V(x, y + 0.35, z), 0.08, pole, 6);
+    let k = 0;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const [ax, ay, az] = P[i], [bx, by, bz] = P[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 0.55));
+      pb.rod(V(ax, ay, az), V(bx, by, bz), 0.02, cord, 4);
+      for (let j = 0; j < n; j++, k++) {
+        const q = (t) => [ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t], p0 = q((j + 0.1) / n), p1 = q((j + 0.9) / n);
+        const A = V(p0[0], p0[1], p0[2]), B = V(p1[0], p1[1], p1[2]), C = V(p1[0], p1[1] - 0.42, p1[2]), D = V(p0[0], p0[1] - 0.42, p0[2]);
+        const g = new THREE.BufferGeometry().setFromPoints([A, B, C, A, C, D, A, C, B, A, D, C]);
+        g.computeVertexNormals();
+        pb.add(g, m(FLAG_COLS[k % 5], { ink: false, sway: 0.5 }));
+      }
+    }
   }
   // the trail (src/park/trail, ?trail=0 hides it): drawn only, merged into these same cell builders
   // (streamed: one recipe per line that spans the whole map, so it is always near the rider and stays one mesh per line, as before streaming)
