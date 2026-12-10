@@ -38,6 +38,9 @@ setRails2(params.get('rails') === '2' || globalThis.JJ_RAILS2 === true); // (a h
   // the high chase camera option (CAMERA.HIGH; the pause panel's HIGH CAM button flips it and keeps it in the same key)
   const hc = pick('chasecam', ['high', 'std'], 'junkyard-jam-chasecam');
   if (hc && CAMERA.HIGH) CAMERA.HIGH.ON = hc === 'high';
+  // the held air camera (CAMERA.FLOW.HELD): ?aircam=std turns it off for an A/B, ?aircam=held back on (kept in localStorage)
+  const ac = pick('aircam', ['held', 'std'], 'junkyard-jam-aircam');
+  if (ac && CAMERA.FLOW && CAMERA.FLOW.HELD) CAMERA.FLOW.HELD.ON = ac === 'held';
 }
 
 // Start flags for comparisons on a phone (perf plan stage 0), each read once: ?aa=0 no MSAA, ?pr=<n> a fixed pixel

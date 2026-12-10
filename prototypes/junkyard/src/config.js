@@ -1137,6 +1137,12 @@ export const CAMERA = {
     // a hit (smack, beam tap, perfect pop) still shakes, at HIT_SHAKE_SCALE of the size and SHAKE_FREQ Hz
     HIT_SHAKE_SCALE: 0.5, SHAKE_FREQ: 8,
     FOV_HL: 0.5, // s: the lens eases slower (was 0.3)
+    // the held air camera (trick and backdrop plan 3.2 step 1; ?aircam=std turns it off): on airs of MIN_AIR s or more
+    // the camera drops to ELEV under the level line from the rider's hips (never above the flow height), easing with
+    // HL s, so it looks up at the rider against the sky and the far ranges; eased in over the first IN s and handed
+    // back over OUT s ending OUT_AT s before the landing (before the landing tap window). AIM_KEEP of the air's aim
+    // lift is dropped while held
+    HELD: { ON: true, MIN_AIR: 1.0, ELEV: 9 * DEG, HL: 0.18, IN: 0.35, OUT_AT: 0.6, OUT: 0.45, AIM_KEEP: 1, AIM_UP: 0.35, CENTRE: 0.8 },
     PORTRAIT: { PITCH_K_RIDE: 0.7, PITCH_MIN: -32 * DEG, PITCH_MAX: 10 * DEG, PITCH_K_AIR: 0.45, PITCH_MIN_AIR: -26 * DEG, PITCH_MAX_AIR: 8 * DEG, LOOK_RAISE: 0, AIM_AIR: -0.7, AIR_CLOSE: 0.6, SINK: 1.3 },
   },
   // The high chase camera (a test option for the maps in MAPS, off by default: the pause panel's HIGH CAM button, ?chasecam=high|std, kept in
