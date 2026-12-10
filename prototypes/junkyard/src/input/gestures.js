@@ -226,6 +226,23 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   /** Rule E: the finger whose crouch counts: the first to duck, any thumb. */
   function crouchOwner() { let best = null; for (const g of fingers.values()) if (g.pressDir === 'down' && (!best || g.pressT0 < best.pressT0)) best = g; return best; }
 
+  /**
+   * GESTURE.STEER_ANY: the finger that steers. The oldest finger, but on the snow another finger that swipes sideways
+   * (STEER_ANY_FROM) while the steering one is still (under STEER_ANY_IDLE) takes over until it lifts.
+   */
+  let steerId = null;
+  function steerer(f) {
+    if (!GESTURE.STEER_ANY || !onSnow()) { steerId = null; return f; }
+    let s = steerId !== null ? fingers.get(steerId) : null;
+    if (!s) { steerId = null; s = f; }
+    if (Math.abs(steerOf(s)) < GESTURE.STEER_ANY_IDLE) {
+      for (const g of fingers.values()) {
+        if (g !== s && !g.holding && g.pressDir !== 'down' && Math.abs(steerOf(g)) >= GESTURE.STEER_ANY_FROM) { s = g; steerId = g === f ? null : g.id; break; }
+      }
+    }
+    return s;
+  }
+
   function update(t) {
     const f = primary();
     if (!f) {
@@ -242,7 +259,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const owner = CROUCH.ANY_THUMB ? crouchOwner() : null;
     R.pressDir = owner ? owner.pressDir : f.pressDir;
     R.ax = f.ax; R.ay = f.ay; // (controls plan v3: the thumb's anchor, where the rail pad sits)
-    const dx = f.x - f.ax;
+    const sf = steerer(f);
+    const dx = sf.x - sf.ax;
     const m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX);
     R.steer = m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0;
     // animation plan A1: the pull and the push (on the snow, not while steering hard or while the guard holds a
@@ -322,7 +340,14 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
     if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
     f.flicked = true; f.armed = false; f.flickT = t; f.flickDir = dir; f.flickPress = press0; f.head = Math.atan2(dy, dx);
-    f.ax = f.x; f.ay = f.y; // the anchor resets to the finger
+    // the anchor resets to the finger (GESTURE.CARVE_KEEP: on the snow a carve flick keeps its horizontal anchor, so the
+    // swipe keeps steering; only the vertical one resets, so a carve that dips down is no press)
+    // (not on a kicker's run, where a side flick is the spin's pre-wind and must not bend the line into the lip, unless
+    // the rider has just landed on it: LAND_CARVE_MS after a touchdown a swipe is the carve out of the landing)
+    const carve = GESTURE.CARVE_KEEP && dir !== 'up' && dir !== 'down' && onSnow() && !railThrow && (!zoneNow() || t - landT <= GESTURE.LAND_CARVE_MS)
+      && (!dir.startsWith('up') || (!(wallNear && wallNear()) && press0 !== 'down'));
+    if (!carve) f.ax = f.x;
+    f.ay = f.y;
     f.samples = [[t, f.x, f.y]];
     // the throw thumb that keeps circling winds the trick up: each half circle (a spin) or circle (a flip) adds one.
     // On the snow only a diagonal pop (a pop into a spin) winds: a straight pop, a slash or a carve starts no trick, and
@@ -378,7 +403,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   }
 
   R.down = (id, x, y, t) => {
-    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity, steerHist: [], upFastT: -Infinity, crouchEnd: -Infinity, zoneSlow: null, dropUpT: -Infinity, head: null, flickDir: null };
+    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity, steerHist: [], upFastT: -Infinity, crouchEnd: -Infinity, zoneSlow: null, dropUpT: -Infinity, head: null, flickDir: null, restX: x, restY: y, restT: t, strokeX: x, strokeY: y, fastT: -Infinity };
     if (throwOn()) { f.side = holdSide(x) ? 'hold' : 'throw'; sides.set(id, f.side); }
     fingers.set(id, f);
     emit({ type: 'down', id, x, y, t });
@@ -398,6 +423,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const dtv = Math.max(1, t - ref[0]);
     const speed = Math.hypot(x - ref[1], y - ref[2]) / dtv;
     f.speed = speed; f.lastMoveT = t;
+    // (GESTURE.LAND_STROKE: where the thumb last sat, and the stroke it is making or just made from there)
+    if (speed >= GESTURE.FLICK_REARM_SPEED) { if (f.fastT < f.restT) { f.strokeX = f.restX; f.strokeY = f.restY; } f.fastT = t; }
+    else { f.restX = x; f.restY = y; f.restT = t; }
     if (speed >= GESTURE.FLICK_REARM_SPEED && y < ref[2] - 1) f.upFastT = t; // (a fast stroke up: rule C reads how the thumb came back)
     // runs of fast movement (steering swipes, pumps, flicks), for the flick's `quiet`
     if (speed >= JIB.QUIET_SPEED) {
@@ -485,16 +513,23 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.pend = null; f.armed = false;
   }
 
-  let wasAir = false;
+  let wasAir = false, landT = -Infinity; // (the last touchdown, on the gesture clock)
   R.tick = (t) => {
     const air = inAir();
     if (!air) airStart = null; else if (airStart === null) airStart = t;
     // rule E: at touchdown a finger kept down from the air starts over: no hold, no wind, no stick, its anchor at the thumb
+    if (wasAir && !air) landT = t;
     if (CROUCH.ANY_THUMB && wasAir && !air) {
       for (const f of fingers.values()) {
         if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
         f.wind = null; f.sk = null; f.airAt = -1; f.flicked = false; f.pend = null; f.still = false;
         f.ax = f.x; f.ay = f.y; f.pressDir = null; f.pdWant = null; f.pdBlock = null; f.samples = [[t, f.x, f.y]];
+        // GESTURE.LAND_STROKE: a sideways stroke still moving at the touchdown steers from where it began (at most a full steer away)
+        const sx = f.x - f.strokeX;
+        if (GESTURE.LAND_STROKE && t - f.fastT <= GESTURE.LAND_STROKE_MS
+          && Math.abs(sx) > GESTURE.DEAD_ZONE_PX && Math.abs(sx) >= 1.5 * Math.abs(f.y - f.strokeY)) {
+          f.ax = f.x - Math.sign(sx) * Math.min(Math.abs(sx), GESTURE.STEER_PX + GESTURE.DEAD_ZONE_PX);
+        }
       }
     }
     wasAir = air;
