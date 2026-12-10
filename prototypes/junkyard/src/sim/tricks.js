@@ -81,7 +81,41 @@ export function peakWindow(T, top) {
 /** Air plan G1: the time from the take-off in which a flick counts as thrown from the lip, for an air of T s. */
 export const graceOf = (T) => (SET.GRACE_K ? clamp(SET.GRACE_K * T, SET.GRACE_MIN, SET.GRACE_MAX) : SET.GRACE);
 
+/**
+ * Flashier tricks (PLAN.md 2.5, owner decision 2): the left thumb's tap is an auto grab. Grabs are grouped by silhouette,
+ * so consecutive airs look different at a glance; a tap takes the group the last air did not and a grab not used in the
+ * last AUTO_GRAB.MEMORY airs. One-hand grabs only (the two-hand ones and the lawn dart stay manual: they score more).
+ * Deterministic: a small LCG per run, so the bot rides and the tests repeat. `?autograb=0` (CONTROLS.AUTO_GRAB false): INDY.
+ */
+export const AUTO_GRAB = {
+  // PLAN.md 2.5: the compact ball and the board out long (the vertical ones wait for new pose data and the feet's rig fix)
+  GROUPS: [['indy', 'mute', 'nose', 'tail'], ['melon', 'stalefish', 'crail']],
+  LONG_MIN_AIR: 0.8, // s: no board-out-long grab on a shorter air
+  MEMORY: 3,
+};
+export function createAutoGrab(seed = 0x2545f491) {
+  let s = seed >>> 0;
+  const recent = [];
+  let lastGroup = -1;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  return {
+    /** The grab for this air's tap (once an air): the other silhouette group than the last air's, none of the last MEMORY grabs. */
+    pick(air = Infinity) {
+      const G = AUTO_GRAB.GROUPS;
+      const gi = air < AUTO_GRAB.LONG_MIN_AIR ? 0 : lastGroup === 0 ? 1 : lastGroup === 1 ? 0 : Math.floor(rnd() * G.length);
+      const fresh = G[gi].filter((g) => !recent.includes(g));
+      const pool = fresh.length ? fresh : G[gi];
+      const grab = pool[Math.floor(rnd() * pool.length)];
+      lastGroup = gi;
+      recent.push(grab); if (recent.length > AUTO_GRAB.MEMORY) recent.shift();
+      return grab;
+    },
+    get recent() { return recent.slice(); },
+  };
+}
+
 export function createTricks(r, emit) {
+  const auto = createAutoGrab(); // (flashier tricks) the tap's auto grab
   const st = {
     active: null, // the trick turning now
     list: [], // tricks started this air
@@ -522,7 +556,7 @@ export function createTricks(r, emit) {
       // PRETZEL when it turns the other way to the spin that locked on (`onSide`)
       st.out = opts.out ? { stance: opts.stance || '5050', onSide: opts.onSide || null } : null;
       st.yawSign = st.pitchSign = 0; st.axisN = { yaw: 0, pitch: 0 }; st.minTier = 0;
-      st.latched = null; st.latches = 0; st.peaked = false; st.lastRot = null;
+      st.latched = null; st.latches = 0; st.peaked = false; st.lastRot = null; st.autoGrab = null;
       st.grabOn = false; st.two = false; st.twoRefused = null; st.letGoAt = -1e9; // (slice 2)
       st.dart = null; st.dartWant = false; st.dartRefused = false;
     },
@@ -589,11 +623,13 @@ export function createTricks(r, emit) {
      * AUTO_LEVEL or the landing. A second latch in another quarter changes the grab; AIRFLOW.MAX_GRABS in all.
      * `peaked`: the tap was near the top of the air (the grab's base x PEAK_MUL and the style mark).
      */
-    grabLatch(place, { peaked = false } = {}) {
+    grabLatch(place, { peaked = false, air = Infinity } = {}) {
       // Throw and Hold (B6): `place.stick` is the left thumb's tap, swipe or press (stickGrab); a swiped or pressed grab
       // is `held` (it lets go when the thumb lifts, and tweaks after TWEAK_AFTER), a tap's is latched to the landing
       const stick = place && place.stick ? place.stick : null;
-      const grab = stick ? stickGrab(stick, !st.switchAtTakeoff) : grabOf(null, place, !st.switchAtTakeoff);
+      // (flashier tricks) the tap's grab is picked for the air once and kept for its regrabs, so a second tap is the same grab
+      let grab = stick ? stickGrab(stick, !st.switchAtTakeoff) : grabOf(null, place, !st.switchAtTakeoff);
+      if (stick === 'tap' && CONTROLS.AUTO_GRAB) { if (!st.autoGrab) st.autoGrab = auto.pick(air); grab = st.autoGrab; }
       if (st.latched && st.latched.grab === grab) return false;
       // (slice 2) AIRFLOW.MAX_GRABS different grabs an air: the ones that counted (held GRAB_MIN), with the one on now if
       // it has; the same grab again is never refused (its time adds to its first entry, closeGrab)

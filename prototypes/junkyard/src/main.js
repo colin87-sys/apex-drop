@@ -40,6 +40,8 @@ setRails2(params.get('rails') === '2' || globalThis.JJ_RAILS2 === true); // (a h
   if (hc && CAMERA.HIGH) CAMERA.HIGH.ON = hc === 'high';
   // the held air camera (CAMERA.FLOW.HELD): ?aircam=std turns it off for an A/B, ?aircam=held back on (kept in localStorage)
   const ac = pick('aircam', ['held', 'std'], 'junkyard-jam-aircam');
+  const ag = pick('autograb', ['1', '0'], 'junkyard-jam-autograb');
+  if (ag) CONTROLS.AUTO_GRAB = ag === '1';
   if (ac && CAMERA.FLOW && CAMERA.FLOW.HELD) CAMERA.FLOW.HELD.ON = ac === 'held';
 }
 

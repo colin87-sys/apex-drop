@@ -954,6 +954,7 @@ export const TRICK = {
 // picks the spin and flip pace in throw mode (src/main.js reads the three and keeps them in localStorage).
 const CTL_DEG = Math.PI / 180;
 export const CONTROLS = {
+  AUTO_GRAB: true, // flashier tricks (owner decision 2): the left thumb's tap is an auto grab, a different silhouette each air (sim/tricks.js AUTO_GRAB); ?autograb=0: INDY
   THROW: true, // Throw and Hold in the air; false: today's scheme (?controls=classic)
   LEFTY: false, // ?lefty=1: the hold thumb on the right
   SPLIT: 0.4, // hold side: x < SPLIT * width (lefty: x > (1 - SPLIT) * width)

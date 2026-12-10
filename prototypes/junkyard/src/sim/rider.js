@@ -3469,7 +3469,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       } else if (late) {
         // (slice 2) the cut-off covers the second grab too: no latch, the soft tick (a resting press: nothing)
         if (input.grabTap.stick !== 'press') emit({ type: 'trick-refused', why: 'grab' });
-      } else if ((!AIRFLOW.GRAB_STRICT || peaked) && tricks.grabLatch(input.grabTap, { peaked })) {
+      } else if ((!AIRFLOW.GRAB_STRICT || peaked) && tricks.grabLatch(input.grabTap, { peaked, air: pk && pk.T ? pk.T : Infinity })) {
         r.grabSide = input.grabTap.side || 'hold';
         if (peaked && BAR.RULES) addMeter(BAR.PERFECT_GRAB_METER);
         if (r.twoWait) tricks.grabTwo();

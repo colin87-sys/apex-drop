@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createTricks, stickGrab } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
 import { CONTROLS, TRICK, SIM, simTime } from '../src/config.js';
+CONTROLS.AUTO_GRAB = false; // these rows test the manual grabs (a tap is INDY); the auto grab has its own file, tests/autoGrab.test.mjs
 
 const DT = 1 / 120, DEG = Math.PI / 180;
 
