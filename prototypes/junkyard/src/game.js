@@ -89,7 +89,7 @@ const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#
 const tmpV = new THREE.Vector3();
 // controls fix: the trick's name as it starts, coloured by family
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
-const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
+const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF', japan: 'JAPAN' };
 import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
 import { grabOf, grabLabel, stickGrab } from './sim/tricks.js'; // control review C2: grabs by place
 
@@ -1037,7 +1037,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         if (so) game.stickOrigin = so;
         const pk = rider.peakOf();
         if (so && !st.latches && !(pk && rider.airTime > pk.cut)) {
-          stickHint = { at: so, sel: null, name: '', labels: { up: GRAB_SHORT.nose, down: GRAB_SHORT.tail, left: GRAB_SHORT[stickGrab('left', toeRight)], right: GRAB_SHORT[stickGrab('right', toeRight)] } };
+          stickHint = { at: so, sel: null, name: '', labels: { up: GRAB_SHORT.nose, down: GRAB_SHORT.tail, left: GRAB_SHORT[stickGrab('left', toeRight)], right: GRAB_SHORT[stickGrab('right', toeRight)],
+            // (move list check: the diagonals, small, when the stick reads them)
+            ...(CONTROLS.STICK_DIAG_SECTOR > 0 ? Object.fromEntries(['up-left', 'up-right', 'down-left', 'down-right'].map((d) => [d, GRAB_SHORT[stickGrab(d, toeRight)]])) : {}) } };
         } else if (st.latches && st.grab && game.stickOrigin) {
           stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER), labels: { up: '', down: '', left: '', right: '' } };
         }

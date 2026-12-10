@@ -1,0 +1,845 @@
+{
+ "note": "pose hashes of every tests/jank.mjs scenario, pose animator on, variants on with natural picks (vseed 1..3), captured on the base (a3a8596b) by tests/animPortLib.mjs naturalHashes",
+ "names": [
+  "cork1440",
+  "corkPopped",
+  "plainMethod",
+  "spin540",
+  "flip",
+  "plain",
+  "lateSpin",
+  "grabSwitch",
+  "perfectPop",
+  "rail",
+  "tapGrabPeak",
+  "tapGrabLate",
+  "tapGrabShort",
+  "lateFlick",
+  "threeFlicks",
+  "carveWeave",
+  "carveWeaveFast",
+  "carveSine",
+  "carveHalf",
+  "carveFlat",
+  "carveHoldToe",
+  "carveHoldHeel",
+  "carveSwitch",
+  "popCarve",
+  "popCarveHeel",
+  "lipCarve",
+  "railCarve",
+  "railStance",
+  "pressTail",
+  "butterNose",
+  "slashCarve",
+  "pipeCarve",
+  "pipePush",
+  "pipeHop",
+  "flowRide",
+  "flowCarveLight",
+  "flowCarveFull",
+  "flowDuck",
+  "flowPop",
+  "flowLandClean",
+  "flowLandStomp",
+  "flowLandGood",
+  "flowLandSketchy",
+  "flowLandHard",
+  "flowLandFlip",
+  "flowHop",
+  "flowGrabLand",
+  "spinStomp",
+  "spinClean",
+  "spin540Held",
+  "spinHold",
+  "spin720Hold",
+  "flipStomp",
+  "corkPlain",
+  "rodeoPlain",
+  "plainStomp",
+  "spinShort",
+  "tapGrabIndy",
+  "tapGrabMute",
+  "tapGrabMelon",
+  "tapGrabStale",
+  "tapGrabShortOnly",
+  "windSpin",
+  "landSwitchRide"
+ ],
+ "seeds": {
+  "1": {
+   "cork1440": {
+    "frames": 249,
+    "sha": "4e83358a753ee6351b9c14fe9b62b0f8ff4e0bb9fafd64309a6476e8d9d95941"
+   },
+   "corkPopped": {
+    "frames": 249,
+    "sha": "dea363e74c92151478a6fe984c960e00ee2523d6ba0219f4a81831da1130641f"
+   },
+   "plainMethod": {
+    "frames": 249,
+    "sha": "9a802dcd955c69b5df89545a984fb506d77b1e511505edba046ae05d86c7ecb3"
+   },
+   "spin540": {
+    "frames": 225,
+    "sha": "352c2562e29b1e432e71de51edfa42f1b2aebdbc3bd1f99652c04e6a0059a627"
+   },
+   "flip": {
+    "frames": 225,
+    "sha": "4fcd20555d4027bddb9977abb94d051070a09c64840cd91526673b912d54fc38"
+   },
+   "plain": {
+    "frames": 225,
+    "sha": "9809ab6f1ea46e497fd1cdedbe57fb1be0b595f5cf619186a5334ad03794a009"
+   },
+   "lateSpin": {
+    "frames": 225,
+    "sha": "069a3b242aa19ab107059c4101d18b8e5db744659e5eee24189ba21668edd960"
+   },
+   "grabSwitch": {
+    "frames": 249,
+    "sha": "2308e0f7c5e4541db69ef7ca6239abe0754ff31c0e2ec942b5ef6e08ba7f4884"
+   },
+   "perfectPop": {
+    "frames": 232,
+    "sha": "105894c78a749f72a9ddab2c9685b57c383c6f7d4e59d315d90d3dd91a879d89"
+   },
+   "rail": {
+    "frames": 198,
+    "sha": "3dfde7a45c650cc5ce0a6fc225d47f10d2edd1947f80b1710a926405caae50b9"
+   },
+   "tapGrabPeak": {
+    "frames": 225,
+    "sha": "9ed4ec0956f06c3733accd7548b3dbb2bbed4b2d2c24ff52f47e6be42ccc398f"
+   },
+   "tapGrabLate": {
+    "frames": 225,
+    "sha": "26eee7eeb74373a2a1e350eb8b07edd5628ef63f1f5e106ebd2d28b46ab7d646"
+   },
+   "tapGrabShort": {
+    "frames": 152,
+    "sha": "10ebe3febd04b912a2fd1789b4a91d17a4870b3b8bdc20362d08efee962585e2"
+   },
+   "lateFlick": {
+    "frames": 225,
+    "sha": "a30174b77dbee595db304618a17489fca4a720b41d16c875fce76bda614170d9"
+   },
+   "threeFlicks": {
+    "frames": 225,
+    "sha": "9976eeea30375810d2facb57194a28be5497468aeb33244563d386661afe8455"
+   },
+   "carveWeave": {
+    "frames": 194,
+    "sha": "28db7f26974b0be1c3feb1ecb44662bf7a964565e50223a879beffdc089ab78c"
+   },
+   "carveWeaveFast": {
+    "frames": 194,
+    "sha": "6b2c66738b0218093741b70d6c80af4cbe97e8beab579410a76e6441d70d6a80"
+   },
+   "carveSine": {
+    "frames": 194,
+    "sha": "ef76606de76003a86d2f67bbbd472521eebfc522e6df5da8c71f9092a2caed27"
+   },
+   "carveHalf": {
+    "frames": 194,
+    "sha": "0449dafbbce82d4a80c5fc753f9b2f22a0bfd5b37c0b72ecf204f33929127d0d"
+   },
+   "carveFlat": {
+    "frames": 91,
+    "sha": "216d90fb170fd47183e71f20c935fa85dd4f27b7456736e95d8dbd9642f133d1"
+   },
+   "carveHoldToe": {
+    "frames": 91,
+    "sha": "b174d063127463d6859334a06ff059cc7d54bab23aeed44d14a1b46c6d843dc0"
+   },
+   "carveHoldHeel": {
+    "frames": 91,
+    "sha": "4a0b5d433a3e579dcb6cd51945fb8f3c1359addc7af7ff961c3e9cf3b2557ac7"
+   },
+   "carveSwitch": {
+    "frames": 91,
+    "sha": "085738a034a18456b8edbacadffdba5447e86af72ac72e5ec5426e34d4af0ce4"
+   },
+   "popCarve": {
+    "frames": 169,
+    "sha": "7b25ab4972a0b351bea894a1cc699b38bd33e5092ab3d944df505dd727cc91a7"
+   },
+   "popCarveHeel": {
+    "frames": 169,
+    "sha": "87da3e105116b06f0b1af3a10da7ff06e1421a822e919da59a39138a02627034"
+   },
+   "lipCarve": {
+    "frames": 304,
+    "sha": "457de8fbf3edbd89b56dde18ac303500b0e05371a5913c74db9447688cf0bf15"
+   },
+   "railCarve": {
+    "frames": 223,
+    "sha": "81ccca27fa8c7d5fab7c42225053460b0592af99e27d8de0174ee5b96c859237"
+   },
+   "railStance": {
+    "frames": 223,
+    "sha": "dc539e98713600ba20ea94f4db03a002ae1ddce548f318509e81e0c14a4d9325"
+   },
+   "pressTail": {
+    "frames": 133,
+    "sha": "e93af086de57a5746b7f1e872066999c40d7daa197caf6af75a531066a4f7740"
+   },
+   "butterNose": {
+    "frames": 157,
+    "sha": "d89492003719295ed4a22b24281a79444ffba0429d76d1a5aedb517cf62ed034"
+   },
+   "slashCarve": {
+    "frames": 133,
+    "sha": "a1aafdb2994d4fc24684150543eed22be523a297a6731bb5d15e13bf64fc193e"
+   },
+   "pipeCarve": {
+    "frames": 375,
+    "sha": "9c4af8773a35a72f83743684ae00bb70c6ef4c969d5b97ea946d26792b33f309"
+   },
+   "pipePush": {
+    "frames": 253,
+    "sha": "4e80a3b156bcad5c8a536e7d164723d4c9e33e106616b2f30f6a217d61e57042"
+   },
+   "pipeHop": {
+    "frames": 255,
+    "sha": "4622d79c72d9df6dc8d7d9f419948d1161bedc7fed6195645b57c8ad9b5c8f29"
+   },
+   "flowRide": {
+    "frames": 109,
+    "sha": "c1b3fad5ee24b682a337ea76e9e6dddf7a464fff2a1de0db41e76030b1157ee3"
+   },
+   "flowCarveLight": {
+    "frames": 127,
+    "sha": "1418468082e47dfab9bed7c42d75579813181ffb6cd16e99b210aea5ac64858f"
+   },
+   "flowCarveFull": {
+    "frames": 127,
+    "sha": "5e5b1a3ed0436db34e8d334a9b437169e6dae2be605f4d977169344455e8bea7"
+   },
+   "flowDuck": {
+    "frames": 160,
+    "sha": "8b060f8bdb70e04c2455adcab362ca7e66f0826ad12ffdfdd6c07d52754fd664"
+   },
+   "flowPop": {
+    "frames": 169,
+    "sha": "3acb6440986520834b1f6fd3c8d80a98cb3e41df498e514c5684869c1ce21548"
+   },
+   "flowLandClean": {
+    "frames": 316,
+    "sha": "c84d3f47289eb5bb4ac3a58c5a894df43ccffcc40e64a16c8017b7361da54e24"
+   },
+   "flowLandStomp": {
+    "frames": 316,
+    "sha": "e559f18e0776ae2b9b45c1853dda8d01327b2c2d795a0e6127c79fabb46f0f05"
+   },
+   "flowLandGood": {
+    "frames": 316,
+    "sha": "b046b1399d57a4ccc4ec7d43ba2e36a13647896fefc4c6655232244aa3125628"
+   },
+   "flowLandSketchy": {
+    "frames": 316,
+    "sha": "cd318433de1aed8eecf6e91edec15c0072c7b5df3b25a867c75b148e4127ec30"
+   },
+   "flowLandHard": {
+    "frames": 186,
+    "sha": "ba6f531fc754b4ddcfc40ed7d19183796910c67fa382ca95f90be5823d812575"
+   },
+   "flowLandFlip": {
+    "frames": 316,
+    "sha": "506ad93e003a6cc5c5d821e728dd6b09a9f389660b9fb3c29ada67a2d1905719"
+   },
+   "flowHop": {
+    "frames": 168,
+    "sha": "8a527292d66b42e204dc0a91f4c1308ec19a2177650025ce340944ac65f27031"
+   },
+   "flowGrabLand": {
+    "frames": 316,
+    "sha": "64ffa440fd317a869cca51d35d98f51a70f3c61b4cc7f2720aee518b497c39c7"
+   },
+   "spinStomp": {
+    "frames": 225,
+    "sha": "f94ed9349ab6b20522e6f24a1ee9d1ab5fd4bbb0ceffff64662d1ac863f115d7"
+   },
+   "spinClean": {
+    "frames": 225,
+    "sha": "bdc32683f5a8b9e0287e54c8bf4b224fb559fbb48959bacba9a47dbbd059c447"
+   },
+   "spin540Held": {
+    "frames": 225,
+    "sha": "75eded6ba9c6e62ea40092f2aa7906be8e739f52bfd9ef2d55256c0e14d5367c"
+   },
+   "spinHold": {
+    "frames": 225,
+    "sha": "f7e56c31396b959b87280063a79f4e76617660b5f323bac8be16cc2f1a4a9dbf"
+   },
+   "spin720Hold": {
+    "frames": 225,
+    "sha": "af2307f61277c247ed787dee9db3f3c31099404d8033ff083b401f35338907a8"
+   },
+   "flipStomp": {
+    "frames": 225,
+    "sha": "9d1471ddc75c0230091b1178c8717535c1b0027ccb1a859248f9b979d53f48c8"
+   },
+   "corkPlain": {
+    "frames": 225,
+    "sha": "c2f08b3ebae1a5665fa78468b8a95dc7033d9759f6f5bc20e3d7856cf626eef2"
+   },
+   "rodeoPlain": {
+    "frames": 225,
+    "sha": "c2f08b3ebae1a5665fa78468b8a95dc7033d9759f6f5bc20e3d7856cf626eef2"
+   },
+   "plainStomp": {
+    "frames": 225,
+    "sha": "958e4add3df066cfcbf6321e7545bc36e6a982e9be5a019fbf68f2d0044970bb"
+   },
+   "spinShort": {
+    "frames": 152,
+    "sha": "0a5160a82f68f8c7b309e32193de2491b9658fbeaeee135c9848cac1f9e1d359"
+   },
+   "tapGrabIndy": {
+    "frames": 225,
+    "sha": "c945a016a2ba78332c09e2bdd980a7a7e20677356f70a17df65039c9589fde60"
+   },
+   "tapGrabMute": {
+    "frames": 225,
+    "sha": "a62f828a34b3dc9b902ecaf3f067273d9533b3f16dac3468547d1276f8d2ae81"
+   },
+   "tapGrabMelon": {
+    "frames": 225,
+    "sha": "627e9d1a71d272473a18f93598e360555caf628bdf50d16ed13594e6b5fbe13c"
+   },
+   "tapGrabStale": {
+    "frames": 225,
+    "sha": "9daf51bb7a0bc63cf08c26713785b34005b572aae1785ae5e8fe584bfe535d20"
+   },
+   "tapGrabShortOnly": {
+    "frames": 152,
+    "sha": "a44d0d3cbb3804637dddb5d973456b61e5d3c02fce7afa3a088d512eb33db53c"
+   },
+   "windSpin": {
+    "frames": 196,
+    "sha": "761e075c9ef246742772705de12fa1b0589cd67fce70ea086a547ddbf38358cd"
+   },
+   "landSwitchRide": {
+    "frames": 376,
+    "sha": "9a3ac338962a24756b7a337ff11892b7575fca2d8e6410f7b14a034e3726f6c5"
+   }
+  },
+  "2": {
+   "cork1440": {
+    "frames": 249,
+    "sha": "6327299881c757558b342a28ee17f5fadd14b7d4f58ca7d138238420ef38f1b5"
+   },
+   "corkPopped": {
+    "frames": 249,
+    "sha": "fbb2dfb2af99e551eb22487fc6fceb4673fbdd67e5583eb033fa19d978f2f10f"
+   },
+   "plainMethod": {
+    "frames": 249,
+    "sha": "efc89249fc60ebefebaabb9e48446a642de8135f573a6ed32b60f2e000b7adf7"
+   },
+   "spin540": {
+    "frames": 225,
+    "sha": "b73bedc869a07c1f3405df572a7c90900594502909410fab82e501b6926e3380"
+   },
+   "flip": {
+    "frames": 225,
+    "sha": "21fd67552ac56bd9278810b286fb9e100d492f12e5e2cad14d512ea5adfc5abd"
+   },
+   "plain": {
+    "frames": 225,
+    "sha": "4c9fee293e8dd77cfc8595aa609a24ad392ccb4b5a92d686f3a2c953c2c7032b"
+   },
+   "lateSpin": {
+    "frames": 225,
+    "sha": "19828df522f399006c5f0ee1eaa305b6c1c09a8a18b5848d53011aa610f495b9"
+   },
+   "grabSwitch": {
+    "frames": 249,
+    "sha": "4ef32dff0b953fd731ddbcea49e87c6e9788ce0818af9d9ab3149d1b84372178"
+   },
+   "perfectPop": {
+    "frames": 232,
+    "sha": "47cca7ab668d97c90b36c464581aa9f6593678b870b5ae9552757ad823a96267"
+   },
+   "rail": {
+    "frames": 198,
+    "sha": "a320eec199ca31007dbc8e16e3ec07699a944bedebfc97bf6d6192ded9c4957c"
+   },
+   "tapGrabPeak": {
+    "frames": 225,
+    "sha": "a82927d197eb4eca3de19618f2bfb721f3a16c207a46fb8ec5bc3c826a3a1f96"
+   },
+   "tapGrabLate": {
+    "frames": 225,
+    "sha": "d5ebd153c9bc2f1b14768a07ed5b57c788059db5e8150296045da74c14f62b08"
+   },
+   "tapGrabShort": {
+    "frames": 152,
+    "sha": "0f0f614954bc4adacc622b436444bceabc4491ad278ef883b1d078a934beb3b5"
+   },
+   "lateFlick": {
+    "frames": 225,
+    "sha": "4c9fee293e8dd77cfc8595aa609a24ad392ccb4b5a92d686f3a2c953c2c7032b"
+   },
+   "threeFlicks": {
+    "frames": 225,
+    "sha": "68720359ef3bb5cf248965ac9553170155aa42799cd2f83d9258aae7a6c2d8cf"
+   },
+   "carveWeave": {
+    "frames": 194,
+    "sha": "b0596732b24500cf815b25106715ede8ff20f60d5ece5f27954ff40880263b80"
+   },
+   "carveWeaveFast": {
+    "frames": 194,
+    "sha": "3d44b55dd39e24a89428df8fa2153d5ae3dc69a747897e6e9b5004eef5637a54"
+   },
+   "carveSine": {
+    "frames": 194,
+    "sha": "f7f3168699dcde40c6fb9e06bcea59612fe9b633b9011e08aff77bd77afb4adb"
+   },
+   "carveHalf": {
+    "frames": 194,
+    "sha": "c11bca3b47c04d0221f958af302af2c695fcf2061bf2e2b0e46f0693db969330"
+   },
+   "carveFlat": {
+    "frames": 91,
+    "sha": "dc26aa5c39404cb7b080a7d60285135e51d6027ec53bb58984593e6b607150f7"
+   },
+   "carveHoldToe": {
+    "frames": 91,
+    "sha": "24a6049f455d168e49e807e984987d22a3b27e9e31edfc36a940694504bdef13"
+   },
+   "carveHoldHeel": {
+    "frames": 91,
+    "sha": "bf8a7ba8a1f2cab226bc4e00009b280d65b0d671a7a1f8dbdcc0d24af661bbdc"
+   },
+   "carveSwitch": {
+    "frames": 91,
+    "sha": "e63e124731406e5abbc61d3011131e4a3c9df16620de793f4571ebe2594ab637"
+   },
+   "popCarve": {
+    "frames": 169,
+    "sha": "4af47ff1f4024457d94129f061b1779f09bd1f486ff91731bc5a62d81e836207"
+   },
+   "popCarveHeel": {
+    "frames": 169,
+    "sha": "082b3b134c8d8e7df62a2ec72b621a54ea8d7c3d58f3bc866ad12f479b10d7f9"
+   },
+   "lipCarve": {
+    "frames": 304,
+    "sha": "83356f601da0b51a59d7891fcc84f7886bb0c0fdfcd762227d233cea678afbd4"
+   },
+   "railCarve": {
+    "frames": 223,
+    "sha": "79bd0b873c984d59d9b5e31c8743b830e80538c13292be2ce6650478a7b93322"
+   },
+   "railStance": {
+    "frames": 223,
+    "sha": "d08e3b62a60dc99faec80f4654b17476c9980bd3b31d2a2c06d9db668d7e7047"
+   },
+   "pressTail": {
+    "frames": 133,
+    "sha": "9a03ecb33ae76fdaf758eec613e117eccf1a9e93f8da504b1bdfdbb8de850345"
+   },
+   "butterNose": {
+    "frames": 157,
+    "sha": "01b1cd2b64aca509c34bc596630dffaeed6d538e3917eed3a2f29977e760b278"
+   },
+   "slashCarve": {
+    "frames": 133,
+    "sha": "00ee9e23e8e4ae41f2ebd27f982a241cea3c74e4d1f848ba93f89d753ea90ca8"
+   },
+   "pipeCarve": {
+    "frames": 375,
+    "sha": "d350de6349d646c7c5056d0c69118d0354a65601dedc3a781f77fb6983afc142"
+   },
+   "pipePush": {
+    "frames": 253,
+    "sha": "f8c1ba63fe06bf8c6561abf4c11816fc4bcf489bd5a089d8dafeb80e4ddeb730"
+   },
+   "pipeHop": {
+    "frames": 255,
+    "sha": "37ed52f09c49381c7f0f726cf3c32f87c7cf0c225982776a362007f9c81daca9"
+   },
+   "flowRide": {
+    "frames": 109,
+    "sha": "8545f25757eed7eea04464d288d74ea64e7690fc3d3c39c12dbf5512c3413418"
+   },
+   "flowCarveLight": {
+    "frames": 127,
+    "sha": "394a56810cda84e4af79bc15a321e39b748a102cf5751b7e84879c908ae6aecb"
+   },
+   "flowCarveFull": {
+    "frames": 127,
+    "sha": "288eca7f5a1f299bea29a3d720ef0eea047dbe2c00b6ab03bee7cf6ec5e6aa85"
+   },
+   "flowDuck": {
+    "frames": 160,
+    "sha": "a8981ad67935e9f2fac9056c2a823f43212d682d287f51a7728b1ab6cee6aad7"
+   },
+   "flowPop": {
+    "frames": 169,
+    "sha": "bc8726d264394777a13593f2611904c72f2c883a26e122af623cd85b9d1cafaf"
+   },
+   "flowLandClean": {
+    "frames": 316,
+    "sha": "dc2f71897fe16ecf1e48179c5c92c8e7b53950535064c5393b735b35c2980e33"
+   },
+   "flowLandStomp": {
+    "frames": 316,
+    "sha": "f22bb572fc351909f3a6416cd5112b808969336d4d8df2d57af084f7979ff9e3"
+   },
+   "flowLandGood": {
+    "frames": 316,
+    "sha": "7b283687e9703332b5c4a6886e7270ff90c8850b17bd9bb6f8c4d3f4316b9c3f"
+   },
+   "flowLandSketchy": {
+    "frames": 316,
+    "sha": "7dacd1a86142a84d27a670474b42835b2c08ebff149e3c055db5b86c5cc1759d"
+   },
+   "flowLandHard": {
+    "frames": 186,
+    "sha": "d70485342512264d83fe21734b52b0d2312117119d87f04bcdde7d6cead8d3b8"
+   },
+   "flowLandFlip": {
+    "frames": 316,
+    "sha": "9347869f4159263b529d3aba98cec1c9a2afab2e55d6574e9ea69ae08046b62f"
+   },
+   "flowHop": {
+    "frames": 168,
+    "sha": "f00b2a6ee1f438816268e6cfff47add89aac0151d13c29ad416b3e59942c0e75"
+   },
+   "flowGrabLand": {
+    "frames": 316,
+    "sha": "2b8cbfe700ebc5c40eecff39be8af898cb32b253b1a35a970455b19a04bdfd69"
+   },
+   "spinStomp": {
+    "frames": 225,
+    "sha": "5775bd0a571f6fcbb2eb2e27f3aeccf9660f6a3d0c2fc648bd11eb0be458cf4c"
+   },
+   "spinClean": {
+    "frames": 225,
+    "sha": "acfdec26fb028e4a6dfaf4a872387cac10fd37625b8eaac40c4b970f4e19f3bb"
+   },
+   "spin540Held": {
+    "frames": 225,
+    "sha": "ee971ca2f7ab2ab30a77cd3dff27079aff34096e93c9ba552bc1ae20944a920c"
+   },
+   "spinHold": {
+    "frames": 225,
+    "sha": "228a0af189cfaa57aae74905ac6763d21aa13b1079754c70dab7b56aeabfa7d2"
+   },
+   "spin720Hold": {
+    "frames": 225,
+    "sha": "c5c264a344e71fab05015b2028f7c7c0aa918e57f6ba25c2ead48ff6f8290cdb"
+   },
+   "flipStomp": {
+    "frames": 225,
+    "sha": "49cfbc5f21193b4f5b1b53f5986bbbcab265f79a1de1ded165f3882a9a9e329e"
+   },
+   "corkPlain": {
+    "frames": 225,
+    "sha": "c1e592475cbee75a8fe9b3995ab07d93cc4c266b04a407968483d48979c84797"
+   },
+   "rodeoPlain": {
+    "frames": 225,
+    "sha": "c1e592475cbee75a8fe9b3995ab07d93cc4c266b04a407968483d48979c84797"
+   },
+   "plainStomp": {
+    "frames": 225,
+    "sha": "b3ee70b9839c7fac35b47754451b11c0bf7adf7ce6f895ad4330336076f258e9"
+   },
+   "spinShort": {
+    "frames": 152,
+    "sha": "a89021d3acfafcb78fa617f892c81e14528fffd04fab1d0148dec44c96cd9062"
+   },
+   "tapGrabIndy": {
+    "frames": 225,
+    "sha": "9938489afd74db2e66eb1b5c99030b8677d70dfda86c5c4047b5c01c7227de8c"
+   },
+   "tapGrabMute": {
+    "frames": 225,
+    "sha": "47356cc99e49b946c506c4c56985f6d5ae29c13576bcaa294d66fd181a492105"
+   },
+   "tapGrabMelon": {
+    "frames": 225,
+    "sha": "69b537c570669a37a328910cdcec33b085c2e96d440e963253fb66e1d73d8b61"
+   },
+   "tapGrabStale": {
+    "frames": 225,
+    "sha": "a67bbc55827baaea8484a15a04f76305747afb7709257c27b3a6e9319853924f"
+   },
+   "tapGrabShortOnly": {
+    "frames": 152,
+    "sha": "cd1649faba1c0529a8a3f71dc4c4daad7bde3c8b2d4a52cd8723bc383f623bb9"
+   },
+   "windSpin": {
+    "frames": 196,
+    "sha": "56879451cf2577cee4713505a09807f9b727362791798b50d91eb3ae1cde1dfb"
+   },
+   "landSwitchRide": {
+    "frames": 376,
+    "sha": "5cd01e2d5133cdfefe3a3f311ef8b927a16d5f39d057a653cd7da04e7fb05bd2"
+   }
+  },
+  "3": {
+   "cork1440": {
+    "frames": 249,
+    "sha": "a9c7d831fc50f1c733eaa8bf087061cdf6c2d0f4c184958cab2d119de3b2f487"
+   },
+   "corkPopped": {
+    "frames": 249,
+    "sha": "ccf3e78e425e2addac391e5f6c66ef966c47436cade58c5932fca26c279cfc5f"
+   },
+   "plainMethod": {
+    "frames": 249,
+    "sha": "3cfac018e230bc7b2b7da661ab2b5aea9407241d5550b22d58abeb2172c8f6c2"
+   },
+   "spin540": {
+    "frames": 225,
+    "sha": "475375c8b7b127b7babb40dd2b2feb455f52872999af2e83890cf64969665f6b"
+   },
+   "flip": {
+    "frames": 225,
+    "sha": "21fd67552ac56bd9278810b286fb9e100d492f12e5e2cad14d512ea5adfc5abd"
+   },
+   "plain": {
+    "frames": 225,
+    "sha": "4c9fee293e8dd77cfc8595aa609a24ad392ccb4b5a92d686f3a2c953c2c7032b"
+   },
+   "lateSpin": {
+    "frames": 225,
+    "sha": "b9c3d8d474e8484c5153aa065b70c6d31033d78d9fa2b53b7c7566e9f8bef834"
+   },
+   "grabSwitch": {
+    "frames": 249,
+    "sha": "ca6e3beb9c5a78d85058c82b706d97c77e385adb96967397f8064ad3a235d5ea"
+   },
+   "perfectPop": {
+    "frames": 232,
+    "sha": "e8cfe24c877538c6728dc8b2cb7a59e322814c020300bd913c8ceccacc07cdee"
+   },
+   "rail": {
+    "frames": 198,
+    "sha": "aff09b1aa7ca99764bd08da9c6b6e90c5575b7b30d96d15cd013f8185c082e06"
+   },
+   "tapGrabPeak": {
+    "frames": 225,
+    "sha": "59cb1ff731d144cb6a42c11f90da0337d71638542f90d3a4e404e382292dc1bb"
+   },
+   "tapGrabLate": {
+    "frames": 225,
+    "sha": "d5ebd153c9bc2f1b14768a07ed5b57c788059db5e8150296045da74c14f62b08"
+   },
+   "tapGrabShort": {
+    "frames": 152,
+    "sha": "ab6e141cbe7327e1cd5920a3a05ef5a4a120abfec05a59f85ad4fdb33170c443"
+   },
+   "lateFlick": {
+    "frames": 225,
+    "sha": "4c9fee293e8dd77cfc8595aa609a24ad392ccb4b5a92d686f3a2c953c2c7032b"
+   },
+   "threeFlicks": {
+    "frames": 225,
+    "sha": "ee7a7c3599301e931d24421e2a94dd7f7af47af45b27b5aa7da95626bd31382c"
+   },
+   "carveWeave": {
+    "frames": 194,
+    "sha": "5ede40d16de551792ea4e76b6cf7f33199f29bebbce4caf9a66bb6f2652e4381"
+   },
+   "carveWeaveFast": {
+    "frames": 194,
+    "sha": "177e420aa6572a9a46eaa6488a3d6445918dc5df4d0b56b345ef6a6c53f7f872"
+   },
+   "carveSine": {
+    "frames": 194,
+    "sha": "6dbe2365d8b00b31bcd7078cebd5067c4d84b02f4b8360098213058abb371f07"
+   },
+   "carveHalf": {
+    "frames": 194,
+    "sha": "a8e625f6c7510dbb064f15b088020fc1682adb854f5cef80337a8448f2de03e9"
+   },
+   "carveFlat": {
+    "frames": 91,
+    "sha": "2fefe429240a0a45cc1562214b4fc38bb7a221627f2eff6c35a7bfe90102ebb4"
+   },
+   "carveHoldToe": {
+    "frames": 91,
+    "sha": "4d69e5a1ed4e5bf92dc39206a312a224a8c3c89700241ad1b36fccf8c42300bd"
+   },
+   "carveHoldHeel": {
+    "frames": 91,
+    "sha": "d648b0af5a8bc43e7eca13f574fa2fb170eba2e0439cc98df77eafaed0c1a059"
+   },
+   "carveSwitch": {
+    "frames": 91,
+    "sha": "f5d19a8d2c721fcf7c42d46b50f0067f3d337cb784695bfc2198c262a69a7029"
+   },
+   "popCarve": {
+    "frames": 169,
+    "sha": "702316c9351d3134bf3f0d6a8572014b7949bdb3ae2f2525276035d2ed0c775b"
+   },
+   "popCarveHeel": {
+    "frames": 169,
+    "sha": "49d6f87c7d6137b6c0fef9c7d293c6438a26150e2cb88ad5de387fc192b6e2a8"
+   },
+   "lipCarve": {
+    "frames": 304,
+    "sha": "72db50cd6640d4bc61bb422d5790ce0c1417fb561b1eb209df4fc9c00dd5cf96"
+   },
+   "railCarve": {
+    "frames": 223,
+    "sha": "df87d7d97e503e833ffb42cdfc18aa83f7b25118e1192519a7e665833f75b751"
+   },
+   "railStance": {
+    "frames": 223,
+    "sha": "c97fd42586824397398c222c26622e5b814117e06805969832208c4992f96722"
+   },
+   "pressTail": {
+    "frames": 133,
+    "sha": "54b34efe74b85b19fcaee134175481766a8b512dc1ef052feb45bbc0994a22e2"
+   },
+   "butterNose": {
+    "frames": 157,
+    "sha": "dc938fdc8bb22309e144cc6b6ca161d280767b08861cbc066bee570ba12a5914"
+   },
+   "slashCarve": {
+    "frames": 133,
+    "sha": "befff831b769bdc4cb0ecfd20f1e6ac28dc83fd1ed26d9432526a3e0adfb875e"
+   },
+   "pipeCarve": {
+    "frames": 375,
+    "sha": "549c2fafa10cf4610c75d7d8edfe596e0138863fe43f4c03292209793f6126be"
+   },
+   "pipePush": {
+    "frames": 253,
+    "sha": "4adcc94567b1bc313dd0e463d0c275bfaa0a0c3f21c60e374f84256791d2a871"
+   },
+   "pipeHop": {
+    "frames": 255,
+    "sha": "36730bc03edb25d8540a2ebc090271c5654cd50f7a96bc99d5518266b8b1b635"
+   },
+   "flowRide": {
+    "frames": 109,
+    "sha": "bcc647174017674624dfd76e1fd59f245ee0ecf2939d7037e1d4072fb22ceda0"
+   },
+   "flowCarveLight": {
+    "frames": 127,
+    "sha": "0fa8d3ec020febd89e80c299388072db6f58cc0c1a3e4fdebca5209e624acd9d"
+   },
+   "flowCarveFull": {
+    "frames": 127,
+    "sha": "83eb8669267b2fe6f0545ab0c332318dd34710b9886b85fcad4dd47b18cf72fd"
+   },
+   "flowDuck": {
+    "frames": 160,
+    "sha": "a523cf00722dcda1f99732319f18a10dda3fdd597a79900b55c463db188d39a8"
+   },
+   "flowPop": {
+    "frames": 169,
+    "sha": "8f35ad944264d9a1cf09a0808de38f630571ad64adaa9cf00bc65c8ea5ed669f"
+   },
+   "flowLandClean": {
+    "frames": 316,
+    "sha": "dc2f71897fe16ecf1e48179c5c92c8e7b53950535064c5393b735b35c2980e33"
+   },
+   "flowLandStomp": {
+    "frames": 316,
+    "sha": "f22bb572fc351909f3a6416cd5112b808969336d4d8df2d57af084f7979ff9e3"
+   },
+   "flowLandGood": {
+    "frames": 316,
+    "sha": "7b283687e9703332b5c4a6886e7270ff90c8850b17bd9bb6f8c4d3f4316b9c3f"
+   },
+   "flowLandSketchy": {
+    "frames": 316,
+    "sha": "7dacd1a86142a84d27a670474b42835b2c08ebff149e3c055db5b86c5cc1759d"
+   },
+   "flowLandHard": {
+    "frames": 186,
+    "sha": "a7c31af04f0803637352a4ce86f8ac2038f9a1b2f8dc9a17aad262cab9be2432"
+   },
+   "flowLandFlip": {
+    "frames": 316,
+    "sha": "9347869f4159263b529d3aba98cec1c9a2afab2e55d6574e9ea69ae08046b62f"
+   },
+   "flowHop": {
+    "frames": 168,
+    "sha": "a9dcee41335d88384266d64f6b01e78162885c8838436326d2a6d42b722d9aec"
+   },
+   "flowGrabLand": {
+    "frames": 316,
+    "sha": "dab65a19632a3e1b910843f71852a695c1c56bd8486520ddfbd266fab36d8768"
+   },
+   "spinStomp": {
+    "frames": 225,
+    "sha": "407a399c9962132ee3d803ff393033abb020119076860384a4af6841e8993e19"
+   },
+   "spinClean": {
+    "frames": 225,
+    "sha": "e205a5058ec719b84b9984ea04cdadcc8e6f33f9b4f5d3e41031d9379e3a5bcb"
+   },
+   "spin540Held": {
+    "frames": 225,
+    "sha": "6fcdc9a64b7052254324a8096772f63e2f64d672f9f92f26544d21b759390a78"
+   },
+   "spinHold": {
+    "frames": 225,
+    "sha": "7ff12c643c875799776c013a9dbba534066b2585fb6a43864e3ef59ba4414295"
+   },
+   "spin720Hold": {
+    "frames": 225,
+    "sha": "097ffd8a45b9611e51c98c39bc7f9a352218ef6f9bbf4609d370a7f8e3588be6"
+   },
+   "flipStomp": {
+    "frames": 225,
+    "sha": "49cfbc5f21193b4f5b1b53f5986bbbcab265f79a1de1ded165f3882a9a9e329e"
+   },
+   "corkPlain": {
+    "frames": 225,
+    "sha": "c1e592475cbee75a8fe9b3995ab07d93cc4c266b04a407968483d48979c84797"
+   },
+   "rodeoPlain": {
+    "frames": 225,
+    "sha": "c1e592475cbee75a8fe9b3995ab07d93cc4c266b04a407968483d48979c84797"
+   },
+   "plainStomp": {
+    "frames": 225,
+    "sha": "b3ee70b9839c7fac35b47754451b11c0bf7adf7ce6f895ad4330336076f258e9"
+   },
+   "spinShort": {
+    "frames": 152,
+    "sha": "81f490df137acac0211860d03020f91fcc669e635b80f4cdd08f5b7f44a2958d"
+   },
+   "tapGrabIndy": {
+    "frames": 225,
+    "sha": "0ac8bc65d6c9138007402c164d8467c50e510cac9f26b82f97ab130f8c52d9fa"
+   },
+   "tapGrabMute": {
+    "frames": 225,
+    "sha": "47356cc99e49b946c506c4c56985f6d5ae29c13576bcaa294d66fd181a492105"
+   },
+   "tapGrabMelon": {
+    "frames": 225,
+    "sha": "aa474ef01a42033cad6b01c7841895a2205216dda2bc66259f838a96b678f6bd"
+   },
+   "tapGrabStale": {
+    "frames": 225,
+    "sha": "9883982eae7a9468cf6b3305a49ccd7e1f3f1af0800c0913a148e239cea52dd6"
+   },
+   "tapGrabShortOnly": {
+    "frames": 152,
+    "sha": "0d72cb1319d1370b01ce22de765f7ed8162af8ece3a486e11fb3890b1de46838"
+   },
+   "windSpin": {
+    "frames": 196,
+    "sha": "5e0f9c28c6a0c9c99622ba4090776870968b96dbd1fca89eb4e22b3edb59f74d"
+   },
+   "landSwitchRide": {
+    "frames": 376,
+    "sha": "345a9eb16753e175b7452fd8fe66e9a688243b7778c4d6dea111a20bcdfe8707"
+   }
+  }
+ }
+}

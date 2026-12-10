@@ -192,3 +192,22 @@ test('gestures: a quick tap is still a tap (no still); the hold thumb never send
   const seq = c.drain().map((e) => e.type).filter((x) => x === 'still' || x === 'still-up' || x === 'flick');
   assert.deepEqual(seq, ['still', 'still-up', 'flick']);
 });
+
+// ---- move list check (9 Dec): every move reachable, and the lawn dart's press window wide enough for a thumb
+test('move list check: a still press 0.5 s into a 1.2 s air still asks a lawn dart (it was refused from 0.45 s); the flip still ends on time', () => {
+  const plain = air('WAK1', [[0.1, 'flick', 'down']]);
+  const o = air('WAK1', [[0.1, 'flick', 'down'], [0.5, 'still', true], [0.9, 'stillUp', true]]);
+  assert.equal(of(o, 'lawn-dart').length, 1, 'LAWN DART');
+  assert.equal(refused(o, 'stretch'), 0);
+  const done = of(o, 'trick-done')[0], done0 = of(plain, 'trick-done')[0];
+  assert.ok(Math.abs(done.ta - done0.ta) <= 0.02, `ends ${done.ta.toFixed(3)} against ${done0.ta.toFixed(3)}`);
+  assert.equal(o.land.grade, plain.land.grade);
+});
+
+test('move list check: the stick\'s diagonals latch JAPAN, METHOD, CRAIL and SEATBELT', () => {
+  for (const [d, name] of [['up-right', 'JAPAN'], ['up-left', 'METHOD'], ['down-right', 'CRAIL'], ['down-left', 'SEATBELT']]) {
+    const o = air('BFS1', [[0.3, 'grabTap', H(d)], [0.6, 'stickUp', true]]);
+    assert.deepEqual(of(o, 'grab-latch').map((e) => e.name), [name], d);
+    assert.deepEqual(grabs(o).map((t) => t.name), [name], d);
+  }
+});

@@ -309,7 +309,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // the pop on a kicker's run (or out of a duck): a thumb's swipe up drifts 20 degrees or more off the vertical, and
     // a diagonal there pops into a spin. Only a clear diagonal (the air throw's narrow sector) does (coin, 8 Dec: a plain
     // pop kept starting a spin, a 180 on a small air, and the rider landed switch). Not on a rail (rails 2 reads its own swipes).
-    if (!railThrow && throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) dir = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_AIR);
+    if (!railThrow && throwOn() && !inAir() && dir.startsWith('up') && (zoneNow() || f.pressDir === 'down')) dir = flickDirection(dx, dy, CONTROLS.DIAG_SECTOR_POP ?? CONTROLS.DIAG_SECTOR_AIR);
     // rule E: one crouch at a time: a second finger's stroke down while another is crouched is ignored (it is no slash)
     if (CROUCH.ANY_THUMB && dir === 'down' && !inAir() && mode && mode() === 'RIDE' && crouchedOther(f)) { f.armed = false; f.samples = [[t, f.x, f.y]]; return; }
     if (downPress(f, dir)) {
@@ -389,15 +389,22 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       if (t - k.t0 < CONTROLS.STICK_REST_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; }
       if (d < 3) { k.leftAt = -1; return; }
       if (k.leftAt < 0) k.leftAt = t;
-      if (d >= CONTROLS.STICK_PX && t - k.leftAt > CONTROLS.STICK_REST_SWIPE_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; } // a drift
+      if (d >= CONTROLS.STICK_PX && !k.dirAt && t - k.leftAt > CONTROLS.STICK_REST_SWIPE_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; } // a drift
     } else if (!k.picked && t - f.t0 >= CONTROLS.STICK_PRESS_MS && f.moved < GESTURE.TAP_MOVE_PX) {
       k.picked = true;
       emit({ type: 'stick', id: f.id, dir: 'press', t });
       return;
     }
     if (d >= CONTROLS.STICK_PX) {
+      // (two-thumb bot test, 9 Dec) the direction is read a little later in the stroke: at STICK_DIR_PX, or STICK_DIR_MS after it
+      // passed STICK_PX, or when the thumb stops. A thumb's swipe bows, and read at 22 px the bow alone turned it 15 to 20
+      // degrees (a NOSE GRAB read as a JAPAN, a TAIL GRAB as a CRAIL). 0: at STICK_PX, as before
+      if (CONTROLS.STICK_DIR_PX > 0 && !k.dirAt) k.dirAt = t;
+      if (CONTROLS.STICK_DIR_PX > 0 && d < CONTROLS.STICK_DIR_PX && t - k.dirAt < CONTROLS.STICK_DIR_MS && t - f.lastMoveT < 24 && f.speed >= GESTURE.FLICK_REARM_SPEED) return;
       k.picked = true;
-      emit({ type: 'stick', id: f.id, dir: Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right'), t });
+      // (move list check) with CONTROLS.STICK_DIAG_SECTOR the four diagonals pick JAPAN, METHOD, CRAIL and SEATBELT
+      const dir = CONTROLS.STICK_DIAG_SECTOR > 0 ? flickDirection(dx, dy, CONTROLS.STICK_DIAG_SECTOR) : Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right');
+      emit({ type: 'stick', id: f.id, dir, t });
       f.ax = f.x; f.ay = f.y; // the steering anchor goes to the finger
     }
   }
@@ -523,6 +530,9 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       for (const f of fingers.values()) {
         if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
         f.wind = null; f.sk = null; f.airAt = -1; f.flicked = false; f.pend = null; f.still = false;
+        // (two-thumb bot test) a thumb put down in the air and kept through the landing is a thumb from the ride now: in the
+        // next air it was a fresh air touch, and being down 220 ms already it pressed a STALEFISH on that take-off
+        f.airDown = false;
         f.ax = f.x; f.ay = f.y; f.pressDir = null; f.pdWant = null; f.pdBlock = null; f.samples = [[t, f.x, f.y]];
         // GESTURE.LAND_STROKE: a sideways stroke still moving at the touchdown steers from where it began (at most a full steer away)
         const sx = f.x - f.strokeX;
@@ -647,7 +657,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
   document.addEventListener('dblclick', stop, opts);
 
   const KEY_CORNER = { q: [0.2, 0.2], e: [0.8, 0.2], z: [0.2, 0.85], c: [0.8, 0.85] };
-  const KEY_STICK = { i: 'up', k: 'down', j: 'left', l: 'right', h: 'press' };
+  const KEY_STICK = { i: 'up', k: 'down', j: 'left', l: 'right', h: 'press', y: 'up-left', o: 'up-right', n: 'down-left', ',': 'down-right' };
   const KEY_FLICK = { ArrowUp: [0, -60], ArrowDown: [0, 60], ArrowLeft: [-60, 0], ArrowRight: [60, 0] };
   const onKey = (e, down) => {
     if (e.repeat) return;
@@ -658,7 +668,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     else if (k === 's' || k === 'S') keys.press = down;
     else if (k === 'w' || k === 'W') keys.pressUp = down; // trick depth: nose press (pressDir 'up')
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
-    // Throw and Hold: I, K, J, L are the left thumb's stick (up, down, left, right), H its press; letting go lifts it
+    // Throw and Hold: I, K, J, L are the left thumb's stick (up, down, left, right), Y, O, N and the comma its diagonals, H its press; letting go lifts it
     // (slice 2) G is the throw thumb's still press (down: still, up: still-up), U a tap of the hold thumb
     else if (CONTROLS.THROW && (k === 'g' || k === 'G')) rec.keyEvents.push({ type: down ? 'still' : 'still-up', key: true, t: now() });
     else if (CONTROLS.THROW && (k === 'u' || k === 'U') && down) rec.keyEvents.push({ type: 'tap', key: true, side: 'hold', t: now() });
