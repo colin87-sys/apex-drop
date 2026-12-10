@@ -84,10 +84,13 @@ export const debug = { n: 0, id: null, toe: true, edge: 0 };
 
 const smooth01 = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 const fract = (x) => x - Math.floor(x);
-// scratch (no allocation per frame): the body delta being built, a copied sample, the board's turn
-const _d = {}, _a = {}, _by = { bYaw: 0 };
-const copyInto = (out, src, k) => { for (const n in out) delete out[n]; for (const n in src) out[n] = src[n] * k; return out; };
-const addInto = (out, src, k) => { for (const n in src) out[n] = (out[n] ?? 0) + src[n] * k; return out; };
+// scratch (no allocation per frame): fixed-shape objects over the records' channels (every record carries the same
+// ones), so sampling, mirroring and X.addP never add or delete a key
+const CH = Object.keys(DATA['x.shifty.fs.loop'].frames[0]);
+for (const r of Object.values(DATA)) for (const f of r.frames) if (Object.keys(f).join() !== CH.join()) throw new Error('b2Shifty: records differ in channels');
+// (made with a fraction, not 0: the fields hold doubles from the start, so V8 stores into them in place)
+const blank = () => { const o = {}; for (const n of CH) o[n] = 0.5; return o; };
+const _p = blank(), _d = blank(), _m = blank(), _by = { bYaw: 0.5 };
 
 /** per-animator state, made once on X */
 function stateOf(X) {
@@ -122,19 +125,16 @@ function shifty(dt, s, tr, sh, X) {
   let w = (a / amp > 1 ? 1 : a / amp) * X.shiftyK;
   // B4's pop-time shifty first (PLAN_REV.md section 5)
   if (st.popGate && !X.ownMain('x.popBoard')) w *= smooth01((st.t - POP_OWN) / POP_IN);
-  if (st.tPeak < 0) copyInto(_d, X.sample(S.prep, a / amp), S.prepK);
+  let k = S.prepK, e = 0, end = null, kE = 0;
+  if (st.tPeak < 0) X.sample(S.prep, a / amp, _p);
   else {
-    copyInto(_d, X.sample(S.loop, (st.t - st.tPeak) / LOOP_LEN), S.loopK);
-    const e = smooth01((st.t - st.tPeak) / END_IN);
-    if (e > 0) {
-      const end = st.toe ? S.toe : S.heel, k = st.toe ? S.toeK : S.heelK;
-      for (const n in _d) _d[n] *= 1 - e;
-      addInto(_d, end.frames[0], k * e);
-    }
+    X.sample(S.loop, (st.t - st.tPeak) / LOOP_LEN, _p); k = S.loopK;
+    e = smooth01((st.t - st.tPeak) / END_IN);
+    if (e > 0) { end = (st.toe ? S.toe : S.heel).frames[0]; kE = st.toe ? S.toeK : S.heelK; }
   }
-  if ('yaw' in _d) _d.yaw *= YAW_REL;
-  if ('bRoll' in _d) _d.bRoll *= ROLL_REL;
-  const d = S.mir ? copyInto(_a, X.mirror(_d), 1) : _d;
+  for (let i = 0; i < CH.length; i++) { const n = CH[i]; _d[n] = _p[n] * k * (1 - e) + (end ? end[n] * kE * e : 0); }
+  _d.yaw *= YAW_REL; _d.bRoll *= ROLL_REL;
+  const d = S.mir ? X.mirror(_d, _m) : _d;
   X.shiftyScale = 1 - w;
   X.addP(d, w);
   let by = sh * SHIFTY4.BOARD * X.shiftyK;
