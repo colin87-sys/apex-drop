@@ -139,8 +139,8 @@ const CASES = [
   ['x.pump.straight', ['xPump'], 'snow'],
   ['x.railGrind.nose', ['xGrindNose', 's5RailNosepress'], 'rail'],
   ['x.railGrind.tail', ['xGrindTail', 's5RailTailpress'], 'rail'],
-  ['x.railGrind.noseFast', ['xGrindNose', 's5RailNosepress'], 'rail'],
-  ['x.railGrind.tailFast', ['xGrindTail', 's5RailTailpress'], 'rail'],
+  ['x.railGrind.noseFast', ['xGrindNoseFast'], 'rail'],
+  ['x.railGrind.tailFast', ['xGrindTailFast'], 'rail'],
 ];
 const moveOfId = (id) => MOVES.find((k) => LIB[k].subs.some((v) => v.id === id));
 const fmt = (m) => `G3 ${m.G3.toFixed(1)}, G4 ${m.G4.toFixed(1)}, G8 ${m.G8.toFixed(3)}, G9 ${m.G9thigh.toFixed(0)};${m.G9arm.toFixed(0)}, G14 ${m.G14.toFixed(2)}`;
@@ -205,6 +205,11 @@ test('B6 conditions: a straight flick fits .straight, a check against the carve 
   assert.ok(fitsOf('xBrakeSlow', 'x.brake').some((f) => f.includes('x.brake.hard') && f.includes('x.brake.edge')));
   const fast = fitsOf('xBrakeHeld', 'x.brake');
   assert.ok(fast.length > 0 && fast.every((f) => !f.includes('x.brake.hard')), JSON.stringify(fast));
+  // the grinds by speed: under 14 m/s the plain ones, over it the .fast ones (main weighs 2 there)
+  const fitsAt = (sc) => fitsOf(sc, 'x.railGrind').flat();
+  assert.ok(fitsAt('xGrindNose').includes('x.railGrind.nose') && !fitsAt('xGrindNose').includes('x.railGrind.noseFast'));
+  assert.ok(fitsAt('xGrindNoseFast').includes('x.railGrind.noseFast') && !fitsAt('xGrindNoseFast').includes('x.railGrind.nose'));
+  assert.ok(fitsAt('xGrindTailFast').includes('x.railGrind.tailFast'));
   // the grind: only when rail.press showed main
   const P = createVariantPicker({ seed: 1, force: 'railpress.deep' });
   let grind = 0;

@@ -10,12 +10,15 @@
 //   xCheckFlickSwitch, xBrakeHeldSwitch   the same, ridden switch
 //   xGrindNose, xGrindTail   the main line's first rail (WRR1) held in a nose / tail press (tests/slice5Scenarios.mjs
 //                     s5RailNosepress / s5RailTailpress, copied so this file stands alone)
+//   xGrindNoseFast, xGrindTailFast   the same rail ridden in at 15 m/s, pressed at about 14.2 m/s (the .fast grinds)
 import { SCENARIOS } from './jank.mjs';
 
 const once = (st, k, c) => (c && !st[k] ? (st[k] = true) : false);
 const brake = (from, to) => (t) => (t >= from && t < to ? { pressDir: 'up' } : {});
 const onRail = (t, r) => r.mode === 'GRIND' || (t > 0.9 && t < 2.1);
 const railPress = (pressDir) => ({ ground: { at: 2.6, dur: 2.9, steer: () => null, input: (t, r) => (onRail(t, r) ? { pressDir } : {}) } });
+// (faster: spawned at 15 m/s, the lock comes at 3.12 s; the press from 3.65 s, at about 14.2 m/s)
+const railPressFast = (pressDir) => ({ ground: { at: 2.6, dur: 2.9, speed: 15, steer: () => null, input: (t, r) => (r.mode === 'GRIND' && t > 1.05 ? { pressDir } : {}) } });
 
 export const B6_SCENARIOS = {
   xCheckFlick: { ground: { at: 9.0, dur: 1.4, steer: () => 0, input: (t, r, st) => ({ slash: once(st, 's', t >= 0.5) }) } },
@@ -28,5 +31,7 @@ export const B6_SCENARIOS = {
   xBrakeHeldSwitch: { ground: { at: 10.2, dur: 1.6, steer: () => 0.5, sw: true, input: brake(0.1, 1.3) } },
   xGrindNose: railPress('up'),
   xGrindTail: railPress('down'),
+  xGrindNoseFast: railPressFast('up'),
+  xGrindTailFast: railPressFast('down'),
 };
 Object.assign(SCENARIOS, B6_SCENARIOS);

@@ -92,8 +92,8 @@ const moves = {
       { id: 'x.railGrind.nose', weight: 1, when: { style: 'nosepress', speed: [0, FAST_GRIND] }, clips: ['nosegrind'], check: ['xGrindNose'], shot: { scenario: 'xGrindNose' } },
       { id: 'x.railGrind.tail', weight: 1, when: { style: 'tailpress', speed: [0, FAST_GRIND] }, clips: ['tailgrind'], check: ['xGrindTail'], shot: { scenario: 'xGrindTail' } },
       // at speed the main branch weighs 2: the same grinds at half weight (0.5 against 1 is 1 against 2)
-      { id: 'x.railGrind.noseFast', weight: 0.5, when: { style: 'nosepress', speed: [FAST_GRIND, 1e9] }, clips: ['nosegrind'], check: ['xGrindNose'] },
-      { id: 'x.railGrind.tailFast', weight: 0.5, when: { style: 'tailpress', speed: [FAST_GRIND, 1e9] }, clips: ['tailgrind'], check: ['xGrindTail'] },
+      { id: 'x.railGrind.noseFast', weight: 0.5, when: { style: 'nosepress', speed: [FAST_GRIND, 1e9] }, clips: ['nosegrind'], check: ['xGrindNoseFast'], shot: { scenario: 'xGrindNoseFast' } },
+      { id: 'x.railGrind.tailFast', weight: 0.5, when: { style: 'tailpress', speed: [FAST_GRIND, 1e9] }, clips: ['tailgrind'], check: ['xGrindTailFast'], shot: { scenario: 'xGrindTailFast' } },
     ],
   },
 };
