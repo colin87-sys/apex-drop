@@ -120,8 +120,8 @@ for (const id of IDS) {
       tc.diagnostic(`${sc}: J3 ${S.m.J3.toFixed(1)} (${M.m.J3.toFixed(1)}) J4 ${S.m.J4.toFixed(1)} (${M.m.J4.toFixed(1)}) J5 ${S.m.J5.toFixed(1)} (${M.m.J5.toFixed(1)}) J6 ${S.m.J6.toFixed(1)} (${M.m.J6.toFixed(1)}) J8 ${S.m.J8.toFixed(3)} J9 ${S.m.J9thigh.toFixed(0)};${S.m.J9arm.toFixed(0)} J14 ${S.m.J14.toFixed(2)} J16 ${S.m.J16.toFixed(1)}`);
       assert.deepEqual(bad, [], `${sc}: ${id} fails ${bad.join(', ')} that main passes`);
       // T8: the grab hand on its grip wherever main's is (3 cm), before main's own wind-out. (B3) From 0.1 s after main's
-      // hand first closes: a grab taken while a spin body is in (xSpinEnter's Indy) starts its reach from the clip's body,
-      // farther from the board, and closes about a frame later (measured: 3.4 cm against main's 2.1 at reach 0.88)
+      // hand first closes: an Indy taken while a spin body is in (xSpinEnter) starts its reach from the body's arms and
+      // closes a frame after main's (measured 3.2 to 3.4 cm at main's first frame within 3 cm, 2.1 cm there)
       const first = [...M.grip.keys()].find((k) => M.grip[k] != null && M.grip[k] <= 0.03);
       const K = [...M.grip.keys()].filter((k) => M.grip[k] != null && M.grip[k] <= 0.03 && M.times[k] >= M.times[first] + 0.1 && (M.landAt === null || M.times[k] <= M.landAt - 0.45));
       if (K.length) { const worst = Math.max(...K.map((k) => S.grip[k] ?? 1)); tc.diagnostic(`${sc}: grip ${(worst * 100).toFixed(1)} cm`); assert.ok(worst <= 0.03, `${sc}: hand ${(worst * 100).toFixed(1)} cm off the grip`); }

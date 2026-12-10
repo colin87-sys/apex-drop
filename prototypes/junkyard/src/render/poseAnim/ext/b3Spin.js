@@ -20,18 +20,26 @@
 //                0.33 s, out over 0.15 s. Weight 2, main 1.
 // Side: trickSign > 0 = SpinLeft (registry.js); the right clips' deltas are against the mirrored spinLeftSlow, so each
 // side's record is added as is (no runtime mirror), as our right spin shows the mirrored tuck.
-// Board frame (gen_shredPoses.frame): body and hands only; the spin owns the board. A hipY delta is shown as the board
-// brought under the hips (bY = -dHipY, the hips held), as poses.js airBody() places every air pose. [ours]
-// Scales [ours]: BODY_K below (1 = the clip's own shape).
+// Board frame (gen_shredPoses.frame): body and hands only; the spin owns the board. Shown [ours]: the chest's twist, the
+// side bend and the hands of each record, scaled by BODY_K; the tuck and the hips (KEEP below) stay today's.
 import { DATA } from '../shredClipData_b3.js';
 
-/** s: the main wind-out before the landing (index.js GRAB_OUT: all out GRAB_OUT[0] before touchdown, over GRAB_OUT[1]) */
-const OUT0 = 0.12, OUT1 = 0.3;
+/** s: out OUT0 before touchdown, over OUT1 [ours]: earlier than the main wind-out (index.js GRAB_OUT 0.12 + 0.3), so the
+ * chest's twist has settled by touchdown (riderTrick J40, the twist's settle after a 540, on spinStomp: 20.4 deg at main,
+ * 19.1 out at 0.12 s, 20.5 out at 0.45 s) */
+const OUT0 = 0.45, OUT1 = 0.3;
 /** s: in, hand-over and out times */
 const BODY_AT = 0.25, BODY_IN = 0.15, BODY_AFTER = 0.25, ENTER_LEN = 0.33, ENTER_IN = 0.06, HAND_AT = 0.2, HAND_LEN = 0.13;
 const CHECK_LEN = 0.33, CHECK_IN = 0.06, CHECK_OUT = 0.15, GRAB_FADE = 0.3;
 /** [ours] each record's share of its clip's delta (1 = Shredders' own shape) */
 const BODY_K = { wrap: 1, smooth: 1, one: 1, slowR: 1, enter: 1, check: 1 };
+/** [ours] the channels the bodies leave at today's spin. Our spin's tuck and hips are gated (POSES.SPIN: their upright
+ * spinleft read as standing in the air; riderTrick J42 tuck depth, J43 open, J45 the hips where the flow layer asks, all
+ * measured on spinClean with variants on, where these bodies are picked): the clips' leg stretch (hipY: 0.10 to 0.29 m)
+ * and fold (bend, lean: 20 to 40 deg) open the tuck (J42 7.4 to -13.8 cm), and their hips' yaw and place (yaw, hipX,
+ * hipZ) move the hips 0.8 to 2.5 cm against the flow layer's ask (J45 hold 21.6 to 23.6 cm). So the bodies bring the
+ * chest's twist, the side bend and the arms over today's tuck. */
+const KEEP = new Set(['hipY', 'bend', 'lean', 'yaw', 'hipX', 'hipZ']);
 const TAU = 2 * Math.PI, DEG = 180 / Math.PI;
 /** s: the mean-rate estimate's floor, and the spin's end before the landing (TRICK.SPIN_END_EARLY's order) */
 const RATE_AIR_MIN = 0.25, RATE_END = 0.05;
@@ -94,13 +102,13 @@ const fillCtx = (s, tr, X, sign) => {
   ctx.rate = ctx.turn / Math.max(RATE_AIR_MIN, (s.airLeft > 0 ? s.airLeft : X.airTotal) - RATE_END);
   return ctx;
 };
-// a delta frame as shown in the air: hipY taken as the board brought under the hips (airBody), scaled
+// a delta frame as shown: the record's channels less KEEP, scaled
 const _f = {};
-function addDelta(X, r, phase, w, k) {
+function addDelta(X, r, phase, w, key) {
   if (!r || w <= 1e-4) return;
-  const f = X.sample(r, phase);
+  const f = X.sample(r, phase), k = BODY_K[key];
   for (const n in _f) _f[n] = 0;
-  for (const n in f) { if (n === 'hipY') _f.bY = -f[n] * k; else _f[n] = f[n] * k; }
+  for (const n in f) if (!KEEP.has(n)) _f[n] = f[n] * k;
   X.addP(_f, w, 1);
 }
 const isCounter = (X) => X.ownMain('spin', ['spin.counter']) && !X.ownMain('spin');
@@ -135,14 +143,14 @@ function air(dt, s, tr, active, X) {
     S.checkT += dt;
     cw = smooth01(S.checkT / CHECK_IN) * (1 - smooth01((S.checkT - CHECK_LEN) / CHECK_OUT));
     if (S.checkT > CHECK_LEN + CHECK_OUT) S.checkR = null;
-    else { addDelta(X, S.checkR, S.checkT / CHECK_LEN, cw * k, BODY_K.check); X.shown('x.spinCheck.rev', cw * k); }
+    else { addDelta(X, S.checkR, S.checkT / CHECK_LEN, cw * k, 'check'); X.shown('x.spinCheck.rev', cw * k); }
   }
   // the entry, handing over to the body
   if (S.enterR) {
     S.enterT += dt;
     const ew = smooth01(S.enterT / ENTER_IN) * (1 - smooth01((S.enterT - HAND_AT) / HAND_LEN));
     if (S.enterT > ENTER_LEN || !spinning) S.enterR = null;
-    else { addDelta(X, S.enterR, S.enterT / ENTER_LEN, ew * k * (1 - cw), BODY_K.enter); X.shown('x.spinEnter.rot', ew * k * (1 - cw)); }
+    else { addDelta(X, S.enterR, S.enterT / ENTER_LEN, ew * k * (1 - cw), 'enter'); X.shown('x.spinEnter.rot', ew * k * (1 - cw)); }
   }
   // the body
   if (S.body) {
@@ -157,7 +165,7 @@ function air(dt, s, tr, active, X) {
     const inW = S.entered ? smooth01((S.spinT - HAND_AT) / HAND_LEN) : smooth01((S.spinT - BODY_AT) / BODY_IN);
     const w = inW * (1 - smooth01(S.afterT / BODY_AFTER)) * k * (1 - cw);
     if (!spinning && S.afterT > BODY_AFTER) { S.body = null; S.bodyR = null; S.bodyId = null; }
-    else { addDelta(X, S.bodyR, S.phase, w, BODY_K[S.body.rec]); X.shown(S.bodyId, w); }
+    else { addDelta(X, S.bodyR, S.phase, w, S.body.rec); X.shown(S.bodyId, w); }
   }
 }
 
@@ -173,4 +181,4 @@ function event(e, X) {
 
 export default { moves, hooks: { spin, air, event } };
 /** (tests) the records by sub and side, and the scales */
-export const B3 = { R, BODY_K, PLAY };
+export const B3 = { R, BODY_K, KEEP, PLAY };
