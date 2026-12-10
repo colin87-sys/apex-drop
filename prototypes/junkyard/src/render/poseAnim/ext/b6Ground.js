@@ -15,7 +15,8 @@
 //                             check side is +, heel = Left)
 //                  .hard      brakeStraight to its end: "hard brake near the 12 m/s floor", at speed <= 13.5 m/s
 //   x.pump       a `pump` event on the snow: .side (flatleft heel / flatright toe by the pump's side, 3.4) or .straight
-//                (flatstraight), scrubbed over 0.17 s (its weight in over the first 0.1 s of it), out over 0.2 s
+//                (flatstraight), scrubbed over 0.25 s (its weight in over the same), out over 0.3 s [ours: the plan's
+//                0.17 s / 0.2 s made the ride's look depend on the frame rate (J23, 30 against 120 fps) worse than today]
 //   x.railGrind  a rail nose / tail press whose `rail.press` pick showed main: X.railTab = the nosegrind / tailgrind loop
 //                (render only: the sim still names NOSE PRESS / TAIL PRESS); main weight 2 at speed >= 14 (the .fast subs)
 //
@@ -32,6 +33,7 @@
 //   - the transitions' 0.167 s clips are played over 0.17 s, then cross to the end over XF (0.1 s)
 import { DATA } from '../shredClipData_b6.js';
 import { RAIL_DATA as RD } from '../shredRailData.js';
+import { PUMP, RIDE as RIDE_SIM } from '../../../config.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -40,9 +42,8 @@ const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); 
 export const CHECK_EASE = 0.1;
 /** s: a transition clip's scrub (their 0.167 s), the straight skid's and the hard brake's (their 0.333 s), the cross from a transition to its end */
 export const TRANS = 0.17, SKID = 0.33, XF = 0.1;
-/** s: the pump's scrub (the clip played over it), its weight's way in (inside the scrub: their first frame is near the ride)
- *  and its way out after the scrub */
-export const PUMP_IN = 0.17, PUMP_W_IN = 0.1, PUMP_OUT = 0.2;
+/** s: the pump's scrub (the clip played over it), its weight's way in, and its way out after the scrub ([ours], header) */
+export const PUMP_IN = 0.25, PUMP_W_IN = 0.25, PUMP_OUT = 0.3;
 /** the plan's thresholds: |steer| for a straight check, the edge a flip check turns against, the hard brake's speed (m/s), the fast grind's (m/s) */
 export const STRAIGHT_STEER = 0.1, FLIP_EDGE = 0.3, HARD_SPEED = 13.5, FAST_GRIND = 14;
 /** s: a check that never shows on the snow is dropped after this */
@@ -106,7 +107,7 @@ function stOf(X) {
     e: 0, pend: 0, pendT: 0,
     ck: null, ckT: 0, ckSide: 1, ckW: 0,
     br: null, brT: 0, brSide: 1, brW: 0,
-    pu: null, puT: 0, puSide: 1,
+    pu: null, puT: 0, puSide: 1, puNew: false,
     style: null, grind: null,
   });
 }
@@ -134,9 +135,13 @@ function ground(dt, s, X) {
       S.pend = 0;
     } else if (S.pendT > PEND_FOR) S.pend = 0;
   }
-  // the pump: flat{left|right|straight} scrubbed in, then out
+  // the pump: flat{left|right|straight} scrubbed in, then out. Its clock starts where the sim's pump did, inside this
+  // frame: the sim pumps on the step its steer crosses PUMP.STEER toward the new side, and the steer moves at
+  // RIDE.STEER_FOLLOW, so the steer past that line is the pump's age (capped at the frame). Without it the scrub would
+  // start up to a frame late, a whole 33 ms at 30 fps against 8 ms at 120 fps (J23, the ride at 30 against 120 fps)
   if (S.pu) {
-    S.puT += dt;
+    if (S.puNew) { S.puNew = false; S.puT = clamp((s.steer * S.puSide - PUMP.STEER) / RIDE_SIM.STEER_FOLLOW, 0, dt); }
+    else S.puT += dt;
     const w = smooth01(S.puT / PUMP_W_IN) * (1 - smooth01((S.puT - PUMP_IN) / PUMP_OUT));
     if (S.puT >= PUMP_IN + PUMP_OUT) S.pu = null;
     else if (w > 0) {
@@ -192,7 +197,7 @@ function rail(dt, s, X) {
 function event(e, X) {
   const S = stOf(X), t = e.type;
   if (t === 'slash') { if (e.check) { S.pend = e.brake ? 2 : 1; S.pendT = 0; } }
-  else if (t === 'pump') { if (!e.wall) { CP.speed = e.speed; S.pu = X.pick('x.pump', CP); S.puT = 0; S.puSide = (e.side ?? 0) >= 0 ? 1 : -1; } }
+  else if (t === 'pump') { if (!e.wall) { CP.speed = e.speed; S.pu = X.pick('x.pump', CP); S.puT = 0; S.puNew = true; S.puSide = (e.side ?? 0) >= 0 ? 1 : -1; } }
   else if (t === 'takeoff' || t === 'respawn' || t === 'grind') { S.pend = 0; S.ck = null; S.br = null; S.pu = null; if (t === 'respawn') { S.grind = null; S.style = null; X.railTab = null; } }
 }
 

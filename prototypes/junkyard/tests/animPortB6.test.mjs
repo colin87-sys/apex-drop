@@ -212,9 +212,9 @@ test('B6 conditions: a straight flick fits .straight, a check against the carve 
   try { runS5(runScenario, 's5RailNosepress', { anim: createPoseAnim({ variants: P }), onFrame: (p, r, a) => { if (a.info.variants.ext['x.railGrind']) grind++; } }); } finally { POSEANIM.ON = was; }
   assert.equal(grind, 0, 'no grind pick over a rail.press sub-branch');
 });
-test('B6 the plan\'s numbers', async () => {
+test('B6 the plan\'s numbers (the pump\'s 0.25 / 0.3 s are ours: b6Ground.js header)', async () => {
   const m = await import('../src/render/poseAnim/ext/b6Ground.js');
-  assert.deepEqual([m.TRANS, m.SKID, m.PUMP_IN, m.PUMP_OUT, m.STRAIGHT_STEER, m.FLIP_EDGE, m.HARD_SPEED, m.FAST_GRIND, m.CHECK_EASE], [0.17, 0.33, 0.17, 0.2, 0.1, 0.3, 13.5, 14, 0.1]);
+  assert.deepEqual([m.TRANS, m.SKID, m.PUMP_IN, m.PUMP_OUT, m.STRAIGHT_STEER, m.FLIP_EDGE, m.HARD_SPEED, m.FAST_GRIND, m.CHECK_EASE], [0.17, 0.33, 0.25, 0.3, 0.1, 0.3, 13.5, 14, 0.1]);
 });
 
 // ---- today's look and the rows (10.1 checks 2 and 3) ----
