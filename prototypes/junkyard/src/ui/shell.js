@@ -35,6 +35,7 @@ const CSS = `
   color: #1B1F3B; background: #FFC21A; border: 2px solid #fff; border-radius: 14px; padding: 9px 14px; touch-action: manipulation; box-shadow: 0 3px 0 rgba(27,31,59,0.5); cursor: pointer; }
 #hud .mapchip small { display: block; margin-top: 2px; font-size: 10px; letter-spacing: 0.5px; font-weight: 700; opacity: 0.8; }
 #hud:not(.title-on) .mapchip { display: none; }
+#hud .riderchip { left: auto; right: 14px; text-align: right; background: var(--skin-primary, #FF5A1F); color: #fff; -webkit-text-stroke: 0; text-shadow: 0 1px 0 rgba(27,31,59,0.6); }
 @media (orientation: portrait) { #hud .title { top: 13%; } #hud .title .l1 { font-size: 38px; } #hud .title .l2 { font-size: 62px; } }
 `;
 
@@ -126,7 +127,7 @@ export function createHintLogic(counts) {
   return h;
 }
 
-export function createShell(hud, { title = true, save = loadSave(), onMaps = null, spawnName = '', spawnCount = 1 } = {}) {
+export function createShell(hud, { title = true, save = loadSave(), onMaps = null, onRiders = null, riderName = '', spawnName = '', spawnCount = 1 } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -139,6 +140,11 @@ export function createShell(hud, { title = true, save = loadSave(), onMaps = nul
   // the map chip: the map (and spawn) you are on; a tap opens the map menu (src/ui/mapMenu.js, opened by game.js)
   const mapChip = add(`<button class="mapchip">${labelOf(MAP_ID)} &#9656; MAPS<small></small></button>`);
   mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onMaps && onMaps(); });
+  // the rider chip: the rider you ride as; a tap opens the rider select (src/ui/riderSelect.js, opened by game.js)
+  const riderChip = onRiders ? add(`<button class="mapchip riderchip"><span></span> &#9656; RIDER<small>CHANGE RIDER</small></button>`) : null;
+  if (riderChip) riderChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRiders(); });
+  const setRiderName = (n) => { if (riderChip) riderChip.firstChild.textContent = String(n).toUpperCase(); };
+  setRiderName(riderName);
   const setSpawnName = (n) => { mapChip.querySelector('small').textContent = spawnCount > 1 ? `SPAWN: ${String(n).toUpperCase()}` : 'CHANGE MAP'; };
   setSpawnName(spawnName);
   const progress = () => progressOf(save, MAP_ID);
@@ -150,7 +156,7 @@ export function createShell(hud, { title = true, save = loadSave(), onMaps = nul
 
   const shell = {
     save, hints,
-    setSpawnName,
+    setSpawnName, setRiderName,
     get titleVisible() { return !titleEl.classList.contains('gone'); },
     hideTitle() { titleEl.classList.add('gone'); root.classList.remove('title-on'); },
     /** Rider event while playing. */
