@@ -95,6 +95,8 @@ export function createChaseCamera(camera, { high = true } = {}) {
 
   return {
     state: st,
+    /** The held air camera's weight now (0..1): the rider's warm rim follows it (riderView RIM_AIR). */
+    get held() { return st.held || 0; },
     /** Snap to the rider (on spawn or respawn). */
     reset(r) { st.yaw = null; st.offV = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; st.hp = null; st.high = high && CAMERA.HIGH && CAMERA.HIGH.ON ? 1 : 0; st.hy = null; st.held = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */

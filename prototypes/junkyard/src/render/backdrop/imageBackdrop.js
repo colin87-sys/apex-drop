@@ -25,7 +25,7 @@ const PANO = { tiles: 4, az0: 0, el: [-6, 30], foot: { span: 0.3, amount: 0.85 }
 // The tiles come from the Tripo prompt pack (16:9 ChatGPT-image views, front = downhill from the start), stitched by tools/backdrop/stitch.py.
 export const IMAGE_BACKDROPS = {
   // Peak Park: one painted scene from the sky down to the ground (valleys, forests, a village, a frozen lake), 8 Tripo GPT Image 2.5 4K views at 45 degrees (towering massifs and big valleys):
-  // stitch.py --span 60 --horizon 0.45 --band=-15,19 --overlap 6 (sources: project files backdrops/tripo-peak-park-v2). Below -15 deg the skirt and its cloud sea carry on as before.
+  // stitch.py --span 60 --horizon 0.45 --band=-15,19 --overlap 4 --seam-search 7 (sources: project files backdrops/tripo-peak-park-v2). Below -15 deg the skirt and its cloud sea carry on as before.
   threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines', el: [-15, 19], foot: { span: 0.04, amount: 0.5 }, haze: 0.08 },
   glacier: { ...PANO, ready: true, dir: 'assets/backdrops/glacier' },
   junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard' },
