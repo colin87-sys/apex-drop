@@ -1,0 +1,20 @@
+[
+  {"key": "prepareleft", "clip": "prepareleft", "frame": "board", "at": "n:3", "ref": {"clip": "preparestraight", "t": 0}},
+  {"key": "prepareright", "clip": "prepareright", "frame": "board", "at": "n:3", "ref": {"clip": "preparestraight", "t": 0}},
+  {"key": "takeoffleft", "clip": "takeoffleft", "frame": "board", "at": "n:4", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["yaw", "twist", "side", "hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "hipY"]},
+  {"key": "takeoffright", "clip": "takeoffright", "frame": "board", "at": "n:4", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["yaw", "twist", "side", "hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "hipY"]},
+  {"key": "takeoffLeftFull", "clip": "takeoffLeftFull", "frame": "board", "at": "n:3", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["yaw", "twist", "side", "hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "hipY"]},
+  {"key": "takeoffrightfull", "clip": "takeoffrightfull", "frame": "board", "at": "n:4", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["yaw", "twist", "side", "hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "hipY"]},
+  {"key": "boardTakeoffLeft", "clip": "boardTakeoffLeft", "frame": "grab", "at": "n:4", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["bPitch", "bYaw", "bRoll", "bX", "bY", "bZ"]},
+  {"key": "boardTakeoffRight", "clip": "boardTakeoffRight", "frame": "grab", "at": "n:4", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["bPitch", "bYaw", "bRoll", "bX", "bY", "bZ"]},
+  {"key": "jumpBoardFB", "clip": "jumpBoardFB", "frame": "grab", "at": "n:3", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["bPitch", "bYaw", "bRoll", "bX", "bY", "bZ"]},
+  {"key": "boardTakeoffFB", "clip": "boardTakeoffFB", "frame": "grab", "at": "n:3", "ref": {"clip": "olly", "t": 0.333},
+   "channels": ["bPitch", "bYaw", "bRoll", "bX", "bY", "bZ"]}
+]
