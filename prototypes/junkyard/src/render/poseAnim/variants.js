@@ -23,7 +23,7 @@
 //   when, weight, src       conditions, share, evidence
 
 import { JIB_VARIANTS } from './variantsJib.js';
-import { DART_SHAPES } from './poses.js';
+import { DART_SHAPES, GRAB_BODY, GRAB_END } from './poses.js';
 
 /** rad: the most a sub-branch's head offset may add (plan H14) */
 export const HEAD_CAP = 0.25;
@@ -92,6 +92,15 @@ const CALM = { rate: [0, 400], flip: false, spin: false };
 const TURNING = { any: [{ rate: [400, 99999] }, { flip: true }, { spin: true }] };
 /** (slice 3) a tweak end: the board delta at the tweak over the hold's board (tweakScale 0), the free hand thrown to Shredders' target */
 const end3 = (id, free, src, more = {}) => ({ id, weight: 1, when: CALM, pose: { tweak: B3(id) }, tweakScale: 0, arms: { free: { tweak: free, w: 0.9 } }, src, ...more });
+/** (grabsrc) a tweak end of the Crail, Seatbelt or Japan, fitted on the grab's hold (poses.js GRAB_END, fit_grabs.mjs): the
+ * fitted end's change from the hold, body and board (BOARD3 keeps Shredders' own board change it is fitted from), laid over
+ * the hold (tweakBody 0, as the nose's ends) */
+const endFit = (id) => {
+  const H = GRAB_BODY[id.split('.')[0]].hold, E = GRAB_END[id], d = {};
+  for (const k in E) { const v = E[k] - (H[k] ?? 0); if (typeof E[k] === 'number' && Math.abs(v) >= 0.0005) d[k] = +v.toFixed(3); }
+  return d;
+};
+const end3f = (id, free, src, more = {}) => end3(id, free, `${src}; fitted on the hold (fit_grabs.mjs)`, { pose: { tweak: endFit(id) }, tweakBody: 0, ...more });
 /** (slice 3) the tuck: no tweak, the free arm in with a swing out once a turn, head down; `hold` the plan's bY 0.05, bend 0.08 where the grab's fit has room */
 const tuck3 = (id, free, src, hold = true) => ({ id, weight: 2, when: TURNING, ...(hold ? { pose: { hold: { bY: 0.05, bend: 0.08 } } } : {}), time: { tweakAt: NO_TWEAK },
   arms: { free: { hold: free, w: 0.8 } }, pulse: { amp: 0.25 }, head: { dP: 0.2 }, src });
@@ -208,19 +217,19 @@ export const VARIANTS = {
   // rows (SLICE3-SPEC 9: J9 arm 173 to 180, J3 179 in a spin) and its sub-branches pass, so the main is never picked: a calm air
   // shows japan.in or japan.out, a turning one japan.tuck)
   'grab.japan': { main: 'japan.main', mainWeight: 0, subs: [
-    end3('japan.in', [-0.07, 0.58, 0.619], 'japantweak1 key 0 [data]', { tweakBody: 0 }),
-    end3('japan.out', [0.178, 0.6, 0.552], 'japantweak1 key 1.0 [data]', { tweakBody: 0 }),
+    end3f('japan.in', [-0.07, 0.58, 0.619], 'japantweak1 key 0 [data]'),
+    end3f('japan.out', [0.178, 0.6, 0.552], 'japantweak1 key 1.0 [data]'),
     tuck3('japan.tuck', [0.13, 0.045, 0.228], 'japanUpsideDown [data]'),
   ] },
   'grab.crail': { main: 'crail.main', mainWeight: 1, subs: [
-    end3('crail.tw1', [-0.361, 0.307, -0.407], 'crailtweak1 [data]'),
-    end3('crail.tw2', [-0.102, 0.096, -0.444], 'crailtweak2 [data]'),
+    end3f('crail.tw1', [-0.361, 0.307, -0.407], 'crailtweak1 [data]'),
+    end3f('crail.tw2', [-0.102, 0.096, -0.444], 'crailtweak2 [data]'),
     tuck3('crail.tuck', [-0.12, 0.04, -0.277], 'crailUpsideDown [data]'),
   ] },
   'grab.seatbelt': { main: 'seatbelt.main', mainWeight: 1, subs: [
-    end3('seatbelt.tw1', [-0.263, 0.324, 0.405], 'seatbelttweak1 key 0 [data]'),
+    end3f('seatbelt.tw1', [-0.263, 0.324, 0.405], 'seatbelttweak1 key 0 [data]'),
     // (their target 0.456, 0.426, 0.226 is up and across the chest: our upper arm turns over there, J9 arm 97 to 132; moved 0.17 m out along the board: 54)
-    end3('seatbelt.tw2', [0.456, 0.426, 0.4], 'seatbelttweak1 key 1.0 [data]; the hand 0.17 m further out [ours]'),
+    end3f('seatbelt.tw2', [0.456, 0.426, 0.4], 'seatbelttweak1 key 1.0 [data]; the hand 0.17 m further out [ours]'),
     tuck3('seatbelt.tuck', [0.006, -0.057, 0.297], 'seatbeltUpsideDown [data]', false),
   ] },
   spin: {

@@ -48,6 +48,9 @@ PICK = {
   'tail': (('tailgrab', 0.33), ('tailgrabtweak', 0.33)), 'mute': (('mute', 0.33), ('mutetweak', 0.33)),
   'stalefish': (('stalefish', 0.33), ('stalefishtweak', 0.33)), 'japan': (('japan', 0.33), ('japantweak', 0.33)),
   'melon': (('melon', 0.33), ('melontweak', 0.33)), 'nose': (('nosegrab', 0.33), ('nosegrabtweak', 0.33)),
+  # (grabsrc) the Crail and Seatbelt from their own clips, as the eight above (slice 3 lent them the Rocket's and slice
+  # 2's tail hold: CLIPPING-CAUSE.md). Their tweak clips are shorter than 0.33 s: min() below takes each one's end
+  'crail': (('crail', 0.33), ('crailtweak', 0.33)), 'seatbelt': (('seatbelt', 0.33), ('seatbelttweak', 0.33)),
 }
 if __name__ == '__main__':
   if len(sys.argv) > 1 and sys.argv[1] == 'scan':
@@ -55,8 +58,15 @@ if __name__ == '__main__':
       L = C[n]['len']
       for i in range(4): print(n, round(L * i / 3, 2), frame(n, L * i / 3))
     sys.exit()
+  # --only crail,seatbelt: measure these grabs again and keep the rest as the file has them (this extract's numbers
+  # round a few of the others' channels 0.001 apart from the committed file)
+  only = sys.argv[sys.argv.index('--only') + 1].split(',') if '--only' in sys.argv else None
   out = {}
+  if only:
+    kept = open('src/render/poseAnim/shredGrabData.js').read().split('export const GRAB_DATA = ', 1)[1].rstrip().rstrip(';')
+    kept = json.loads(kept)
   for gname, ((hc, ht), (tc, tt)) in PICK.items():
+    if only and gname not in only: out[gname] = kept[gname]; continue
     out[gname] = {'hold': frame(hc, min(ht, C[hc]['len'])), 'tweak': frame(tc, min(tt, C[tc]['len']))}
   js = """// Shredders' grabs, measured off their full-skeleton clips in the rider's frame (the board's rest under the feet):
 // the body, the hands (retargeted at the shoulder) and the board's own turn and shift, held and at the tweak's peak.

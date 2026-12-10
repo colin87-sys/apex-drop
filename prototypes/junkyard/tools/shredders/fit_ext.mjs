@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { POSES, GRABS, GRAB_BODY } from '../../src/render/poseAnim/poses.js';
 import { GRAB_FIT } from '../../src/render/poseAnim/shredGrabFit.js';
-import { fitPhase, measure, arcs, LEG_MIN } from './fit_grabs.mjs';
+import { fitPhase, measure, arcs, LEG_MIN, PEN, PEN_GRABS, freeArm, penChecks } from './fit_grabs.mjs';
 
 const BODY = ['hipX', 'hipY', 'hipZ', 'yaw', 'twist', 'bend', 'lean', 'side', 'bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
 const r3 = (v) => +v.toFixed(3);
@@ -29,14 +29,23 @@ export function fitGrip(rec) {
   if (!rec.delta) throw new Error(`fit_ext: grip record ${rec.src} must be a delta`);
   const hold = GB.hold, start = GB[ph] || hold;
   const from = ph === 'tweak' ? arcs({ ...POSES.GRAB, ...hold, reach: 1 }) : null;
+  // (grabsrc) over a grab fitted clear of the board (fit_grabs.mjs PEN_GRABS), each frame is fitted clear of it too, as
+  // the grab's own phases are: held (the free hand at each key of the grab's hold and tweak loops, the board's rock),
+  // coming in from the fitted hold and wound out from it (fit_grabs.mjs penChecks)
+  const pen = PEN_GRABS.has(g);
+  if (pen) {
+    const H = freeArm(g, 'hold'), T = freeArm(g, 'tweak');
+    Object.assign(PEN, { on: true, grab: g, arm: { side: H.side, keys: [...H.keys, ...T.keys] }, calm: null, calmIn: null, from: arcs({ ...POSES.GRAB, ...hold, reach: 1 }) });
+  }
   const frames = rec.frames.map((d) => {
     const raw = { ...start }; for (const k of BODY) if (typeof d[k] === 'number') raw[k] = (raw[k] ?? 0) + d[k];
     const { c, m, w } = fitPhase(raw, G, { from, init: GRAB_FIT[g]?.[ph] ?? null, turnFrom: start, label: rec.src });
     const abs = Object.fromEntries(BODY.filter((k) => typeof c[k] === 'number').map((k) => [k, r3(c[k])]));
     const delta = Object.fromEntries(Object.keys(abs).map((k) => [k, r3(abs[k] - (hold[k] ?? 0))]));
-    const report = `wrist to grip ${(m.d * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg, turn kept ${Math.round(Math.max(0, w) * 100)}%`;
+    const report = `wrist to grip ${(m.d * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg, turn kept ${Math.round(Math.max(0, w) * 100)}%${pen ? `; body into the board (cm, - clear) ${penChecks(c, G, PEN.from).map(([l, r]) => `${l} ${(r.d * 100).toFixed(1)} ${r.at}`).join(', ')}` : ''}`;
     return { abs, delta, w: r3(Math.max(0, w)), report };
   });
+  if (pen) Object.assign(PEN, { on: false, from: undefined });
   const w = Math.min(...frames.map((f) => f.w));
   return { grab: g, phase: ph, frames, w, cut: w < CUT };
 }
