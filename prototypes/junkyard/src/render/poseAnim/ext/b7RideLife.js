@@ -29,7 +29,7 @@ const GAP = 0.1;
 const sub = (id, weight, clip, rec, play, more = {}) => ({ id, weight, clips: [clip], rec, ...play, src: `${clip} [data]`, ...more });
 // periods [ours]: Shredders' ride-arm clips are 0.17 to 0.83 s blends; looped at their own length the arms would whirl, so each
 // loop is played over `period` s (updown, a one-way clip, ping-pongs over it). Emotes play at their own length times `slow`.
-const IDLE_SHOT = { check: ['xCruise'], shot: { scenario: 'xCruise', phases: [2.6] } };
+const IDLE_SHOT = { check: ['xCruise'], shot: { scenario: 'xCruise', phases: [1.9] } };
 const MOVES = {
   'x.rideIdle': {
     main: 'x.ride.main', mainWeight: 1, over: [],
@@ -45,7 +45,7 @@ const MOVES = {
   'x.emote': {
     main: 'x.emote.main', mainWeight: 1, over: [],
     subs: [
-      sub('x.emote.laugh', 1, 'remo_laugh', DATA['x.emote.laugh'], { len: 0.667, slow: 1.5 }, { when: { trig: ['row'] }, check: ['xGoodRow'], shot: { scenario: 'xGoodRow', phases: ['land'] } }),
+      sub('x.emote.laugh', 1, 'remo_laugh', DATA['x.emote.laugh'], { len: 0.667, slow: 1.5 }, { when: { trig: ['row'] }, check: ['xGoodRow'], shot: { scenario: 'xGoodRow', phases: [8.9] } }),
       sub('x.emote.greet', 1, 'remo_greet', DATA['x.emote.greet'], { len: 0.5, slow: 1.5 }, { when: { trig: ['row', 'spot'] }, check: ['xSpot'], shot: { scenario: 'xSpot', phases: [1.3] } }),
       sub('x.emote.talk', 1, 'remo_talk', DATA['x.emote.talk'], { len: 1.667, slow: 1 }, { when: { trig: ['calm'] }, check: ['xCruise'], shot: { scenario: 'xCruise', phases: [6.8] } }),
     ],
