@@ -842,6 +842,25 @@ export const GESTURE = {
   GRAB_DEAD_PX: 16,
   PRESS_PX: 30, // drag down this far below the anchor and keep it there for a press (not in the plan)
   EDGE_GUARD_PX: 20,
+  // steering through a landing (coin, 10 Dec: "when I land there's a delay before I can steer ... I have to swipe
+  // repeatedly"; tests/landSteer.test.mjs). Each was measured with simulated thumbs (tests/landSteer.mjs):
+  // CARVE_KEEP: a quick sideways swipe on the snow fires a flick (the carve / pre-wind), and the flick used to reset the
+  //   steering anchor to the thumb, so the steer fell back to 0 about 60 ms into the swipe and stayed there while the
+  //   thumb was held out (the rider's steer peaked at 0.33). On the snow a carve flick now keeps the anchor, so the swipe
+  //   steers as a drag does. A straight up or down flick, a flick on a kicker's run (the pre-wind), a pop into a spin and
+  //   a flick in the air still reset it.
+  // STEER_ANY: on the snow a second finger that swipes sideways takes the steering while the steering finger is still
+  //   (a grab thumb kept down through the touchdown used to own the steer, and the other thumb's swipes did nothing).
+  // LAND_STROKE: a sideways stroke still moving at the touchdown, or ended under LAND_STROKE_MS before it with the thumb
+  //   kept out, steers from where it began (the touchdown re-anchors every finger kept from the air, which cancelled a
+  //   swipe made as the board landed).
+  CARVE_KEEP: true,
+  LAND_CARVE_MS: 600, // on a kicker's run a carve flick keeps the anchor only this long after a touchdown
+  STEER_ANY: true,
+  STEER_ANY_FROM: 0.15, // the new finger's steer that takes over ...
+  STEER_ANY_IDLE: 0.1, // ... while the steering finger's steer is under this
+  LAND_STROKE: true,
+  LAND_STROKE_MS: 150,
 };
 
 // ---- Tricks ----
