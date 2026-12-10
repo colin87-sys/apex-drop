@@ -619,7 +619,7 @@ export const SET = {
   // air plan G1: the grace scales with the air, GRACE = clamp(GRACE_K T, GRACE_MIN, GRACE_MAX), so the trick need not
   // be in the first third of a second
   GRACE_K: 0.3,
-  GRACE_MIN: 0.35,
+  GRACE_MIN: 0.5, // (two-thumb bot test, 9 Dec: was 0.35. A flick that starts just off the lip registers 0.2 to 0.35 s in; at 0.35 a third of them lost the cork, and on a small kicker the flick was then refused as the descent)
   GRACE_MAX: 0.8,
   CHECK_RATE_MIN: simSpeed(360 * SET_DEG), // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
@@ -726,6 +726,11 @@ export const BAR = {
   GRAB_MIN_T: 1.2, // the GRAB block only on airs of this much or more (as the grab ring's RING_MIN_T was)
   GRAB_LEAD: 0.25, // the GRAB block starts no sooner than this after the bar appears
   GRAB_LAST: 0.55, // the grab cut-off: T - GRAB_LAST (reach 0.20 + shown 0.15 + let go 0.20)
+  // (two-thumb bot test, 9 Dec) on a shorter air the cut-off scales: T - clamp(GRAB_LAST_K T, GRAB_LAST_MIN, GRAB_LAST)
+  // (grabLastOf). At 0.55 on a 0.73 s air a grab had to land between 0.15 and 0.18 s: one swipe in four got there. The grab
+  // shows for less time on a short air, as a quick grab does
+  GRAB_LAST_K: 0.35,
+  GRAB_LAST_MIN: 0.32, // (= TRICK.AUTO_LEVEL 0.22 + TRICK.GRAB_MIN 0.1: a grab latched by the cut-off is always on long enough to count)
   GRAB_MIN: 0.30, // a GRAB block shorter than this after its clamps is dropped (a tap still grabs, plain)
   GAP: 0.15, // at least this between the GRAB block's end and the pale LAND block
   Y: 22, // % of the screen height, the bar's centre (landscape)
@@ -812,7 +817,13 @@ export const AIRFLOW = {
   TOP_MAX: 0.55,
   PEAK_MUL: 1.25, // a PEAKED grab's base
   GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
+  // (two-thumb bot test, 9 Dec) a throw-thumb tap in the first THROW_TAP_POP s off a kicker's lip, with no grab on or waiting,
+  // is the pop the player was late for, not an INDY (an INDY there blocked the lawn dart and the spin's tuck). 0: off
+  THROW_TAP_POP: 0.3,
 };
+
+/** The grab cut-off before the landing on an air of T s (BAR.GRAB_LAST, scaled down on short airs). */
+export const grabLastOf = (T) => Math.min(BAR.GRAB_LAST, Math.max(BAR.GRAB_LAST_MIN, BAR.GRAB_LAST_K * (T > 0 ? T : Infinity)));
 
 // ---- Gestures (CSS pixels, milliseconds) ----
 export const GESTURE = {
@@ -875,10 +886,15 @@ export const TRICK = {
   STRETCH_IN: simTime(0.12),
   STRETCH_OUT: simTime(0.15),
   STRETCH_FROM: 0.05, // of the turn: no stretch before this much is turned (it waits)
-  STRETCH_TO: 0.55, // of the turn: no stretch starts after this
-  STRETCH_FORCE: 0.60, // of the turn: the tuck is forced here
-  SNAP_MAX: 1.5, // the tuck is forced when finishing would take more than this x the planned pace
-  STRETCH_MIN: simTime(0.25), // s stretched before it counts (and a stretch this long must still fit when it starts)
+  STRETCH_TO: 0.65, // of the turn: no stretch starts after this (two-thumb bot test, 9 Dec: was 0.55)
+  // (move list check, 9 Dec: at 0.60 and 1.5 a still press later than 0.40 to 0.45 s into the air was refused on every kicker
+  // under about 1.6 s of air, which is most of them, and a thumb that flicks, lifts and presses still is not down before
+  // about 0.45 s. At 0.70 and 2.0 the press counts to about 0.6 s; the tuck whips round faster, Shredders' "hang and snap")
+  STRETCH_FORCE: 0.70, // of the turn: the tuck is forced here
+  SNAP_MAX: 2.0, // the tuck is forced when finishing would take more than this x the planned pace
+  // (two-thumb bot test, 9 Dec: was 0.25. The stretch starts STILL_MS after the thumb goes down, so a 0.4 s press stretched
+  // under 0.25 s and was not counted; at 0.15 a press of about 0.3 s counts)
+  STRETCH_MIN: simTime(0.15), // s stretched before it counts (and a stretch this long must still fit when it starts)
   STRETCH_FULL: simTime(0.6), // s stretched for the whole of SCORE.LAWN_DART
   SAFETY: simTime(0.12),
   HALF_TURN_TIME: simTime(0.34),
@@ -957,13 +973,23 @@ export const CONTROLS = {
   THROW: true, // Throw and Hold in the air; false: today's scheme (?controls=classic)
   LEFTY: false, // ?lefty=1: the hold thumb on the right
   SPLIT: 0.4, // hold side: x < SPLIT * width (lefty: x > (1 - SPLIT) * width)
-  DIAG_SECTOR_AIR: 30, // degrees, each diagonal of an air throw (straight: 60)
+  // (two-thumb bot test, 9 Dec: was 30. A thumb aiming at a diagonal drifts toward the nearer axis; at 30 a cork came out
+  // as a flat spin or a flip about one time in three. At 50 the straight throws keep 40 degrees, still 2.5 sd of a thumb's
+  // spread; tests/twoThumbs.mjs, /mnt/project-files/move-list/TWO-THUMB-BOT-TEST.md)
+  DIAG_SECTOR_AIR: 50, // degrees, each diagonal of an air throw (straight: 40)
+  DIAG_SECTOR_POP: 30, // degrees, each diagonal of a swipe up that pops on a kicker's run or out of a duck (coin, 8 Dec: narrow, so a plain pop does not start a spin)
   WIND_STEP_PX: 7, // stroke length that updates the winding heading
   WIND_EARLY_DEG: 70, // a half circle counts this early (first +180 at 110 degrees of turning)
   BASE_HALVES: 2, // a thrown spin is a 360 (a 180 when a 360 does not fit)
   CORK_MIN_TURN: 150 * CTL_DEG, // turn left for a cross flick to cork it; under it, a half turn is added first
   STICK_PX: 22, // left thumb: swipe this far from where it landed
   STICK_PRESS_MS: 220, // kept still this long: STALEFISH
+  // (move list check, 9 Dec) the stick's diagonals, each this many degrees wide (the straight swipes get the rest, 60), the
+  // same as the throw thumb's: up and toe JAPAN, up and heel METHOD, down and toe CRAIL, down and heel SEATBELT (stickGrab).
+  // 0: four-way, as before (no input reached JAPAN, CRAIL or SEATBELT)
+  STICK_DIR_PX: 36, // (two-thumb bot test) the swipe's direction is read here (or STICK_DIR_MS after STICK_PX, or when the thumb stops)
+  STICK_DIR_MS: 70,
+  STICK_DIAG_SECTOR: 50, // (two-thumb bot test, 9 Dec: was 30; JAPAN, METHOD, CRAIL and SEATBELT came out about 60% of the time)
   STILL_MS: 160, // throw thumb put down in the air and kept still this long: the second hand, or the lawn dart's stretch
   STICK_REST_MS: 150, // a thumb down through the take-off: its origin follows it this long
   STICK_REST_SWIPE_MS: 250, // and its swipe must cover STICK_PX inside this (a slow drift never grabs)

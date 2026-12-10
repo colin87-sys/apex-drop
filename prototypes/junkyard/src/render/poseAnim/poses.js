@@ -171,6 +171,9 @@ export const GRABS = {
   melon: { hand: 'L', mount: 'heelMid', tweak: [0, 0, -0.5] },
   nose: { hand: 'L', mount: 'noseTip', tweak: [0.45, 0, 0] },
   rocket: { hand: 'L', mount: 'toeFront', tweak: [0.4, 0, 0] },
+  // (slice 3) the two cross-body grabs (shredGrabData3.js); (grabsrc) their grips, bodies and boards now their own, as the eight above
+  crail: { hand: 'R', mount: 'noseTip', tweak: [0, 0, 0] },
+  seatbelt: { hand: 'L', mount: 'tailTip', tweak: [0, 0, 0] },
 };
 // (grab reach) each grab hand's target is where Shredders' wrist holds their board (gen_shredGrabs.py: board-frame, from
 // its centre), not the generic mount: the hand closes on their grip
@@ -227,16 +230,27 @@ const BLOODY_OURS = { grip: [0.09, 0.15, 0.57],
     hold: board(BLOODY_OURS.hold, BLOODY_SHARE.board), holdSpin: board(BLOODY_OURS.holdSpin, BLOODY_SHARE.boardSpin) };
 }
 
-// (slice 3) Crail and Seatbelt (shredGrabData3.js): one hand of a two-hand grab alone. The hand and its grip, and the
-// two-hand grab's fitted body and board as both the hold and the tweak (the main branch has no board tweak of its own:
-// its sub-branches bring Shredders' two tweak ends, variants.js)
-// (the Seatbelt keeps slice 2's own tail hold and grip, BLOODY_OURS: its one hand comes across in front of the body to
-// the toe side of the tail's tip, which is where slice 3 fitted and checked it; the bloody dracula's board turn and
-// heel-side grip above are for the two hands reaching back)
+// (slice 3) Crail and Seatbelt (shredGrabData3.js): one hand of a two-hand grab alone, with Shredders' own free-arm
+// sequences. (grabsrc) Their body, board and grip are their own clips now, measured and fitted as the eight one-hand grabs
+// above (gen_shredGrabs.py: crail / crailtweak, seatbelt / seatbelttweak; fit_grabs.mjs; GRAB_BODY and GRABS[g].grip). Slice
+// 3 lent them a two-hand grab's fitted body (the Rocket's; slice 2's own tail hold, BLOODY_OURS), on which Shredders' own
+// tweak ends and free-arm keys put the board through the body (/mnt/project-files/animation-port/CLIPPING-CAUSE.md).
+// What they still take from that two-hand grab is their hand's target on the way (G.pre, as its second hand's): the
+// generic one is on the hand's own side of the body, and the reach across from it turns the elbow over (J9).
 export const GRAB3_TWO = { ...GRAB_TWO, tail: { ...GRAB_TWO.tail, ...BLOODY_OURS } };
 for (const [g, v] of Object.entries(GRAB3)) {
   const T = GRAB3_TWO[v.two];
-  // (the grip is the two-hand grab's second grip as it stands now: the rocket's is Shredders' own, 3 cm off slice 3's copy)
-  GRABS[g] = { hand: v.hand, mount: v.mount, tweak: [0, 0, 0], grip: T.grip, pre: T.pre, preSpin: T.preSpin };
-  GRAB_BODY[g] = { hold: T.hold, tweak: T.hold, holdSpin: T.holdSpin, tweakSpin: T.holdSpin };
+  GRABS[g].pre = T.pre; GRABS[g].preSpin = T.preSpin;
+}
+// (grabsrc) The Crail's, Seatbelt's and Japan's two tweak ends (variants.js grab.crail / grab.seatbelt / grab.japan:
+// crail.tw1, crail.tw2, seatbelt.tw1, seatbelt.tw2, japan.in, japan.out), fitted on their hold as their tweaks are
+// (fit_grabs.mjs ENDS: Shredders' change of the board from their hold to the end, BOARD3 `full`, laid on the fitted hold;
+// GRAB_FIT[g][end]): the whole pose at the end, the head lifted by the fold as GRAB_BODY's. The sub-branch lays it over
+// the hold (tweakBody 0).
+export const GRAB_END = {};
+for (const [g, e] of [['crail', 'tw1'], ['crail', 'tw2'], ['seatbelt', 'tw1'], ['seatbelt', 'tw2'], ['japan', 'in'], ['japan', 'out']]) {
+  const f = GRAB_FIT[g]?.[e]; if (!f) continue;
+  const o = { ...GRAB_BODY[g].hold, ...f };
+  o.headP = POSES.GRAB.headP + Math.max(-HEAD_UP, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - o.bend - o.lean));
+  GRAB_END[`${g}.${e}`] = o;
 }
