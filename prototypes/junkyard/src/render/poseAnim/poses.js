@@ -9,6 +9,7 @@ import { POSE_DATA as SP } from './shredPoseData.js';
 import { GRAB3 } from './shredGrabData3.js';
 import { GRAB_TWO_DATA, FLIP_POSE_DATA } from './shredGrabTwoData.js';
 import { GRAB_TWO_FIT } from './shredGrabTwoFit.js';
+import { GRAB3_FIT } from './shredGrab3Fit.js';
 
 const D = Math.PI / 180;
 
@@ -152,12 +153,13 @@ export const GRAB_BODY_RAW = Object.fromEntries(Object.entries(GRAB_DATA).map(([
 // bindings, the legs whole and untwisted
 const noTurn = (o) => { const r = { ...o }; delete r.yaw; delete r.twist; delete r.bYaw; return r; };
 export const GRAB_BODY = Object.fromEntries(Object.entries(GRAB_BODY_RAW).map(([g, v]) => {
-  const hold = { ...v.hold, ...GRAB_FIT[g]?.hold }, tweak = { ...v.tweak, ...GRAB_FIT[g]?.tweak };
+  // (grabfit) a tweak re-fitted clear of the board where the fit put the body in it (shredGrab3Fit.js: the Japan's)
+  const hold = { ...v.hold, ...GRAB_FIT[g]?.hold }, tweak = { ...v.tweak, ...GRAB_FIT[g]?.tweak, ...GRAB3_FIT[g]?.tweak };
   // the head lifts by as much as the fitted torso folds past the old grab's, so it still looks ahead (J35)
   const look = (o) => { o.headP = POSES.GRAB.headP + Math.max(-HEAD_UP, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - o.bend - o.lean)); return o; };
   look(hold); look(tweak);
   // (in a spin: the spin's own turn of the hips, chest and board kept; the rest fitted for the reach on its own)
-  return [g, { hold, tweak, holdSpin: look({ ...noTurn(hold), ...GRAB_FIT[g]?.holdSpin }), tweakSpin: look({ ...noTurn(tweak), ...GRAB_FIT[g]?.tweakSpin }) }];
+  return [g, { hold, tweak, holdSpin: look({ ...noTurn(hold), ...GRAB_FIT[g]?.holdSpin }), tweakSpin: look({ ...noTurn(tweak), ...GRAB_FIT[g]?.tweakSpin, ...GRAB3_FIT[g]?.tweakSpin }) }];
 }));
 
 /** Grab hands and board mounts (the old animator's table), and which way the tweak turns the board. */
@@ -178,6 +180,8 @@ for (const [g, v] of Object.entries(GRAB_DATA)) {
   const G = GRABS[g], f = v.hold, s = G?.hand;
   if (G && f['grip' + s + 'x'] !== undefined) G.grip = [f['grip' + s + 'x'], f['grip' + s + 'y'], f['grip' + s + 'z']];
 }
+// (grabfit) a grab hand's own target on its way, where the generic one put the arm in the board (shredGrab3Fit.js)
+for (const [g, f] of Object.entries(GRAB3_FIT)) if (GRABS[g] && f.pre) { GRABS[g].pre = f.pre; GRABS[g].preSpin = f.pre; }
 
 /**
  * (slice 2) The two-hand grabs, by the one-hand grab they grow from (AIRFLOW.TWO_HAND_INTO names them): the second hand
@@ -217,7 +221,7 @@ export const GRAB_TWO = Object.fromEntries(Object.entries(GRAB_TWO_FIT).map(([g,
 //                      and turns a thigh 28 deg in a frame; half of the whole pose 0.329 m and 33 deg
 // BLOODY_SHARE holds those shares; the pose is computed from slice 2's and theirs below.
 export const BLOODY_SHARE = { grip: 0.6, board: 1, boardSpin: 0.5 };
-const BLOODY_OURS = { grip: [0.09, 0.15, 0.57],
+export const BLOODY_OURS = { grip: [0.09, 0.15, 0.57],
   hold: { hipX: -0.222, hipY: 0.74, hipZ: 0.047, yaw: -0.04, twist: 0.024, bend: 0.565, lean: 0.712, side: 0.385, bPitch: -0.987, bYaw: 0.385, bRoll: -0.045, bX: -0.049, bY: 0.201, bZ: -0.046, headP: -0.037 },
   holdSpin: { hipX: -0.222, hipY: 0.74, hipZ: 0.047, yaw: -0.109, twist: -0.323, bend: 0.601, lean: 0.824, side: -0.113, bPitch: -0.946, bYaw: 0.193, bRoll: 0.032, bX: 0.061, bY: 0.19, bZ: 0.08, headP: -0.185 } };
 {
@@ -233,7 +237,10 @@ const BLOODY_OURS = { grip: [0.09, 0.15, 0.57],
 // (the Seatbelt keeps slice 2's own tail hold and grip, BLOODY_OURS: its one hand comes across in front of the body to
 // the toe side of the tail's tip, which is where slice 3 fitted and checked it; the bloody dracula's board turn and
 // heel-side grip above are for the two hands reaching back)
-export const GRAB3_TWO = { ...GRAB_TWO, tail: { ...GRAB_TWO.tail, ...BLOODY_OURS } };
+// (grabfit) its hold re-fitted clear of the board (shredGrab3Fit.js, tools/shredders/fit_grabs.mjs --grab3): as slice 3
+// took it the back thigh lay in the deck and the tweak ends put the tail into the chest; the head lifts as GRAB_TWO's
+const look3 = (o) => ({ ...o, headP: +(POSES.GRAB.headP + Math.max(-HEAD_UP, Math.min(0.3, POSES.GRAB.bend + POSES.GRAB.lean - o.bend - o.lean))).toFixed(3) });
+export const GRAB3_TWO = { ...GRAB_TWO, tail: { ...GRAB_TWO.tail, ...BLOODY_OURS, hold: look3({ ...BLOODY_OURS.hold, ...GRAB3_FIT.seatbelt.hold }), holdSpin: look3({ ...BLOODY_OURS.holdSpin, ...GRAB3_FIT.seatbelt.holdSpin }) } };
 for (const [g, v] of Object.entries(GRAB3)) {
   const T = GRAB3_TWO[v.two];
   // (the grip is the two-hand grab's second grip as it stands now: the rocket's is Shredders' own, 3 cm off slice 3's copy)

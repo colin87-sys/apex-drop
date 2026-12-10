@@ -3,10 +3,12 @@
 import { DATA, SCALE, OFFSET } from './shredAirData.js';
 import { ARM, NOMINAL } from './arms.js';
 import { GRAB3 } from './shredGrabData3.js';
+import { GRAB3_FIT } from './shredGrab3Fit.js';
 
 export { DATA };
 // (slice 3) the free-arm sequences of Crail and Seatbelt
-for (const g in GRAB3) DATA.grabs[g] = GRAB3[g].arms;
+// (grabfit) with the keys that put the free arm in the board moved off it (shredGrab3Fit.js, fit_grabs.mjs --grab3)
+for (const g in GRAB3) DATA.grabs[g] = GRAB3_FIT[g]?.arms || GRAB3[g].arms;
 
 // (arm retarget) their target is taken from their shoulder (the standing skeleton's, over the pelvis: 0.04 toward the
 // toes, 0.44 up, 0.18 out) and scaled by the arms' lengths (ours 0.435 m, theirs 0.511), then placed from our NOMINAL

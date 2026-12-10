@@ -20,7 +20,7 @@ import { ARM_BALANCE as AB } from './shredArmData.js';
 import { RAIL_SEQ as RS } from './shredRailSeqData.js';
 import { LAND_SEQ as LS } from './shredLandSeqData.js';
 import { POSES, RIDE, GRABS, GRAB_BODY, GRAB_TWO } from './poses.js';
-import { solvePose, gripOf } from './solve.js';
+import { solvePose, gripOf, deckGuard, DECK_MOVED, DECK_GRABS, DECK_TWO } from './solve.js';
 import { capture } from './capture.js';
 import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
 import { RIDE_DATA, sampleTable, sampleLoop } from './shredRide.js';
@@ -1183,7 +1183,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       ch.x.headY = shownHeadY; ch.x.headP = shownHeadP;
       // (slice 2) the second hand's grip while its reach is in
       const g2 = held && GRAB_TWO[held] && ch.x.reach2 > 0.01 ? GRAB_TWO[held] : null;
-      ch.x.ground = !air; solvePose(ch.x, mine, g, g2);
+      ch.x.ground = !air; const deckOn = !!held && (DECK_GRABS.has(held) || (!!g2 && DECK_TWO.has(held))); solvePose(ch.x, mine, g, g2, deckOn);
       // (variants, rule 1: never changes contact) the contact guard: while the sim holds the grab, a sub-branch whose
       // body or board takes the grab hand off the grip (the arm cannot reach) is taken back toward the main branch (its
       // fitted grab) for the rest of this grab, by how far off (not in the wind-out before the landing, which is the main
@@ -1198,7 +1198,11 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         if (vGrab) vInfo.fit = vFit;
       }
       ch.x.headY = hy; ch.x.headP = hp;
-      limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first); first = false; prev.copy(mine);
+      limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first);
+      // (grabfit) the rate limit can hold an arm in the board the deck guard took it out of (solve.js deckGuard): the
+      // guard again, and the arm it moves limited at DECK_RATE
+      if (deckOn && g && !first) { deckGuard(mine, g, g2, ch.x.reach, ch.x.reach2); if (DECK_MOVED.L || DECK_MOVED.R) limitArms(mine, prev, Math.max(dt, s.rdt ?? 0), first, DECK_MOVED); }
+      first = false; prev.copy(mine);
       if (legacyW <= 0.001) { pose.copy(mine); return; }
       blendPose(pose, mine, legacy.pose, legacyW);
       // a blend of two poses lets the feet drift off the bindings: lock them again
@@ -1211,15 +1215,21 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
 
 /** deg/s: the most an arm bone turns (the jank guard: a hand target that swings past the shoulder cannot whip the arm) */
 export const ARM_RATE = 720;
+/** (grabfit) the arm rate limit, as a share of ARM_RATE, for an arm the deck guard moved this frame (solve.js deckGuard):
+ * the board can swing into an arm faster than ARM_RATE turns it out (a crail's nose comes up 0.84 rad in 0.1 s) */
+export const DECK_RATE = 1.6;
 const BOARD_ANG = new Set(['bPitch', 'bYaw', 'bRoll']);
 const ANGLES = new Set(['yaw', 'roll', 'twist', 'headY', 'bYaw', 'bRoll', 'bPitch', 'bend', 'lean', 'side', 'headP']);
 const ARM_CH = new Set(['hLa', 'hLe', 'hLr', 'hRa', 'hRe', 'hRr']);
 const ARM_BONES = ['armL', 'elbowL', 'armR', 'elbowR'];
 const _p = [0, 0, 0, 1], _n = [0, 0, 0, 1];
-function limitArms(pose, prev, dt, first) {
+// (grabfit) deck: the sides the deck guard moved ({ L, R }), limited at DECK_RATE; the other side as it is
+function limitArms(pose, prev, dt, first, deck = null) {
   if (first || dt <= 0) return;
-  const max = ARM_RATE * Math.PI / 180 * dt;
+  const max0 = ARM_RATE * Math.PI / 180 * dt;
   for (const b of ARM_BONES) {
+    if (deck && !deck[b[b.length - 1]]) continue;
+    const max = max0 * (deck ? DECK_RATE : 1);
     prev.getQ(b, _p); pose.getQ(b, _n);
     const d = Math.abs(_p[0] * _n[0] + _p[1] * _n[1] + _p[2] * _n[2] + _p[3] * _n[3]);
     const ang = 2 * Math.acos(Math.min(1, d));

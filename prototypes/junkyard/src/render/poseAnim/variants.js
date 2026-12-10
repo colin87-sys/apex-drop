@@ -220,7 +220,8 @@ export const VARIANTS = {
   'grab.seatbelt': { main: 'seatbelt.main', mainWeight: 1, subs: [
     end3('seatbelt.tw1', [-0.263, 0.324, 0.405], 'seatbelttweak1 key 0 [data]'),
     // (their target 0.456, 0.426, 0.226 is up and across the chest: our upper arm turns over there, J9 arm 97 to 132; moved 0.17 m out along the board: 54)
-    end3('seatbelt.tw2', [0.456, 0.426, 0.4], 'seatbelttweak1 key 1.0 [data]; the hand 0.17 m further out [ours]'),
+    // (grabfit [ours]: on the re-fitted hold, shredGrab3Fit.js, that target turned the upper arm 75; another 0.1 m out: 57)
+    end3('seatbelt.tw2', [0.456, 0.426, 0.5], 'seatbelttweak1 key 1.0 [data]; the hand 0.27 m further out [ours]'),
     tuck3('seatbelt.tuck', [0.006, -0.057, 0.297], 'seatbeltUpsideDown [data]', false),
   ] },
   spin: {

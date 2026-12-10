@@ -6,14 +6,15 @@
 // about 10 cm more between board and hips that does not fold, and a stiffer torso, so their pose as it is leaves the
 // hand 20 to 40 cm short (PLAN-grab-reach.md). Also fits the spin variants (their turn of the hips, chest and board
 // left to the spin). Writes src/render/poseAnim/shredGrabFit.js.
-//   node tools/shredders/fit_grabs.mjs [--only indy,tail] [--phases hold,tweak] [--out file]
+//   node tools/shredders/fit_grabs.mjs [--only indy,tail] [--phases hold,tweak] [--pen] [--out file]
+//   (--pen: (grabfit) a penetration term, the body clear of the deck; --grab3: the Seatbelt's hold, see below)
 // (animation port B0, PLAN_REV.md 6.7) also a module: measure, fit, arcs, the limits and fitPhase (one phase's fit, the
 // per-phase loop below) are exported for tools/shredders/fit_ext.mjs; the CLI runs only when this file is the script.
 // NEVER run it without --out: today it does not reproduce the committed shredGrabFit.js.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Pose } from '../../src/vendor/apex/pose.js';
-import { riderWorld, mountWorld, qrot, qinv } from '../../src/vendor/apex/ik.js';
+import { riderWorld, mountWorld, vehicleWorld, qrot, qinv } from '../../src/vendor/apex/ik.js';
 import { createRiderAnim } from '../../src/render/riderAnim.js';
 import { POSES, GRABS, GRAB_BODY_RAW, GRAB_BODY } from '../../src/render/poseAnim/poses.js';
 import { GRAB_FIT } from '../../src/render/poseAnim/shredGrabFit.js';
@@ -68,6 +69,8 @@ function cost(c, base, G, vars, from) {
     const mid = {}; for (const k in c) mid[k] = typeof c[k] === 'number' && typeof from[k] === 'number' ? (c[k] + from[k]) / 2 : c[k];
     const mm = measure(arcs(mid), G); v += 300 * (Math.max(0, mm.need - REACH - 0.04) * ARM) ** 2;
   }
+  // (grabfit) --pen: the body clear of the deck too (tests/animPortPen.mjs; the forearms and hands are solve.js deckGuard's)
+  if (PEN.on) { solvePose({ ...c, noPull: true }, p, G); const f = PEN.framePen(p, PEN.grab); for (const k of PEN.BODY) v += 3000 * Math.max(0, f.parts[k] + PEN.clear) ** 2; }
   // in a spin the chest also opens to spot the travel (the look, up to half a radian either way): the thighs are not
   // twisted over then either
   let lag = { tw: 0 }; if (spinFit) for (const d of [0.5, -0.5]) { const l = measure(arcs({ ...c, twist: c.twist + d }), G); if (l.tw > lag.tw) lag = l; }
@@ -102,6 +105,8 @@ function fit1(base, c, G, vars, from) {
   return { c, m: best.m, v: best.v };
 }
 export const ANG = ['bPitch', 'bYaw', 'bRoll', 'yaw', 'twist'];
+// (grabfit) the penetration term of cost(), on with --pen (off: the fits as before)
+export const PEN = { on: false, clear: 0.03, grab: null, framePen: null, BODY: ['thighL', 'thighR', 'shinL', 'shinR', 'torso', 'chest', 'head', 'upperArmL', 'upperArmR'] };
 export const SPIN_KEEP = new Set(['yaw', 'twist', 'bYaw']); // a spin's own
 /**
  * One phase's fit (the per-phase loop of the CLI below): their pose `raw` (channels) for grab `g` (a GRABS entry), the
@@ -128,6 +133,202 @@ export function fitPhase(raw, g, { from = null, init = null, vars = null, turnMa
 
 const isMain = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
+// --grab3: (grabfit) the slice-3 Seatbelt re-fitted clear of the board. Slice 3 took slice 2's tail hold whole
+// (poses.js BLOODY_OURS: the board pitched -0.99 rad, the tail up in front of the chest): the back thigh lay 8 cm in the
+// deck as held, and its tweak ends (variants.js BOARD3 seatbelt.tw1 / tw2, laid on that hold) put the tail 15.7 cm into the
+// chest (/mnt/project-files/animation-port/CLIPPING.md). The fit here is the one-hand fit above (the hand on its grip, the
+// feet on the bindings, the legs whole and untwisted, the least change) with the board's pitch, roll and yaw and the knees'
+// direction free too, and a penetration term: the body (tests/animPortPen.mjs: thighs, shins, torso, chest, head, upper
+// arms; the forearms and hands are kept off the deck by solve.js deckGuard) at least PEN_CLEAR off the deck in the hold and
+// as each tweak end lays its board on it, and clear with the board's spring overshooting the hold's pitch by PEN_OVER rad
+// (the reach-in of a switch 540 swings it 0.3 rad past; a tweak end's by PEN_OVER_END); the hand on its grip (reach) in all of
+// them. (Not the BLOODY DRACULA, poses.js GRAB_TWO.tail: the same slice-2 hold under Shredders' own board, the back thigh
+// 10.6 cm in the deck. tests/slice2Pose.test.mjs holds its hips, turn, fold and board height to slice 2's, and with only
+// the board's place across and along, the chest's tip and twist, the hips' place along and the knees left to fit, no fit
+// clears it with both hands on their grips: 7.5 and 9.5 cm off them, the ankles turned 90 deg.) Also the Japan's main
+// tweak and the arms' targets: see below. Writes src/render/poseAnim/shredGrab3Fit.js.
+if (process.argv.includes('--grab3')) {
+  const { framePen } = await import('../../tests/animPortPen.mjs');
+  const { BLOODY_OURS } = await import('../../src/render/poseAnim/poses.js');
+  const { BOARD3 } = await import('../../src/render/poseAnim/variants.js');
+  const PEN_CLEAR = +(process.env.FIT_PEN_CLEAR || 0.03), PEN_OVER = +(process.env.FIT_PEN_OVER || 0.3), PEN_OVER_END = 0.15, PEN_W = 3000;
+  // (the upper arms too: the guard moves a wrist, and a shoulder within an arm's thickness of the deck stays there)
+  const BODY = ['thighL', 'thighR', 'shinL', 'shinR', 'torso', 'chest', 'head', 'upperArmL', 'upperArmR'];
+  const VARS3 = ['bX', 'bY', 'bZ', 'bPitch', 'bRoll', 'bYaw', 'bend', 'lean', 'side', 'twist', 'yaw', 'knee'];
+  const WT3 = { ...WT, bPitch: 0.3, bRoll: 0.3, bYaw: 0.3, knee: 0.2 };
+  const body = (c, G, g) => { solvePose({ ...c, noPull: true }, p, G); const f = framePen(p, g); let d = -1, at = null; for (const k of BODY) if (f.parts[k] > d) { d = f.parts[k]; at = k; } return { d, at }; };
+  const withB = (c, dB) => { const o = { ...c }; for (const k in dB) o[k] = (o[k] || 0) + dB[k]; return arcs(o); };
+  const runs = {
+    seatbelt: { g: 'seatbelt', vars: VARS3, hold: { base: BLOODY_OURS.hold, ends: ['seatbelt.tw1', 'seatbelt.tw2'] }, holdSpin: { base: BLOODY_OURS.holdSpin, ends: [] } },
+  };
+  const out3 = {}, rep3 = [];
+  for (const [name, R] of Object.entries(runs)) {
+    const g = R.g, G = GRABS[g], VARS3 = R.vars; out3[name] = {};
+    for (const ph of ['hold', 'holdSpin']) {
+      const { ends } = R[ph], base = arcs({ ...POSES.GRAB, ...R[ph].base, reach: 1 });
+      const samples = (c) => [['held', c, PEN_CLEAR], ['overshoot', withB(c, { bPitch: -PEN_OVER }), 0.005], ...ends.flatMap((id) => [[id, withB(c, BOARD3[id].full), PEN_CLEAR], [`${id} overshoot`, withB(c, { ...BOARD3[id].full, bPitch: BOARD3[id].full.bPitch - PEN_OVER_END }), 0.005]])];
+      const cost3 = (c) => {
+        const m = measure({ ...c }, G); let dev = 0; for (const k of VARS3) dev += ((c[k] - base[k]) * WT3[k]) ** 2;
+        let v = 300 * (Math.max(0, m.need - REACH) * ARM) ** 2 + 300 * (Math.max(0, REACH_LO - m.need) * ARM) ** 2 + 300 * Math.max(0, LEG_MIN - m.leg) ** 2 + 300 * m.off ** 2 + 0.2 * Math.max(0, m.tw - TWIST_MAX) ** 2 + 0.002 * Math.max(0, m.atw - ANKLE_MAX) ** 2 + dev;
+        const pen = [];
+        for (const [lab, cc, clear] of samples(c)) {
+          const b = body(cc, G, g); pen.push([lab, b]); v += PEN_W * Math.max(0, b.d + clear) ** 2;
+          if (lab !== 'held') { const mm = measure({ ...cc }, G); v += 300 * (Math.max(0, mm.need - REACH - 0.03) * ARM) ** 2; }
+        }
+        return { v, m, pen };
+      };
+      const descend = (c0) => {
+        let c = { ...c0 }, best = cost3(c), step = 0.02;
+        for (let it = 0; it < 3000 && step > 2e-4; it++) {
+          let moved = false;
+          for (const k of VARS3) for (const sg of [1, -1]) {
+            const v = c[k] + sg * step * (POSV.has(k) ? 1 : 2), lim = POSV.has(k) ? POS_MAX : ANG_MAX;
+            if (Math.abs(v - base[k]) > lim) continue;
+            const t = { ...c, [k]: v };
+            if ((k === 'bend' || k === 'lean') && sg > 0 && t.bend + t.lean > Math.max(base.bend + base.lean, FOLD_MAX)) continue;
+            const r = cost3(t);
+            if (r.v < best.v - 1e-10) { c = t; best = r; moved = true; }
+          }
+          if (!moved) step *= 0.5;
+        }
+        return { c, best };
+      };
+      // (the descent is local and the penetration term steep: also from the board flatter, the knees toward the nose and
+      // the board turned either way; the best kept)
+      let res = descend(base);
+      for (const seed of [{ bPitch: 0.3 }, { bPitch: 0.5 }, { knee: 0.35 }, { bPitch: 0.3, knee: 0.35 }, { bPitch: 0.3, bYaw: 0.3 }, { bPitch: 0.3, bYaw: -0.3 }, { bPitch: 0.5, knee: 0.35, bYaw: 0.3 }, { twist: -0.4, yaw: -0.4 }, { twist: -0.4, yaw: -0.4, bend: -0.3 }, { twist: 0.3, yaw: 0.3 }]) {
+        if (Object.keys(seed).some((k) => !VARS3.includes(k))) continue;
+        const c0 = { ...base }; for (const k in seed) c0[k] = base[k] + seed[k];
+        const r = descend(c0); if (r.best.v < res.best.v) res = r;
+      }
+      const { c, best } = res;
+      const keys = ['hipX', 'hipY', 'hipZ', ...VARS3];
+      out3[name][ph] = Object.fromEntries(keys.map((k) => [k, +c[k].toFixed(3)]));
+      const m = best.m, b0 = Object.fromEntries(samples(base).map(([lab, cc]) => [lab, body(cc, G, g)]));
+      rep3.push(`${name} ${ph}: wrist to grip ${(m.d * 100).toFixed(1)} cm, reach ${m.need.toFixed(2)} of the arm, feet off ${(m.off * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg; body into the deck (cm, - clear) ${best.pen.map(([lab, x]) => `${lab} ${(x.d * 100).toFixed(1)} ${x.at} (was ${(b0[lab].d * 100).toFixed(1)} ${b0[lab].at})`).join(', ')}; changed ${VARS3.filter((k) => Math.abs(c[k] - base[k]) > 0.005).map((k) => `${k} ${(c[k] - base[k] > 0 ? '+' : '')}${(c[k] - base[k]).toFixed(2)}`).join(' ')}`);
+    }
+  }
+  // (grabfit) The Japan's main tweak (dead in play: its main branch is never picked, variants.js grab.japan, but the slice-3
+  // tests force it): the one-hand fit of the CLI below, its tweak and tweakSpin re-fitted with the penetration term on (the
+  // nose came up into the head, 1.8 cm, and in a spin the chest, 9.4 cm); its hold and holdSpin as they are.
+  PEN.on = true; PEN.framePen = framePen; PEN.grab = 'japan';
+  {
+    const g = 'japan', G = GRABS[g]; out3[g] = {};
+    for (const ph of ['tweak', 'tweakSpin']) {
+      const spin = ph.endsWith('Spin'), raw = GRAB_BODY_RAW[g][spin ? 'tweak' : 'tweak'], fromPh = spin ? 'holdSpin' : 'hold';
+      const from = arcs({ ...POSES.GRAB, ...GRAB_BODY_RAW[g].hold, reach: 1, ...GRAB_FIT[g][fromPh] });
+      const { c, m, base, w } = fitPhase(raw, G, { from, init: GRAB_FIT[g][ph], spin, label: `${g} ${ph}` });
+      const keys = ['bX', 'bY', 'bZ', 'bPitch', 'bRoll', 'bend', 'lean', 'side', ...(spin ? [] : ['bYaw', 'yaw', 'twist'])];
+      out3[g][ph] = Object.fromEntries(keys.map((k) => [k, +c[k].toFixed(3)]));
+      solvePose({ ...c, noPull: true }, p, G); const f = framePen(p, g); let d = -1, at = null; for (const k of PEN.BODY) if (f.parts[k] > d) { d = f.parts[k]; at = k; }
+      const o = { ...POSES.GRAB, ...raw, ...GRAB_FIT[g][spin ? 'tweak' : ph] }; if (spin) { for (const k of ['yaw', 'twist', 'bYaw']) o[k] = POSES.GRAB[k]; Object.assign(o, GRAB_FIT[g][ph]); }
+      arcs(o); o.reach = 1; solvePose({ ...o, noPull: true }, p, G); const f0 = framePen(p, g); let d0 = -1, at0 = null; for (const k of PEN.BODY) if (f0.parts[k] > d0) { d0 = f0.parts[k]; at0 = k; }
+      rep3.push(`${g} ${ph}: wrist to grip ${(m.d * 100).toFixed(1)} cm, reach ${m.need.toFixed(2)} of the arm, feet off ${(m.off * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg, turn kept ${Math.round(w * 100)}%; body into the deck ${(d * 100).toFixed(1)} cm ${at} (was ${(d0 * 100).toFixed(1)} ${at0}); torso ${['bend', 'lean', 'side'].map((k) => ((c[k] - base[k]) * D).toFixed(0)).join('/')} deg off theirs`);
+    }
+  }
+  PEN.on = false;
+  // (grabfit) The arms' targets: the Crail's free arm (Shredders' startCrail, crailIdle, crailtweak1 keys: shredGrabData3.js)
+  // and the Japan's grab hand on its way to the toe edge (index.js: no target of its own, the generic one by its mount).
+  // Each target is placed in the fitted hold and holdSpin (and halfway to them from the air), and where that arm comes
+  // within ARM_CLEAR of the deck it is moved, by the least that clears it, up, forward, back or to either edge; a free
+  // arm's also until its hand is past the edge it holds by (ARM_EDGE). The board comes up through a target the arm is
+  // still on its way to (the crail's nose, 0.84 rad in 0.1 s; its free hand set off for the toe side and then crossed
+  // the nose to the heel side, where it is held), and the arm turns no faster than index.js ARM_RATE, so the guard
+  // (solve.js deckGuard) cannot always take it out in time.
+  const { DATA: SHRED_ARMS, sampleArms } = await import('../../src/render/poseAnim/shredAir.js');
+  const { SCALE } = await import('../../src/render/poseAnim/shredAirData.js');
+  const { GRAB3 } = await import('../../src/render/poseAnim/shredGrabData3.js');
+  const ARM_CLEAR = 0.03, KS = ARM / 0.511 * SCALE;
+  const ARMP = (s) => [`upperArm${s}`, `forearm${s}`, `hand${s}`];
+  const DIRS = [[0, 1, 0], [-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1], [0, 0.7, -0.7], [-0.7, 0.7, 0], [0.7, 0.7, 0]];
+  // other: the grab hand's own target (the free arm's check: that hand reaching as the body comes in); path: the grab
+  // hand itself, from the target to its grip as it reaches (the points at the grip are its hold, tests/animPortPen.mjs)
+  // the hand's place across the board (board frame, + toward the toes) in the hold and holdSpin and halfway to them: { min, max }
+  const across = (g, side, t, other) => {
+    const G = GRABS[g], r = { min: 9, max: -9 }, bp = [0, 0, 0], bq = [0, 0, 0, 1];
+    for (const ph of ['hold', 'holdSpin']) for (const w of [0.5, 1]) {
+      const B = GRAB_BODY[g][ph], c = { ...POSES.AIR }; for (const k in B) c[k] = (POSES.AIR[k] ?? 0) + (B[k] - (POSES.AIR[k] ?? 0)) * w;
+      c[`h${side}x`] = t[0]; c[`h${side}y`] = t[1]; c[`h${side}z`] = t[2];
+      if (other) { c[`h${other.side}x`] = other.t[0]; c[`h${other.side}y`] = other.t[1]; c[`h${other.side}z`] = other.t[2]; }
+      c.reach = other ? w : 0; solvePose({ ...arcs(c), noPull: true }, p, other ? G : null);
+      vehicleWorld(p, 'board', bp, bq); const x = qrot(qinv(bq, [0, 0, 0, 1]), sub(W(`hand${side}`), bp), [0, 0, 0])[0];
+      r.min = Math.min(r.min, x); r.max = Math.max(r.max, x);
+    }
+    return r;
+  };
+  const armDeep = (g, side, t, other, path = false) => {
+    const G = GRABS[g]; let worst = -1;
+    for (const ph of ['hold', 'holdSpin']) for (const w of [1, 0.5]) for (const rr of path ? [0, 0.25, 0.5, 0.75] : [null]) {
+      const B = GRAB_BODY[g][ph], c = { ...POSES.AIR }; for (const k in B) c[k] = (POSES.AIR[k] ?? 0) + (B[k] - (POSES.AIR[k] ?? 0)) * w;
+      c[`h${side}x`] = t[0]; c[`h${side}y`] = t[1]; c[`h${side}z`] = t[2];
+      if (other) { c[`h${other.side}x`] = other.t[0]; c[`h${other.side}y`] = other.t[1]; c[`h${other.side}z`] = other.t[2]; }
+      c.reach = path ? rr : other ? w : 0; solvePose({ ...arcs(c), noPull: true }, p, other || path ? G : null);
+      const f = framePen(p, path ? g : null); for (const k of ARMP(side)) worst = Math.max(worst, f.parts[k]);
+    }
+    return worst;
+  };
+  // edge: the hand also past that edge of the board (-1 heel, +1 toe) in the hold, by ARM_EDGE: a free arm that holds on
+  // one side of the board comes to it from that side (from halfway in), and never crosses the board's plane as the board comes up
+  const ARM_EDGE = +(process.env.FIT_ARM_EDGE || 0.4);
+  const ok = (g, side, t, other, path, edge) => { const d = armDeep(g, side, t, other, path); if (d > -ARM_CLEAR) return { ok: false, d }; if (edge) { const a = across(g, side, t, other); if ((edge > 0 ? a.min : -a.max) < ARM_EDGE) return { ok: false, d }; } return { ok: true, d }; };
+  const clearTarget = (g, side, t, other, path = false, edge = 0) => {
+    const r0 = ok(g, side, t, other, path, edge); if (r0.ok) return { t, d0: r0.d, d: r0.d, moved: 0 };
+    let best = null;
+    for (const dir of DIRS) {
+      const n = Math.hypot(...dir);
+      for (let s = 0.01; s <= 0.6 + 1e-9; s += 0.01) {
+        const tt = t.map((v, i) => v + dir[i] / n * s), r = ok(g, side, tt, other, path, edge);
+        if (r.ok) { if (!best || s < best.moved) best = { t: tt, d0: r0.d, d: r.d, moved: s }; break; }
+      }
+    }
+    return best || { t, d0: r0.d, d: r0.d, moved: 0 };
+  };
+  {
+    // the Crail's free arm: each key's target, ours (shredAir.js conv) moved, and back to their frame
+    const g = 'crail', G = GRABS[g], free = G.hand === 'L' ? 'R' : 'L', o = free === 'L' ? 0 : 3, gh = { side: G.hand, t: G.pre };
+    const arms = JSON.parse(JSON.stringify(GRAB3[g].arms)), moved = [];
+    // (the side it holds on: where its held loop's first key puts the hand)
+    const h0 = [0, 0, 0, 0, 0, 0]; sampleArms({ keys: [arms.idle.keys[0]] }, 0, false, h0);
+    const a0 = across(g, free, h0.slice(o, o + 3), gh), edge = a0.max < 0 ? -1 : a0.min > 0 ? 1 : 0;
+    const fi = free === 'L' ? 1 : 2, tOf = (key) => { const h = [0, 0, 0, 0, 0, 0]; sampleArms({ keys: [key] }, 0, false, h); return h.slice(o, o + 3); };
+    for (const [seq, S] of Object.entries(arms)) S.keys.forEach((key, i) => {
+      const t = tOf(key), r0 = ok(g, free, t, gh, false, edge);
+      if (r0.ok) return;
+      // a key that fails takes the target of the first later key of its sequence that passes (the hand goes straight to
+      // where theirs is a moment later); with none, it is moved by the least that clears it
+      const later = S.keys.slice(i + 1).find((k) => ok(g, free, tOf(k), gh, false, edge).ok);
+      if (later) {
+        key[fi] = later[fi].slice();
+        moved.push(`${seq} key ${i} (phase ${key[0]}) takes key ${S.keys.indexOf(later)}'s target (arm ${(r0.d * 100).toFixed(1)} -> ${(armDeep(g, free, tOf(key), gh) * 100).toFixed(1)} cm)`);
+        return;
+      }
+      const r = clearTarget(g, free, t, gh, false, edge);
+      if (!r.moved) return;
+      const dv = r.t.map((v, j) => (v - t[j]) / KS * (j === 2 ? -1 : 1));
+      key[fi] = key[fi].map((v, j) => +(v + dv[j]).toFixed(3));
+      moved.push(`${seq} key ${i} (phase ${key[0]}) ${(r.moved * 100).toFixed(0)} cm (arm ${(r.d0 * 100).toFixed(1)} -> ${(r.d * 100).toFixed(1)} cm)`);
+    });
+    out3[g] = { arms };
+    rep3.push(`crail free arm (${free}, held past the ${edge < 0 ? 'heel' : 'toe'} edge): ${moved.length ? moved.join(', ') : 'every key clear'}`);
+  }
+  {
+    // the Japan's grab hand: the generic target (index.js gx, gz by the mount) cleared, and the way from it to the grip
+    const g = 'japan', G = GRABS[g], t0 = [0.3, -0.15, -0.3], r = clearTarget(g, G.hand, t0, null, true);
+    if (r.moved) out3[g].pre = r.t.map((v) => +v.toFixed(3)); // (poses.js: GRABS.japan.pre, as the cross-body grabs have)
+    rep3.push(`japan grab hand (${G.hand}) on its way: ${r.moved ? `${t0.join(', ')} moved ${(r.moved * 100).toFixed(0)} cm to ${out3[g].pre.join(', ')} (arm ${(r.d0 * 100).toFixed(1)} -> ${(r.d * 100).toFixed(1)} cm)` : 'clear'}`);
+  }
+  const outAt3 = process.argv.indexOf('--out');
+  fs.writeFileSync(outAt3 > 0 ? process.argv[outAt3 + 1] : new URL('../../src/render/poseAnim/shredGrab3Fit.js', import.meta.url),
+    `// (grabfit) The Seatbelt (slice 3: the front hand alone on the tail, from slice 2's tail hold, poses.js BLOODY_OURS)
+// re-fitted clear of the board: the hand on its grip, the feet on the bindings, the legs whole, and the body at least
+// ${PEN_CLEAR * 100} cm off the deck as held and under each tweak end's board, and clear with the board's pitch ${PEN_OVER} rad past
+// the hold (a penetration term, tests/animPortPen.mjs). Generated by tools/shredders/fit_grabs.mjs --grab3; do not hand-edit.
+${rep3.map((r) => `//   ${r}`).join('\n')}
+export const GRAB3_FIT = ${JSON.stringify(out3).replace(/\},"(\w+)":\{/g, '},\n  "$1":{')};
+`);
+  console.log(rep3.join('\n'));
+  process.exit(0);
+}
 // --two: the two-hand grabs (shredGrabTwoData.js: Shredders' DoubleHander, Rocket and Bloodydracula2 holds, converted
 // from their pose files). Both hands on their grips: the first hand keeps the one-hand grab's grip, the second takes
 // the grip their other hand holds. Their turn (the board's yaw, the hips' and chest's) is kept as far as our legs stand
@@ -264,6 +465,7 @@ export const GRAB_TWO_FIT = ${JSON.stringify(out2).replace(/\},"(\w+)":\{"name"/
   process.exit(0);
 }
 const out = {}; const report = [];
+if (process.argv.includes('--pen')) { PEN.on = true; PEN.framePen = (await import('../../tests/animPortPen.mjs')).framePen; }
 // --phases hold,tweak: of those grabs, only these phases (the rest kept)
 const phAt = process.argv.indexOf('--phases'), phOnly = phAt > 0 ? process.argv[phAt + 1].split(',') : null;
 // The most of their turn a phase is given, where the whole of it stands still but not in motion: the indy's tweak at
@@ -279,7 +481,7 @@ const kept = only ? fs.readFileSync(fitFile, 'utf8').split('\n').filter((l) => /
 for (const g of Object.keys(GRAB_BODY_RAW)) {
   if (only && !only.includes(g)) { out[g] = GRAB_FIT[g]; report.push(...kept.filter((l) => l.startsWith(g + ' '))); continue; }
   out[g] = {};
-  const G = GRABS[g]; const fitted = {};
+  const G = GRABS[g]; const fitted = {}; PEN.grab = g;
   for (const ph of ['hold', 'tweak', 'holdSpin', 'tweakSpin']) {
     if (phOnly && !phOnly.includes(ph)) { out[g][ph] = GRAB_FIT[g][ph]; fitted[ph] = arcs({ ...POSES.GRAB, ...GRAB_BODY_RAW[g][ph.endsWith('Spin') ? ph.slice(0, -4) : ph], reach: 1, ...GRAB_FIT[g][ph] }); report.push(...kept.filter((l) => l.startsWith(`${g} ${ph}:`))); continue; }
     const spin = ph.endsWith('Spin'), raw = GRAB_BODY_RAW[g][spin ? ph.slice(0, -4) : ph];

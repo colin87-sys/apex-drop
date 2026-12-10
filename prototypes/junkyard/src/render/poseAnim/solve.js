@@ -4,7 +4,7 @@
 // file maps the channels onto a key and adds the grab: the grab hand travels from its free target to the board
 // mount by `reach`.
 import { poseFromKey, armTo, gripPoint } from '../riderAnimKeys.js';
-import { riderWorld, qrot, qmul, qaxis, ankleWorld, mountWorld } from '../../vendor/apex/ik.js';
+import { riderWorld, vehicleWorld, qrot, qmul, qaxis, ankleWorld, mountWorld } from '../../vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../../vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../../vendor/apex/rig.js';
 import { fromArc, ARM } from './arms.js';
@@ -31,7 +31,7 @@ const key = { hip: [0, 0.7, 0], head: [0, 0], hL: [0, 0, 0], hR: [0, 0, 0], aL: 
 const _w = [0, 0, 0], _q = [0, 0, 0, 1], _g = [0, 0, 0], _t = [0, 0, 0];
 
 /** Write channel values `c` into `pose`. grab: { hand: 'L' | 'R', mount } or null. */
-export function solvePose(c, pose, grab = null, grab2 = null) {
+export function solvePose(c, pose, grab = null, grab2 = null, deck = false) {
   key.hip[0] = c.hipX; key.hip[1] = Math.max(0.36, Math.min(0.86, c.hipY)); key.hip[2] = c.hipZ;
   key.yaw = c.yaw; key.bend = c.bend; key.roll = c.roll;
   key.twist = c.twist; key.lean = c.lean; key.side = c.side;
@@ -120,8 +120,101 @@ export function solvePose(c, pose, grab = null, grab2 = null) {
     shoulderOf(pose, side, _sh);
     armTo(pose, side, _t, elbowPole(side, _sh, _t, _pole));
   }
+  // (grabfit) while one of DECK_GRABS is held (deck), neither arm through the deck: see deckGuard
+  // (not in a fit's measure, noPull: the fits see the pose as they always have)
+  if (deck && grab && !c.noPull) deckGuard(pose, grab, grab2, r, r2); else { DECK_MOVED.L = 0; DECK_MOVED.R = 0; }
   return pose;
 }
+
+// (grabfit [ours]) The arms kept off the deck while a grab is held. The free arm's sequences and the grab hand's way to
+// its grip are authored without the board: as a crail's nose comes up the free forearm went through it (6.8 cm), and a
+// japan's hand passed through the toe edge on its reach (4.4 cm; /mnt/project-files/animation-port/CLIPPING.md). Each
+// arm's points (upper arm, forearm, hand: the capsules of tests/animPortPen.mjs) are measured against the deck slab of
+// riderBoard.js; where one is more than DECK_TOL inside, the wrist target moves by that much off either face of the deck
+// or past either edge, whichever leaves the arm least deep (the elbow follows), up to DECK_PASSES times. A hand closing
+// on its grip (reach 0.7 to 0.95) has the points within GRIP_NEAR of the grip left out by degrees: it holds the board
+// there. Under DECK_TOL nothing moves, so a pose that already clears the board is unchanged. A shoulder in the deck is
+// not this guard's: the grab's fit keeps the upper arms clear (tools/shredders/fit_grabs.mjs --pen, --grab3).
+// Only the grabs re-fitted for it (DECK_GRABS, by the held grab's name, its sub-branches included): every other move's
+// pose is left as it was.
+export const DECK_GRABS = new Set(['seatbelt', 'crail', 'japan']);
+// and the two-hand grabs held on those bodies, while the second hand is in: the rocket's is the crail's (poses.js GRAB3_TWO)
+export const DECK_TWO = new Set(['nose']);
+export const DECK_TOL = 0.004, DECK_PASSES = 4, GRIP_NEAR = 0.12;
+const DECK_L = 0.78;
+const _sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const deckHw = (z) => { const s = Math.abs(z) / DECK_L; return 0.126 - 0.012 * Math.cos(s * Math.PI * 0.5) + 0.016 * _sm(0.6, 0.9, s); };
+const deckYc = (z) => 0.011 + Math.pow(_sm(0.76, 1.0, Math.abs(z) / DECK_L), 1.4) * 0.085;
+const deckTh = (z) => 0.02 - 0.006 * _sm(0.7, 1, Math.abs(z) / DECK_L);
+/** signed distance (m) of a board-local point to the deck (negative inside); riderBoard.js's deck */
+export function deckDist(x, y, z) {
+  const zc = Math.max(-DECK_L, Math.min(DECK_L, z));
+  const dx = Math.abs(x) - deckHw(zc), dy = Math.abs(y - deckYc(zc)) - deckTh(zc) / 2, dz = Math.abs(z) - DECK_L;
+  const ox = Math.max(dx, 0), oy = Math.max(dy, 0), oz = Math.max(dz, 0);
+  return Math.hypot(ox, oy, oz) + Math.min(Math.max(dx, dy, dz), 0);
+}
+const ARM_CAPS = [['arm', 'elbow', 0.08], ['elbow', 'hand', 0.065], ['hand', null, 0.045]];
+const _dbp = [0, 0, 0], _dbq = [0, 0, 0, 1], _dbi = [0, 0, 0, 1], _da = [0, 0, 0], _db = [0, 0, 0], _dv = [0, 0, 0], _dl2 = [0, 0, 0], _dq = [0, 0, 0, 1], _dg = [0, 0, 0], _dn = [0, 0, 0];
+/** the deepest any of the arm's points is inside the deck, less its radius (m; <= 0: clear) */
+function armDepth(pose, side, grip, near) {
+  let d = -1;
+  for (const [a, b, rad] of ARM_CAPS) {
+    riderWorld(pose, `${a}${side}`, _da, _dq);
+    if (b) riderWorld(pose, `${b}${side}`, _db, _dq);
+    else { qrot(_dq, [0, -0.06, 0], _db); _db[0] += _da[0]; _db[1] += _da[1]; _db[2] += _da[2]; }
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      _dv[0] = _da[0] + (_db[0] - _da[0]) * t; _dv[1] = _da[1] + (_db[1] - _da[1]) * t; _dv[2] = _da[2] + (_db[2] - _da[2]) * t;
+      if (grip && a !== 'arm' && Math.hypot(_dv[0] - grip[0], _dv[1] - grip[1], _dv[2] - grip[2]) < near) continue;
+      _dv[0] -= _dbp[0]; _dv[1] -= _dbp[1]; _dv[2] -= _dbp[2]; qrot(_dbi, _dv, _dl2);
+      const x = rad - deckDist(_dl2[0], _dl2[1], _dl2[2]);
+      if (x > d) d = x;
+    }
+  }
+  return d;
+}
+/** Both arms of `pose` off the deck (see above); r, r2: the grab hand's and the second hand's reach (0..1). Also run by
+ * the pose animator after its arm rate limit (index.js limitArms), which would otherwise hold an arm in the board. */
+export function deckGuard(pose, grab, grab2 = null, r = 1, r2 = 0) {
+  DECK_MOVED.L = 0; DECK_MOVED.R = 0;
+  if (!grab) return pose;
+  for (const side of ['L', 'R']) deckGuardArm(pose, side, grab, grab2, r, r2);
+  return pose;
+}
+function deckGuardArm(pose, side, grab, grab2, r, r2) {
+  vehicleWorld(pose, 'board', _dbp, _dbq);
+  _dbi[0] = -_dbq[0]; _dbi[1] = -_dbq[1]; _dbi[2] = -_dbq[2]; _dbi[3] = _dbq[3];
+  const holds = grab.hand === side && r > 0.01 ? grab : grab2 && grab2.hand === side && r2 > 0.01 ? grab2 : null;
+  const grip = holds ? gripOf(pose, holds, _dg) : null;
+  // (the hand on its way to or off its grip is guarded too: only as it closes on it is the board its to hold)
+  const rr = holds === grab ? r : r2, near = GRIP_NEAR * _sm(0.7, 0.95, rr);
+  let d = armDepth(pose, side, grip, near);
+  if (d <= DECK_TOL) return;
+  DECK_MOVED[side] = 1;
+  riderWorld(pose, `hand${side}`, _t, _q);
+  _t0[0] = _t[0]; _t0[1] = _t[1]; _t0[2] = _t[2];
+  // each pass: the wrist moved by the depth off the deck's face (either one) or past either edge, whichever leaves the
+  // arm least deep; no move that does not help
+  for (let pass = 0; pass < DECK_PASSES && d > DECK_TOL; pass++) {
+    const m = d - DECK_TOL + 0.003;
+    let bestD = d, bi = -1;
+    for (let i = 0; i < DECK_DIRS.length; i++) {
+      qrot(_dbq, DECK_DIRS[i], _dn);
+      _tt[0] = _t[0] + _dn[0] * m; _tt[1] = _t[1] + _dn[1] * m; _tt[2] = _t[2] + _dn[2] * m;
+      shoulderOf(pose, side, _sh); armTo(pose, side, _tt, elbowPole(side, _sh, _tt, _pole));
+      const di = armDepth(pose, side, grip, near);
+      if (di < bestD - 1e-5) { bestD = di; bi = i; }
+    }
+    if (bi < 0) break;
+    qrot(_dbq, DECK_DIRS[bi], _dn);
+    _t[0] += _dn[0] * m; _t[1] += _dn[1] * m; _t[2] += _dn[2] * m; d = bestD;
+  }
+  shoulderOf(pose, side, _sh); armTo(pose, side, _t, elbowPole(side, _sh, _t, _pole));
+}
+const DECK_DIRS = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]], _t0 = [0, 0, 0];
+/** which arms the last deck guard moved (1) or left (0): the pose animator's arm rate limit lets those turn faster
+ * (index.js DECK_RATE), or it would hold them in the board the guard took them out of */
+export const DECK_MOVED = { L: 0, R: 0 };
 
 const _cp = [0, 0, 0], _cq = [0, 0, 0, 1], _sh = [0, 0, 0], _tt = [0, 0, 0], _so = [0, 0, 0], _pole = [0, 0, 0];
 const _iq = [0, 0, 0, 1], _d = [0, 0, 0], _sw = [0, 0, 0, 1];
