@@ -67,7 +67,9 @@ test('one axis: on 2.0 s, up then left and up then up-left are refused: one BACK
   }
 });
 
-test('one axis: on 3.2 s, up then left waits: the flip keeps its rate, the spin starts AXIS_GAP after it', () => {
+// (the two rows below compare against a single flip alone: the fill's double, TRICK.FILL_DOUBLE, is off for them; its own row is at the end)
+const single = (fn) => () => { const was = TRICK.FILL_DOUBLE; TRICK.FILL_DOUBLE = false; try { fn(); } finally { TRICK.FILL_DOUBLE = was; } };
+test('one axis: on 3.2 s, up then left waits: the flip keeps its rate, the spin starts AXIS_GAP after it', single(() => {
   const alone = run(3.2, [{ dir: 'up', at: 0.1 }]);
   const { ev, trace, names, land } = run(3.2, [{ dir: 'up', at: 0.1 }, { dir: 'left', at: 0.3 }]);
   const q = of(ev, 'trick-queued');
@@ -83,7 +85,7 @@ test('one axis: on 3.2 s, up then left waits: the flip keeps its rate, the spin 
   assert.ok(gap >= GAP - 1e-6 && gap <= GAP + RDT + 1e-6, `gap ${gap.toFixed(3)}`);
   assert.deepEqual(names, ['BACKFLIP', 'FS 180']); // (flip pace, about 350 deg/s: the flip takes longer, so the spin after it is a half turn)
   assert.ok(Math.abs(land.e) < 1e-6, `landing error ${land.e}`);
-});
+}));
 
 test('one axis: no step turns both axes, in the sim or as drawn', () => {
   const cases = [
@@ -114,7 +116,7 @@ test('one axis: corks, going bigger, spin then cork and the check are unchanged'
   assert.ok(!axisRefused(chk.ev));
 });
 
-test('one axis: a flick within AXIS_GAP of a flip\'s end waits out the gap; one after it starts at once', () => {
+test('one axis: a flick within AXIS_GAP of a flip\'s end waits out the gap; one after it starts at once', single(() => {
   const flip = run(3.2, [{ dir: 'up', at: 0.1 }]);
   const td = of(flip.ev, 'trick-done')[0].t;
   const soon = run(3.2, [{ dir: 'up', at: 0.1 }, { dir: 'left', at: td + 0.04 }]);
@@ -126,7 +128,7 @@ test('one axis: a flick within AXIS_GAP of a flip\'s end waits out the gap; one 
   const s2 = of(late.ev, 'trick-start')[1];
   assert.ok(s2 && s2.t - (td + 0.15) <= RDT + 1e-6, `started ${s2 && (s2.t - td).toFixed(3)} after the flip`);
   assert.equal(soon.simBoth + soon.shownBoth + late.simBoth + late.shownBoth, 0);
-});
+}));
 
 test('one axis: a waiting flick is replaced by a flick on the turning axis (up, left, up: DOUBLE BACKFLIP, no spin)', () => {
   const { ev, names } = run(3.2, [{ dir: 'up', at: 0.1 }, { dir: 'left', at: 0.3 }, { dir: 'up', at: 0.5 }]);
@@ -143,4 +145,12 @@ test('one axis: ONE_AXIS false is a true off switch (left, up on 2.0 s queues th
     assert.ok(of(ev, 'trick-queued').some((e) => !e.calm));
     assert.deepEqual(names, ['FS 180', 'BACKFLIP']); // (the 180: steady speed, fewer turns)
   } finally { TRICK.ONE_AXIS = was; }
+});
+
+test('fill the air (PLAN.md 2.4): a lone flip on a big air goes on into a double that ends at the descent; a short air keeps one', () => {
+  const big = run(3.2, [{ dir: 'up', at: 0.1 }]);
+  assert.deepEqual(big.names, ['DOUBLE BACKFLIP']);
+  assert.ok(Math.abs(big.land.e) < 1e-6, `landing error ${big.land.e}`);
+  const small = run(1.6, [{ dir: 'up', at: 0.1 }]);
+  assert.deepEqual(small.names, ['BACKFLIP']);
 });

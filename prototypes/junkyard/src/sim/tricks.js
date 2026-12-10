@@ -817,6 +817,19 @@ export function createTricks(r, emit) {
             const c0 = a.corkFrom || 0;
             st.tilt = (a.kind === 'cork' ? 1 : -1) * TRICK.CORK_TILT * Math.sin(PI * clamp((a.progress - c0) / (a.target - c0), 0, 1));
           }
+          // flashier tricks (PLAN.md 2.4): fill the air. A single flip about to end with more than FILL_SPARE s of dead air before
+          // the descent, nothing waiting and a tier that allows two (a pop: owner decision 4) carries on into a second flip, sized
+          // to end at the descent (never slower than FILL_FLIP_MAX). Decided at the end, so up-then-left and up-again still work.
+          if (TRICK.FILL && TRICK.FILL_DOUBLE && a.kind === 'flip' && !a.filled && !a.checked && !st.queue.length && !st.dart
+            && a.target <= 2 * PI + 1e-6 && (a.tier?.flips ?? 1) >= 2 && a.w > 0 && a.target - a.progress <= a.w * TRICK.FILL_DECIDE) {
+            a.filled = true;
+            const r0 = Math.max(0, a.target - a.progress), t0 = r0 / a.w, spare = left - descent() - t0;
+            if (spare >= Math.max(TRICK.FILL_SPARE, TRICK.FLIP_MIN)) {
+              a.target += 2 * PI;
+              a.rate = (r0 + 2 * PI) / (t0 + Math.min(spare, TRICK.FILL_FLIP_MAX));
+              emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a), fill: true });
+            }
+          }
           if (a.progress >= a.target - 1e-6) {
             a.done = true; st.tilt = 0; st.completedAt = r.time; st.lastRot = a;
             if (st.dart && st.dart.a === a) st.dart = null;

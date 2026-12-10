@@ -936,6 +936,10 @@ export const TRICK = {
   FILL_RATE: simSpeed(360 * DEG),
   FILL_RATE_MIN: simSpeed(240 * DEG),
   FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  // flashier tricks (PLAN.md 2.4): a single flip ending with more than FILL_SPARE s of dead air before the descent goes on into a double
+  // (tricks.js step; decided FILL_DECIDE s before its end, with nothing waiting and a tier that allows two flips)
+  FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), FILL_DECIDE: simTime(0.12),
+  FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), // flashier tricks: a flip throw that would leave more than FILL_SPARE s of dead air is a double (tricks.js flip)
   DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
   HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
   SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
