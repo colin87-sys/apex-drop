@@ -1,0 +1,14 @@
+[
+ {"key":"x.air.jump","clip":"jumpstraight","frame":"board","at":"n:5","ref":{"clip":"air","t":0.5},"channels":null,"fit":null},
+ {"key":"x.air.jumpL","clip":"jumpstraightLeft","frame":"board","at":"n:3","ref":{"clip":"air","t":0.5},"channels":null,"fit":null},
+ {"key":"x.air.jumpR","clip":"jumpstraightRight","frame":"board","at":"n:3","ref":{"clip":"air","t":0.5},"channels":null,"fit":null},
+ {"key":"x.air.base","clip":"airbase","frame":"board","at":[0],"ref":{"clip":"air","t":0.5},"channels":null,"fit":null},
+ {"key":"x.cork.side","clip":"flipcrouchside","frame":"board","at":[0.133],"ref":{"clip":"flipcrouchforward","t":0.133},"channels":null,"fit":null},
+ {"key":"x.prep.twist","clip":"prepareland2","frame":"board","at":"n:3","ref":{"clip":"prepareland1","t":0},"channels":null,"fit":null},
+ {"key":"x.prep.front","clip":"preparelandFront","frame":"board","at":"n:3","ref":{"clip":"prepareland1","t":0},"channels":null,"fit":null},
+ {"key":"x.prep.back","clip":"preparelandBack","frame":"board","at":"n:3","ref":{"clip":"prepareland1","t":0},"channels":null,"fit":null},
+ {"key":"x.prep.left","clip":"preparelandLeft","frame":"board","at":"n:3","ref":{"clip":"prepareland1","t":0},"channels":null,"fit":null},
+ {"key":"x.prep.right","clip":"preparelandRight","frame":"board","at":"n:3","ref":{"clip":"prepareland1","t":0},"channels":null,"fit":null},
+ {"key":"x.land.deepL","clip":"landLeftDeep","frame":"snow","at":"n:3","ref":null,"channels":null,"fit":null},
+ {"key":"x.land.deepR","clip":"landRightDeep","frame":"snow","at":"n:3","ref":null,"channels":null,"fit":null}
+]
