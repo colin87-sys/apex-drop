@@ -50,10 +50,35 @@ export const STRAIGHT_STEER = 0.1, FLIP_EDGE = 0.3, HARD_SPEED = 13.5, FAST_GRIN
 const PEND_FOR = 0.25;
 
 const R = DATA;
-/** the snow records' sample: a scratch of this module's own (every snow record has the same channels, so it never
- *  loses a key), not clipSample's shared one, which other batches' records with other channels clear and refill */
-const _f = {};
-{ const f0 = R['x.check.straight'] ? R['x.check.straight'].frames[0] : {}; for (const k in f0) _f[k] = 0; }
+/** the snow records' channels (every snow record has exactly these: tests/animPortB6.test.mjs checks it) */
+export const SNOW_KEYS = ['hipX', 'hipY', 'hipZ', 'yaw', 'twist', 'bend', 'lean', 'side', 'bPitch', 'bRoll', 'bY', 'hLx', 'hLy', 'hLz', 'hRx', 'hRy', 'hRz'];
+/** the snow records' sample: a fixed-shape scratch of this module's own */
+const _f = { hipX: 0, hipY: 0, hipZ: 0, yaw: 0, twist: 0, bend: 0, lean: 0, side: 0, bPitch: 0, bRoll: 0, bY: 0, hLx: 0, hLy: 0, hLz: 0, hRx: 0, hRy: 0, hRz: 0 };
+/**
+ * A one-shot snow record at phase (0..1, its ends held), into _f: clipSample.sample's arithmetic (linear between evenly
+ * spaced frames) with the channels named, so the stores are monomorphic and allocate nothing (the generic keyed loop of
+ * clipSample.sample boxes every double it writes: about 1 KB a call on node 22). Returns _f: mix it before the next call.
+ */
+export function sampleSnow(rec, phase) {
+  const F = rec.frames, n = F.length;
+  const o = _f;
+  if (n === 1 || !Number.isFinite(phase)) {
+    const a = F[0];
+    o.hipX = a.hipX; o.hipY = a.hipY; o.hipZ = a.hipZ; o.yaw = a.yaw; o.twist = a.twist; o.bend = a.bend; o.lean = a.lean;
+    o.side = a.side; o.bPitch = a.bPitch; o.bRoll = a.bRoll; o.bY = a.bY;
+    o.hLx = a.hLx; o.hLy = a.hLy; o.hLz = a.hLz; o.hRx = a.hRx; o.hRy = a.hRy; o.hRz = a.hRz;
+    return o;
+  }
+  const u = phase < 0 ? 0 : phase > 1 ? 1 : phase, x = u * (n - 1), i = Math.min(n - 2, Math.floor(x));
+  const a = F[i], b = F[i + 1], f = x - i;
+  o.hipX = a.hipX + (b.hipX - a.hipX) * f; o.hipY = a.hipY + (b.hipY - a.hipY) * f; o.hipZ = a.hipZ + (b.hipZ - a.hipZ) * f;
+  o.yaw = a.yaw + (b.yaw - a.yaw) * f; o.twist = a.twist + (b.twist - a.twist) * f; o.bend = a.bend + (b.bend - a.bend) * f;
+  o.lean = a.lean + (b.lean - a.lean) * f; o.side = a.side + (b.side - a.side) * f;
+  o.bPitch = a.bPitch + (b.bPitch - a.bPitch) * f; o.bRoll = a.bRoll + (b.bRoll - a.bRoll) * f; o.bY = a.bY + (b.bY - a.bY) * f;
+  o.hLx = a.hLx + (b.hLx - a.hLx) * f; o.hLy = a.hLy + (b.hLy - a.hLy) * f; o.hLz = a.hLz + (b.hLz - a.hLz) * f;
+  o.hRx = a.hRx + (b.hRx - a.hRx) * f; o.hRy = a.hRy + (b.hRy - a.hRy) * f; o.hRz = a.hRz + (b.hRz - a.hRz) * f;
+  return o;
+}
 /** m: half the board's length (gen_shredGround.py / gen_shredRails.py HALF): a pitched board's low end is bY - HALF sin|pitch| */
 export const HALF = 0.64;
 const lowEnd = (f) => f.bY - HALF * Math.sin(Math.abs(f.bPitch));
@@ -150,7 +175,7 @@ function ground(dt, s, X) {
     if (S.puT >= PUMP_IN + PUMP_OUT) S.pu = null;
     else if (w > 0) {
       const rec = S.pu.id === 'x.pump.side' ? (S.puSide > 0 ? R['x.pump.toe'] : R['x.pump.heel']) : R['x.pump.straight'];
-      X.mixP(X.sample(rec, S.puT / PUMP_IN, _f), w); X.shown(S.pu.id, w);
+      X.mixP(sampleSnow(rec, S.puT / PUMP_IN), w); X.shown(S.pu.id, w);
     }
   }
   // the flick check
@@ -159,11 +184,11 @@ function ground(dt, s, X) {
     S.ckW += ((sc ? 1 : 0) - S.ckW) * Math.min(1, dt / CHECK_EASE);
     const w = smooth01(S.ckW);
     if (!sc && S.ckW < 0.01) S.ck = null;
-    else if (S.ck.id === 'x.check.straight') { X.mixP(X.sample(R['x.check.straight'], S.ckT / SKID, _f), w); X.shown(S.ck.id, w); }
+    else if (S.ck.id === 'x.check.straight') { X.mixP(sampleSnow(R['x.check.straight'], S.ckT / SKID), w); X.shown(S.ck.id, w); }
     else {
       // (the sub is the transition, then today's skid end: shown for the whole check)
       const k = w * (1 - smooth01((S.ckT - TRANS) / XF));
-      if (k > 0) X.mixP(X.sample(S.ckSide > 0 ? R['x.check.toToe'] : R['x.check.toHeel'], S.ckT / TRANS, _f), k);
+      if (k > 0) X.mixP(sampleSnow(S.ckSide > 0 ? R['x.check.toToe'] : R['x.check.toHeel'], S.ckT / TRANS), k);
       X.shown(S.ck.id, w);
     }
   }
@@ -173,10 +198,10 @@ function ground(dt, s, X) {
     S.brW += ((sc ? 1 : 0) - S.brW) * Math.min(1, dt / CHECK_EASE);
     const w = smooth01(S.brW);
     if (!sc && S.brW < 0.01) S.br = null;
-    else if (S.br.id === 'x.brake.hard') { X.mixP(X.sample(R['x.brake.hard'], S.brT / SKID, _f), w); X.shown(S.br.id, w); }
+    else if (S.br.id === 'x.brake.hard') { X.mixP(sampleSnow(R['x.brake.hard'], S.brT / SKID), w); X.shown(S.br.id, w); }
     else {
       const toe = S.brSide > 0;
-      X.mixP(X.sample(toe ? R['x.brake.toeIn'] : R['x.brake.heelIn'], S.brT / TRANS, _f), w);
+      X.mixP(sampleSnow(toe ? R['x.brake.toeIn'] : R['x.brake.heelIn'], S.brT / TRANS), w);
       const b = smooth01((S.brT - TRANS) / XF);
       if (b > 0) X.mixP((toe ? R['x.brake.toe'] : R['x.brake.heel']).frames[0], w * b);
       X.shown(S.br.id, w);

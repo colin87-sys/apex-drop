@@ -23,7 +23,8 @@ import { windowOf, G_ROWS, badRows } from './slice5Lib.mjs';
 import { createPoseAnim } from '../src/render/poseAnim/index.js';
 import { createVariantPicker, LIB } from '../src/render/poseAnim/variants.js';
 import { HOOKS, EXT_MOVES } from '../src/render/poseAnim/ext/registry.js';
-import B6, { GRIND } from '../src/render/poseAnim/ext/b6Ground.js';
+import B6, { GRIND, SNOW_KEYS, sampleSnow } from '../src/render/poseAnim/ext/b6Ground.js';
+import { sample as clipSample } from '../src/render/poseAnim/ext/clipSample.js';
 import { DATA } from '../src/render/poseAnim/shredClipData_b6.js';
 import { RAIL_DATA as RD } from '../src/render/poseAnim/shredRailData.js';
 import { pickSeqs, naturalHashes, rowsOn, rowsWorse } from './animPortLib.mjs';
@@ -69,6 +70,17 @@ test('B6 data: absolute records, angles inside (-pi, pi], the board\'s low edge 
     for (const f of r.frames) {
       for (const a of ANG) if (a in f) assert.ok(f[a] > -Math.PI && f[a] <= Math.PI, `${k} ${a} ${f[a]}`);
       if (r.frame === 'snow') assert.ok(Math.abs(f.bY - (HALF * Math.sin(Math.abs(f.bPitch)) + EDGE * Math.sin(Math.abs(f.bRoll)))) < 0.01, `${k}: bY ${f.bY}`);
+    }
+  }
+});
+test('B6 data: every snow record has exactly SNOW_KEYS, and sampleSnow is clipSample.sample to the bit', () => {
+  for (const [k, r] of Object.entries(DATA)) {
+    if (r.frame !== 'snow') continue;
+    assert.equal(r.loop, false, k);
+    for (const f of r.frames) assert.deepEqual(Object.keys(f).sort(), [...SNOW_KEYS].sort(), k);
+    for (const ph of [-0.5, 0, 0.01, 0.2, 1 / 3, 0.5, 0.77, 0.999, 1, 1.5, NaN]) {
+      const want = { ...clipSample(r, ph) }, got = { ...sampleSnow(r, ph) };
+      for (const c of SNOW_KEYS) assert.ok(Object.is(got[c], want[c]), `${k} @${ph} ${c}: ${got[c]} vs ${want[c]}`);
     }
   }
 });
