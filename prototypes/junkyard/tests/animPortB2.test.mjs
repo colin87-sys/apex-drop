@@ -165,7 +165,7 @@ test('B2 switch scenario: the end chosen is the take-off edge\'s side, regular a
 // ---- natural picks: every id is picked in the batch's scenarios ----
 test('B2 natural picks: x.shifty.fs and x.shifty.bs each picked and shown in the batch scenarios (vseed 1..10)', { timeout: 300000 }, () => {
   const seen = new Set();
-  for (let s = 1; s <= 10; s++) for (const sc of B2_SCENARIOS) for (const id of runOf(sc, s, {}).ids) seen.add(id);
+  for (let s = 1; s <= 10; s++) for (const sc of B2_SCENARIOS) for (const id of runOf(sc, s, {}).ids) if (id.startsWith('x.shifty.')) seen.add(id);  // other batches' ids show too once merged
   clearRuns();
   assert.deepEqual([...seen].sort(), ['x.shifty.bs', 'x.shifty.fs']);
 });
