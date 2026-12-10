@@ -65,6 +65,19 @@ export const PARAMS = {
   // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
   // creases, step edges and knuckles), Maple 15, Peak 9. Off the kickers a hop under 0.5 s and 0.6 m is ridden over (glued), as Shredders' board holds the snow
   terrainGlue: { time: 0.5, height: 0.6 },
+  // coin (10 Dec, "I land ... there's another bump up ahead and it just makes me fly over"): for 0.2 s after a touchdown on the snow (Shredders'
+  // ActionLand.minTime) the board stays down unless the snow drops away as a ledge (sim/rider.js LAND_SETTLE); a landing where the slope steepens no
+  // longer throws the rider straight back into the air
+  landSettle: 0.2,
+  // the speed check (coin, 10 Dec: "I can't speed check or slow down"): Shredders' brake has no floor, ours stopped at 12 m/s (40 km/h) whatever the
+  // thumb did. Here a kept brake slows the rider to RIDE.SPEED_MIN (6, about 20 km/h), and bites at most 15 m/s^2 (1 g in Shredders' units), so it
+  // is a steady slow-down, not a snap. A kicker's run-in still keeps 75 % of its speed (CHECK.GOV_SHARE)
+  check: { floor: 6, aMax: 15 },
+  // riding straight at a rail (coin, 10 Dec: "if I ride straight ... it just rides right past it"): with hopOnLineOnly a rail off the guided line was
+  // never taken without a tap, even ridden straight into its end, and no rail was taken from its far end. A rider lined up with either end of a rail
+  // (heading within `angle` of it, its line within `side` m of the board) whose end stands at most `up` m over the board rides onto it, line rail or
+  // not, as onto a Shredders ride-on rail or box (sim/rider.js autoHopOn). A rail higher than that still wants the tap (Shredders' ollie)
+  straightIn: { angle: 12 * DEG, side: 0.7, up: 0.5 },
   // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
   govLipTarget: true,
   govPushOnly: true,

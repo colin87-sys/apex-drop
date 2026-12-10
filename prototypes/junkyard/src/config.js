@@ -52,6 +52,10 @@ export const CHECK = {
   HOLD_MAX: 1.2, // s the longest a kept thumb extends one skid
   GOV_OFF: 3, // s after a check in which a run-in governor pushes only up to GOV_SHARE of its speed
   GOV_SHARE: 0.75, // a checked rider can arrive at a governed lip at 75% of its built-for speed
+  // coin (10 Dec, "I can't speed check or slow down ... it's too fast"): a map may give the check its own floor and a cap on how hard it bites
+  // (PARAMS.check { floor, aMax }, sim units). Shredders' brake (PhysicsBrake, stick held back) has no floor: it slows the rider to a crawl, held
+  // as long as the stick is. Peak Park and Maple & Petrov use it; null here keeps the other maps as they were
+  A_MAX: null, // m/s^2: the most the check takes off (null: no cap, K alone)
 };
 export const CROUCH = {
   ON: true, // false: the crouch exists on a kicker's own ramp only (today)
@@ -97,6 +101,16 @@ export const CROUCH = {
   KICK_DOWN_DEG: 26, // M: and down to this many degrees off vertical (the duck)
   REARM_TURN: 50, // L: degrees: on the snow a thumb that turns this far re-arms at once (0: off)
   UP_BRAKE: true, // coin (7 Dec): a swipe up kept up is the speed SLASH, held as long as the thumb stays (no nose manual on the snow); a quick flick up still pops
+  // coin (10 Dec, "if I try to speed check, it doesn't register ... it just makes me fly over"): measured on Peak Park (tools/brake-land.mjs), a swipe up
+  // kept up after a landing braked 0 times in 80 when the stroke took 150 ms (every one popped: a fast stroke up was a flick, and with a kicker within
+  // 1.2 s ahead any stroke up was), and about half the time at 250 to 350 ms. UP_HOLD: on the snow, away from a kicker's own run and a wall, a stroke
+  // up is never a pop until the thumb lifts: lifted at once it pops (the flick and the tap pop as before, at the lift), kept down it is the brake.
+  // Only for UP_HOLD_MS after a touchdown, where a brake is what the thumb means: elsewhere a quick flick up kept down still pops (tools/hop-check.mjs:
+  // with the rule everywhere, 72% of those hops became brakes). A stroke up of UP_CONFIRM_PX in GESTURE.FLICK_MS still pops without waiting.
+  // ?brake=old turns it off
+  UP_HOLD: true,
+  UP_HOLD_MS: 1200,
+  UP_CONFIRM_PX: 140,
 };
 
 export const RIDE = {

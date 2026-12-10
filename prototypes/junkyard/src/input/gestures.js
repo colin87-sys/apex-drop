@@ -485,6 +485,10 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
         if (m && f.pressDir && pdir === (f.pressDir === 'down' ? 'up' : 'down')) cross = f.pressDir === 'down' ? -1 : 1;
         if (upOut && cross) cross = 0; // rule D: a quick stroke up out of a crouch is a flick, gate or no gate
         if (cross) gated = true;
+        // (CROUCH.UP_HOLD: for UP_HOLD_MS after a touchdown a stroke up on the snow waits for the lift or the hold, fast or slow, near a kicker
+        // too; only a kicker's own run and a wall keep the stroke up a pop at once)
+        const upHold = CROUCH.UP_HOLD && CROUCH.UP_BRAKE && m === 'RIDE' && pdir === 'up' && t - landT <= CROUCH.UP_HOLD_MS && !(kickerRun && kickerRun()) && !(wallNear && wallNear());
+        if (upHold) gated = true;
         else if (JIB.FLICK_GATE && !upOut && !rail2 && (rail || (m === 'RIDE' && ((pdir === 'up' && !(CROUCH.KICK_UP_UNGATED && zoneNow())) || (pdir === 'down' && !downPress(f, pdir)))))) {
           const fast = rail ? JIB.FLICK_FAST_MS_RAIL : JIB.FLICK_FAST_MS_SNOW;
           let q = null;
@@ -492,7 +496,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
           gated = !(q && Math.hypot(x - q[1], y - q[2]) >= px);
         }
         f.pend = gated
-          ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross, pdir, qpx: px, recheck: m === 'RIDE' && !cross }
+          ? { x: o[1], y: o[2], t, t0: o[0], px: upHold ? CROUCH.UP_CONFIRM_PX : JIB.FLICK_CONFIRM_PX, ms: upHold ? GESTURE.FLICK_MS : JIB.FLICK_CONFIRM_MS, gated: true, cross, pdir, qpx: px, recheck: m === 'RIDE' && !cross && !upHold }
           : { x: o[1], y: o[2], t, t0: o[0], px: air ? GESTURE.FLICK_DIR_PX_AIR : rail2 && flickDirectionRail(x - o[1], y - o[2]) !== 'up' ? 0 : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS }; // (rails 2: a side swipe is read the moment it qualifies, only an upward one waits to tell up from up-left)
         if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px || (cross && (y - f.ay) * cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
         }

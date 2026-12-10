@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, worldRate, airClockOn, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, worldRate, airClockOn, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, CHECK, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -138,6 +138,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tails = params.get('tails') === '1' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   // rider animation overhaul: the pose animator (it wraps the old one: ANIM: OLD on the pause panel, or ?anim=old)
   if (params.get('anim') === 'old') POSEANIM.ON = false;
+  if (params.get('brake') === 'old') { CROUCH.UP_HOLD = false; CHECK.MAP = false; } // the speed check pass (10 Dec): its gesture rule and the maps' own floor and bite off, for a side by side
   if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false, RIDE_HOLD_OFF: false, GATE_RECHECK: false, KICK_UP_UNGATED: false, SHORT_PX: 0, GUARD_VERT: false, KICK_SIDE_WIDE: false, REARM_TURN: 0 }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
   if (params.get('head') === '0') POSEANIM.HEAD_LOOK = false; // the head look off: the head as typed on the chest (A/B)
@@ -824,6 +825,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
 
   let airK = 0; // 0 on the snow, 1 in the air: how far the world clock has eased to the air's rate
   { const g = parseFloat(params.get('airg')); if (Number.isFinite(g) && g >= 8 && g <= 25) SIM.AIR_G = g; }
+  // ?pace=shredders (coin, 10 Dec: "I feel like I'm just going way too fast"): the snow's clock at Shredders' own pace (gravity 10, sqrt(10 / 15)),
+  // 10.6% slower than the game's 12.5 (every speed and time on the snow, where the jumps land unchanged); the air's own clock (AIR_G) is untouched
+  if (params.get('pace') === 'shredders') SIM.WORLD_RATE = Math.sqrt(10 / 15);
   game.frame = (dt, portrait) => {
     portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)

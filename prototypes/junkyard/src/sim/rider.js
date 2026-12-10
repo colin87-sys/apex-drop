@@ -99,6 +99,13 @@ const smooth = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x
 const _rg0 = [0, 0], _rg1 = [0, 0], _rgm = [0, 0];
 const regionEdges = (z, out) => PLAY.regionAt(z, out);
 /** The entries of a rail: signed arc lengths, +s a forward entry at the start of a free span, -s a backward entry at its end (ridden the other way). Cached on the rail. */
+/** PARAMS.straightIn: a rail's two ends as autoHopOn entries (s of each span's start, and minus its end: ridden the other way), cached apart from railEntries. */
+function straightEnds(q) {
+  if (q._ends) return q._ends;
+  const out = [];
+  // (the first entry is the engine's own, s 0, so a rail's usual hop-on is unchanged; the far end is the rail's length, ridden the other way)
+  return (q._ends = q.length >= 1.5 ? [0, -q.length] : [0]);
+}
 function railEntries(q, both) {
   if (q._entries) return q._entries;
   const sp = q.spans || [[0, q.length]], out = [];
@@ -382,6 +389,15 @@ const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's su
 // PARAMS.govLipTarget (Three Lines: the packs' take-off speeds are speeds AT THE LIP): the run-in governor's target below a lip is the speed that climbs to it,
 // as PARAMS.play.gov.lipTarget (540 INDY) does, without the rest of a play layer. False elsewhere
 const LIP_TARGET = !!PARAMS?.govLipTarget;
+// PARAMS.check (Peak Park, Maple & Petrov): the speed check's own floor and bite (CHECK.A_MAX); elsewhere the engine's
+const checkFloor = () => (CHECK.MAP !== false && PARAMS?.check?.floor) || CHECK.FLOOR, checkAMax = () => (CHECK.MAP !== false && PARAMS?.check?.aMax) || CHECK.A_MAX || Infinity; // (?brake=old: CHECK.MAP false)
+// PARAMS.landSettle (Peak Park, Maple & Petrov): for this many s after a touchdown on the snow, off the kickers and features, the board stays down
+// unless the snow drops away as a ledge (more than RIDE.HUG.STEP in one step). A landing set the board's vertical speed from the slope at the touchdown,
+// so landing at a knuckle where the slope steepens, the next steps found the snow 'falling away' and the rider was thrown into a second air of up to
+// 0.7 s over the landing (10 % of the free-ride landings on Peak Park, tools/threelines/freeride-bumps.mjs). Shredders' land action holds the board on
+// the ground for its minTime 0.2 s (ActionLand) and the ride keeps it there (LimitTargetVelocityY). JJ_LAND_SETTLE=0: off, for an A/B
+const LAND_SETTLE = (typeof process !== 'undefined' && process.env?.JJ_LAND_SETTLE === '0') ? 0 : PARAMS?.landSettle || 0;
+const STRAIGHT_IN = PARAMS?.straightIn || null; // { angle, side, up }: a neighbour rail ridden straight into is taken without a tap (autoHopOn)
 const TERRAIN_GLUE = PARAMS?.terrainGlue || null; // { time, height }: per map, the glue for a hop off the snow (not off a kicker)
 // PARAMS.hopOnLineOnly (Three Lines): the automatic hop-on takes only the line's own rails; a neighbour rail beside the line (alt) is ridden from the
 // air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere
@@ -1940,12 +1956,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
-      if (HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id)) continue; // PARAMS.hopOnLineOnly: a neighbour rail is not hopped onto by itself
+      // PARAMS.hopOnLineOnly: a neighbour rail is not hopped onto by itself, unless the rider rides straight into its end (PARAMS.straightIn, below)
+      const alt = !!(HOP_ALT_TAP && !loose && HOP_ALT_TAP.has(q.id));
+      if (alt && !STRAIGHT_IN) continue;
       const ov = PLAY?.features?.[q.id]?.hop || null;
       const sideMax = (ov?.side ?? ph?.side ?? (snap ? snap.entrySide : GRIND.HOP_ON_SIDE)) * (loose && ph ? ph.looseK : 1);
       const angMax = ov?.angle ?? (cap ? (loose ? cap.angleTap : cap.angle) : ph?.angle ?? (snap ? snap.entryAngle : GRIND.HOP_ON_ANGLE));
       const range = ov?.range ? Math.max(ov.range, range0) : range0;
-      const ents = ph ? railEntries(q, ph.bothEnds) : null;
+      const ents = ph ? railEntries(q, ph.bothEnds) : STRAIGHT_IN ? straightEnds(q) : null; // (PARAMS.straightIn: either end, the far one only ridden straight into)
       for (let ei = 0, ne = ents ? ents.length : 1; ei < ne; ei++) {
         const es = ents ? ents[ei] : 0, back = ents ? ents[ei] < 0 : false, s0 = Math.abs(es);
         const a = railAt(q, s0, _ra);
@@ -1955,9 +1973,10 @@ export function createRider({ spawn = SPAWN } = {}) {
         // (rails starting up to 2 m beyond the range count for the lane test only)
         if (ahead < 0.3 || ahead > range + 2 + look || side > sideMax + 0.5 || ahead > lipCap) continue;
         const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
-        if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
+        if ((!ents || (!ph && !back)) && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
         const th = hyp(tx, tz) || 1;
         if (Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)) > angMax) continue;
+        if ((alt || (back && !ph)) && (Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)) > STRAIGHT_IN.angle || side > STRAIGHT_IN.side || a.y - r.y > STRAIGHT_IN.up)) continue;
         // (the candidate records are pooled: a fresh object per rail per step was most of the step's garbage)
         const c = _hopPool[cands.length] || (_hopPool[cands.length] = {});
         c.q = q; c.signed = signed; c.side = side; c.ahead = ahead; c.s0 = ents ? es : 0; c.hop = ahead <= range && side <= sideMax;
@@ -2918,8 +2937,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.speed += accel(slope, garden) * dt;
       if (r.checkT > 0) {
         r.checkT -= dt;
-        const gz = govZoneAt(r.x, r.z), fl = Math.max(CHECK.FLOOR, gz ? CHECK.GOV_SHARE * gz.v : 0);
-        if (r.speed > fl) r.speed = Math.max(fl, r.speed - CHECK.K * (r.speed - fl) * dt);
+        const gz = govZoneAt(r.x, r.z), fl = Math.max(checkFloor(), gz ? CHECK.GOV_SHARE * gz.v : 0);
+        if (r.speed > fl) r.speed = Math.max(fl, r.speed - Math.min(CHECK.K * (r.speed - fl), checkAMax()) * dt);
       }
       if (r.pressDrag) r.speed = Math.max(Math.min(r.speed, JIB.PRESS_DRAG_ABOVE), r.speed - r.pressDrag * dt); // never under PRESS_DRAG_ABOVE
       r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
@@ -2955,7 +2974,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const hug = RIDE.HUG?.ON && HUG_MAP && !garden && !nat && !k && p.maxAbove < RIDE.HUG.GAP && yb - g1 < RIDE.HUG.STEP && !takeoffIdAt(ox, oz) && !takeoffIdAt(nx, nz);
       // PARAMS.terrainGlue (Three Lines): off the kickers, a longer, higher hop is glued too (the real terrain's creases and step edges are not launches)
       const gT = !k && TERRAIN_GLUE ? TERRAIN_GLUE.time : RIDE.GLUE_TIME, gH = !k && TERRAIN_GLUE ? TERRAIN_GLUE.height : RIDE.GLUE_HEIGHT;
-      if ((!(p.time < gT && p.maxAbove < gH) || nat) && !hug && !sameRun) {
+      // the landing settle (PARAMS.landSettle): just after a touchdown on plain snow the board stays down unless the snow drops away as a ledge
+      const held = LAND_SETTLE > 0 && r.time - r.pump.landAt <= LAND_SETTLE && !k && !nat && !garden && (yb - g1) < RIDE.HUG.STEP && !takeoffIdAt(ox, oz) && !takeoffIdAt(nx, nz);
+      if ((!(p.time < gT && p.maxAbove < gH) || nat) && !hug && !sameRun && !held) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
