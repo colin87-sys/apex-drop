@@ -1,0 +1,804 @@
+[
+ {
+  "key": "x.indy.lean.left",
+  "clip": "indyleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "indy",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "indy",
+  "phase": "hold"
+ },
+ {
+  "key": "x.indy.lean.right",
+  "clip": "indyright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "indy",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "indy",
+  "phase": "hold"
+ },
+ {
+  "key": "x.method.lean.left",
+  "clip": "methodleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "method",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "method",
+  "phase": "hold"
+ },
+ {
+  "key": "x.method.lean.right",
+  "clip": "methodright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "method",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "method",
+  "phase": "hold"
+ },
+ {
+  "key": "x.tail.lean.left",
+  "clip": "tailgrableft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "tailgrab",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "tail",
+  "phase": "hold"
+ },
+ {
+  "key": "x.tail.lean.right",
+  "clip": "tailgrabright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "tailgrab",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "tail",
+  "phase": "hold"
+ },
+ {
+  "key": "x.mute.lean.left",
+  "clip": "muteleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "mute",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "mute",
+  "phase": "hold"
+ },
+ {
+  "key": "x.mute.lean.right",
+  "clip": "muteright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "mute",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "mute",
+  "phase": "hold"
+ },
+ {
+  "key": "x.stalefish.lean.left",
+  "clip": "stalefishleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "stalefish",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "stalefish",
+  "phase": "hold"
+ },
+ {
+  "key": "x.stalefish.lean.right",
+  "clip": "stalefishright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "stalefish",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "stalefish",
+  "phase": "hold"
+ },
+ {
+  "key": "x.japan.lean.left",
+  "clip": "japanleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "japan",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "japan",
+  "phase": "hold"
+ },
+ {
+  "key": "x.japan.lean.right",
+  "clip": "japanright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "japan",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "japan",
+  "phase": "hold"
+ },
+ {
+  "key": "x.melon.lean.left",
+  "clip": "melonleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "melon",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "melon",
+  "phase": "hold"
+ },
+ {
+  "key": "x.melon.lean.right",
+  "clip": "melonright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "melon",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "melon",
+  "phase": "hold"
+ },
+ {
+  "key": "x.nose.lean.right",
+  "clip": "nosegrabright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "nosegrab",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "nose",
+  "phase": "hold"
+ },
+ {
+  "key": "x.crail.lean.left",
+  "clip": "crailleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "crail",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "crail",
+  "phase": "hold"
+ },
+ {
+  "key": "x.crail.lean.right",
+  "clip": "crailright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "crail",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "crail",
+  "phase": "hold"
+ },
+ {
+  "key": "x.seatbelt.lean.left",
+  "clip": "seatbeltleft",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "seatbelt",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "seatbelt",
+  "phase": "hold"
+ },
+ {
+  "key": "x.seatbelt.lean.right",
+  "clip": "seatbeltright",
+  "frame": "grab",
+  "at": "end",
+  "ref": {
+   "clip": "seatbelt",
+   "t": 0.33,
+   "mirror": false
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "grip",
+  "grab": "seatbelt",
+  "phase": "hold"
+ },
+ {
+  "key": "x.method.prepare",
+  "clip": "methodprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "method",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "method",
+  "base": "air"
+ },
+ {
+  "key": "x.tail.prepare",
+  "clip": "tailgrabprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "tailgrab",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "tail",
+  "base": "air"
+ },
+ {
+  "key": "x.mute.prepare",
+  "clip": "muteprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "mute",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "mute",
+  "base": "air"
+ },
+ {
+  "key": "x.japan.prepare",
+  "clip": "japanprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "japan",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "japan",
+  "base": "air"
+ },
+ {
+  "key": "x.melon.prepare",
+  "clip": "melonprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "melon",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "melon",
+  "base": "air"
+ },
+ {
+  "key": "x.nose.prepare",
+  "clip": "nosegrabprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "nosegrab",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "nose",
+  "base": "air"
+ },
+ {
+  "key": "x.crail.prepare",
+  "clip": "crailprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "crail",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "crail",
+  "base": "air"
+ },
+ {
+  "key": "x.seatbelt.prepare",
+  "clip": "seatbeltprepare",
+  "frame": "grab",
+  "at": "n:3",
+  "ref": {
+   "clip": "seatbelt",
+   "t": 0
+  },
+  "channels": [
+   "hipX",
+   "hipY",
+   "hipZ",
+   "yaw",
+   "twist",
+   "bend",
+   "lean",
+   "side",
+   "bPitch",
+   "bYaw",
+   "bRoll",
+   "bX",
+   "bY",
+   "bZ"
+  ],
+  "fit": "legs",
+  "grab": "seatbelt",
+  "base": "air"
+ }
+]
