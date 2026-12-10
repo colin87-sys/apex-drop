@@ -24,7 +24,7 @@ import { runScenario, scenarioMetrics } from './jank.mjs';
 import { createPoseAnim } from '../src/render/poseAnim/index.js';
 import { createVariantPicker, LIB, CONTACT } from '../src/render/poseAnim/variants.js';
 import { EXT_MOVES, HOOKS } from '../src/render/poseAnim/ext/registry.js';
-import B1A, { CLIP, TOE, DROPPED, OURS } from '../src/render/poseAnim/ext/b1aGrabLean.js';
+import B1A, { CLIP, TOE, DROPPED, OURS, NO_HOLD } from '../src/render/poseAnim/ext/b1aGrabLean.js';
 import { DATA } from '../src/render/poseAnim/shredClipData_b1a.js';
 import { FIT } from '../src/render/poseAnim/shredClipFit_b1a.js';
 import { gripOf } from '../src/render/poseAnim/solve.js';
@@ -47,6 +47,7 @@ const SUBS = Object.values(B1A.moves).flatMap((M) => M.subs);
 // ---- the registry and the data ----
 test('B1a registry: x.lean.<g> and x.reach.<g> over the plan\'s 30 clips less the 5 dropped, each shipped in a record', () => {
   const mine = Object.entries(EXT_MOVES).filter(([, M]) => M.batch === 'b1a');
+  for (const g of Object.keys(CLIP)) assert.deepEqual(NO_HOLD[g], LIB[`grab.${g}`].subs.filter((v) => !(v.pose && v.pose.hold)).map((v) => v.id), `NO_HOLD.${g} as LIB`);
   assert.deepEqual(Object.keys(DROPPED).sort(), ['indyprepare', 'methodprepare', 'muteprepare', 'nosegrableft', 'stalefishprepare']);
   assert.equal(mine.length, 16);
   for (const [k, M] of mine) {

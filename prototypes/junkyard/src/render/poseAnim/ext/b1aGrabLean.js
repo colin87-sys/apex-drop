@@ -31,7 +31,6 @@
 // No allocation per frame: one state object per animator (a WeakMap on X, made on its first grab), the sampler's scratch.
 import { DATA } from '../shredClipData_b1a.js';
 import { FIT } from '../shredClipFit_b1a.js';
-import { LIB } from '../variants.js'; // (read only inside the hook, never at module load: variants.js imports this file through the registry)
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
@@ -90,12 +89,16 @@ for (const g of Object.keys(CLIP)) {
       src: `${DATA[pk].src} less ${DATA[pk].ref}, x ${PF.scale} (fit_ext's leg scale)${k !== 1 ? ` x ${k} [ours]` : ''}` }] };
 }
 
-// the grab moves' slice-3 subs without a pose.hold of their own (their pick lets a lean in), worked out once from LIB
-let noHold = null;
-const compatOf = (g) => {
-  if (!noHold) { noHold = {}; for (const k of Object.keys(CLIP)) { const M = LIB[`grab.${k}`]; noHold[k] = M ? M.subs.filter((v) => !(v.pose && v.pose.hold)).map((v) => v.id) : []; } }
-  return noHold[g];
+// the grab moves' slice-3 subs without a pose.hold of their own (their pick lets a lean in; PLAN_REV section 5). Listed,
+// not read from variants.js LIB: variants.js imports this module through the registry, so importing it back would make a
+// cycle that fails whenever registry.js is the first module loaded (tools/variants/extShots.mjs). tests/animPortB1a.test.mjs
+// checks this list against LIB.
+export const NO_HOLD = {
+  indy: [], method: ['method.back', 'method.flat'], tail: ['tail.bone', 'tail.quick'], mute: ['mute.across', 'mute.crank', 'mute.tuck'],
+  stalefish: ['stale.up', 'stale.down', 'stale.tuck'], japan: ['japan.in', 'japan.out'], melon: [], nose: ['nose.tw1', 'nose.tw2'],
+  crail: ['crail.tw1', 'crail.tw2'], seatbelt: ['seatbelt.tw1', 'seatbelt.tw2', 'seatbelt.tuck'],
 };
+const compatOf = (g) => NO_HOLD[g];
 
 const ST = new WeakMap();
 const stateOf = (X) => { let S = ST.get(X); if (!S) { S = { g: null, lean: null, leanScale: 1, reach: null, scale: 0, leanId: null, reachId: null }; ST.set(X, S); } return S; };
