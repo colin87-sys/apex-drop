@@ -6,7 +6,7 @@
 //
 // Zone themes Z1 (FABLE-ZONE-THEMES-PLAN 5.3): birches and firs have three levels of detail: the full tree under
 // TREE_LOD_NEAR m, a low tree to TREE_LOD_FAR m (the fir: two five-sided cones), and a card of two crossed triangles
-// beyond. Trees are grouped in TREE_BLOCK m blocks; a block outside the camera's view (and further than
+// beyond (PEAK PARK: a 14-triangle far fir instead of the card, thinned out with distance: firThin). Trees are grouped in TREE_BLOCK m blocks; a block outside the camera's view (and further than
 // BLOCK_KEEP m, so a tree behind the camera still casts into the near shadow) is skipped whole.
 //
 // Each bare birch exists twice: a light visible mesh (trunk, limbs and branches) and a denser caster mesh
@@ -288,6 +288,7 @@ export function buildTrees() {
   firMesh.layers.enable(CAST_LAYER);
   withLod(firMesh, v3 ? firGeo(1) : v2 ? firV2Geometry({ tiers: 4, sides: 8, under: false, trunk: false, skirt: false, green: fg, deep: fd }) : firLowGeometry(), firs, v3 ? firGeo(2) : cardGeometry(4.0, 8.2, 0.6, LOOK?.trees?.firCard ?? PALETTE.firGreen));
   if (v3 && AP.firLod) { firMesh.userData.lod.near = AP.firLod[0]; firMesh.userData.lod.far = AP.firLod[1]; } // (the full fir a little further out than the shared 45 m)
+  if (v3 && AP.firFar) firMesh.userData.lod.thin = firThin(firs, AP.firFar); // the far firs thin out with distance, the lone ones first (PEAK PARK only)
   // (?fir=gen / ?fir=v2: the P07 / P09 side by side, R2.5's gate)
   const firQ = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fir') : null;
   if ((firQ ? firQ === 'gen' : AP?.firModel === 'gen_fir') && AP && FIR_MODEL['./peak/firModel.js']) useGenFir(firMesh, AP);
@@ -339,6 +340,24 @@ function useGenFir(firMesh, P) {
   firMesh.userData.genFir = p;
 }
 
+/** PEAK PARK's far firs (PROPS.firFar): the distance past which each tree is left out, by how many others stand within F.near m of it: a lone tree
+ *  goes first (F.lone m), a tree inside a stand stays longest (F.stand m), each with its own share of F.jitter either way. Returns
+ *  { gone2, from, min }: the squared distance per tree, the share of it from which the tree starts to shrink, and the size it has shrunk to at the end. */
+export function firThin(list, F) {
+  const cell = F.near, grid = new Map(), key = (x, z) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+  list.forEach((t, i) => { const k = key(t.px, t.pz); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+  const gone2 = new Float32Array(list.length);
+  list.forEach((t, i) => {
+    let n = 0;
+    const cx = Math.floor(t.px / cell), cz = Math.floor(t.pz / cell);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of grid.get(`${cx + a},${cz + b}`) || []) if (j !== i && Math.hypot(list[j].px - t.px, list[j].pz - t.pz) < cell) n++;
+    const g = Math.min(1, Math.max(0, (n - F.few) / Math.max(1, F.many - F.few))), h = Math.abs(Math.sin(t.px * 91.3458 + t.pz * 47.9898) * 43758.5453) % 1;
+    const d = (F.lone + (F.stand - F.lone) * g) * (1 + (h * 2 - 1) * F.jitter);
+    gone2[i] = d * d;
+  });
+  return { gone2, from: 1 - F.band, min: F.min };
+}
+
 export const TREE_LOD_NEAR = 45; // m from the camera: the full tree
 export const TREE_LOD_FAR = 220; // m: the low tree; a card beyond
 export const TREE_BLOCK = 256; // m: trees are culled in square blocks of this size
@@ -360,7 +379,7 @@ function treeBlocks(pos, list) {
   });
 }
 
-const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _dir = new THREE.Vector3();
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _dir = new THREE.Vector3(), _thin = new THREE.Matrix4(), _one = new THREE.Sphere();
 // (perf plan stage 2) the last pass's camera: the lists are rebuilt (and the instance matrices uploaded) only when the
 // camera has moved 2 m or more, turned 5 degrees or more, or zoomed 2% or more (the chase camera's speed zoom)
 const LOD_MOVE = 2, LOD_TURN_COS = Math.cos((5 * Math.PI) / 180);
@@ -383,13 +402,24 @@ export function updateTreeLod(meshes, camera) {
     if (!L) continue;
     const near2 = L.near ? L.near * L.near : near20, far2 = L.far ? L.far * L.far : far20;
     let n = 0, f = 0, k = 0;
+    const T = L.thin || null;
     for (const b of L.blocks) {
       if (!_frustum.intersectsSphere(b.sphere) && b.sphere.distanceToPoint(c) > BLOCK_KEEP) continue;
       for (const i of b.idx) {
         const d2 = L.pos[i].distanceToSquared(c);
         if (d2 < near2) hi.setMatrixAt(n++, L.mats[i]);
         else if (d2 < far2 || !L.card) L.lo.setMatrixAt(f++, L.mats[i]);
-        else L.card.setMatrixAt(k++, L.mats[i]);
+        else if (!T) L.card.setMatrixAt(k++, L.mats[i]);
+        else if (d2 < T.gone2[i]) {
+          // (PEAK PARK's far firs, firThin) a far fir out of view is left out tree by tree (a block is 256 m: most of a block in view is not); the
+          // margin covers the 5 degrees the camera may turn before the next pass. Over the last part of its distance the tree shrinks where it
+          // stands, then is left out
+          _one.center.copy(L.pos[i]); _one.radius = 16 + Math.sqrt(d2) * 0.11;
+          if (!_frustum.intersectsSphere(_one)) continue;
+          const u = (Math.sqrt(d2 / T.gone2[i]) - T.from) / (1 - T.from);
+          if (u <= 0) L.card.setMatrixAt(k++, L.mats[i]);
+          else { const s = 1 - (1 - T.min) * u, e = _thin.copy(L.mats[i]).elements; for (let q = 0; q < 11; q++) if ((q & 3) !== 3) e[q] *= s; L.card.setMatrixAt(k++, _thin); }
+        }
       }
     }
     hi.count = n; L.lo.count = f;

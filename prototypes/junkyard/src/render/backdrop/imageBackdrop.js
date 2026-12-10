@@ -24,7 +24,9 @@ const DEG = Math.PI / 180;
 const PANO = { tiles: 4, az0: 0, el: [-6, 30], foot: { span: 0.3, amount: 0.85 }, haze: 0.12 }; // el: keep in step with tools/backdrop/stitch.py --band
 // The tiles come from the Tripo prompt pack (16:9 ChatGPT-image views, front = downhill from the start), stitched by tools/backdrop/stitch.py.
 export const IMAGE_BACKDROPS = {
-  threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines' },
+  // Peak Park: the painted cloud sea carried down to -18 degrees (stitch.py --foot=-18,120 --crop-top 60). rows: [elevation on screen, v] from the foot up;
+  // the main zone keeps the old mapping (v 0.1364..1 is the old v 0..0.9268 of el [-6, 30]), so the ranges stand where they stood
+  threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines', rows: [[-18, 0], [-6, 120 / 880], [27.80, 1]], foot: { span: 0.055, amount: 0.9 }, haze: 0.12, sea: { v: [0.06, 0.36], amount: 0.14 } },
   glacier: { ...PANO, ready: true, dir: 'assets/backdrops/glacier' },
   junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard' },
   indy540: { ...PANO, ready: true, dir: 'assets/backdrops/indy540' },
@@ -38,15 +40,13 @@ export function imageBackdropEnabled(mapId) {
   return q === '1' || (cfg.ready && q !== '0');
 }
 
-function bandGeometry(az0, az1, elLo, elHi, segs) {
-  const pos = [], uv = [], idx = [];
-  const y0 = Math.tan(elLo * DEG), y1 = Math.tan(elHi * DEG);
+function bandGeometry(az0, az1, rows, segs) {
+  const pos = [], uv = [], idx = [], n = rows.length;
   for (let i = 0; i <= segs; i++) {
     const t = i / segs, az = (az0 + (az1 - az0) * t) * DEG;
     const x = Math.sin(az), z = -Math.cos(az);
-    pos.push(x, y0, z, x, y1, z);
-    uv.push(t, 0, t, 1);
-    if (i < segs) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    for (const [el, v] of rows) { pos.push(x, Math.tan(el * DEG), z); uv.push(t, v); }
+    if (i < segs) for (let r = 0; r < n - 1; r++) { const a = i * n + r; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -75,6 +75,7 @@ export function buildImageBackdrop(mapId, { tier = 'medium' } = {}) {
         uMap: { value: null },
         uHaze: { value: hazeCol },
         uFoot: { value: new THREE.Vector3(cfg.foot.span, cfg.foot.amount, cfg.haze) },
+        uSeaHaze: { value: new THREE.Vector3(cfg.sea?.v[0] ?? 0, cfg.sea?.v[1] ?? 1, cfg.sea?.amount ?? 0) },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -85,19 +86,20 @@ export function buildImageBackdrop(mapId, { tier = 'medium' } = {}) {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D uMap;
-        uniform vec3 uHaze, uFoot;
+        uniform vec3 uHaze, uFoot, uSeaHaze;
         varying vec2 vUv;
         void main() {
           vec4 c = texture2D(uMap, vUv);
           // the foot sinks into the haze colour (where the far snow's depth haze ends), the band takes a breath of it
           float foot = 1.0 - smoothstep(0.0, uFoot.x, vUv.y);
-          vec3 col = mix(c.rgb, uHaze, clamp(uFoot.z + foot * foot * uFoot.y, 0.0, 1.0));
+          float seaHz = uSeaHaze.z * (1.0 - smoothstep(uSeaHaze.x, uSeaHaze.y, vUv.y)); // the painted cloud sea sits a little deeper in the air than the ranges above it
+          vec3 col = mix(c.rgb, uHaze, clamp(uFoot.z + seaHz + foot * foot * uFoot.y, 0.0, 1.0));
           gl_FragColor = vec4(col, c.a);
           #include <colorspace_fragment>
         }`,
     });
     // the sides of each tile overlap their neighbours by nothing: the tiles were cut from one seamless image
-    const mesh = new THREE.Mesh(bandGeometry(cfg.az0 + i * span, cfg.az0 + (i + 1) * span, cfg.el[0], cfg.el[1], 24), mat);
+    const mesh = new THREE.Mesh(bandGeometry(cfg.az0 + i * span, cfg.az0 + (i + 1) * span, cfg.rows || [[cfg.el[0], 0], [cfg.el[1], 1]], 24), mat);
     mesh.name = `imageBackdrop${i}`;
     mesh.frustumCulled = false;
     mesh.renderOrder = -9; // after the dome (-10), before the old rings' slot (-8) and everything on the ground

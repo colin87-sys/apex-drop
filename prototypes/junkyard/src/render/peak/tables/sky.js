@@ -43,11 +43,13 @@ export const SHADOW = { colour: 'r8', depthBits: 16 }; // WP1 (R2.2.9): nothing 
 // WP1 (PLAN_REV2 R2.2.4-7): the mid and far rings, the town and the spindrift go; the near ring stays as a lit snow skirt out to 2.5 km; a cloud sea fills
 // the valleys below it. `?aaa=-mountains` gives back the old rings.
 export const MOUNTAINS = {
-  layers: { near: true, mid: false, far: false, town: false, forest: true, spindrift: false }, // ('far' is hidden anyway while the panorama is on)
+  layers: { near: true, mid: false, far: false, town: false, forest: false, spindrift: false }, // ('far' is hidden anyway while the panorama is on)
   material: 'peak',
   // backdrop/build.js `only`: the one layer built (28,800 triangles) and the parts not built at all
+  // forest: false (horizon round 3): no forest cards on the skirt. From the lower mountain they stood 0.9 to 2.6 km off as rows of dark two-triangle darts
+  // on bare snow, right in front of the painted cloud sea; the skirt is open snow now and the painting carries the distance
   // sink: from `from` to `to` m outside the play rect the ring's ground eases down to y (under the cloud deck), so its outer edge never shows as a cut
-  only: { layers: [{ name: 'near', r0: 0, r1: 2500, nR: 36, q: 1.1, nS: 400 }], town: false, spindrift: false, forest: true, sink: { from: 1500, to: 2500, y: -1000 } },
+  only: { layers: [{ name: 'near', r0: 0, r1: 2500, nR: 36, q: 1.1, nS: 400 }], town: false, spindrift: false, forest: false, sink: { from: 1500, to: 2500, y: -1000 } },
   // the skirt material (peak/mountains.js "PeakRange")
   skirt: {
     rockSlope: [0.30, 0.42], // rock where 1 - N.y + (h - 0.5) * 0.2 passes this (h: the shared rock texture's height)
@@ -56,9 +58,20 @@ export const MOUNTAINS = {
     taps: { low: 1, medium: 1, high: 2 }, // (low: one tap too: without it the far rock was a flat grey patch)
     panoShade: '#9BACE4', // (155,172,228): the panorama's shaded-snow mid-tone; the skirt's shade turns to it toward the rim
     shadeMix: [600, 2400], // m outside the play rect: terrain shade at the first, the panorama's at the second
-    deckFade: 70, // m above the cloud deck over which the skirt fades into it
-    forestAbove: 20, // m above the cloud deck: forest cards lower than this are dropped
+    // (the next two only act if `only.forest` is turned back on)
+    forestAbove: 110, // m above the cloud deck: forest cards lower than this are dropped (none stands in the mist)
+    groves: { size: 120, keep: 0.45 }, // the forest cards stand in groves about `size` m across (noise under `keep`: open snow), not as an even scatter of dots
+    // the skirt's foot in the cloud sea (m above the deck): the snow starts turning to the mist's lit white at `tint`, is still opaque at fade[0] and
+    // gone by fade[1] (the painted sea shows); `billow`: m the edge moves with the cloud texture's height, `tile`: m per repeat of that texture
+    mist: { tint: 170, fade: [100, 20], billow: 70, tile: 900 },
+    // the far snow's form (shading normal only), let in between from[0] and from[1] m outside the play rect: drift: broad rolls from the cloud texture's
+    // normal (same tap as the mist edge; bias: mip bias that softens its creases), ripple: sastrugi from the play snow's ripple normal at `tile` m
+    form: { from: [150, 500], drift: { amount: 3.0, bias: 2.0 }, ripple: { tile: 260, amount: 1.5 } },
   },
-  // the cloud sea ("PeakCloudSea"): one opaque disc under the skirt, following the camera, world-space texture
-  cloudSea: { on: true, r: 15000, y: -880, tex: 'cloud_sea', tile: [900, 2600], relief: 1.8, crease: 0.62, haze: 0.9, taps: { low: 0, medium: 1, high: 2 } },
+  // the cloud sea ("PeakCloudSea"): a mist apron under the skirt, fixed round the play rect, opaque to fade[0] m outside it and gone by fade[1] (the painted
+  // sea shows past it); form: V.y range over which the billows' relief comes in; rimBreak: m the rim moves with the texture's height. (r: unused since)
+  // view: V.y range over which the apron comes in at all: toward the horizon (under about 11 degrees down) it is not drawn and the painted sea shows; it
+  // only fills in under the painting's foot (-18 degrees), where it is looked down on from the upper mountain
+  cloudSea: { on: true, r: 15000, y: -880, tex: 'cloud_sea', tile: [900, 2600], relief: 1.0, crease: 0.8, haze: 0.55, taps: { low: 0, medium: 1, high: 2 },
+    fade: [2400, 3800], form: [0.08, 0.30], rimBreak: 900, view: [0.20, 0.34] },
 };

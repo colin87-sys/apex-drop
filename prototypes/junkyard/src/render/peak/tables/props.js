@@ -70,11 +70,20 @@ export const PROPS = {
   // 'v1': the old four cones; 'v2': WP5b's six stacked rings; 'v3' (peak/fir.js): separate drooping boughs round a dark core, authored soft normals,
   // ambient occlusion and a smooth snow-load mask per vertex (the review loop: v2 read as striped toy cones with speckled snow)
   fir: 'v3',
-  firLod: [60, 240], // m: the full fir, the low fir, then the card (the shared trees.js distances are 45 and 220)
+  firLod: [60, 240], // m: the full fir, the low fir, then the far fir (peak/fir.js lod 2: 14 triangles, a solid form; the shared trees.js distances are 45 and 220)
+  // the far firs thin out with distance, the lone ones first, so stands remain and the far ground is not an even scatter of specks (trees.js firThin):
+  // a fir with `few` or fewer others within `near` m is gone by `lone` m, one with `many` or more by `stand` m, between them in step; `jitter`: each
+  // tree's own share either way (a stand thins tree by tree, never all at once); over the last `band` of its distance a tree shrinks to `min` of
+  // its size, then is left out. Past about 1.2 km no fir is drawn: the painted panorama and the bare far slopes take over
+  firFar: { near: 22, few: 2, many: 9, lone: 400, stand: 1000, jitter: 0.2, band: 0.22, min: 0.3 },
+  firAir: { from: 260, to: 1000, amount: 0.5 }, // m, m, share: foliage is drawn this far toward the haze colour between the two distances, on top of the depth haze (junk.js)
   firTip: '#377A66', // sRGB: the needles at a bough's tip and edge
-  firSnow: { cut: [0.41, 0.53], noise: 0.32, rim: 0.55 }, // the snow load's cut through the detail height; the back-lit rim's gain
+  firSnow: { cut: [0.41, 0.53], noise: 0.32, rim: 0.55, // the snow load's cut through the detail height; the back-lit rim's gain
+    // the far fir's skirts (peak/fir.js lod 2), by the way up a skirt (0 the hem, 1 its top inside the tree): green to far[0], snow from far[1], and from
+    // far[2] to far[3] the dark under the skirt above (its hem sits at 0.44 to 0.62), the needles there at farDark of their colour
+    far: [0.09, 0.19, 0.44, 0.54], farDark: 0.32 },
   firModel: null, // 'gen_fir': WP7's generated model (render/peak/firModel.js loadGenFir) when present; null: procedural only
-  firCard: '#3E5F70', // sRGB: the far fir cards (trees.js cardGeometry, also backdrop/build.js's forest cards): blue-teal, lavender under the haze
+  firCard: '#3E5F70', // sRGB: fir cards (trees.js cardGeometry: backdrop/build.js's forest cards, which Peak Park no longer builds; its own far firs are peak/fir.js lod 2)
   firGreen: '#2A6A62', firDeep: '#0E2C38', // sRGB: the bough's top green, and toward the trunk / under the boughs
   // ---- the trail ribbon (props/trail.js): groomed snow, lit as snow, faint corduroy ----
   trail: { groomed: true, cord: 0.035, cordSpacing: 0.55, core: 0.965, navy: '#161E4C' }, // core: the lane's middle albedo x this (groomed a shade darker)

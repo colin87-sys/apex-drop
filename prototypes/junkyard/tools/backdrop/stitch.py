@@ -72,6 +72,8 @@ def main():
     ap.add_argument('--band', default='-6,30')
     ap.add_argument('--width', type=int, default=8192)
     ap.add_argument('--preview', default=None)
+    ap.add_argument('--foot', default=None, help='el,rows: a foot zone below the band, rows at 8192 wide')
+    ap.add_argument('--crop-top', type=int, default=0)
     ap.add_argument('--overlap', type=float, default=12, help='cross-fade width (deg) at each seam')
     o = ap.parse_args()
     b0, b1 = map(float, o.band.split(','))
@@ -79,6 +81,14 @@ def main():
     H = int(round(W / 360 * (b1 - b0) / 4)) * 4
     az = (np.arange(W) + 0.5) / W * 360  # band column azimuth, left edge = 0
     el = b1 - (np.arange(H) + 0.5) / H * (b1 - b0)  # row elevation, top first
+    if o.foot:
+        # two zones: the main band keeps its rows (minus --crop-top empty rows at the top), a foot of --foot el,rows is appended below at its own density
+        f_el, f_rows = o.foot.split(','); f_el = float(f_el); f_rows = int(f_rows)
+        el = el[o.crop_top:]
+        el = np.concatenate([el, b0 - (np.arange(f_rows) + 0.5) / f_rows * (b0 - f_el)])
+        H = len(el)
+        assert H % 4 == 0, H
+        print('two zones: main rows', H - f_rows, 'top el', b1 - o.crop_top / (H - f_rows + o.crop_top) * (b1 - b0), 'foot rows', f_rows, 'v split', f_rows / H)
     acc_c = np.zeros((H, W, 3), np.float32)
     acc_a = np.zeros((H, W), np.float32)
     acc_w = np.zeros((W,), np.float32)

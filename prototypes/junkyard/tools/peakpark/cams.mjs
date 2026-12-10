@@ -84,5 +84,25 @@ export function peakShots(L) {
   add('S11-fir-shade', 'portrait', at(-823, -633.5, 2.2, -821.8, -648.5, 6.5, 62));
   add('S12-fir-lit', 'portrait', at(-826, -664, 3.0, -821.8, -648.5, 7, 62));
   add('S14-rock-wall', 'portrait', at(-330, -312, 4, -372, -372, 30, 62));
+  // E01-E06 (horizon round 3: the owner's "far procedural trees look terrible" near the end of the line): desktop frames of the Peak line's last 30%.
+  // E01, E06 ride frames (the autopilot in the air over the last park, and on the run-in to the finish jumps); E02-E05 free cameras from the line 1,600 to
+  // 2,000 m down it, 8 to 20 m up, looking down-valley and across at the far firs and the open distance
+  add('E01-ride-86', 'desktop', 'line=peak&t=86', { note: 'ride frame: the last park from the air, far firs on every slope' });
+  add('E02-down-valley', 'desktop', side(1900, 0, 8, 600, 4));
+  add('E03-right-open', 'desktop', side(1900, 70, 8, 600, 4));
+  add('E04-far-ridges', 'desktop', side(1600, 35, 20, 600, 8));
+  add('E05-left-slope', 'desktop', side(2000, -40, 12, 600, 5));
+  add('E06-ride-90', 'desktop', 'line=peak&t=90', { note: 'ride frame: the run-in to the finish jumps' });
+  // D01-D08 (our Tripo decorations, peak/decor.js): the rider stood 18 to 40 m from a piece that filled one of Shredders' gaps, the chase camera
+  // looking at it (tp); compare with &decor=0
+  const toward = (name, px, pz, dist, ang) => { const ex = px + Math.sin(ang) * dist, ez = pz + Math.cos(ang) * dist; add(name, 'desktop', 'line=peak&t=0', { tp: [f2(ex), f2(ez), f2(Math.atan2(px - ex, pz - ez))] }); };
+  toward('D01-top-house', -201.51, 32.28, 34, 2.2);
+  toward('D02-car-park', -598, -1228, 30, 1.2);
+  toward('D03-helipad', -489.27, -1285.47, 26, 0.9);
+  toward('D04-fence-run', -513.6, -917.63, 16, 1.2);
+  toward('D05-eagle', -731.38, -815.81, 26, 1.6);
+  toward('D06-gate-bottom', -761.52, -846.16, 36, 1.0);
+  toward('D07-pillars-bottom', -714.94, -1264.7, 20, 0.8);
+  toward('D08-hub-helipad', 0.4, 19.02, 30, 2.6);
   return { shots: out, spots: { groomed: g, powder: w } };
 }
