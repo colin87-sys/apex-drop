@@ -219,7 +219,7 @@ for (const id of IDS) {
   });
 }
 test('B7: the scenarios with natural picks: never shown in a pop zone; under 0.05 within 0.2 s of a steer >= 0.3; no-finger cruise shows nothing', { timeout: 300000 }, () => {
-  for (const sc of ['xCruise', 'xCruiseSwitch', 'xGoodRow', 'xSpot', 'xCruiseSteer', 'xCruiseTalkSteer', 'xCruiseFree']) for (const seed of [1, 2]) {
+  for (const sc of ['xCruise', 'xCruiseSwitch', 'xCruiseLong', 'xGoodRow', 'xSpot', 'xCruiseSteer', 'xCruiseTalkSteer', 'xCruiseFree']) for (const seed of [1, 2]) {
     const R = runB7(sc, { seed });
     const w = R.shown.map((o) => Object.values(o).reduce((x, y) => Math.max(x, y), 0));
     for (let i = 0; i < w.length; i++) if (R.zone[i]) assert.equal(w[i], 0, `${sc} seed ${seed}: shown in a zone at ${R.run.frames[i].t.toFixed(2)} s`);

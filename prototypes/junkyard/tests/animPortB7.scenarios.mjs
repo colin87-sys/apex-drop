@@ -10,6 +10,7 @@
 //   xCruiseFree the same with no finger: the idle arcs (nothing of B7's fires; the census row's honest reason)
 //   xCruiseSwitch, xCruiseSteer  xCruise ridden switch; xCruise with a 0.8 steer inside the idle (xCruiseSteer) and inside talk
 //             (xCruiseTalkSteer)
+//   xCruiseLong two calm stretches in one run (two x.rideIdle picks)
 //   xGoodRow  the main line with the autopilot from the spawn, every landing tapped in the circle (0.06 s before touchdown,
 //             as the typical bot does): good rows (PERFECT / STOMPED) in a row, so x.emote's laugh / greet
 //   xSpot     xCruise with a spot found (the game's `celebrate` event) at 1.0 s: x.emote's greet
@@ -26,6 +27,9 @@ Object.assign(SCENARIOS, {
   // xCruise with a steer of 0.8 from 2.0 s (inside the idle that starts at 1.5 s); from 6.6 s (inside talk, from 6 s)
   xCruiseSteer: { b7: true, ground: { ...CRUISE, dur: 3.5, steer: (t) => (t >= 2.0 && t < 2.6 ? 0.8 : CRUISE_STEER) } },
   xCruiseTalkSteer: { b7: true, ground: { ...CRUISE, dur: 7.5, steer: (t) => (t >= 6.6 ? 0.8 : CRUISE_STEER) } },
+  // 13.5 s of open snow (spawn x 30, z 0), the light finger, a 0.8 steer at 9.0-9.4 s: two calm stretches, so x.rideIdle is
+  // picked twice in one run (the second pick rolls the picker's next number: the census's natural picks reach every sub)
+  xCruiseLong: { b7: true, ground: { at: 0.2, spawn: { x: 30, z: 0, heading: 0 }, line: null, dur: 13.5, steer: (t) => (t >= 9.0 && t < 9.4 ? 0.8 : CRUISE_STEER) } },
   xGoodRow: { b7: true, ground: { at: 0.2, dur: 14, steer: () => null, input: (t, r, st) => {
     if (r.mode !== 'AIR') { st.tapped = false; return {}; }
     const lv = r.landView ? r.landView() : null, left = lv ? lv.left : 9;
