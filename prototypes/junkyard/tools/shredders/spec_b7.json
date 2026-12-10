@@ -1,0 +1,10 @@
+[
+  {"key": "x.ride.rot", "clip": "ridearmsrotation", "frame": "board", "at": "loop:4", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.ride.updown", "clip": "ridearmsupdown", "frame": "board", "at": "n:3", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.ride.relax", "clip": "armrelax", "frame": "board", "at": "loop:6", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.ride.leftrot", "clip": "armleftrot", "frame": "board", "at": "loop:5", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.ride.rightrot", "clip": "armrightrot", "frame": "board", "at": "loop:5", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.emote.greet", "clip": "remo_greet", "frame": "board", "at": "n:8", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.emote.laugh", "clip": "remo_laugh", "frame": "board", "at": "n:8", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null},
+  {"key": "x.emote.talk", "clip": "remo_talk", "frame": "board", "at": "n:12", "ref": {"clip": "ridingidle", "t": 0}, "channels": ["hLx", "hLy", "hLz", "hRx", "hRy", "hRz", "twist", "bend", "lean", "side"], "fit": null}
+]
