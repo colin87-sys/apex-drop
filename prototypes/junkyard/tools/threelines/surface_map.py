@@ -1,0 +1,114 @@
+# THREE LINES: Shredders' own surface map (groomed snow, deep snow, rock) carried onto the composite, block by block.
+#
+# What the game does (GameAssembly.dll, WorldMaterialSamplerSingleton.GetMaterialInfo, RVA 0x1DFF9C0, read by hand from the disassembly; TerrainQuery.GetTextureMix
+# is terrainData.GetAlphamaps at the contact point): on the terrain layer the board's ground material comes from the four splat weights
+# (layer order, every world tile: 0 snowwhite (pure white, 1 m fine snow normal), 1 'snow' (grey-white wind-packed photo, 100 m tile), 2 RockJagged (unpainted),
+# 3 CliffFace_darker (1000 m tile)):
+#   mix[3] > 0.3                -> Rock      (depth blended by mix[3])
+#   mix[1] >= 0.49              -> Snow      (groomed: friction 0.015, grip 0.9, depth 0.03 m)
+#   otherwise                   -> DeepSnow  (friction 0.05, grip 0.9, depth blended from 0.03 to 1.0 m by (1 - 2 mix[1]) / (mix[0] + mix[1]))
+# The values are the shipped WorldMaterialSettings asset (sharedassets4.assets, path id 3729): DeepSnow 0.05/0.9, Snow 0.015/0.9, Ice 0.01/0.1,
+# Rock 0.3/0.5, DynamicFrictionProportion 0.8, depths 1.0 / 0.03 / 0.01, RockNormalThreshold 0.5. Placed objects take their material from the
+# PhysicMaterial name's first letter (W S D M I C R; anything else Snow), so kickers, stamps and pads ride as Snow.
+#
+# Input: the SplatAlpha_0 tiles (4096 px over 2000 m, PNG row 0 = NORTH; this script flips them), as <tiles dir>/<i>_<j>.npy holding the
+# (layer 1, layer 3) weights, row 0 south. Output: <data dir>/surface.b64.txt (deflate of two byte planes: groomed weight, rock weight, 0..255) on a
+# 2-cell (1.953 m) grid aligned with the composite heightfield, and surface.js (its frame).
+#   python3 -I tools/threelines/surface_map.py <data dir> <tiles dir>
+import sys, json, zlib, base64, os
+import numpy as np
+
+DATA, TILES = sys.argv[1:3]
+SP = 0.9765625
+CELL = 2 * SP
+hf = json.loads(open(f'{DATA}/heightfield.js').read().split('export const HF = ')[1].split(';\n')[0])
+F = json.loads(zlib.decompress(base64.b64decode(open(f'{DATA}/features.b64.txt').read())))
+B = F['BLOCKS']
+nx, nz = (hf['nx'] + 1) // 2, (hf['nz'] + 1) // 2
+x0, z0 = hf['x0'], hf['z0']
+
+TILE = {}
+for f in os.listdir(TILES):
+    if f.endswith('.npy'):
+        i, j = map(int, f[:-4].split('_'))
+        TILE[(i, j)] = np.load(f'{TILES}/{f}')  # (4096, 4096, 2) uint8, row 0 south
+
+
+def splat(wx, wz):
+    """(groomed, rock) weights 0..255 at world points; outside the tiles we hold: deep snow (0, 0)."""
+    out = np.zeros(wx.shape + (2,), np.uint8)
+    i = np.floor((wx + 3000) / 2000).astype(int)
+    j = np.floor((2000 - wz) / 2000).astype(int) + 1  # tile j covers z0 = 2000 - 2000 j .. z0 + 2000
+    for (ti, tj), a in TILE.items():
+        m = (i == ti) & (j == tj)
+        if not m.any(): continue
+        tx0, tz0 = -3000 + 2000 * ti, 2000 - 2000 * tj
+        u = np.clip(((wx[m] - tx0) / 2000 * 4096).astype(int), 0, 4095)
+        v = np.clip(((wz[m] - tz0) / 2000 * 4096).astype(int), 0, 4095)
+        out[m] = a[v, u]
+    return out
+
+
+def to_world(bid, px, pz):
+    b = B[bid]; t0, t1 = b['t_m']; k = (b['turn_cw_deg'] // 90) % 4
+    X, Z = px - t0, pz - t1
+    if k == 0: return X, Z
+    if k == 1: return -Z, X  # map = (z, -x) + t
+    if k == 2: return -X, -Z
+    return Z, -X
+
+
+# cell centres, 4 x 4 sub-samples each (the splat is 0.49 m)
+I, J = np.meshgrid(np.arange(nx), np.arange(nz))
+pxc, pzc = x0 + I * CELL, z0 + J * CELL
+
+
+def path(bid):
+    p = np.array(F['LINES'][bid]['pts'], float)
+    return p[:, 0], p[:, 1]
+
+
+def dist_to(bid):
+    qx, qz = path(bid)
+    d = np.full(pxc.shape, 1e9)
+    for k in range(0, len(qx), 2):
+        d = np.minimum(d, np.hypot(pxc - qx[k], pzc - qz[k]))
+    return d
+
+
+dM, dP = dist_to('maple'), dist_to('petrov')
+owner = np.where(pzc <= 25, 0, -1)  # 0 peak (the whole of Peak Park south of pz 25: peak_whole_terrain.py), -1 filler
+owner[(dM < 60) & (dM <= dP)] = 1
+owner[(dP < 60) & (dP < dM)] = 2
+NAMES = {0: 'peak', 1: 'maple', 2: 'petrov'}
+acc = np.zeros(pxc.shape + (2,), np.float64)
+offs = (np.arange(4) - 1.5) * (CELL / 4)
+for ox in offs:
+    for oz in offs:
+        px, pz = pxc + ox, pzc + oz
+        s = np.zeros(px.shape + (2,), np.uint8)
+        for o, bid in NAMES.items():
+            m = owner == o
+            wx, wz = to_world(bid, px[m], pz[m])
+            s[m] = splat(wx, wz)
+        acc += s
+G = np.round(acc / 16).astype(np.uint8)
+# the hub pad (compose.py: a flat pad, radius 12, blended out to 24 m) is packed snow
+hub = np.hypot(pxc, pzc) < 24
+G[hub, 0] = 255; G[hub, 1] = 0
+planes = np.concatenate([G[..., 0].ravel(), G[..., 1].ravel()])
+open(f'{DATA}/surface.b64.txt', 'w').write(base64.b64encode(zlib.compress(planes.tobytes(), 9)).decode())
+meta = dict(nx=int(nx), nz=int(nz), x0=x0, z0=z0, cell=CELL, groomed=0.49, rock=0.3)
+open(f'{DATA}/surface.js', 'w').write(
+    "import '../../../blobsReady.js';\nimport { blob } from '../../../blob.js';\n"
+    '// GENERATED by tools/threelines/surface_map.py: Shredders\' own terrain surface (the SplatAlpha_0 weights of layer 1, groomed snow, and layer 3, rock) under every\n'
+    '// block, on a 2-cell grid (map px = x0 + i cell, pz = z0 + j cell, row 0 south). Two byte planes, deflate, base64: groomed weight then rock weight, 0..255.\n'
+    '// The game: rock where rock > 0.3, groomed (Snow) where groomed >= 0.49, deep snow everywhere else (WorldMaterialSamplerSingleton.GetMaterialInfo).\n'
+    f'export const SURF = {json.dumps(meta)};\n'
+    "export const SURF_B64 = blob('tl.surface', new URL('./surface.b64.txt', import.meta.url));\n")
+for o, n in NAMES.items():
+    m = owner == o
+    g = G[m]
+    print(n, 'cells', int(m.sum()), 'groomed %.3f rock %.3f' % ((g[:, 0] >= 125).mean(), (g[:, 1] > 76).mean()))
+print('bytes', os.path.getsize(f'{DATA}/surface.b64.txt'))
+np.save('/home/user/work/surfG.npy', G); np.save('/home/user/work/owner.npy', owner)

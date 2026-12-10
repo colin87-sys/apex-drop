@@ -13,6 +13,10 @@ import { createSnowMaterial } from './snow.js';
 import { createTerrain } from './tiles.js';
 import { createJunkMaterial } from './junk.js';
 import { createOutlineMaterial } from './outline.js';
+import { LOOK } from './look.js';
+import { computeTerrainShadow } from './terrainShadow.js';
+import { FIELD_RANGE } from '../park/layout.js';
+import { buildBackdrop, backdropEnabled } from './backdrop/build.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
 import { createNearShadow, CAST_LAYER } from './shadows.js';
@@ -47,19 +51,37 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   renderer.setPixelRatio(basePixelRatio);
   scene.background = new THREE.Color(PALETTE.skyHorizon);
   // ?fog=<density> overrides the fog for comparison stills (park v2 step 3: the plan's 0.0014 against 0.00088)
-  scene.fog = new THREE.FogExp2(PALETTE.haze, Number(params.get('fog')) || LIGHT.FOG_DENSITY);
+  if (LOOK?.haze && !LOOK.v1) {
+    // the glacier's depth haze (shaderLib.js GLSL_HAZE): ?fog=<density> sets its length (1 / density, m); ?haze=0 turns it off for comparison stills
+    const len = Number(params.get('fog')) > 0 ? 1 / Number(params.get('fog')) : LOOK.haze.len;
+    SHARED.uHazeLen.value = len;
+    if (params.get('haze') === '0') SHARED.uHazeMax.value = 0;
+    scene.fog = new THREE.FogExp2(LOOK.haze.col, params.get('haze') === '0' ? 0 : 1 / len);
+  } else scene.fog = new THREE.FogExp2(PALETTE.haze, Number(params.get('fog')) || LIGHT.FOG_DENSITY);
   SHARED.uSparkle.value = tier.sparkle ? 1 : 0;
 
   // sky
-  scene.add(buildSkyDome());
-  for (const m of buildMountains()) scene.add(m);
+  scene.add(buildSkyDome({ cirrus: tierName !== 'low' }));
+  if (backdropEnabled()) scene.add(buildBackdrop({ tier: tierName })); // the glacier's authored ranges (render/backdrop); the old two rings otherwise
+  else for (const m of buildMountains()) scene.add(m);
   if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   const clouds = buildClouds();
+  if (new URLSearchParams(location.search).get('clouds') === '0') clouds.visible = false; // comparison stills
   scene.add(clouds);
+
+  // PR 6: the terrain's own cast shadow, baked once (glacier only; ?tshadow=0 turns it off)
+  if (LOOK?.haze && new URLSearchParams(location.search).get('tshadow') !== '0') {
+    const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH, R = LOOK.tshadowRange || FIELD_RANGE;
+    const ts = computeTerrainShadow(groundAt, { x0: R[0], z0: R[1], x1: R[2], z1: R[3] }, [-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]);
+    const tex = new THREE.DataTexture(ts.data, ts.nx, ts.nz, THREE.RedFormat, THREE.UnsignedByteType);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.unpackAlignment = 1; tex.needsUpdate = true;
+    SHARED.uTShadow.value = tex;
+    SHARED.uTShadowRect.value.set(R[0], R[1], 1 / (ts.nx * ts.cell), 1 / (ts.nz * ts.cell));
+  }
 
   // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see
   // shadows.js)
-  const snowMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
+  const snowMat = createSnowMaterial({ tier: tierName, sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
   // perf plan stage 3.2: tiles built in a worker while playing; tools driving frames (?drive=1) keep the
   // deterministic time-sliced path unless &tileworker=1, and ?tileworker=0 turns the worker off anywhere
   const tileWorker = params.get('tileworker') === '1' || (params.get('tileworker') !== '0' && params.get('drive') !== '1');
@@ -84,12 +106,12 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
   const { builders: mainline } = buildMainlineProps(); // (the Glacier's rails come from here too: the rail kinds are the shared ones)
   // a real map's own dressing: render/props/<map>.js
-  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders, frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenProps().builders };
+  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders, frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenProps().builders, threelines: async () => { const t = (await import('./props/threelines.js')).buildThreeLinesProps(); for (const o of t.extras || []) scene.add(o); return t.builders; } };
   if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
   // a real map's elevated snow (540 INDY: bodies, bridges, roofs, pillows; Frozen Wood: the snow bridges): the terrain's own snow material, two-sided for the open sheets, cut per 160 m of pz and culled whole
   const SNOW_ROOFS = { indy540: async () => (await import('./props/indy540.js')).buildIndySnowRoofs(), frozenwood: async () => (await import('./props/frozenwood.js')).buildFrozenSnowRoofs() };
   if (SNOW_ROOFS[MAP_ID]) {
-    const roofMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
+    const roofMat = createSnowMaterial({ tier: tierName, sparkle: tier.sparkle, cheapShadow: tier.cheapShadow, doubleFace: true });
     for (const { name, geo } of await SNOW_ROOFS[MAP_ID]()) {
       const m = new THREE.Mesh(geo, roofMat);
       m.name = `snowroof:${name}`;
@@ -104,7 +126,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     const { geo, ink } = pb.build();
     const props = new THREE.Mesh(geo, junkMat);
     props.name = `props:${key}`;
-    props.layers.enable(CAST_LAYER);
+    if (!key.includes('trail:')) props.layers.enable(CAST_LAYER); // (the trail casts no shadow: 3 draw calls, not 6, on a phone with shadows on)
     // every region is hidden past LIGHT.PROPS_FAR (the mountain's zones since step 6; the Scrap Garden's terraces and
     // tows since the budget pass: from the Three Sisters they were 57,000 triangles drawn 1.3 km away in the fog)
     props.userData.far = !key.startsWith('fwfar:'); // (Frozen Wood's buildings and towers are few and large: drawn at any range)

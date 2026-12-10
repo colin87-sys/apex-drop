@@ -6,7 +6,11 @@
 // (bufferSubData and bufferData bytes, framebuffer binds), shader compiles after the start, DOM mutation records
 // and heap growth per frame.
 //
-//   node tools/perf-census.mjs --line main [--check] [--out dir] [--port N] [--every 6] [--to pz]
+//   node tools/perf-census.mjs --line main [--check] [--out dir] [--port N] [--every 6] [--to pz] [--dt s]
+//
+// --dt: the game time of each frame (s; default 1/60, as before). --dt 0.033333 rides the line at 30 frames a second
+// (animation port B0, PLAN_REV.md 6.10): the counts per frame stay comparable, the CPU split's "anim" share is the one
+// to watch.
 //
 // --check exits 1 when a line of tools/perf-budget.json is over (the ratchet: each perf stage lowers its own line).
 // Times here are a software renderer on a shared CPU: read them as relative sizes. Counts are exact.
@@ -21,6 +25,8 @@ const { chromium } = require('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
 const arg = (n, d) => (process.argv.includes(`--${n}`) ? process.argv[process.argv.indexOf(`--${n}`) + 1] : d);
 const line = arg('line', 'main'), port = Number(arg('port', 5196)), every = Number(arg('every', 6)), to = Number(arg('to', 2289));
+const dt = Number(arg('dt', 1 / 60));
+const outName = Math.abs(dt - 1 / 60) < 1e-6 ? `census-${line}.json` : `census-${line}-dt${+dt.toFixed(6)}.json`;
 const out = arg('out', null), check = process.argv.includes('--check'), extra = arg('q', '');
 const budgetFile = arg('budget', path.join(here, 'perf-budget.json'));
 const { ZONES } = await import('../src/park/layout.js');
@@ -118,13 +124,13 @@ await step('install timers', 30000, page.evaluate(() => {
   window.__mo = new MutationObserver(() => {});
   window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
 }));
-await step('first frames', 60000, page.evaluate(() => window.__tick(3, { render: true })));
+await step('first frames', 60000, page.evaluate((dt) => window.__tick(3, { dt, render: true }), dt));
 const compilesAtStart = await page.evaluate(() => window.__gl.compiles);
 
 const samples = [];
 let frames = 0, nextLog = 600;
 for (;;) {
-  const part = await step(`frames ${frames} to ${frames + every * 10}`, 180000, page.evaluate(async ({ every }) => {
+  const part = await step(`frames ${frames} to ${frames + every * 10}`, 180000, page.evaluate(async ({ every, dt }) => {
     const T = window.__T, C = window.__gl, g = window.__game, R = window.__R, outS = [];
     for (let i = 0; i < 10; i++) {
       for (const k in T) { T[k].ms = 0; T[k].n = 0; }
@@ -132,11 +138,11 @@ for (;;) {
       const h0 = performance.memory.usedJSHeapSize, sh0 = window.__jj.shadow?.renders || 0;
       // the frame before the counted one is rendered too, so the counted frame's uploads are one frame's, not the
       // dynamic buffers that piled up over the frames that were not drawn
-      window.__tick(every - 2, { render: false });
-      window.__tick(1, { render: true });
+      window.__tick(every - 2, { dt, render: false });
+      window.__tick(1, { dt, render: true });
       window.__mo.takeRecords();
       C.n = {}; C.bytes = {}; window.__groundPasses = 0;
-      const j = window.__tick(1, { render: true });
+      const j = window.__tick(1, { dt, render: true });
       const ground = window.__groundPasses;
       // look plan L0: draw calls of the effects (visible objects named fx:*)
       let fxCalls = 0;
@@ -150,7 +156,7 @@ for (;;) {
       await new Promise((res) => setTimeout(res, 0));
     }
     return outS;
-  }, { every }));
+  }, { every, dt }));
   samples.push(...part);
   frames += every * part.length;
   const last = part[part.length - 1];
@@ -184,7 +190,7 @@ for (const [k, ss] of Object.entries(zones)) {
     subKB: +(med(ss.map((s) => s.bytes.bufferSubData || 0)) / 1024).toFixed(1), dataKBmax: +(Math.max(...ss.map((s) => s.bytes.bufferData || 0)) / 1024).toFixed(0),
     fb: med(ss.map((s) => s.n.bindFramebuffer || 0)), dom: med(ss.map((s) => s.dom)), heapKB: +(med(ss.map((s) => s.heap / every)) / 1024).toFixed(0), parts: Math.max(...ss.map((s) => s.parts)) };
 }
-console.log(`\nline ${line}: ${samples.length} samples (${frames} frames, every ${every}th rendered), errors ${errors.length}`);
+console.log(`\nline ${line}: ${samples.length} samples (${frames} frames, every ${every}th rendered, dt ${+dt.toFixed(6)} s), errors ${errors.length}`);
 console.log('zone'.padEnd(26) + 'n'.padStart(4) + '  dc med/max  ktri med/max  snow k  cpu ms (sim anim fx hud cam stream tracks other draw = sum)          tile  subKB  dataKB  fb  dom  heapKB parts');
 for (const [k, r] of Object.entries(rows)) {
   console.log(k.slice(0, 25).padEnd(26) + String(r.samples).padStart(4) + `  ${r.calls[0]}/${r.calls[1]}`.padStart(11) + `  ${(r.tris[0] / 1e3).toFixed(0)}/${(r.tris[1] / 1e3).toFixed(0)}`.padStart(12)
@@ -228,9 +234,9 @@ for (const [k, v] of Object.entries(measured)) {
 if (errors.length) { fails++; console.log('page errors:', errors.slice(0, 3).join(' | ')); }
 if (out) {
   fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(path.join(out, `census-${line}.json`), JSON.stringify({ line, every, frames, measured, budget, rows, errors,
+  fs.writeFileSync(path.join(out, outName), JSON.stringify({ line, every, dt, frames, measured, budget, rows, errors,
     samples: samples.map((s) => ({ ground: s.ground, fx: s.fxCalls, x: +s.x.toFixed(1), z: +s.z.toFixed(1), mode: s.mode, calls: s.calls, tris: s.tris, snow: s.snow, sub: s.bytes.bufferSubData || 0, data: s.bytes.bufferData || 0, fb: s.n.bindFramebuffer || 0, dom: s.dom, heap: s.heap, tile: +s.tile.toFixed(2), shadowed: s.shadowed })) }));
-  log(`wrote ${path.join(out, `census-${line}.json`)}`);
+  log(`wrote ${path.join(out, outName)}`);
 }
 log(check ? (fails ? `FAIL: ${fails} line(s) over` : 'PASS') : 'done');
 process.exit(check && fails ? 1 : 0);

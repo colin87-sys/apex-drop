@@ -1,0 +1,17 @@
+# The integration branch (claude/project-thread-566yrn) = the base below + every branch listed, merged in this order.
+# refresh.sh re-runs the merges on top of the current branch; add a line here when a new PR should join.
+# Format: <branch>  <PR>  <what it brings>
+base claude/project-thread-ovek33   -    prototype base (includes merged #216-#223)
+claude/project-thread-hf3tpb        231  Peak Park rideability (stacked on #205 three lines, #222, #225, #229, #230)
+claude/project-thread-qz2jz0        219  trail markers for Three Lines
+claude/project-thread-sw162z        224  rails 2 steps 3 to 6
+# claude/project-thread-66inah      212  Glacier: perimeter-only border. LEFT OUT: on the current base it fails glacierSpawns SP-line, glacierStamps D6 and targetsGlacier CROSS CLEAN; add back once rebased
+claude/project-thread-8y0s72        213  Glacier: switchable high chase camera
+claude/project-thread-yoze5p        227  Glacier visual pass 3 (with the look stack)
+claude/project-thread-3h892w        228  The Yard look pass
+pick c9077140                       226  540 Indy visual pass (one commit; its branch is on the old prototype line)
+claude/indy-bigx-179664931030263    197  540 Indy: AJ2 clears the big X
+# Waiting on other threads (add here when they land):
+# claude/project-thread-2uxu6r      232  Three Lines surface textures
+#                                        Peak Park map split with streaming
+#                                        Tripo backdrops

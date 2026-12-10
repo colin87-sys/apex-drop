@@ -1,4 +1,4 @@
-// The real maps (maps built from an extracted spec): the Glacier, 540 INDY and Frozen Wood. One data-driven path: this module picks the chosen map's
+// The real maps (maps built from an extracted spec): the Glacier, 540 INDY, Frozen Wood and THREE LINES. One data-driven path: this module picks the chosen map's
 // terrain data and read; heightfield.js, the layout and the tools take everything map-specific from here, not from a map id test.
 // Each map's heightfield module is its own chunk and only the chosen one is loaded (dynamic import, one await at load; the tile worker, named for the map, loads the same chunk
 // from the HTTP cache); only the chosen one is decoded (lazily, on first read). Map 1 keeps reading the Glacier's frame as before (nothing reads its samples there).
@@ -9,6 +9,7 @@ const LOAD = {
   glacier: () => import('./layout/glacier/data/heightfield.js'),
   indy540: () => import('./layout/indy540/data/heightfield.js'),
   frozenwood: () => import('./layout/frozenwood/data/heightfield.js'),
+  threelines: () => import('./layout/threelines/data/heightfield.js'),
 };
 const CFG = {
   // the Glacier's read is BILINEAR (its spec was measured on it; heightfield.js)
@@ -16,6 +17,8 @@ const CFG = {
   // the other real maps read the collider's two triangles per cell, the diagonal found from the registration objects (spec terrain.meta: interp tri, diag a)
   indy540: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag }),
   frozenwood: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag }),
+  // THREE LINES: the collider's triangles with a per-cell diagonal (a quarter-turned block reads the other diagonal)
+  threelines: (m) => ({ INTERP: m.HF.interp, DIAG: m.HF.diag, MASK_B64: m.HF_DIAG_B64 }),
 };
 import { BLOB_FILES } from './blobFiles.js';
 await loadBlobs(BLOB_FILES[MAP_ID] || {});

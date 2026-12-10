@@ -34,7 +34,7 @@ export function portraitFov(aspect) {
 }
 
 const smooth = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
-export function createChaseCamera(camera) {
+export function createChaseCamera(camera, { high = true } = {}) {
   const st = {
     yaw: null, // smoothed travel direction (park heading)
     pos: null, // smoothed world position
@@ -56,6 +56,7 @@ export function createChaseCamera(camera) {
     close: 1, // flow: air close-in factor on the distance
     sink: 0, sinkV: 0, // flow: landing sink spring (m, m/s)
     coil: 0, popT: 9, // animation plan A1: the duck's charge (smoothed), and the time since a pop's take-off
+    high: high && CAMERA.HIGH && CAMERA.HIGH.ON ? 1 : 0, hp: null, // the high chase camera option (CAMERA.HIGH): its 0..1 weight, and its smoothed view pitch
   };
   const want = new THREE.Vector3(), tmp = new THREE.Vector3(), _ap = new THREE.Vector3();
 
@@ -74,12 +75,28 @@ export function createChaseCamera(camera) {
     at.x = px + Math.sin(a) * la; at.z = pz + Math.cos(a) * la;
   }
 
+  /** The high chase camera (CAMERA.HIGH): turns the aim point `at` (world) up or down about the camera so the level
+   *  line (the horizon) sits HIGH.HORIZON of the half screen height above centre, unless that would put the rider's
+   *  hips (park x, y, z) more than HIGH.RIDER_LOW of the half height below centre; then it looks down just enough.
+   *  The pitch is eased with HIGH.PITCH_HL and blended in by `w`. The yaw is kept. */
+  function highPitch(at, hx, hy, hz, w, dt, H) {
+    const p = camera.position;
+    const vx = at.x - p.x, vy = at.y - p.y, vz = at.z - p.z, hl = Math.hypot(vx, vz);
+    if (hl < 1e-3) return;
+    const th0 = Math.atan2(vy, hl), tv = Math.tan((camera.fov * Math.PI) / 360);
+    const phi = Math.atan2(hy - p.y, Math.max(0.5, Math.hypot(hx - p.x, -hz - p.z)));
+    const thT = Math.min(-Math.atan(H.HORIZON * tv), phi + Math.atan(H.RIDER_LOW * tv));
+    st.hp = st.hp === null ? thT : st.hp + (thT - st.hp) * follow(H.PITCH_HL, dt);
+    const th = th0 + (st.hp - th0) * w, L = Math.hypot(hl, vy);
+    at.set(p.x + (vx / hl) * Math.cos(th) * L, p.y + Math.sin(th) * L, p.z + (vz / hl) * Math.cos(th) * L);
+  }
+
   function travelYaw(r) { return r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading; }
 
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.offV = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.offV = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; st.hp = null; st.high = high && CAMERA.HIGH && CAMERA.HIGH.ON ? 1 : 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
     onLand(drop = 0, { portrait = st.portrait } = {}) {
       const F = CAMERA.FLOW;
@@ -113,6 +130,10 @@ export function createChaseCamera(camera) {
       const F0 = CAMERA.FLOW, flow = !!(F0 && F0.ON);
       const F = flow ? (portrait ? { ...F0, ...F0.PORTRAIT } : F0) : null;
       const yawT = travelYaw(r);
+      // the high chase camera option eases in and out over HIGH.EASE s when it is switched (flow camera only)
+      const HI = high && CAMERA.HIGH && (portrait ? CAMERA.HIGH : { ...CAMERA.HIGH, ...CAMERA.HIGH.LANDSCAPE });
+      st.high += clamp((flow && HI && HI.ON ? 1 : 0) - st.high, -dt / ((HI && HI.EASE) || 0.5), dt / ((HI && HI.EASE) || 0.5));
+      const hw0 = flow && HI ? smooth(st.high) : 0;
       let yawHL = flow && r.mode !== 'AIR' ? F.YAW_HL : CAMERA.DIR_HALF_LIFE;
       // carve framing: past YAW_LAG_SOFT of YAW_LAG_MAX the yaw catches up faster, and it never trails more than the max
       const LAG = flow && r.mode !== 'GRIND' ? F.YAW_LAG_MAX || 0 : 0;
@@ -217,8 +238,12 @@ export function createChaseCamera(camera) {
         st.pitch += (st.pitch1 - st.pitch) * kp;
         // on a rail the old height frames the rail; blend toward it by the rail weight
         const cp = Math.cos(st.pitch) * (1 - rb) + rb;
+        // the high chase camera: further back and higher (off on a rail)
+        const hwr = hw0 * (1 - rb);
+        if (hwr > 0) dist *= 1 + (HI.DIST_K - 1) * hwr;
         cx = fx - sx * dist * cp; cz = fz - sz * dist * cp;
         cy = (fy + F.HIP - dist * Math.sin(st.pitch)) * (1 - rb) + (fy + height) * rb;
+        if (hwr > 0) cy += HI.RISE * hwr;
         // the landing sink: a damped spring on the aim, kicked by onLand
         const w = 2 * Math.PI * F.SINK_HZ;
         // in steps of at most 1/120 s, so a long frame (dt is allowed up to 0.25 s) cannot blow the spring up
@@ -299,6 +324,9 @@ export function createChaseCamera(camera) {
         if (!st.lookInit || !st.lookFlow) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(F.AIM_HL, dt));
         tmp.set(fx + st.look.x, fy + st.look.y, -fz + st.look.z);
         if (F.FRAME_MAX) frameRider(tmp, fx, fy + F.HIP, fz, F.FRAME_MAX);
+        const hwl = hw0 * (1 - rb);
+        if (hwl > 0) highPitch(tmp, fx, fy + F.HIP, fz, hwl, dt, HI);
+        else st.hp = null;
         camera.lookAt(tmp);
       } else {
         const ahead = CAMERA.LOOK_AHEAD + (CAMERA.RAIL.ahead - CAMERA.LOOK_AHEAD) * rb;

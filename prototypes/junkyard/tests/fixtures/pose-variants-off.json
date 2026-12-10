@@ -1,0 +1,14 @@
+{
+ "tapGrabIndy": {
+  "frames": 225,
+  "sha": "6d34045bf4110f2bd39b00c277793581bce55f684d93fa70ae05296020ba4e61"
+ },
+ "spin540": {
+  "frames": 225,
+  "sha": "ae84a1c5d0ec1ee9e0c0d4412b88ae07d66b94bb38d2e419f896ecf5ba5768bb"
+ },
+ "flowLandClean": {
+  "frames": 316,
+  "sha": "4d4a8956a8c6ec08ad7ee8f028276e713e740e44e75e0e36b6bad6a06053fc01"
+ }
+}

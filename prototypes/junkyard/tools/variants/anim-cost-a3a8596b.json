@@ -1,0 +1,49 @@
+{
+ "when": "2026-12-09T23:20:39.221Z",
+ "runs": 20,
+ "scenarios": [
+  "spin540",
+  "cork1440",
+  "plainMethod",
+  "grabSwitch",
+  "flowLandClean",
+  "carveWeave",
+  "railCarve",
+  "slashCarve"
+ ],
+ "node": "v22.23.5",
+ "rows": {
+  "30": {
+   "calls": 105340,
+   "mean": 0.2732,
+   "p95": 0.4393,
+   "heapPerCall": 151931,
+   "perScenario": {
+    "spin540": 0.2848,
+    "cork1440": 0.2826,
+    "plainMethod": 0.2865,
+    "grabSwitch": 0.2825,
+    "flowLandClean": 0.2733,
+    "carveWeave": 0.2651,
+    "railCarve": 0.2392,
+    "slashCarve": 0.3036
+   }
+  },
+  "60": {
+   "calls": 210540,
+   "mean": 0.2243,
+   "p95": 0.3781,
+   "heapPerCall": 114478,
+   "perScenario": {
+    "spin540": 0.222,
+    "cork1440": 0.2475,
+    "plainMethod": 0.236,
+    "grabSwitch": 0.2355,
+    "flowLandClean": 0.2299,
+    "carveWeave": 0.2347,
+    "railCarve": 0.1753,
+    "slashCarve": 0.2688
+   }
+  }
+ }
+}

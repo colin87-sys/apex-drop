@@ -3,7 +3,7 @@
 // Only the chosen map's module is loaded (dynamic import: each real map's data is its own chunk, so a player on another map never downloads it).
 import { MAP_ID as CHOSEN } from '../map.js';
 
-const LOAD = { junkyard: () => import('./junkyard.js'), glacier: () => import('./glacier/index.js'), indy540: () => import('./indy540/index.js'), frozenwood: () => import('./frozenwood/index.js') };
+const LOAD = { junkyard: () => import('./junkyard.js'), glacier: () => import('./glacier/index.js'), indy540: () => import('./indy540/index.js'), frozenwood: () => import('./frozenwood/index.js'), threelines: () => import('./threelines/index.js') };
 const M = await (LOAD[CHOSEN] || LOAD.junkyard)();
 export const BONKS = M.BONKS;
 export const BOXES = M.BOXES;
@@ -14,6 +14,7 @@ export const FEATURE_CARDS = M.FEATURE_CARDS;
 export const FEATURE_ROCKS = M.FEATURE_ROCKS;
 export const FINISH = M.FINISH;
 export const FOREST = M.FOREST;
+export const LINESIDE_TREES = M.LINESIDE_TREES || []; // glacier only (glade.js plantLineside): solid, drawn with the fir and birch instancing
 export const GAPS = M.GAPS;
 export const GARDEN = M.GARDEN;
 export const GARDEN_DECK = M.GARDEN_DECK;
@@ -54,6 +55,7 @@ export const STAIRS = M.STAIRS;
 export const STAIR_PROPS = M.STAIR_PROPS;
 export const START_PAD = M.START_PAD;
 export const SURFACES = M.SURFACES;
+export const SURFACE_MAP = M.SURFACE_MAP || null; // Three Lines: Shredders' own groomed / deep / rock map (threelines/surfaceMap.js)
 export const TAG_SPOTS = M.TAG_SPOTS;
 export const TALL_TREES = M.TALL_TREES;
 export const TERRAFORM = M.TERRAFORM;

@@ -115,6 +115,9 @@ const CSS = `
 #hud .grabhint .l { left: -78px; top: 0; } #hud .grabhint .r { left: 78px; top: 0; }
 #hud .grabhint .u::after { content: ' \\2191'; } #hud .grabhint .d::after { content: ' \\2193'; }
 #hud .grabhint .l::before { content: '\\2190 '; } #hud .grabhint .r::after { content: ' \\2192'; }
+#hud .grabhint .ul, #hud .grabhint .ur, #hud .grabhint .dl, #hud .grabhint .dr { font-size: 9px; opacity: 0.85; }
+#hud .grabhint .ul { left: -62px; top: -44px; } #hud .grabhint .ur { left: 62px; top: -44px; }
+#hud .grabhint .dl { left: -62px; top: 44px; } #hud .grabhint .dr { left: 62px; top: 44px; }
 #hud .windpips { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; pointer-events: none; }
 #hud .windpips.on { opacity: 1; }
 #hud .windpips i { position: absolute; width: 9px; height: 9px; margin: -5px 0 0 -5px; border-radius: 50%; border: 2px solid #fff; background: transparent; box-sizing: border-box; }
@@ -364,7 +367,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-    <div class="windpips"></div><div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
+    <div class="windpips"></div><div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span><span class="ul"></span><span class="ur"></span><span class="dl"></span><span class="dr"></span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
     <div class="laneban"></div>
@@ -372,7 +375,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small><small class="buildid">build ${BUILD_ID}</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2><small class="buildid">build ${BUILD_ID}</small>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="exit">&#9666; EXIT TO MAPS</button></div>
-      <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button><button data-k="anim">ANIM: NEW</button></div>
+      <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button><button data-k="anim">ANIM: NEW</button><button data-k="cam">HIGH CAM: OFF</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
@@ -449,7 +452,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
   const wallsEl = $('.score .walls'); let shownWalls = 0;
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
-  const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
+  const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r'),
+    'up-left': $('.grabhint .ul'), 'up-right': $('.grabhint .ur'), 'down-left': $('.grabhint .dl'), 'down-right': $('.grabhint .dr') };
   const windEl = $('.windpips');
   let trickTimer = 0, hintKey = '', windKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
@@ -853,8 +857,9 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, onMaps, onSl
     setSettings(st, { buzz = true } = {}) {
       for (const b of setBtns) {
         const k = b.dataset.k, on = st[k] !== false;
-        b.textContent = k === 'anim' ? `ANIM: ${on ? 'NEW' : 'OLD'}` : `${k.toUpperCase()}: ${on ? 'ON' : 'OFF'}`; b.classList.toggle('off', !on);
+        b.textContent = k === 'anim' ? `ANIM: ${on ? 'NEW' : 'OLD'}` : k === 'cam' ? `HIGH CAM: ${on ? 'ON' : 'OFF'}` : `${k.toUpperCase()}: ${on ? 'ON' : 'OFF'}`; b.classList.toggle('off', !on);
         if (k === 'buzz') b.style.display = buzz ? '' : 'none';
+        if (k === 'cam') b.style.display = st.cam === null || st.cam === undefined ? 'none' : '';
       }
     },
     setPerf(text) { if (perf.textContent !== text) perf.textContent = text; },

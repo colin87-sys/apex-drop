@@ -16,7 +16,19 @@ export const SIM = {
   // Landing pass (owner: "way too floaty"): 12.5 real m/s^2, not 10. The air is 9.5% longer than before the feel pass
   // (was 22%); every jump still lands where it did (the clock only changes time). Shredders' 10 would be sqrt(10 / 15).
   WORLD_RATE: Math.sqrt(12.5 / 15),
+  // Feel pass 9 Dec (owner: "still a bit floaty", "raise the gravity"): the air has its own clock. While the rider is off the snow the world runs at AIR_RATE,
+  // so the air's gravity reads AIR_G real m/s^2 (15: the simulation's own, 1.5 x Shredders' 10) and every air is 8.7% shorter, while the speed on the snow,
+  // where the jumps land and how high they go are untouched (only time changes). The rate eases in over AIR_IN real s after the take-off and back over
+  // AIR_OUT after the landing, so a hop over a crease does not pulse. With it on, the old hang-time slow-down at the top of a big air (FEEL.HANG_SLOW)
+  // is off. AIR_G 12.5 (the snow's own clock) switches the pass off; ?airg=N sets it for a side by side on the phone.
+  AIR_G: 15,
+  AIR_IN: 0.2,
+  AIR_OUT: 0.25,
 };
+/** The world clock's rate for a rider `k` of the way into the air's clock (0 on the snow, 1 in the air). */
+export const worldRate = (k) => { const a = Math.sqrt(SIM.AIR_G / 15), e = k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k); return SIM.WORLD_RATE + (a - SIM.WORLD_RATE) * e; };
+/** Is the air's own clock on (AIR_G differs from the snow's)? */
+export const airClockOn = () => Math.abs(Math.sqrt(SIM.AIR_G / 15) - SIM.WORLD_RATE) > 1e-6;
 /** Sim seconds to the seconds the player lives through. */
 export const realTime = (t) => t / SIM.WORLD_RATE;
 /** Sim m/s (or km/h) to what the player sees. */
@@ -341,6 +353,7 @@ export const PIPE = {
   CARVE: 0.8, // rad/s per unit of steer: turns the speed between along the pipe and up the wall
   AIR_MIN: 3,
   BERM_TAU: 0.12, // s: a berm's lip (q.berm) takes the speed up its face over this, with no launch
+  BERM_EXIT: 35 * DEG, // the most a berm sets the rider back down across its axis (no mirror throw across the gully)
   LOCK: true, // the lock-on (tests turn it off to ride a wall on its energy alone)
   LOCK_MIN: 20 * DEG, // entry angle (from the wall's axis) that locks a wall
   LOCK_MIN_H: 3, // m: quarters this high or more lock (banks never)
@@ -499,7 +512,7 @@ export const JIB = {
   SETTLE: 0.12, // s a wanted stance must stay wanted before it takes
   LOCK_GRACE: 0.12, // s after a lock in which the wanted stance takes at once
   COUNT_AFTER: 0.25, // s a stance must be held to count
-  STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
+  STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7, sw5050: 1.0, swnosepress: 1.3, swtailpress: 1.3 },
   FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
   HALF_TIME: 1.5, // s at half, then nothing
   SWITCH_UP_TIME: simTime(0.36), // (was 0.22: Shredders' pivot takes 0.36 s, coin's pick)
@@ -606,7 +619,7 @@ export const SET = {
   // air plan G1: the grace scales with the air, GRACE = clamp(GRACE_K T, GRACE_MIN, GRACE_MAX), so the trick need not
   // be in the first third of a second
   GRACE_K: 0.3,
-  GRACE_MIN: 0.35,
+  GRACE_MIN: 0.5, // (two-thumb bot test, 9 Dec: was 0.35. A flick that starts just off the lip registers 0.2 to 0.35 s in; at 0.35 a third of them lost the cork, and on a small kicker the flick was then refused as the descent)
   GRACE_MAX: 0.8,
   CHECK_RATE_MIN: simSpeed(360 * SET_DEG), // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
@@ -713,6 +726,11 @@ export const BAR = {
   GRAB_MIN_T: 1.2, // the GRAB block only on airs of this much or more (as the grab ring's RING_MIN_T was)
   GRAB_LEAD: 0.25, // the GRAB block starts no sooner than this after the bar appears
   GRAB_LAST: 0.55, // the grab cut-off: T - GRAB_LAST (reach 0.20 + shown 0.15 + let go 0.20)
+  // (two-thumb bot test, 9 Dec) on a shorter air the cut-off scales: T - clamp(GRAB_LAST_K T, GRAB_LAST_MIN, GRAB_LAST)
+  // (grabLastOf). At 0.55 on a 0.73 s air a grab had to land between 0.15 and 0.18 s: one swipe in four got there. The grab
+  // shows for less time on a short air, as a quick grab does
+  GRAB_LAST_K: 0.35,
+  GRAB_LAST_MIN: 0.32, // (= TRICK.AUTO_LEVEL 0.22 + TRICK.GRAB_MIN 0.1: a grab latched by the cut-off is always on long enough to count)
   GRAB_MIN: 0.30, // a GRAB block shorter than this after its clamps is dropped (a tap still grabs, plain)
   GAP: 0.15, // at least this between the GRAB block's end and the pale LAND block
   Y: 22, // % of the screen height, the bar's centre (landscape)
@@ -786,7 +804,10 @@ export const CUES = {
 export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs
-  MAX_GRABS: 1, // active-reload plan R2 (owner decision 8): two taps an air, grab and land; was 2 (a change of grab)
+  MAX_GRABS: 2, // move variants slice 2 (owner decision, 9 Dec): two different grabs an air (a regrab); was 1 (active-reload plan R2, owner decision 8)
+  REGRAB_GAP: simTime(0.12), // s between a let-go and the next latch (= TRICK.GRAB_BLEND: the hand is off the board first)
+  // the two-hand grabs: with a grab on, the other thumb puts the second hand on and the grab is named for both
+  TWO_HAND_INTO: { tail: 'bloody', nose: 'rocket', indy: 'double', mute: 'double' },
   PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
   PEAK_PER_S: 0.07,
   PEAK_MIN: 0.15,
@@ -796,7 +817,13 @@ export const AIRFLOW = {
   TOP_MAX: 0.55,
   PEAK_MUL: 1.25, // a PEAKED grab's base
   GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
+  // (two-thumb bot test, 9 Dec) a throw-thumb tap in the first THROW_TAP_POP s off a kicker's lip, with no grab on or waiting,
+  // is the pop the player was late for, not an INDY (an INDY there blocked the lawn dart and the spin's tuck). 0: off
+  THROW_TAP_POP: 0.3,
 };
+
+/** The grab cut-off before the landing on an air of T s (BAR.GRAB_LAST, scaled down on short airs). */
+export const grabLastOf = (T) => Math.min(BAR.GRAB_LAST, Math.max(BAR.GRAB_LAST_MIN, BAR.GRAB_LAST_K * (T > 0 ? T : Infinity)));
 
 // ---- Gestures (CSS pixels, milliseconds) ----
 export const GESTURE = {
@@ -813,7 +840,7 @@ export const GESTURE = {
   // controls fix: in the air a shorter, slower stroke is a flick (nothing to steer there), its direction is read
   // over FLICK_DIR_PX of the stroke (or FLICK_DIR_MS after it qualified), and the diagonals are wider sectors
   FLICK_PX_AIR: 26,
-  FLICK_MS_AIR: 180,
+  FLICK_MS_AIR: 280, // (feel pass 9 Dec: was 180; a 34 px stroke taking 240 ms in the air was dropped every time, tools/threelines/feel notes)
   FLICK_DIR_PX: 56,
   FLICK_DIR_MS: 24,
   FLICK_DIR_PX_AIR: 70, // in the air the direction is read over more of the stroke (a trick starting 15 ms later is
@@ -834,6 +861,22 @@ export const GESTURE = {
 // 420 degrees a real second and an air 22% longer fits 22% more rotation. (The landing windows, LINK, BOOST and the
 // steering rates stay in sim units on purpose: they get 22% more forgiving for the thumb.)
 export const TRICK = {
+  // the lawn dart (move variants slice 2): a flip, cork or rodeo held open. The turn eases to STRETCH_PACE of its pace
+  // over STRETCH_IN, and after the let-go eases over STRETCH_OUT to the pace that ends the turn where it was planned to end
+  STRETCH_PACE: 0.45,
+  STRETCH_IN: simTime(0.12),
+  STRETCH_OUT: simTime(0.15),
+  STRETCH_FROM: 0.05, // of the turn: no stretch before this much is turned (it waits)
+  STRETCH_TO: 0.65, // of the turn: no stretch starts after this (two-thumb bot test, 9 Dec: was 0.55)
+  // (move list check, 9 Dec: at 0.60 and 1.5 a still press later than 0.40 to 0.45 s into the air was refused on every kicker
+  // under about 1.6 s of air, which is most of them, and a thumb that flicks, lifts and presses still is not down before
+  // about 0.45 s. At 0.70 and 2.0 the press counts to about 0.6 s; the tuck whips round faster, Shredders' "hang and snap")
+  STRETCH_FORCE: 0.70, // of the turn: the tuck is forced here
+  SNAP_MAX: 2.0, // the tuck is forced when finishing would take more than this x the planned pace
+  // (two-thumb bot test, 9 Dec: was 0.25. The stretch starts STILL_MS after the thumb goes down, so a 0.4 s press stretched
+  // under 0.25 s and was not counted; at 0.15 a press of about 0.3 s counts)
+  STRETCH_MIN: simTime(0.15), // s stretched before it counts (and a stretch this long must still fit when it starts)
+  STRETCH_FULL: simTime(0.6), // s stretched for the whole of SCORE.LAWN_DART
   SAFETY: simTime(0.12),
   HALF_TURN_TIME: simTime(0.34),
   SPIN_END_EARLY: simTime(0.05),
@@ -911,13 +954,24 @@ export const CONTROLS = {
   THROW: true, // Throw and Hold in the air; false: today's scheme (?controls=classic)
   LEFTY: false, // ?lefty=1: the hold thumb on the right
   SPLIT: 0.4, // hold side: x < SPLIT * width (lefty: x > (1 - SPLIT) * width)
-  DIAG_SECTOR_AIR: 30, // degrees, each diagonal of an air throw (straight: 60)
+  // (two-thumb bot test, 9 Dec: was 30. A thumb aiming at a diagonal drifts toward the nearer axis; at 30 a cork came out
+  // as a flat spin or a flip about one time in three. At 50 the straight throws keep 40 degrees, still 2.5 sd of a thumb's
+  // spread; tests/twoThumbs.mjs, /mnt/project-files/move-list/TWO-THUMB-BOT-TEST.md)
+  DIAG_SECTOR_AIR: 50, // degrees, each diagonal of an air throw (straight: 40)
+  DIAG_SECTOR_POP: 30, // degrees, each diagonal of a swipe up that pops on a kicker's run or out of a duck (coin, 8 Dec: narrow, so a plain pop does not start a spin)
   WIND_STEP_PX: 7, // stroke length that updates the winding heading
   WIND_EARLY_DEG: 70, // a half circle counts this early (first +180 at 110 degrees of turning)
   BASE_HALVES: 2, // a thrown spin is a 360 (a 180 when a 360 does not fit)
   CORK_MIN_TURN: 150 * CTL_DEG, // turn left for a cross flick to cork it; under it, a half turn is added first
   STICK_PX: 22, // left thumb: swipe this far from where it landed
   STICK_PRESS_MS: 220, // kept still this long: STALEFISH
+  // (move list check, 9 Dec) the stick's diagonals, each this many degrees wide (the straight swipes get the rest, 60), the
+  // same as the throw thumb's: up and toe JAPAN, up and heel METHOD, down and toe CRAIL, down and heel SEATBELT (stickGrab).
+  // 0: four-way, as before (no input reached JAPAN, CRAIL or SEATBELT)
+  STICK_DIR_PX: 36, // (two-thumb bot test) the swipe's direction is read here (or STICK_DIR_MS after STICK_PX, or when the thumb stops)
+  STICK_DIR_MS: 70,
+  STICK_DIAG_SECTOR: 50, // (two-thumb bot test, 9 Dec: was 30; JAPAN, METHOD, CRAIL and SEATBELT came out about 60% of the time)
+  STILL_MS: 160, // throw thumb put down in the air and kept still this long: the second hand, or the lawn dart's stretch
   STICK_REST_MS: 150, // a thumb down through the take-off: its origin follows it this long
   STICK_REST_SWIPE_MS: 250, // and its swipe must cover STICK_PX inside this (a slow drift never grabs)
   TWEAK_INTO: { melon: 'method', mute: 'japan' }, // what a tweaked grab is named
@@ -943,6 +997,8 @@ export const SCORE = {
   GRAB: 100,
   GRAB_PER_S: 200,
   TWEAK_MUL: 1.5,
+  TWO_HAND_MUL: 1.25, // a two-hand grab's base (DOUBLE HANDER, ROCKET AIR, BLOODY DRACULA)
+  LAWN_DART: 250, // a lawn dart held TRICK.STRETCH_FULL or longer; less by the time held
   RAIL_LAND: 100,
   RAIL_PER_S: 300,
   RAIL_NEW_LEAN: 150,
@@ -1090,6 +1146,13 @@ export const CAMERA = {
     FOV_HL: 0.5, // s: the lens eases slower (was 0.3)
     PORTRAIT: { PITCH_K_RIDE: 0.7, PITCH_MIN: -32 * DEG, PITCH_MAX: 10 * DEG, PITCH_K_AIR: 0.45, PITCH_MIN_AIR: -26 * DEG, PITCH_MAX_AIR: 8 * DEG, LOOK_RAISE: 0, AIM_AIR: -0.7, AIR_CLOSE: 0.6, SINK: 1.3 },
   },
+  // The high chase camera (a test option for the maps in MAPS, off by default: the pause panel's HIGH CAM button, ?chasecam=high|std, kept in
+  // localStorage). Flow camera only, off on rails. The camera sits DIST_K x further back and RISE m higher, and the view
+  // is pitched so the level line (the horizon) sits HORIZON of the half screen height above centre (0.33 = the top
+  // third line), so the far mountains and the sky show; when that would put the rider's hips more than RIDER_LOW of
+  // the half height below centre it looks down just enough. Pitch eased with PITCH_HL s; the switch eases over EASE s.
+  // LANDSCAPE lists the values that differ on a wide screen (its lens is much shorter, so the camera stays lower).
+  HIGH: { ON: false, MAPS: ['glacier'], DIST_K: 1.2, RISE: 1.3, HORIZON: 0.33, RIDER_LOW: 0.4, PITCH_HL: 0.2, EASE: 0.6, LANDSCAPE: { DIST_K: 1.25, RISE: 0.3, RIDER_LOW: 0.3 } },
 };
 
 // ---- Feel (fun pass): what you see and hear. Render side only: nothing here changes the simulation ----
@@ -1703,6 +1766,13 @@ export const POSEANIM = {
   // (27). ?carveroll=45 in the URL for the clips' own angle. 45 at every full steer read as a comic slant (the owner,
   // 2026-12-06): 45 is their deepest carve, not their usual one (RideSettings.RadialLean 22; about 30 in their footage)
   CARVE_ROLL: 30,
+  // move variants (/mnt/project-files/move-variants/PLAN.md, slice 1: Indy, tail grab, spin shape, clean landing): each
+  // move shows today's look or one of its sub-branches, picked by condition then a seeded hash (render only; the sim,
+  // score and grades never see it). ON on this test branch (the plan's default is off); ?variants=0 turns it off,
+  // ?variants=1 on, ?variant=<id> forces one sub-branch (main: every main branch), ?vseed=<int> another seed,
+  // ?variantdebug=1 the on-screen readout. Read when the animator is made (a reload changes it)
+  VARIANTS: true,
+  VARIANT_SEED: 1,
 };
 
 // Backcountry flow S3: the snowmobile tow (Glacier only: `PARAMS.sled`). "confirmed" = the game's own code defaults (ActionSnowmobile, SnowmobileController); "guess" and "ours" are ours.
@@ -1749,5 +1819,9 @@ export const RAILS2 = {
   LOCK_ABOVE: 0.55, LOCK_BELOW: 0.7, // m: the lock window's height for a committed rail
   SPEED_KEEP: 0.7, // the speed along the rail is never under this share of the arrival speed
   MIN_LEFT: 0.5, // m of rail needed ahead of the lock point
+  TURN_TIME: 0.18, // s a quarter turn on the rail takes (the 180 switch-up is two of them in 0.36 s)
+  TURN_ACCEL: 120, // rad/s2: how fast the turn speeds up and stops, so chained and reversed turns keep a continuous speed
+  LATE_OUT: 0.1, // s after the rail ends in which a side swipe still counts as the spin out
+  TURNS_COUNTED: 2, // turns that count toward the rail multiplier on one rail
 };
 export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }

@@ -15,6 +15,7 @@ import * as TP from './toppark.js';
 import * as LU from './luge.js';
 import * as CL from './clusters.js';
 import * as LD from './lanedress.js';
+import * as YG from './yardgaps.js';
 import * as YL from './yardlines.js'; // feel pass Y: the Yard kicker lines
 import { THEMES, LANE_WINDOW as TH_LANE_WINDOW, SPLIT_SIGNS as TH_SPLIT_SIGNS } from './themes.js';
 import { ISLANDS, ZONE_IDENTITY as ID_ZONE_IDENTITY } from './identity.js';
@@ -37,6 +38,7 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 // step 2's speed table was measured on (tests/speed.test.mjs).
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
 const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS, CL,
+  YG,
   LD, // lane themes L4: the lane signs (lanedress.js)
   YL, // feel pass Y: the Yard kicker lines (yardlines.js)
 ];
@@ -148,6 +150,9 @@ const branch = (from, pts, to) => {
   return [...m.slice(0, i + 1), ...pts, ...(to ? m.slice(j) : [])];
 };
 const yardFrom = (z) => LINES.yard.slice(LINES.yard.findIndex(([, pz]) => pz === z));
+const yardTo = (z) => LINES.yard.slice(0, LINES.yard.findIndex(([, pz]) => pz === z) + 1);
+const SID_TOP = [...yardTo(398), [-115, 436], [-124, 452], [-136, 468], [-145, 482], [-145, 506], [-146, 520]];
+const SID_END = [[-150, 632], [-150, 648], [-150, 677], [-150, 690], [-148, 700], [-144, 716], [-138, 734], [-128, 754], ...yardFrom(763.5)];
 LINES.forkLeft = [...branch([-30, 826], [[-36, 866], [-50, 878], [-56, 886], [-62, 894], [-68, 904], [-78, 918], [-90, 934], [-97, 946], [-99, 954], [-85, 970]]), ...yardFrom(1152)];
 LINES.blockLeft = branch([0, 488], [[-6, 512], [-13, 532], [-16, 566], [-28, 600], [-28, 612], [-37.5, 642], [-37.5, 656], [-31, 670], [-27, 684], [-20, 706], [-17.4, 729], [-14, 752], [0, 777]], [-28.5, 780]);
 // lane themes L2 (X2): blockRight is Scaffold Alley, the STREET way: the Crossroads bar CRA2, the sub-lane bar BTA24,
@@ -189,6 +194,10 @@ LINES.forkWest = [...fromYard(694), [-96, 716], [-86, 730], [-86, 754], [-76, 77
 LINES.courtsWest = courtsCut([115, 492], [[90, 506], [72, 528], [72, 556], [72, 564], [72, 606], [72, 644], [72, 682], [72, 700], [90, 722], [102, 738], [102.5, 760]], [100, 790]);
 LINES.troughLeft = [...fromYard(874), [-118, 890], [-125, 904], [-125, 920], [-125, 972], [-125, 1020], [-125, 1030], [-120, 1042], [-121, 1060], [-121, 1090], [-121, 1104], [-121, 1140], [-104, 1170], ...yardFrom(1190)];
 LINES.lugeEast = [...fromYard(1205), [-62, 1260], [-46, 1290], [-43, 1318], [-43, 1328], [-43, 1384], [-43, 1436], [-43, 1484], [-43, 1500], ...yardFrom(1530)];
+// The Sidings (yard gaps, layout/yardgaps.js): kept the last three lines (tests/yardGaps.test.mjs Y1)
+LINES.sidings = [...SID_TOP, [-147, 536], [-147, 552], [-147, 566], [-155.5, 579], [-155.5, 587.5], [-155.5, 608.5], [-155.5, 616], ...SID_END];
+LINES.frameGap = [...SID_TOP, [-147, 536], [-147, 552], [-147, 566], [-145.5, 578], [-145.5, 587.5], [-145.5, 612], ...SID_END];
+LINES.yardCross = [...yardTo(520), [-116, 527], [-122, 536], [-128.5, 543.15], [-137.5, 549.45], [-142.2, 552.75], [-150.5, 558.55], [-154.8, 564], [-155.5, 570], [-155.5, 587.5], [-155.5, 608.5], [-155.5, 616], ...SID_END];
 
 // Lane themes L4: the painted lane lines (layout/lanedress.js LANE_PAINT), sampled every 2 m along their line and
 // moved `off` m to the rider's right: { id, theme, colour, width, pts: [[px, pz], ...] }.

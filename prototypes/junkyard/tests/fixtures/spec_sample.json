@@ -1,0 +1,4 @@
+[{"key":"x.t.a","clip":"methodtweakleft","frame":"grab","at":"n:3","ref":{"clip":"methodtweak","t":0.33},"channels":null,"fit":"grip"},
+ {"key":"x.t.b","clip":"spinleft","frame":"board","at":"loop:4","ref":{"clip":"spinLeftSlow","t":0.133,"mirror":true}},
+ {"key":"x.t.c","clip":"brakeLeft","frame":"snow","at":"end","ref":null},
+ {"key":"x.t.d","clip":"nosegrind","frame":"rail","at":[0,0.1],"ref":null,"channels":["hipY","bPitch"]}]

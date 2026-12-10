@@ -918,7 +918,8 @@ export function buildMainlineProps() {
     spiralStairs(pick(730, -115));
   }
   for (const g of TERRAFORM) if (g.id === 'SUMP') splashPad(pick(g.c[1], g.c[0]), g);
-  for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden') (WOOD_RAILS[path.rail.material] || railProp)(pick(path.pts[2], path.pts[0]), path);
+  // (meshDrawn: a rail whose own mesh is drawn by its map, Three Lines, gets no generated tube and posts)
+  for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden' && !path.rail.meshDrawn) (WOOD_RAILS[path.rail.material] || railProp)(pick(path.pts[2], path.pts[0]), path);
   for (const s of STAIR_PROPS) stairProp(pick(s.pz0, s.px0), s);
   for (const b of BONKS) if (b.zone && b.zone !== 'garden') bonkProp(pick(b.at[1], b.at[0]), b);
   SCENERY_BOXES.forEach((b, i) => sceneryProp(pick(b.c[1], b.c[0]), b, i));

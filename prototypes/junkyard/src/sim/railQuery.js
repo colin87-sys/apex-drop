@@ -86,7 +86,8 @@ export function nearestOnRail(q, x, z, out = {}) {
 /** D20: the pop zone's arc-length range [s0, s1] at one end of a rail (`end` 'end' or 'start'), `len` m long: at the rail's own end, or, for a rail with a buried stretch (E3 spans),
  *  at the end of the free span nearest that end (the rider leaves the rail there). Map 1 has no spans: the last/first `len` m. */
 export function zoneRange(q, end, len) {
-  const sp = q.spans, a = sp ? sp[0][0] : 0, b = sp ? sp[sp.length - 1][1] : q.length;
+  const sp = q.spans && q.spans.length ? q.spans : null; // [] = buried all along: fall back to the whole rail rather than read spans[0]
+  const a = sp ? sp[0][0] : 0, b = sp ? sp[sp.length - 1][1] : q.length;
   return end === 'end' ? [Math.max(sp ? sp[sp.length - 1][0] : 0, b - len), b] : [a, Math.min(sp ? sp[0][1] : q.length, a + len)];
 }
 /** Distance along the travel (dir +1 / -1) from s to the end of the free span it is in (the rail's end without spans). */

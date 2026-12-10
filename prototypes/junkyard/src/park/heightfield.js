@@ -39,6 +39,17 @@ export function samples() {
   return S;
 }
 
+// THREE LINES: a map built from blocks turned by quarter turns carries one diagonal per cell (a quarter turn swaps Unity's split); HF_CFG.DIAG 'mask' reads it
+// from HF_CFG.MASK_B64 (deflated bytes, one per cell, 1 = diagonal 'b'). Decoded once, lazily. Every other map keeps its single diagonal.
+let DM = null;
+function diagMask() {
+  if (DM) return DM;
+  const bin = atob(HF_CFG.MASK_B64), z = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);
+  DM = new Uint8Array(inflateZlib(z, HF.nx * HF.nz));
+  return DM;
+}
+
 const OX = HF.origin[0], OZ = HF.origin[1], UX = HF.u[0], UZ = HF.u[1], RX = HF.r[0], RZ = HF.r[1];
 const INV = 1 / HF.spacing, SC = HF.scale;
 
@@ -69,7 +80,7 @@ export function elevationAtWorld(x, z) {
   const u = fx - i, v = fz - j;
   if (HF_CFG.INTERP === 'tri') {
     const k = j * NX + i, a = s[k], b = s[k + 1], c = s[k + NX], d = s[k + NX + 1];
-    if (HF_CFG.DIAG === 'b') return (u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)) * SC; // diagonal (i + 1, j) - (i, j + 1)
+    if (HF_CFG.DIAG === 'mask' ? diagMask()[k] === 1 : HF_CFG.DIAG === 'b') return (u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v)) * SC; // diagonal (i + 1, j) - (i, j + 1)
     return (u >= v ? a + (b - a) * u + (d - b) * v : a + (d - c) * u + (c - a) * v) * SC; // diagonal (i, j) - (i + 1, j + 1)
   }
   if (HF_CFG.INTERP === 'bilinear') {

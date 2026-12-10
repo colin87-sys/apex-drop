@@ -51,15 +51,17 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const n = nearestOnRail(q, x, z, _n);
     // rails 2: a committed rail (the air's target; every rail when the commit is being predicted) is a promised lock: the commit distance to the side, a wide height window, no angle limit
     const W = opts.wide, wq = !!W && (isT || opts.wideAll);
-    if (wq) {
-      if (n.d > Math.max(q.lockSide, W.side)) continue;
+    // (W.also, PARAMS.railSnap: the wide window is tried first and the engine's own window still holds after it: a tap's hop onto a pipe set in a bank is
+    // caught on the way up, as before)
+    if (wq) wide: {
+      if (n.d > Math.max(q.lockSide, W.side)) { if (W.also) break wide; continue; }
       const wdy = y - n.y;
-      if (wdy > W.above || wdy < -W.below) continue;
+      if (wdy > W.above || wdy < -W.below) { if (W.also) break wide; continue; }
       const wa = railAt(q, n.s, _a), wth = hyp(wa.tx, wa.tz) || 1, whs = hyp(vx, vz) || 1;
       const wc = (vx * wa.tx + vz * wa.tz) / (wth * whs);
       // along the rail the way the rider is moving across it; a dead-square crossing goes downhill
       let wdir = Math.abs(wc) < 0.05 ? (wa.ty > 0 ? -1 : 1) : wc > 0 ? 1 : -1;
-      if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { wdir = -wdir; if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) continue; }
+      if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { wdir = -wdir; if ((wdir > 0 ? q.length - n.s : n.s) < RAILS2.MIN_LEFT) { if (W.also) break wide; continue; } }
       return { q, s: n.s, dir: wdir };
     }
     const ov = PL ? PLF?.[q.id]?.lock : null;
@@ -70,12 +72,13 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const a = railAt(q, n.s, _a);
     const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
     const c = (vx * a.tx + vz * a.tz) / (th * hs);
-    const cl = PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
+    // (a rail's own targetAngle: the wider window it is caught in when aimed at, as Three Lines' Maple 136 off 138's end, about 80 degrees round)
+    const cl = isT && q.rail?.targetAngle ? Math.cos(q.rail.targetAngle) : PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
     if (!dir) continue;
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
     // play assist (choose): of the rails inside the window the best fit locks (lateral offset, heading error, height, the aimed one first), not the first in the list
-    if (!PCH && !NEAREST) return { q, s: n.s, dir };
+    if (!PCH && !NEAREST) { const sc = n.d + 0.5 * Math.abs(dy) - (isT ? 0.8 : 0); if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; } continue; } // map 1 (rail lock rule): the nearest wins
     // (nearest: the 3-D distance in 0.05 m steps, so at a crossing, where the distances tie, the rail the heading matches better wins)
     const sc = PCH ? lockScore(PCH, n.d, dy, Math.acos(Math.min(1, Math.abs(c))), isT) : Math.floor(hyp(n.d, dy) / 0.05) * 0.05 + 0.04 * Math.acos(Math.min(1, Math.abs(c))) / 1.5708;
     if (sc < bs) { bs = sc; best = { q, s: n.s, dir }; }
@@ -94,6 +97,7 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
  */
 // E6 (a map with roofs, PARAMS.meshRoofs): the rider reads a roof's top as ground only up to its feet plus a step, the reference set each step from its height then;
 // the predicted path advances that reference the same way, step by step, and gives the caller's back at the end (null: a map with no roofs, nothing to do)
+const AIR_DRAG = PARAMS?.airDrag || 0; // Three Lines only (PLAN 6.3)
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null;
 export function predictAir(s, opts = {}) {
   if (ROOF_STEP === null) return predictPath(s, opts);
@@ -107,6 +111,7 @@ function predictPath(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravit
     // the landing assist (landAssist.js): the horizontal speed eases toward `assist` as the rider's does
     if (assist > 0) { const hs = Math.hypot(vx, vz); if (hs > assist) { const k = assistStep(hs, assist, dt) / hs; vx *= k; vz *= k; } }
     if (ROOF_STEP !== null) setRoofRef(y + ROOF_STEP);
+    if (AIR_DRAG) { const f = 1 / (1 + AIR_DRAG * Math.hypot(vx, vz) * dt); vx *= f; vz *= f; } // PARAMS.airDrag, as stepAir
     const nx = x + vx * dt, nz = z + vz * dt;
     const nvy = vy - gravity * dt;
     const ny = y + (vy + nvy) * 0.5 * dt;

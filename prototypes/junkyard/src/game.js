@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, worldRate, airClockOn, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -23,6 +23,7 @@ import { createRiderView } from './render/riderView.js';
 import { createTailsView } from './render/tailsView.js';
 import { riderState } from './render/riderAnim.js';
 import { createPoseAnim } from './render/poseAnim/index.js';
+import { variantsFromParams } from './render/poseAnim/variants.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { buildNaturalCues } from './render/naturalCue.js';
@@ -48,6 +49,7 @@ import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
 import { createHaptics } from './ui/haptics.js';
 import { createZoneLook } from './render/zoneLook.js';
+import { LOOK } from './render/look.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { toLocal, toWorldFrame } from './park/footprints.js';
@@ -56,6 +58,9 @@ import { FOUND } from './sim/targets.js';
 import { ARC_COUNT } from './park/targets/guides.js';
 import { HIDDEN } from './park/targets/index.js';
 import { MAP_ID } from './park/map.js';
+import { trailOn } from './park/trail/params.js';
+import { createPointer } from './park/trail/pointer.js';
+import { createTrailPointer } from './ui/trailPointer.js';
 import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
 import * as THREE from 'three';
@@ -70,7 +75,10 @@ import { createTrailMap } from './ui/trailMap.js';
 import { TRAIL, FLOW, FLOW_ROUTES, LIFT_LINES } from './park/layout.js';
 // The Glacier's spawn map needs its run lines, lift and region edges. Loaded only on the Glacier (dynamic import), so the other maps never download its layout chunk.
 const { LINES: G_LINES, LIFT: G_LIFT } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/index.js') : { LINES: [], LIFT: {} };
+// the trail's off-trail pointer (src/park/trail/pointer.js): Three Lines only for now; a map with a trail adapter adds its own row here
+const TRAIL_MOD = MAP_ID === 'threelines' && trailOn() ? await import('./park/layout/threelines/trail.js') : null;
 const { regionAt: gRegionAt } = MAP_ID === 'glacier' ? await import('./park/layout/glacier/play.js') : { regionAt: null };
+const { GUIDANCE: TL_GUIDE } = MAP_ID === 'threelines' ? await import('./park/layout/threelines/index.js') : { GUIDANCE: null };
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -78,7 +86,7 @@ const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#
 const tmpV = new THREE.Vector3();
 // controls fix: the trick's name as it starts, coloured by family
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
-const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
+const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF', japan: 'JAPAN' };
 import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
 import { grabOf, grabLabel, stickGrab } from './sim/tricks.js'; // control review C2: grabs by place
 
@@ -107,7 +115,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const gardenParam = MAP_ID !== 'junkyard' && (['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || ''));
   const firstLine = lineOf(gardenParam ? 'main' : (params.get('line') || (summit ? 'main' : 'centre')));
   let autopilot = createAutopilot({ line: firstLine, railPops, tricks: showTricks });
-  const chase = createChaseCamera(camera);
+  const HIGH_CAM_MAP = !!(CAMERA.HIGH && (CAMERA.HIGH.MAPS || []).includes(MAP_ID));
+  const chase = createChaseCamera(camera, { high: HIGH_CAM_MAP });
   // look plan L3: the skin (?skin=marmalade | grapeSoda | signal): the rider's parts, the paint slots, the air streak
   // and the HUD's CSS variables (--skin-primary, --skin-secondary, --skin-accent, --skin-ink) take its colours
   const skin = skinOf(params.get('skin'));
@@ -121,7 +130,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('anim') === 'old') POSEANIM.ON = false;
   if (params.get('pop') === 'old') Object.assign(CROUCH, { BUFFER: false, TOUCH_TIME: false, LATCH: false, STROKE_UP: false, ANY_THUMB: false, NO_RIDE_HOLD: false, CANCEL_LIFT: false, SECTORS: false, RIDE_HOLD_OFF: false, GATE_RECHECK: false, KICK_UP_UNGATED: false, SHORT_PX: 0, GUARD_VERT: false, KICK_SIDE_WIDE: false, REARM_TURN: 0 }); // make duck and pop never miss: ?pop=old turns its rules off, for a side by side
   if (params.get('carveroll')) POSEANIM.CARVE_ROLL = +params.get('carveroll') || null;
-  const anim = createPoseAnim();
+  // move variants (POSEANIM.VARIANTS): ?variants=0 / 1, ?variant=<id>, ?vseed=<int>; each pick logs one console line
+  const variantPicker = variantsFromParams(params, POSEANIM, (move, fit, id) => console.info(`[variants] ${move}: fit ${fit.join(' ')} -> ${id}`));
+  const anim = createPoseAnim({ variants: variantPicker });
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
   scene.add(zones.mesh);
@@ -153,6 +164,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('sound') === '0') settings.sound = false;
   if (params.get('cues') === '0') settings.cues = false;
   const haptics = createHaptics({ on: settings.buzz });
+  // the pause panel's labels; CAM (the high chase camera option, CAMERA.HIGH) only on its maps (null hides the button)
+  const viewSettings = () => ({ ...settings, anim: POSEANIM.ON, cam: HIGH_CAM_MAP ? !!CAMERA.HIGH.ON : null });
   const applySettings = () => { sfx.setMuted(!settings.sound); sfx.setCues(settings.cues); haptics.on = settings.buzz; };
   applySettings();
   const cuePlayer = createCuePlayer({ sfx, haptics, settings });
@@ -175,6 +188,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     trickDebug.style.cssText = 'position:fixed;left:6px;bottom:28px;z-index:50;font:600 11px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,0.55);padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre';
     document.body.appendChild(trickDebug);
   }
+  // move variants: ?variantdebug=1 shows which sub-branch fired (anim.info.variants), above the trick debug line
+  let variantDebug = null;
+  if (params.get('variantdebug') === '1') {
+    variantDebug = document.createElement('div');
+    variantDebug.style.cssText = 'position:fixed;left:6px;bottom:66px;z-index:50;font:600 11px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,0.55);padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre';
+    document.body.appendChild(variantDebug);
+  }
   let flowDebug = null;
   if (params.get('flowdebug') === '1') {
     flowDebug = document.createElement('div');
@@ -196,8 +216,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => openMaps(), onGuide: () => openGuide(), onMaps: () => openMaps(),
-    onSetting: (k) => { if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
-  hud.setSettings({ ...settings, anim: POSEANIM.ON }, { buzz: haptics.available });
+    onSetting: (k) => { if (k === 'cam') { if (!HIGH_CAM_MAP) return; CAMERA.HIGH.ON = !CAMERA.HIGH.ON; try { localStorage.setItem('junkyard-jam-chasecam', CAMERA.HIGH.ON ? 'high' : 'std'); } catch (e) { /* no storage */ } hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings(viewSettings(), { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
+  hud.setSettings(viewSettings(), { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
     spawns: GLACIER_SPAWNS, lines: G_LINES, regionAt: gRegionAt,
     lift: (() => { const st = G_LIFT.stations || []; const a = st.find((q) => q.id === 'LST_T') || st[0], b = st.find((q) => q.id === 'LST_B'); return a && b ? [[a.px, a.pz], [b.px, b.pz]] : null; })(),
@@ -237,7 +257,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     b.addEventListener('click', (e) => { e.stopPropagation(); trailMap.open(spawnId); });
     btns.insertBefore(b, btns.children[1] || null);
   }
-  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
+  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') || !!LOOK?.haze });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
@@ -335,6 +355,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const control = createControl(source);
   if (params.get('inputlog') === '1') { ilog.enable(true); createInputLogView(ilog); } // the missed-input log (src/input/inputlog.js): listens only
 
+  const trailPtr = TRAIL_MOD && params.get('ptr') !== '0' ? { logic: createPointer(TRAIL_MOD.getTrailRuntime()), ui: createTrailPointer(hud.root) } : null; // (?ptr=0 hides the pointer only)
   const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
@@ -435,6 +456,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
     if (game.sledPress) { game.sledPress = false; if (game.playing) input.sled = true; } // S3: the HUD button
     rider.step(dt, input);
+    // Three Lines, kick to rail: on the run-in of a kicker that throws onto a pipe too high to reach from the snow, say so (once per approach)
+    if (TL_GUIDE && game.playing && rider.mode === 'RIDE') {
+      let on = null;
+      for (const f of TL_GUIDE.KICK_FEEDS) {
+        const dx = rider.x - f.c[0], dz = rider.z - f.c[1], al = dx * f.u[0] + dz * f.u[1];
+        if (al > -f.L - 14 && al < -2 && Math.abs(dx * f.u[1] - dz * f.u[0]) < 2.5 && Math.cos(rider.heading - Math.atan2(f.u[0], f.u[1])) > 0.8) { on = f; break; }
+      }
+      if (on && game.kickFeed !== on.kicker) hud.hint('POP AT THE LIP FOR THE PIPE', 1800);
+      game.kickFeed = on ? on.kicker : null;
+    }
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
     // (feel plan 3.3: where the drawn rider is, so the idle arcs cut an S)
     if (tracks) {
@@ -580,6 +611,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
         if (e.place && !CONTROLS.THROW) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
       }
+      // (slice 2) the second hand: the grab's name changes in place; the lawn dart is named once it has been held STRETCH_MIN
+      if (e.type === 'grab-two') { game.airGrab = e.name; hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400); }
+      if (e.type === 'lawn-dart') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', '', 1000);
       if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
       if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
@@ -654,7 +688,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         game.lineName = next;
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
-      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard() });
+      if (e.type === 'finish') hud.finish({ time: realTime(e.time), top: realSpeed(e.top * 3.6), ...finishCard(), ...(TL_GUIDE ? { tip: 'RIDE ON INTO THE LIFT FOR THE TOP' } : {}) });
       if ((e.type === 'respawn' && e.reason === 'restart') || e.type === 'lift') { runTags.clear(); tagQueue.length = 0; if (tags) tags.resetLines(); }
       if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
@@ -732,6 +766,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   chase.reset(rider);
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
+  let airK = 0; // 0 on the snow, 1 in the air: how far the world clock has eased to the air's rate
+  { const g = parseFloat(params.get('airg')); if (Number.isFinite(g) && g >= 8 && g <= 25) SIM.AIR_G = g; }
   game.frame = (dt, portrait) => {
     portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
@@ -744,23 +780,31 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // feel pass G1: SIM.WORLD_RATE is the world clock (gravity 15 sim = 10 real); the HUD converts times and speeds
     // fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower (the fixed step
     // only advances less per frame: the simulation itself is untouched)
-    const hang = hangOf(rider);
+    // feel pass 9 Dec: the air's own clock (SIM.AIR_G), eased in after a take-off and out after a landing; with it on there is no hang-time slow-down
+    const airOn = airClockOn();
+    airK = Math.max(0, Math.min(1, airK + (rider.mode === 'AIR' ? dt / SIM.AIR_IN : -dt / SIM.AIR_OUT)));
+    const rate = airOn ? worldRate(airK) : SIM.WORLD_RATE;
+    const hang = airOn ? 1 : hangOf(rider);
     game.hang = hang;
     // fun pass 1c: the hit pause after a PERFECT POP holds the simulation (real time, never during a fast-forward)
     let held = false;
     if (game.hitPause > 0) { game.hitPause -= dt; held = true; }
     const tSim = performance.now(), steps0 = loop.steps;
-    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang * SIM.WORLD_RATE);
+    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang * rate);
     game.perfTimes.sim = performance.now() - tSim; game.perfTimes.steps = loop.steps - steps0;
     handleEvents();
-    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang * SIM.WORLD_RATE;
+    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang * rate;
     // animation plan A1: the finger's pull and push reach the rider's pose at once (drawn only)
     const fingerOn = game.playing && rider.mode === 'RIDE';
     const pull = fingerOn ? gestures.pull() : 0, push = fingerOn ? gestures.push() : 0;
     const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, pull, push });
     if (trickDebug) { const t = anim.trick; trickDebug.textContent = TRICKLAYER.ON ? `trick ${t.phase} tuck ${t.tuck.toFixed(2)} pull ${t.pull.toFixed(2)} gain ${t.gain.toFixed(2)} stage ${TRICKLAYER.STAGE}` : 'trick off'; }
+    if (variantDebug) { const v = anim.info.variants; variantDebug.textContent = v ? `VAR grab=${v.grab || '-'} spin=${v.spin || '-'} land=${v.land || '-'} n=${v.n}${v.fit != null && v.fit < 1 ? ` fit=${v.fit.toFixed(2)}` : ''}` : 'VAR off'; }
+    if (variantDebug && anim.info.variants) { const v = anim.info.variants; variantDebug.textContent += ` rail=${v.rail || '-'} on=${v.railOn || '-'} off=${v.railOff || v.pressOff || '-'} press=${v.press || '-'} butter=${v.butter || '-'}`; } // (slice 5)
     if (flowDebug) { const f = anim.flow; flowDebug.textContent = FLOWLAYER.ON ? `flow ${f.phase} stretch ${f.stretch.toFixed(2)} own ${f.own.toFixed(2)} apply ${f.apply.toFixed(2)} stage ${FLOWLAYER.STAGE}` : 'flow off'; }
+    if (variantDebug && anim.info.variants) { const v = anim.info.variants; variantDebug.textContent += ` air=${[v.takeoff, v.windup, v.set, v.air, v.flip, v.shifty, v.reach, v.release, v.prep].filter(Boolean).join(',') || '-'}`; } // (slice 4)
     coilCues(dt);
+    if (trailPtr) { trailPtr.logic.update(dt, { x: rider.x, z: rider.z, mode: rider.mode, heading: rider.heading, paused: game.paused || !game.playing }); trailPtr.ui.set(trailPtr.logic.state, rider.heading); }
     const p = rf.p;
     view.applyPose(anim.pose);
     view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
@@ -936,7 +980,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         if (so) game.stickOrigin = so;
         const pk = rider.peakOf();
         if (so && !st.latches && !(pk && rider.airTime > pk.cut)) {
-          stickHint = { at: so, sel: null, name: '', labels: { up: GRAB_SHORT.nose, down: GRAB_SHORT.tail, left: GRAB_SHORT[stickGrab('left', toeRight)], right: GRAB_SHORT[stickGrab('right', toeRight)] } };
+          stickHint = { at: so, sel: null, name: '', labels: { up: GRAB_SHORT.nose, down: GRAB_SHORT.tail, left: GRAB_SHORT[stickGrab('left', toeRight)], right: GRAB_SHORT[stickGrab('right', toeRight)],
+            // (move list check: the diagonals, small, when the stick reads them)
+            ...(CONTROLS.STICK_DIAG_SECTOR > 0 ? Object.fromEntries(['up-left', 'up-right', 'down-left', 'down-right'].map((d) => [d, GRAB_SHORT[stickGrab(d, toeRight)]])) : {}) } };
         } else if (st.latches && st.grab && game.stickOrigin) {
           stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER), labels: { up: '', down: '', left: '', right: '' } };
         }

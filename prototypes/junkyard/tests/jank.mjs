@@ -128,6 +128,8 @@ const INDY = { row: 'bottom', col: 'right' }, MELON = { row: 'top', col: 'left' 
 Object.assign(SCENARIOS, {
   spinStomp: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), land: !!onceAt(ta, 2.2, true) }) },
   spinClean: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left') }) },
+  // (slice 2) spin540 with its grab held to the landing: what spin540 showed before the hand followed the let-go
+  spin540Held: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27, grab: 'indy' }) },
   spinHold: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 1.2 }) },
   spin720Hold: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 1.2, land: !!onceAt(ta, 2.2, true) }) },
   flipStomp: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up'), land: !!onceAt(ta, 2.2, true) }) },
@@ -177,7 +179,9 @@ function seeded(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 101
  * Run one scenario. fps: display rate; jitter: +-share of random frame-time noise; portrait: the screen.
  * keep: also keep the full pose and view transforms per frame (frame strips).
  */
-export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep = false } = {}) {
+// anim: an animator to run instead of a default createPoseAnim() (move variants: one built with a picker); onFrame(pose,
+// rider, anim): called after each drawn frame (tests/poseVariants.test.mjs measures the grab hand on the grip)
+export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep = false, anim: animIn = null, onFrame = null } = {}) {
   const sc = SCENARIOS[name];
   if (!sc) throw new Error(`no scenario ${name}`);
   const realRandom = Math.random;
@@ -187,7 +191,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
     const r = createRider({ spawn: g?.spawn || SPAWN });
     if (g?.speed != null) r.speed = g.speed;
     const ap = g && g.line === null ? null : createAutopilot({ line: g?.line || 'main', railPops: true, tricks: false, pops: sc.pop ? (rr) => rr.mode !== 'AIR' && !!popZoneAt(rr.x, rr.z) : null });
-    const rf = createRiderFrame();
+    const rf = animIn ? createRiderFrame({ anim: animIn }) : createRiderFrame();
     const anim = rf.anim, pose = anim.pose, L = pose.L;
     const W = portrait ? 390 : 844, H = portrait ? 844 : 390;
     const cam = new THREE.PerspectiveCamera(portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE, W / H, CAMERA.NEAR, CAMERA.FAR);
@@ -262,6 +266,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
       const out = rf.frame({ dt, adt, alpha, prev, now: snapRider(r), rider: r, zone: !!popZoneAt(r.x, r.z), portrait });
       ms += performance.now() - c0; msN++;
       const p = out.p;
+      if (onFrame) onFrame(pose, r, anim);
       chase.update({ ...r, ...out.cam, heading: out.cam.yaw, speedNow: r.speedNow }, dt, { portrait });
       if (landT !== null && r.time > landT + 0.8) done = true;
       // frames before the window: keep the last 0.6 s (the rail window starts before the grind)

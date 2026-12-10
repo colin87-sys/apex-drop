@@ -9,5 +9,6 @@ await railCentredTests({
     P4: CHAIN, // at 0 m it locks P3
     P2: CHAIN, // at -0.5 m it locks P1
     R3b: CHAIN, // at -0.5 m it locks R3a
+    YGR2: CHAIN, // the Siding chain: at 0 and +/- 0.5 m it locks YGR1
   },
 });

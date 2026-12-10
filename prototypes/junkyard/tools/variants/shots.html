@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- Move variants (tools/variants/shots.mjs): one sub-branch forced through a jank scenario (tests/jank.mjs), its frame
+     drawn with the game's rider view, from behind (the chase camera, closer) and from the side. -->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#cfdcf5;overflow:hidden}canvas{display:block}#lab{position:fixed;left:8px;top:6px;font:700 15px system-ui,sans-serif;color:#1b2440}</style></head>
+<body><canvas id="c"></canvas><div id="lab"></div>
+<script type="module">
+import * as THREE from 'three';
+import { PALETTE } from '/src/config.js';
+import { SHARED } from '/src/render/shaderLib.js';
+import { createRiderView } from '/src/render/riderView.js';
+import { createPoseAnim } from '/src/render/poseAnim/index.js';
+import { createVariantPicker, VARIANTS } from '/src/render/poseAnim/variants.js';
+import { groundAt } from '/src/park/terrain.js';
+import { runScenario, SCENARIOS } from '/tests/jank.mjs';
+// (slice 5) the rail and press windows, and the jib library (a jib shot's library is limited to its own move)
+import { runS5 } from '/tests/slice5Scenarios.mjs';
+import { JIB_VARIANTS, jibMoveOf } from '/src/render/poseAnim/variantsJib.js';
+
+SCENARIOS.vTailTap = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 1.0, grab: 'tail' }) };
+SCENARIOS.vTailShort = { trick: true, from: 'CRK0', script: (ta) => ({ hold: ta > 0.3, grab: 'tail' }) };
+// (slice 4) a grab let go early and late, a shifty (a spin left checked, then a flick right), a late spin, a frontflip, a spin right
+const s4once = (ta, at) => ta >= at && ta < at + 1 / 119;
+SCENARIOS.s4Release = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 0.4 && ta < 1.0, grab: 'indy' }) };
+SCENARIOS.s4ReleaseLate = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 1.0 && ta < 1.75, grab: 'indy' }) };
+SCENARIOS.s4Shifty = { trick: true, from: 'BFS1', script: (ta) => ({ flick: s4once(ta, 0.1) ? 'left' : s4once(ta, 0.5) || s4once(ta, 1.1) ? 'right' : null }) };
+SCENARIOS.s4LateSpin = { trick: true, from: 'BFS1', script: (ta) => ({ flick: s4once(ta, 1.6) ? 'left' : null }) };
+SCENARIOS.s4Front = { trick: true, from: 'BFS1', script: (ta) => ({ flick: s4once(ta, 0.05) ? 'down' : null }) };
+SCENARIOS.s4SpinRight = { trick: true, from: 'BFS1', script: (ta) => ({ flick: s4once(ta, 0.05) ? 'right' : null }) };
+SCENARIOS.vIndyLong = { trick: true, from: 'BFS2', script: (ta) => ({ hold: ta > 0.1, grab: 'indy' }) };
+SCENARIOS.vTailSpinLong = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27 && ta < 1.6, grab: 'tail' }) };
+// (slice 2) the two-hand grabs and the lawn dart: Throw and Hold inputs, each sent for one step
+const s2once = (ta, at) => ta >= at && ta < at + 1 / 119;
+const s2 = (list) => (ta) => { const o = { throwMode: true }; for (const [t, k, v] of list) if (s2once(ta, t)) o[k] = v; return o; };
+const s2H = (d) => ({ stick: d, side: 'hold' }), s2T = { stick: 'tap', side: 'throw' };
+for (const [n, d] of [['Tail', 'down'], ['Nose', 'up'], ['Indy', 'tap'], ['Mute', 'right']]) {
+  SCENARIOS[`s2${n}`] = { trick: true, from: 'BFS1', script: s2([[0.5, 'grabTap', s2H(d)], [0.93, 'grabTap', s2T]]) };
+  SCENARIOS[`s2${n}Spin`] = { trick: true, from: 'BFS1', script: s2([[0.05, 'flick', 'left'], [0.4, 'grabTap', s2H(d)], [0.78, 'grabTap', s2T]]) };
+}
+SCENARIOS.s2Dart = { trick: true, from: 'BFS1', script: s2([[0.1, 'flick', 'down'], [0.4, 'still', true], [0.95, 'stillUp', true]]) };
+SCENARIOS.s2DartCork = { trick: true, from: 'BFS1', script: s2([[0.1, 'flick', 'down-left'], [0.4, 'still', true], [0.95, 'stillUp', true]]) };
+// (slice 3) the remaining grabs: a calm air held from 0.3 s, and a left spin held from 0.27 s
+for (const g of ['method', 'mute', 'melon', 'stalefish', 'nose', 'japan', 'crail', 'seatbelt']) {
+  SCENARIOS[`s3_${g}`] = { trick: true, from: 'BFS1', script: (ta) => ({ hold: ta > 0.3, grab: g }) };
+  SCENARIOS[`s3_${g}_spin`] = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27, grab: g }) };
+}
+SCENARIOS.vTailSpin = { trick: true, from: 'BFS1', script: (ta) => ({ flick: ta >= 0.05 && ta < 0.05 + 1 / 119 ? 'left' : null, hold: ta > 0.27 && ta < 0.62, grab: 'tail' }) };
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio || 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const W = innerWidth, H = innerHeight;
+renderer.setSize(W, H);
+SHARED.uResolution?.value.set(W * renderer.getPixelRatio(), H * renderer.getPixelRatio());
+if (SHARED.uPixelRatio) SHARED.uPixelRatio.value = renderer.getPixelRatio();
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.skyMid);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9db4f0, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-20, 30, 10); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0xf4f7ff }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const view = createRiderView(scene, { shadowKind: 'ellipse' });
+// (slice 5) a bar under the board for the rail shots (the scene has no park: the rail is where the rider is, along its travel)
+const railBar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 7), new THREE.MeshLambertMaterial({ color: 0x6f7c93 })); railBar.visible = false; scene.add(railBar);
+const cam = new THREE.PerspectiveCamera(40, W / 2 / H, 0.05, 200);
+
+/** spec: { scenario, id, at: 'tweak' | 'spin' | 'land' | number (s from the window start) } */
+window.__render = (spec) => {
+  // (slice 5) a jib shot: the library limited to the id's own move (every other move stays its main branch); a press
+  // window runs inside snowPress() (runS5)
+  const mv = spec.jib ? jibMoveOf(spec.id) : null;
+  // (slice 4) own: the library limited to the forced id's move, so no other move's seeded pick is in the picture
+  const lib = spec.own ? Object.fromEntries(Object.entries(VARIANTS).filter(([, m]) => m.subs.some((x) => x.id === spec.id))) : null;
+  const anim = createPoseAnim({ variants: createVariantPicker(spec.jib ? { force: mv ? spec.id : 'main', ...(mv ? { lib: { [mv]: JIB_VARIANTS[mv] } } : {}) } : { force: spec.id, ...(lib ? { lib } : {}) }) });
+  const run = spec.jib ? runS5(runScenario, spec.scenario, { anim, keep: true }) : runScenario(spec.scenario, { anim, keep: true });
+  const F = run.frames.filter((f) => f.t >= -0.05);
+  let i;
+  if (typeof spec.at === 'number') i = F.findIndex((f) => f.t >= spec.at);
+  else if (spec.at === 'tweak') { const g = F.findIndex((f) => f.mode === 'AIR' && f.grab); i = F.findIndex((f) => f.t >= F[g].t + (spec.after ?? 0.9)); }
+  else if (spec.at === 'spin') { const s = F.map((f, k) => (f.active === 'spin' ? k : -1)).filter((k) => k >= 0); i = s[Math.floor(s.length * (spec.share ?? 0.5))]; }
+  else if (spec.at === 'land') {
+    const l = F.findIndex((f, k) => k > 0 && F[k - 1].mode === 'AIR' && f.mode !== 'AIR' && f.t > 0.1);
+    i = l; for (let k = l; k < F.length && F[k].t < F[l].t + 0.8; k++) if (F[k].pa.ch.hipY < F[i].pa.ch.hipY) i = k;
+    i += spec.plus ?? 0;
+  }
+  const f = F[Math.max(0, i)], v = f.view;
+  view.applyPose({ q: f.q, t: v.t, L: anim.pose.L });
+  view.update({ x: v.x, y: v.y, z: v.z, yaw: v.yaw, roll: v.roll, trickQ: v.trickQ, switch: v.switch, speed: 12, squash: v.squash, ground: { y: groundAt(v.x, v.z) } }, 0);
+  ground.position.set(v.x, groundAt(v.x, v.z) - 0.01, -v.z);
+  railBar.visible = f.mode === 'GRIND'; railBar.position.set(v.x, v.y - 0.045, -v.z); railBar.rotation.set(0, -v.yaw, 0);
+  const target = new THREE.Vector3(v.x, v.y + 0.75, -v.z);
+  // from behind: the chase camera's bearing, closer; from the side: 90 deg round
+  const back = new THREE.Vector3().fromArray(f.cam.pos).sub(target); back.y = Math.max(back.y, 0.4); back.setLength(3.4);
+  const side = back.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (v.switch ? -1 : 1) * Math.PI / 2);
+  renderer.setScissorTest(true);
+  [[back, 0], [side, W / 2]].forEach(([off, x0]) => {
+    cam.position.copy(target).add(off); cam.lookAt(target); cam.aspect = W / 2 / H; cam.updateProjectionMatrix();
+    renderer.setViewport(x0, 0, W / 2, H); renderer.setScissor(x0, 0, W / 2, H); renderer.render(scene, cam);
+  });
+  document.getElementById('lab').textContent = `${spec.name || spec.id}  (${spec.scenario}, t ${f.t.toFixed(2)} s)  behind | side  ${anim.info.variants ? `[${['takeoff', 'windup', 'set', 'air', 'grab', 'reach', 'release', 'spin', 'flip', 'shifty', 'prep', 'land', 'dart', 'railOn', 'rail', 'railOff', 'press', 'butter', 'pressOff'].map((k) => anim.info.variants[k]).filter(Boolean).join(' ')}]` : ''}`;
+  return { t: f.t, mode: f.mode, ids: anim.info.variants };
+};
+window.__ready = true;
+</script></body></html>

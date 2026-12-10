@@ -6,7 +6,7 @@ import { makePatch } from '../../heightPatch.js';
 import { inflateZlib } from '../../inflate.js';
 import { HF } from '../../heightfield.js';
 
-const OX = HF.origin[0], OZ = HF.origin[1], UX = HF.u[0], UZ = HF.u[1], RX = HF.r[0], RZ = HF.r[1], Y0 = HF.y0;
+const OX = HF.origin[0], OZ = HF.origin[1], UX = HF.u[0], UZ = HF.u[1], RX = HF.r[0], RZ = HF.r[1], Y0 = HF.meshY0 ?? HF.y0; // meshY0: Three Lines, whose samples are raised under BOTTOM (tools/threelines/peak_whole.py)
 const bytes = (b64, n) => {
   const bin = atob(b64), z = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) z[i] = bin.charCodeAt(i);

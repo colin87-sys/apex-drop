@@ -5,7 +5,7 @@
 // Where a line passes a rail's first point, the autopilot lines up on the rail a few metres early (a lead-in
 // point) and follows the rail to its end, so the auto hop-on takes it. A line that ends at a tow gate rides into
 // it. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
-import { LINES, GARDEN_LAP_GATE, PIPE } from '../park/layout.js';
+import { LINES, GARDEN_LAP_GATE, PIPE, PARAMS } from '../park/layout.js';
 import { pipeFloorAt } from './rider.js';
 import { RAILS_Q, railAt } from './railQuery.js';
 import { inGarden } from '../park/terrain.js';
@@ -21,6 +21,7 @@ const inPipe = (r) => PIPE && r.mode === 'AIR' && r.z > PIPE.pz0 && r.z < PIPE.p
 // the pipe floor's last 12 m (and the air over it): the autopilot steers for its line again, toward what follows
 const pipeOut = (r) => PIPE && r.z > PIPE.pz1 - 12 && r.z < PIPE.pz1 + 30;
 const LEAD_IN = 8; // metres of straight run before a rail
+const LINE_ONLY = !!PARAMS?.hopOnLineOnly;
 const NEAR_RAIL = 3.2; // a line point this close to a rail's first point means the line takes that rail
 
 /** The line with lead-in points before the rails it takes and the rails' ends after them. */
@@ -28,7 +29,8 @@ function withRails(pts) {
   const out = [];
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
-    const q = RAILS_Q.find((rq) => { const a = railAt(rq, 0); return hyp(a.x - p[0], a.z - p[1]) < NEAR_RAIL; });
+    // (PARAMS.hopOnLineOnly, Three Lines: only the line's own rails; a neighbour whose start lies by the line is the player's to take)
+    const q = RAILS_Q.find((rq) => { if (LINE_ONLY && rq.rail?.alt) return false; const a = railAt(rq, 0); return hyp(a.x - p[0], a.z - p[1]) < NEAR_RAIL; });
     if (!q || i === 0) { out.push(p); continue; }
     const a = railAt(q, 0), b = railAt(q, q.length);
     const th = hyp(a.tx, a.tz) || 1, ux = a.tx / th, uz = a.tz / th;

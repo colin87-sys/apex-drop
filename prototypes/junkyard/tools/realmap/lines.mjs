@@ -22,9 +22,11 @@ const J = lip('JUMP1'), A1 = lip('AJ1'), A2 = lip('AJ2');
 const pre = (c, d = 30) => [c[0], c[1] - d];
 const post = (c, d = 14) => [c[0], c[1] + d];
 // the lanes: JUMP1's middle meets the ball 8 m past its lip (the ball's top is above any flight off a 40 degree lip: it is glanced, BALL TAP), so the line takes the kicker 6 m right of the ball;
-// AJ2's middle meets the big X's crossing 18 m on (its 8 m deep bars), so the line takes the X's right window, 6.5 m right of the lip's middle. AJ1 is clear in the middle.
+// AJ2's big X stands across its table 18 m on (a wall over the whole lip but its last metre): AJ2's design speed is raised to clear its crossing (build.js clearTables), so the line takes the
+// crossing's lane (k.clear.lane, the lateral offset from the lip's middle). AJ1 is clear in the middle.
 const lane = (c, dx) => [c[0] + dx, c[1]];
-const JL = lane(J, 6), A2L = lane(A2, 6.5);
+const A2K = L.KICKERS.find((k) => k.id === 'AJ2'), A2lane = A2K.clear ? Math.cos(A2K.rot * Math.PI / 180) * A2K.clear.lane : 0; // (the lateral axis: build.js lx = cos(rot))
+const JL = lane(J, 6), A2L = lane(A2, +A2lane.toFixed(2));
 const through = [[S.px, S.pz], pre(J, 60), pre(JL, 25), JL, post(JL, 40), pre(A1, 30), A1, post(A1, 25), pre(A2L, 30), A2L, post(A2L, 25), fin];
 const cand = {
   main: densify(through),

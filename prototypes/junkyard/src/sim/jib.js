@@ -11,7 +11,8 @@
 //   view    j.view()  (section 4.1)
 // Times are seconds, angles radians, speeds m/s. `input` is control.js's: steer, pressDir, switchUp, butter, hold,
 // pop, popPress, release.
-import { JIB, AIR } from '../config.js';
+import { JIB, AIR, RAILS2 } from '../config.js';
+import { ENTRY_STANCE } from './railEntry.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -21,7 +22,11 @@ export const STANCES = ['5050', 'boardslide', 'lipslide', 'nosepress', 'tailpres
 export const STANCE_NAMES = {
   '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS',
   noseslide: 'NOSE SLIDE', tailslide: 'TAIL SLIDE', noseblunt: 'NOSE BLUNT', bluntslide: 'BLUNT SLIDE',
+  // rails 2 (?rails=2): the board lands or turns to face the other way along the rail
+  sw5050: 'SW 50-50', swnosepress: 'SW NOSE PRESS', swtailpress: 'SW TAIL PRESS',
 };
+/** The stance clip a rails 2 stance is drawn with: the switch stances use their forward clip (the rider is turned by r.switch). */
+export const BASE_STANCE = { sw5050: '5050', swnosepress: 'nosepress', swtailpress: 'tailpress' };
 const PAD = { // [lean][press]
   '-1': { up: 'noseslide', null: 'boardslide', down: 'tailslide' },
   0: { up: 'nosepress', null: '5050', down: 'tailpress' },
@@ -100,7 +105,16 @@ export function createJib(emit = () => {}) {
   // -- rails
 
   /** A lock onto a rail (`wall`: a wall ride, which has no stance pad). `on`: the spin that locked, { side, halves } or null. */
-  j.railStart = ({ wall = false, steer = 0, pressDir = null, on = null } = {}) => {
+  j.railStart = ({ wall = false, steer = 0, pressDir = null, on = null, entry = null } = {}) => {
+    if (entry && !wall) {
+      // rails 2: the flight picked the stance (railEntry); the board's yaw is the one value from here, off square by entry.off until it settles
+      const yaw = entry.quarter * Math.PI / 2 + entry.off + (entry.lag || 0); // (lag: the board is still turning toward the swipes it was given in the air)
+      j.rail = { wall: false, rails2: true, t: 0, lean: 0, stance: entry.stance, want: entry.stance, wantT: 0, held: {}, counted: new Set(), switchUps: 0, on, pivot: null, redirect: false, lastSign: 1, mul: on ? 1 + JIB.RAIL_MUL_STEP : 1,
+        contact: entry.contact, yaw, goal: entry.quarter * Math.PI / 2, w: 0, qi: Math.round(yaw / (Math.PI / 2)), turns: 0, buf: null };
+      j.spinYaw = yaw - j.rail.qi * Math.PI / 2;
+      if (entry.stance !== '5050') emit({ type: 'grind-style', style: entry.stance });
+      return entry.stance;
+    }
     const lean = leanOf(steer, 0, !!pressDir);
     const stance = wall ? '5050' : stanceCell(lean, pressDir);
     j.rail = { wall, t: 0, lean, stance, want: stance, wantT: 0, held: {}, counted: new Set(), switchUps: 0, on, pivot: null, redirect: false, lastSign: 1, mul: on ? 1 + JIB.RAIL_MUL_STEP : 1 };
@@ -125,6 +139,7 @@ export function createJib(emit = () => {}) {
       if (input.switchUp) { g.redirect = true; return { redirect: true }; }
       return null;
     }
+    if (g.rails2) return railStep2(g, dt, input, left);
     if (g.pivot) {
       g.pivot.t += dt;
       j.spinYaw = g.pivot.y0 + g.pivot.sign * Math.PI * Math.min(1, g.pivot.t / JIB.SWITCH_UP_TIME);
@@ -166,6 +181,45 @@ export function createJib(emit = () => {}) {
     return null;
   };
 
+  /** The quarter (-1, 0, 1, 2) of an unwrapped board yaw index. */
+  const qOfIndex = (qi) => { const m = ((qi % 4) + 4) % 4; return m === 3 ? -1 : m; };
+  /**
+   * Rails 2: one step on a rail. A right-thumb swipe (`railSpin`, or a flick down: two quarters) moves the goal a quarter, and the board's one yaw value eases to it
+   * (continuous speed when turns chain, a swipe the other way turns back from where it is). The stance follows the yaw's nearest quarter; the contact stays what the entry set.
+   * Returns { pop, side } (a swipe with too little rail left is a spin out) or { switched } (the board came round to or from facing switch).
+   */
+  function railStep2(g, dt, input, left) {
+    const Q = Math.PI / 2, rate = Q / RAILS2.TURN_TIME, accel = RAILS2.TURN_ACCEL;
+    let act = null;
+    let swipe = input.railSpin ? (input.railSpin === 'left' ? -1 : 1) : 0;
+    const twice = !swipe && input.switchUp;
+    if (twice) swipe = (g.lastSign = -g.lastSign);
+    if (swipe) {
+      if (left < RAILS2.TURN_TIME + 0.07) return { pop: true, side: swipe < 0 ? 'left' : 'right' }; // (no room for a quarter: it is a spin out)
+      g.goal += swipe * Q * (twice ? 2 : 1);
+      g.lastSign = swipe;
+    }
+    const d = g.goal - g.yaw;
+    const wT = Math.sign(d) * Math.min(rate, Math.sqrt(2 * accel * Math.abs(d)));
+    g.w += clamp(wT - g.w, -accel * dt, accel * dt);
+    if (Math.abs(d) < 1e-4 && Math.abs(g.w) < 0.05) { g.yaw = g.goal; g.w = 0; } else g.yaw += g.w * dt;
+    const qi = Math.round(g.yaw / Q);
+    if (qi !== g.qi) {
+      const from = qOfIndex(g.qi), to = qOfIndex(qi), dir = qi > g.qi ? 'right' : 'left';
+      g.qi = qi; g.turns++;
+      const stance = ENTRY_STANCE[to][g.contact];
+      g.stance = stance; g.want = stance; g.wantT = 0;
+      emit({ type: 'grind-style', style: stance });
+      emit({ type: 'rail-turn', from, to, dir, count: g.turns });
+      if (g.turns <= RAILS2.TURNS_COUNTED) { g.switchUps = g.turns; mulCheck(g); }
+      if ((from === 2) !== (to === 2)) act = { switched: true };
+    }
+    j.spinYaw = g.yaw - g.qi * Q;
+    g.held[g.stance] = (g.held[g.stance] || 0) + dt;
+    if (g.held[g.stance] >= JIB.COUNT_AFTER - 1e-9 && !g.counted.has(g.stance)) { g.counted.add(g.stance); mulCheck(g); }
+    return act;
+  }
+
   /** Emit `rail-mul { mul, mulUp }` when the rail multiplier rises (for the HUD's "RAIL x1.5"). */
   function mulCheck(g) {
     const mul = railMultiplier({ counted: [...g.counted], switchUps: g.switchUps, on: g.on });
@@ -179,7 +233,7 @@ export function createJib(emit = () => {}) {
     j.rail = null;
     let top = g.stance, best = -1;
     for (const [st, t] of Object.entries(g.held)) if (t > best + 1e-9) { best = t; top = st; }
-    const sum = { stance: top, name: g.wall ? (g.redirect ? 'WALLRIDE REDIRECT' : 'WALLRIDE') : STANCE_NAMES[top], held: { ...g.held }, counted: [...g.counted], switchUps: g.switchUps, on: g.on, wall: g.wall, redirect: g.redirect, time: g.t, last: g.stance, lean: g.lean, pivoting: !!g.pivot };
+    const sum = { yaw: g.rails2 ? g.yaw : null, stance: top, name: g.wall ? (g.redirect ? 'WALLRIDE REDIRECT' : 'WALLRIDE') : STANCE_NAMES[top], held: { ...g.held }, counted: [...g.counted], switchUps: g.switchUps, on: g.on, wall: g.wall, redirect: g.redirect, time: g.t, last: g.stance, lean: g.lean, pivoting: !!g.pivot };
     sum.multiplier = railMultiplier(sum);
     sum.points = railPoints(sum);
     return sum;
