@@ -23,3 +23,8 @@ Object.assign(SCENARIOS, {
   xTweakIndyToe: carveInto(STEER, 'indy'), xTweakIndyHeel: carveInto(-STEER, 'indy'),
   xTweakIndyToeSw: carveInto(STEER, 'indy', true), xTweakIndyHeelSw: carveInto(-STEER, 'indy', true),
 });
+// a run of airs down the main line from the first Sister, the grab held from 0.3 s of every air (several picks of the
+// move in one run: the Crail's and Seatbelt's grabs are rare enough that one air per seed leaves some of their ids unpicked)
+const runOf = (grab) => ({ trick: true, ground: { at: 16.3, dur: 24, steer: () => null,
+  input: (t, r, st) => { if (r.mode !== 'AIR') { st.air = null; return {}; } if (st.air == null) st.air = r.time; return r.time > st.air + 0.3 ? { hold: true, grab } : {}; } } });
+Object.assign(SCENARIOS, { xTweakRunCrail: runOf('crail'), xTweakRunSeatbelt: runOf('seatbelt') });
