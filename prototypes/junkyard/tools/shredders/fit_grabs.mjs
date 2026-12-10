@@ -99,7 +99,7 @@ function cost(c, base, G, vars, from) {
 export const PEN_GRABS = new Set(['japan', 'crail', 'seatbelt']);
 export const REACH_PEN = 1.02;
 // from: the pose the checks come in from, where it is not the fit's own (fit_ext.mjs: a record over the hold)
-export const PEN = { on: false, W: 3000, CLEAR: 0.02, DT: 1 / 60, IN_T: 0.3, grab: null, arm: null, calm: null, calmIn: null, from: undefined };
+export const PEN = { on: false, W: 3000, CLEAR: 0.02, JUMP: 0.08, ARM_TW: 70, DT: 1 / 60, IN_T: 0.3, grab: null, arm: null, calm: null, calmIn: null, from: undefined };
 // the board up in the air: the solver keeps the legs whole by moving the board only where bY > 0.05 (solve.js legGuard;
 // under it the hips move, as on the snow), and the held grab's rock moves bY 0.025 either way: a hold at the line steps the
 // whole figure 15 cm in a frame as the rock crosses it (the Seatbelt's tweak at bY 0.03, J4)
@@ -110,7 +110,9 @@ const AIR0 = arcs({ ...POSES.AIR, reach: 0 }); // (the air before the grab)
 const GRAB0 = () => arcs({ ...POSES.GRAB, reach: 1 });
 const mixC = (a, b, w) => { const o = { ...b }; for (const k in a) if (typeof a[k] === 'number' && typeof b[k] === 'number') o[k] = a[k] + (b[k] - a[k]) * w; return arcs(o); };
 const s01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
-const deepest = (pose, g) => { const f = framePen(pose, g); let d = -9, at = null; for (const k in f.parts) if (f.parts[k] > d) { d = f.parts[k]; at = k; } return { d, at }; };
+// (arm: the upper arms' twist about their length, deg: J9's arm row, tests/jank.mjs, at most 75)
+const armTw = (pose) => { let m = 0; for (const [b, ch] of [['armL', 'elbowL'], ['armR', 'elbowR']]) { const o = L.index[b] * 4, a = TOY_REST[ch], l = Math.hypot(...a), q = pose.q; let t = 2 * Math.atan2((q[o] * a[0] + q[o + 1] * a[1] + q[o + 2] * a[2]) / l, q[o + 3]) * D; while (t > 180) t -= 360; while (t < -180) t += 360; m = Math.max(m, Math.abs(t)); } return m; };
+const deepest = (pose, g) => { const f = framePen(pose, g); let d = -9, at = null; for (const k in f.parts) if (f.parts[k] > d) { d = f.parts[k]; at = k; } return { d, at, arm: armTw(pose) }; };
 /** the deepest part (m; negative: clear by that much) of pose c, the grab hand reaching */
 // (solved as the animator solves it: with the board's pull to the hand, solve.js GRAB_PULL, where the grip is past GRAB_REACH)
 export function penOf(c, G, g = PEN.grab) { solvePose({ ...c, reach: 1, noPull: false }, p, G); return deepest(p, g); }
@@ -127,20 +129,27 @@ function limitArms(pose, prev, dt) {
 }
 /** a way played frame by frame from pose x0 toward the targets at(t) for T s, as the animator plays it: each channel on
  * its own spring (channels.js), the arm bones no faster than ARM_RATE; the deepest part on it */
-function sweep(x0, at, T, G, g) {
+export function sweep(x0, at, T, G, g) {
   ch.reset(x0); solvePose({ reach: 1, ...ch.x, noPull: false }, pa, G);
-  let w = { d: -9, at: null, t: 0 }, need = 0;
+  let w = { d: -9, at: null, t: 0 }, need = 0, jump = 0, arm = 0;
+  marks(pa, _m0);
   for (let t = PEN.DT; t <= T + 1e-9; t += PEN.DT) {
     const y = at(t); for (const n of CH_NAMES) if (typeof y[n] === 'number') ch.target[n] = y[n];
     ch.step(PEN.DT);
     solvePose({ ...ch.x, noPull: false }, pb, G); limitArms(pb, pa, PEN.DT);
-    const r = deepest(pb, g); if (r.d > w.d) w = { ...r, t };
+    const r = deepest(pb, g); arm = Math.max(arm, r.arm); if (r.d > w.d) w = { ...r, t };
+    // (the legs' answer flipping: the board and feet stepping in one frame, the solver's guards taking another branch)
+    marks(pb, _m1); for (let i = 0; i < _m0.length; i++) jump = Math.max(jump, Math.hypot(_m1[i][0] - _m0[i][0], _m1[i][1] - _m0[i][1], _m1[i][2] - _m0[i][2]));
+    for (let i = 0; i < _m0.length; i++) _m0[i].splice(0, 3, ..._m1[i]);
     // (the hand at its grip: within the arm's reach, under the held grab's rock, which plays on the way in too)
     if (ch.x.reach > 0.97) for (const r of [null, ...ROCK8]) need = Math.max(need, measure(r ? arcs(add(ch.x, r)) : ch.x, G).need);
     pa.copy(pb);
   }
-  return { ...w, need };
+  return { ...w, need, jump, arm };
 }
+// (the landmarks whose step per frame a sweep watches: the legs and the board under them, the hips)
+const MARKS = ['hips', 'kneeL', 'kneeR', 'footL', 'footR'], _m0 = MARKS.map(() => [0, 0, 0]), _m1 = MARKS.map(() => [0, 0, 0]), _mq = [0, 0, 0, 1];
+function marks(pose, out) { MARKS.forEach((b, i) => riderWorld(pose, b, out[i], _mq)); }
 /**
  * The free hand where the animator puts it in grab g's phase ph (index.js: the grab's own held loop, SHRED.grabs[g].idle,
  * each of its keys; at a tweak its tweak sequence's end over that by 0.85; a sub-branch's tweak end's own free-hand
@@ -176,7 +185,9 @@ export function penChecks(c, G, from, g = PEN.grab, arm = PEN.arm) {
   const air = GRAB0(), [, OUT] = GRAB_OUT;
   let held = { d: -9 };
   const ks = arm ? arm.keys : [null];
-  for (const k of ks) for (const r of [null, ...(k === ks[0] ? ROCK : ROCK8)]) { const x = penOf(withArm(r ? add(c, r) : c, arm, k), G, g); if (x.d > held.d) held = x; }
+  let hArm = 0;
+  for (const k of ks) for (const r of [null, ...(k === ks[0] ? ROCK : ROCK8)]) { const x = penOf(withArm(r ? add(c, r) : c, arm, k), G, g); hArm = Math.max(hArm, x.arm); if (x.d > held.d) held = x; }
+  held = { ...held, arm: hArm };
   const out = [['held', held]];
   if (arm) { c = withArm(c, arm, arm.keys[0]); if (from) from = withArm(from, arm, arm.keys[0]); }
   // the reach (a hold): from the air (POSES.AIR), the grab hand where the air's arm loop had it (SHRED.idle's keys), the hold,
@@ -189,7 +200,7 @@ export function penChecks(c, G, from, g = PEN.grab, arm = PEN.arm) {
       for (const da of k === AIR_STARTS[0] ? [0, -0.2] : [0]) {
         const x0 = { ...(arm ? withArm(AIR0, arm, arm.keys[0]) : AIR0), [`h${s}a`]: S[`h${s}a`] + da, [`h${s}e`]: S[`h${s}e`], [`h${s}r`]: S[`h${s}r`], reach: 0 };
         const y = { ...c, [`h${s}a`]: T[`h${s}a`], [`h${s}e`]: T[`h${s}e`], [`h${s}r`]: T[`h${s}r`], reach: 1 };
-        const w = sweep(x0, () => y, 0.9, G, g); if (w.d > r.d || w.need > (r.need || 0)) r = { ...(w.d > r.d ? w : r), need: Math.max(w.need, r.need || 0) };
+        const w = sweep(x0, () => y, 0.9, G, g); r = { ...(w.d > r.d ? w : r), need: Math.max(w.need, r.need || 0), jump: Math.max(w.jump, r.jump || 0), arm: Math.max(w.arm, r.arm || 0) };
       }
     }
     out.push(['reach', r]);
@@ -210,7 +221,13 @@ function penCost(c, G, from) {
   // and on the way to the grab (from the air, the hold, a spin's grab: not the wind-out, the hand letting go), the grip
   // within the arm's reach once the hand is at it: past it the hand comes off and the legs' answer flips to bring it
   // back (the Crail's reach: 6 cm off for 0.3 s)
-  for (const [l, r] of penChecks(c, G, from)) { v += PEN.W * Math.max(0, r.d + PEN.CLEAR) ** 2; if (l !== 'out' && r.need) v += 300 * (Math.max(0, r.need - 1) * ARM) ** 2; }
+  // and on every way, no step of the legs and board in a frame past PEN.JUMP (the Japan's hold at their whole board turn:
+  // the board and feet 35 to 58 cm in a frame on the reach in, the legs' guard taking the other branch), and the upper
+  // arms not turned over past PEN.ARM_TW (J9's arm row, 75: the Seatbelt's tw2 end, its free hand across the chest)
+  for (const [l, r] of penChecks(c, G, from)) {
+    v += PEN.W * Math.max(0, r.d + PEN.CLEAR) ** 2 + PEN.W * Math.max(0, (r.jump || 0) - PEN.JUMP) ** 2 + 0.2 * Math.max(0, (r.arm || 0) - PEN.ARM_TW) ** 2;
+    if (l !== 'out' && r.need) v += 300 * (Math.max(0, r.need - 1) * ARM) ** 2;
+  }
   return v;
 }
 // init: a second start (the fit as it stood before, where it is inside the limits): the descent is local, and the
@@ -436,7 +453,7 @@ const kept = only ? fs.readFileSync(fitFile, 'utf8').split('\n').filter((l) => /
 // upper arm 7 cm into the deck at japan.out.)
 const { BOARD3, VARIANTS } = await import('../../src/render/poseAnim/variants.js');
 const ENDS = { crail: ['tw1', 'tw2'], seatbelt: ['tw1', 'tw2'], japan: ['in', 'out'] };
-const penTxt = (c, G, from) => `; body into the board (cm, - clear) ${penChecks(c, G, from).map(([l, r]) => `${l} ${(r.d * 100).toFixed(1)} ${r.at}${l !== 'out' && r.need ? ` (reach ${r.need.toFixed(2)})` : ''}`).join(', ')}`;
+const penTxt = (c, G, from) => `; body into the board (cm, - clear) ${penChecks(c, G, from).map(([l, r]) => `${l} ${(r.d * 100).toFixed(1)} ${r.at}${l !== 'out' && r.need ? ` (reach ${r.need.toFixed(2)})` : ''}${r.jump > PEN.JUMP ? ` (step ${(r.jump * 100).toFixed(0)} cm)` : ''}${r.arm > PEN.ARM_TW ? ` (arm twist ${r.arm.toFixed(0)} deg)` : ''}`).join(', ')}`;
 const PEN_ON = process.env.FIT_PEN !== '0'; // (FIT_PEN=0: the fit without the term, a trial)
 for (const g of Object.keys(GRAB_BODY_RAW)) {
   if (only && !only.includes(g)) { out[g] = GRAB_FIT[g]; report.push(...kept.filter((l) => l.startsWith(g + ' '))); continue; }
