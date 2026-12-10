@@ -37,8 +37,9 @@ export const EDGE = 0.15;
 export const SPIN_AT = 0.25;
 /** x.popTurn: its clip runs over popT 0..POP_T s (Shredders' take-off clips are 0.33 s; takeoffLeftFull's 0.17 s over the same) */
 export const POP_T = 0.33;
-/** x.popTurn: in over TURN_IN s from the spin's first frame; out over TURN_OUT s, all out by POP_T [ours] */
-export const TURN_IN = 0.1, TURN_OUT = 0.12;
+/** x.popTurn: in over TURN_IN s from the spin's first frame, held to POP_T, out over TURN_OUT s after it; its twist (the
+ * throw) out over TWIST_OUT s ending at POP_T, so the chest at POP_T is today's (PLAN_REV B4: within 0.2 rad) [ours] */
+export const TURN_IN = 0.06, TURN_OUT = 0.12, TWIST_OUT = 0.15;
 /** x.popTurn: the hips' height share (Shredders' take-off starts from its crouch; ours is the ollie's top by then) [ours] */
 export const TURN_K = { hipY: 0.5 };
 /** x.popBoard: from popT BOARD_AT s (after the pop's own leg extension, which turns the knees fastest), the clip's own
@@ -141,10 +142,13 @@ function pop(dt, s, tr, X) {
   // a spin started within SPIN_AT s cuts the board pop: the turn owns the take-off (x.popTurn)
   if (spin && st.board && p < SPIN_AT && st.cutAt > 8) st.cutAt = p;
   if (st.turn) {
-    const w = smooth01((p - st.turnAt) / TURN_IN) * (1 - smooth01((p - (POP_T - TURN_OUT)) / TURN_OUT));
+    const w = smooth01((p - st.turnAt) / TURN_IN) * (1 - smooth01((p - POP_T) / TURN_OUT));
     if (p < POP_T) X.throwScale = 0;
-    if (w > 0) { X.addP(scaled(X.sample(st.turnRec, p / POP_T), TURN_K), w); X.shown(st.turn.id, w); }
-    else if (p >= POP_T) st.turn = null;
+    if (w > 0) {
+      const f = scaled(X.sample(st.turnRec, p / POP_T), TURN_K);
+      if ('twist' in f) f.twist *= 1 - smooth01((p - (POP_T - TWIST_OUT)) / TWIST_OUT);
+      X.addP(f, w); X.shown(st.turn.id, w);
+    } else if (p >= POP_T) st.turn = null;
   }
   if (st.board) {
     const len = (st.boardRec.at === 'n:4' ? 0.3333 : 0.2) * BOARD_SLOW;
