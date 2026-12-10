@@ -48,13 +48,14 @@ export const TRICK_POSE = {
   SNAP_TIME: 0.18, // s, landing unwind (a critically damped spring that settles in about this time)
   ACC_LAND: 20000 * DEG, // rad/s2, the landing unwind's largest acceleration (an unfinished spin turns back)
   CORK_AXIS: 35 * DEG, // axis tilt on the turns that stay off axis (body 70 deg off at their half turn)
-  // flashier tricks (PLAN.md 1.1): a real cork goes upside down. On its inverting turns the axis tilts CORK_INVERT, so at that turn's half
-  // the body is 2 x CORK_INVERT off (124 deg: head below the board). A 360 stays off axis; one inverting turn (the first) from a 540 to a 900, two (the first and the
-  // last) from a 1080 up: the double cork. ?cork=flat keeps the old 35 deg on every turn.
-  CORK_INVERT: 62 * DEG,
+  // flashier tricks (PLAN.md 1.1): a real cork goes upside down. From a 720 the axis tilts CORK_INVERT, so at each later half turn the
+  // body is about 2 x CORK_INVERT off (head below the board): a cork 720 inverts once, a 1080 twice (DOUBLE CORK, named in sim/tricks.js).
+  // A 360 stays on CORK_AXIS, a 540 lays over on CORK_SIDE. ?cork=flat keeps the old 35 deg on every cork.
+  CORK_INVERT: 66 * DEG,
+  CORK_SIDE: 55 * DEG, // a 540: laid well over on its side
   CORK_DAMP: 0.24, // s, axis tilt smoothing (half way in this time)
-  CORK_LEVEL_WITHIN: 120 * DEG, // level the axis over the last part of an odd half-turn target
-  CORK_LEVEL_AIR: 0.3, // s of air left: level the axis
+  CORK_LEVEL_WITHIN: 300 * DEG, // level the axis over the last part of an odd half-turn target or an inverting cork (was 120: the bigger tilt needs longer)
+  CORK_LEVEL_AIR: 0.7, // s of air left: level the axis (was 0.3; the inverting cork lands upright, jank J1all)
   PLANT_ROLL: 150 * DEG, // the handplant's roll over the lip (the wall ride's own lean gives the rest)
   PLANT_IN: 0.22, PLANT_OUT: 0.4, // s, critically damped, 80% there in about this
   REF_DT: 1 / 60, // s of real time: the follow's reference step (the frame the numbers above were tuned at)
@@ -171,10 +172,11 @@ export function createTrickPose(C = TRICK_POSE) {
       let goal = 0;
       if (inAir && (s.active === 'cork' || s.active === 'rodeo')) {
         const halves = Math.round((s.target || 0) / PI), rem = (s.target || 0) - (s.progress || 0);
-        const turn = Math.floor(Math.max(0, s.progress || 0) / (2 * PI)), last = Math.floor((halves - 1) / 2);
-        const inverts = C.CORK_INVERT > C.CORK_AXIS && halves >= 3 && (turn === 0 || (halves >= 6 && turn === last));
-        goal = (s.active === 'cork' ? 1 : -1) * (inverts ? C.CORK_INVERT : C.CORK_AXIS);
-        if (halves % 2 === 1 && rem < C.CORK_LEVEL_WITHIN) goal *= clamp(rem / C.CORK_LEVEL_WITHIN, 0, 1);
+        // (the body is upside down only at a turn's half, yaw = PI mod 2 PI; the axis needs about 0.35 s to tilt in, so a 540's one half
+        // comes too soon: it lays over on CORK_SIDE instead. From a 720 the axis tilts in from the start and every later half inverts)
+        const inverts = C.CORK_INVERT > C.CORK_AXIS && halves >= 4;
+        goal = (s.active === 'cork' ? 1 : -1) * (inverts ? C.CORK_INVERT : halves === 3 && C.CORK_INVERT > C.CORK_AXIS ? C.CORK_SIDE : C.CORK_AXIS);
+        if ((halves % 2 === 1 || inverts) && rem < C.CORK_LEVEL_WITHIN) goal *= clamp(rem / C.CORK_LEVEL_WITHIN, 0, 1);
         if (airLeft < C.CORK_LEVEL_AIR) goal = 0;
       }
       if (dt > 0) {
