@@ -1,0 +1,147 @@
+[
+ {
+  "key": "x.spinBody.wrap.L",
+  "clip": "spinleft",
+  "frame": "board",
+  "at": "loop:4",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": false
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinBody.wrap.R",
+  "clip": "spinright",
+  "frame": "board",
+  "at": "loop:4",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": true
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinBody.smooth.L",
+  "clip": "spinleftSmooth",
+  "frame": "board",
+  "at": "loop:5",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": false
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinBody.smooth.R",
+  "clip": "spinrightSmooth",
+  "frame": "board",
+  "at": "loop:5",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": true
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinBody.one.L",
+  "clip": "spinLeft1",
+  "frame": "board",
+  "at": "n:4",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": false
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinBody.one.R",
+  "clip": "spinRight1",
+  "frame": "board",
+  "at": "n:4",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": true
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinBody.slowR",
+  "clip": "spinRightSlow",
+  "frame": "board",
+  "at": [
+   0.133
+  ],
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": true
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinEnter.L",
+  "clip": "rotationleft",
+  "frame": "board",
+  "at": "n:5",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": false
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinEnter.R",
+  "clip": "rotationright",
+  "frame": "board",
+  "at": "n:5",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": true
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinCheck.L",
+  "clip": "spinleftReverse",
+  "frame": "board",
+  "at": "n:4",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": false
+  },
+  "channels": null,
+  "fit": null
+ },
+ {
+  "key": "x.spinCheck.R",
+  "clip": "spinrightReverse",
+  "frame": "board",
+  "at": "n:4",
+  "ref": {
+   "clip": "spinLeftSlow",
+   "t": 0.133,
+   "mirror": true
+  },
+  "channels": null,
+  "fit": null
+ }
+]
