@@ -67,7 +67,7 @@ const moves = {
   'x.spinBody': {
     main: 'x.spinBody.main', mainWeight: 1, over: ['spin'],
     subs: [
-      sub('wrap', 1, { rate: [300, 550], turn: [360, 900] }, ['spinClean', 'xSpinRight', 'xSpinEnter']),
+      sub('wrap', 1, { rate: [300, 550], turn: [360, 900] }, ['xSpinLate', 'spinClean', 'xSpinRight', 'xSpinEnter']),
       sub('smooth', 1, { rate: [0, 300], air: [1.2, 99] }, ['spinClean', 'xSpinRight', 'xSpinEnter']),
       sub('one', 1, { turn: [360, 541] }, ['spinClean', 'xSpinRight', 'xSpinEnter']),
       sub('slowR', 1, { right: true, rate: [0, 450] }, ['spinClean', 'xSpinSlow']),

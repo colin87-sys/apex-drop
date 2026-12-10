@@ -10,6 +10,9 @@ const onceSt = (st, k, c) => !!c && !st[k] && (st[k] = true);
 Object.assign(SCENARIOS, {
   // a late, slow spin: flicked 0.35 s after the take-off (x.spinEnter's case), no hold
   xSpinSlow: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flicks(ta, [[0.35, 'left']]) }) },
+  // a fast spin: the second Sister's 720 flicked 0.3 s up (314 deg/s over the air left: x.spinBody.wrap's band, 300 to
+  // 550 deg/s, turn 360 or more; our spins off one flick run 190 to 290 deg/s)
+  xSpinLate: { trick: true, from: 'BFS2', script: (ta) => ({ flick: flicks(ta, [[0.3, 'left']]) }) },
   // a spin grown by same-way flicks (+180 each), no grab
   xSpin1080: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flicks(ta, [[0.05, 'left'], [0.3, 'left'], [0.55, 'left']]) }) },
   // a spin checked: the opposite flick while it turns (trick-check)
@@ -25,4 +28,4 @@ Object.assign(SCENARIOS, {
 });
 
 /** the batch's scenarios */
-export const B3_SCENARIOS = ['xSpinSlow', 'xSpin1080', 'xSpinCheck', 'xSpinRight', 'xSpinEnter', 'xSpinSwitch'];
+export const B3_SCENARIOS = ['xSpinSlow', 'xSpinLate', 'xSpin1080', 'xSpinCheck', 'xSpinRight', 'xSpinEnter', 'xSpinSwitch'];

@@ -101,7 +101,7 @@ function forced(sc, id, lib = MAINLIB) {
 }
 /** the ids each scenario must show when forced (and the rows it is judged on) */
 const MATCH = {
-  'x.spinBody.wrap': ['spinClean', 'xSpin1080', 'xSpinRight', 'xSpinSlow', 'xSpinCheck', 'xSpinEnter'],
+  'x.spinBody.wrap': ['xSpinLate', 'spinClean', 'xSpin1080', 'xSpinRight', 'xSpinSlow', 'xSpinCheck', 'xSpinEnter'],
   'x.spinBody.smooth': ['spinClean', 'xSpinRight', 'xSpinSlow', 'xSpinEnter'],
   'x.spinBody.one': ['spinClean', 'xSpin1080', 'xSpinRight', 'xSpinSlow', 'xSpinEnter'],
   'x.spinBody.slowR': ['spinClean', 'xSpinSlow'],
