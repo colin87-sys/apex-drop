@@ -103,12 +103,19 @@ const fillCtx = (s, tr, X, sign) => {
   return ctx;
 };
 // a delta frame as shown: the record's channels less KEEP, scaled
-const _f = {};
+// (no allocation per frame: each record samples into its own scratch object, made here with the record's channels in
+// order, so its shape never changes; clipSample's shared default `out` changes shape with every record that uses it,
+// which made each sample allocate about 1.4 KB in the game)
+const OUT = new Map(), _f = {};
+for (const side of Object.values(R)) for (const r of [side.L, side.R]) if (r) {
+  const o = {};
+  for (const n in r.frames[0]) { o[n] = 0; if (!KEEP.has(n)) _f[n] = 0; }
+  OUT.set(r, o);
+}
 function addDelta(X, r, phase, w, key) {
   if (!r || w <= 1e-4) return;
-  const f = X.sample(r, phase), k = BODY_K[key];
-  for (const n in _f) _f[n] = 0;
-  for (const n in f) if (!KEEP.has(n)) _f[n] = f[n] * k;
+  const f = X.sample(r, phase, OUT.get(r)), k = BODY_K[key];
+  for (const n in _f) _f[n] = n in f ? f[n] * k : 0;
   X.addP(_f, w, 1);
 }
 const isCounter = (X) => X.ownMain('spin', ['spin.counter']) && !X.ownMain('spin');
