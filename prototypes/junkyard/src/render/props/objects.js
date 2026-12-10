@@ -228,7 +228,10 @@ function portalProp(pb, o) {
 
 function barProp(pb, o) {
   const [x0, x1, z0, z1] = o.box, x = (x0 + x1) / 2, z = (z0 + z1) / 2, wz = -z, y = snowAt(x, z), b0 = y + o.h0, b1 = y + o.h1;
-  const gold = m(C.gold, { cap: 0 });
+  // (Peak Park's banners, `twoFaced`: its AAA prop shading reads the junk `rust` slot as the material class (render/peak/propsShading.js), so the
+  // cloth, blocks and gold are 'painted' (5 / 8) and the truss 'metal' (4 / 8); elsewhere the colours keep their rust as before)
+  const cls = o.twoFaced ? (v) => (q) => ({ ...q, rust: v }) : () => (q) => q, painted = cls(5 / 8), metal = cls(4 / 8);
+  const gold = painted(m(C.gold, { cap: 0 }));
   if (BAR_LOOK[o.bar] === 'load') {
     // the Load: a yellow steel beam on two slings from YD-CRANE1's hook block, the cable up to the jib; gold on top
     pb.box(x0, b0, -z1, x1, b1, -z0, mi(C.yellow, { rust: 0.3 }));
@@ -242,14 +245,29 @@ function barProp(pb, o) {
     return;
   }
   // the sponsor banner on two truss towers: pink cloth with white blocks, its top edge gold
+  if (z1 - z0 > x1 - x0) {
+    // a banner whose box is long in pz (Peak Park's run-out where the line heads along px): the same banner turned a quarter, blocks on both faces
+    for (const s of [-1, 1]) {
+      const fz = (s < 0 ? z0 : z1) + s * 0.5, fy = snowAt(x, fz) - 0.3;
+      lattice(pb, W(x, fy, fz), W(x, b1 + 0.6, fz), { size: 0.6, bay: 3.0, m: 0.04, chord: 0.07, opts: metal(m('#c9ccd2', { rust: 0.05 })), braceOpts: metal(m('#c9ccd2', { rust: 0.05 })), faces: [0] });
+      pb.box(x - 0.5, fy, -fz - 0.5, x + 0.5, fy + 0.7, -fz + 0.5, metal(m(C.concrete, { chip: 0.4 })));
+    }
+    pb.box(x0 + 0.3, b0, -z1, x1 - 0.3, b1 - 0.1, -z0, painted(mi(P.pink, { cap: 0 })));
+    const n = 5, wb = (z1 - z0) / (2 * n);
+    for (const [f0, f1] of [[x0 + 0.27, x0 + 0.29], [x1 - 0.29, x1 - 0.27]]) for (let k = 0; k < n; k++) pb.box(f0, b0 + 0.2, -(z0 + wb * (2 * k + 1.5)), f1, b1 - 0.3, -(z0 + wb * (2 * k + 0.5)), painted(m('#ffffff', { cap: 0 })));
+    pb.box(x0 + 0.3, b1 - 0.1, -z1, x1 - 0.3, b1, -z0, gold);
+    return;
+  }
   for (const s of [-1, 1]) {
     const fx = (s < 0 ? x0 : x1) + s * 0.5, fy = snowAt(fx, z) - 0.3;
-    lattice(pb, W(fx, fy, z), W(fx, b1 + 0.6, z), { size: 0.6, bay: 3.0, m: 0.04, chord: 0.07, opts: m('#c9ccd2', { rust: 0.05 }), braceOpts: m('#c9ccd2', { rust: 0.05 }), faces: [0] });
-    pb.box(fx - 0.5, fy, wz - 0.5, fx + 0.5, fy + 0.7, wz + 0.5, m(C.concrete, { chip: 0.4 }));
+    lattice(pb, W(fx, fy, z), W(fx, b1 + 0.6, z), { size: 0.6, bay: 3.0, m: 0.04, chord: 0.07, opts: metal(m('#c9ccd2', { rust: 0.05 })), braceOpts: metal(m('#c9ccd2', { rust: 0.05 })), faces: [0] });
+    pb.box(fx - 0.5, fy, wz - 0.5, fx + 0.5, fy + 0.7, wz + 0.5, metal(m(C.concrete, { chip: 0.4 })));
   }
-  pb.box(x0, b0, -z1 + 0.3, x1, b1 - 0.1, -z0 - 0.3, mi(P.pink, { cap: 0 }));
+  pb.box(x0, b0, -z1 + 0.3, x1, b1 - 0.1, -z0 - 0.3, painted(mi(P.pink, { cap: 0 })));
   const n = 5, wb = (x1 - x0) / (2 * n);
-  for (let k = 0; k < n; k++) pb.box(x0 + wb * (2 * k + 0.5), b0 + 0.2, -z0 - 0.29, x0 + wb * (2 * k + 1.5), b1 - 0.3, -z0 - 0.27, m('#ffffff', { cap: 0 }));
+  for (let k = 0; k < n; k++) pb.box(x0 + wb * (2 * k + 0.5), b0 + 0.2, -z0 - 0.29, x0 + wb * (2 * k + 1.5), b1 - 0.3, -z0 - 0.27, painted(m('#ffffff', { cap: 0 })));
+  // (a banner ridden under toward -pz, Peak Park's: the blocks on its other face too)
+  if (o.twoFaced) for (let k = 0; k < n; k++) pb.box(x0 + wb * (2 * k + 0.5), b0 + 0.2, -z1 + 0.27, x0 + wb * (2 * k + 1.5), b1 - 0.3, -z1 + 0.29, painted(m('#ffffff', { cap: 0 })));
   pb.box(x0, b1 - 0.1, -z1 + 0.3, x1, b1, -z0 - 0.3, gold);
 }
 
@@ -504,7 +522,7 @@ function sprayProp(pb, o) {
 export function buildObjectProps(pick, where, only = null) {
   const inGarden = (o) => {
     const g = ZONES.find((q) => q.name === 'SCRAP GARDEN');
-    return g && o.at[1] >= g.pz[0] && o.at[1] < g.pz[1];
+    return !!(g && o.at[1] >= g.pz[0] && o.at[1] < g.pz[1]); // (a map with no Garden: false, so its objects are drawn on the mountain)
   };
   let n = 0;
   OBJECTS.forEach((o, i) => {

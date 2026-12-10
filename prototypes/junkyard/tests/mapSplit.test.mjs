@@ -20,6 +20,7 @@ test('every collider and height of the cut maps is Three Lines\' own, and the tw
     const seen = new Set();
     for (const [map, d] of Object.entries(cut)) for (const [id, hash] of Object.entries(d[kind])) {
       if (id.startsWith('TL-SIGN')) continue; // (the hub sign: on MAPLE & PETROV only, at the same place)
+      if (/PEAK-decor/.test(id)) continue; // (PEAK PARK's own Tripo decorations, layout/threelines/build.js DECOR_ITEMS: on Peak Park only, not Three Lines' data)
       assert.equal(hash, full[kind][id], `${map} ${kind} ${id}`);
       seen.add(id);
     }

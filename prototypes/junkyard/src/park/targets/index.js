@@ -5,8 +5,9 @@
 import { MAP_ID } from '../map.js';
 import * as YARD from './junkyard.js';
 import * as GLACIER from './glacier.js';
+import * as PEAK from './peakpark.js';
 
-const BY_MAP = { junkyard: YARD, glacier: GLACIER };
+const BY_MAP = { junkyard: YARD, glacier: GLACIER, peakpark: PEAK };
 const M = BY_MAP[MAP_ID] || {};
 
 /** Token arcs (verb 'scrap', the Yard's shape) of a map other than the Yard; the Yard's live in layout/objects.js. */
@@ -19,5 +20,9 @@ export const HIDDEN = M.HIDDEN || [];
 export const DIAMOND_RUNS = M.DIAMOND_RUNS || [];
 /** Thread-through lines: { id, label, steps: [{ gate: [[ax, az], [bx, bz]] } | { run: id }] }. */
 export const THREAD_LINES = M.THREAD_LINES || [];
+/** World objects of a map other than the Yard (the Yard's live in layout/objects.js): Peak Park's limbo banners (verb `under`, `bar`). */
+export const TARGET_OBJECTS = M.OBJECTS || [];
+/** Thin strings a touch of which is a WIRE TAP (src/park/colliders.js): { id, name, pts: [[px, y, pz, r], ...] }, y the park's own y. */
+export const WIRES = M.WIRES || [];
 /** Every map's modules, for the tests and the fit tool (which check data of a map that is not loaded). */
 export const ALL_MAPS = BY_MAP;
