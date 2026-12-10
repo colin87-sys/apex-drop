@@ -73,8 +73,14 @@ export const moves = {
   'x.shifty': {
     main: 'x.shifty.main', mainWeight: 1, over: ['shifty'],
     subs: [
-      { id: 'x.shifty.fs', weight: 2, when: { fs: true }, clips: CLIPS.fs, src: 'fsshiftyprepare n:4, fsshifty loop:6, fsshiftyleft / right end; delta from airbase@0 [data]' },
-      { id: 'x.shifty.bs', weight: 2, when: { fs: false }, clips: CLIPS.bs, src: 'bsshiftyprepare n:4, bsshifty loop:6, bsshiftyleft / right end, mirrored; delta from airbase@0 [data]' },
+      { id: 'x.shifty.fs', weight: 2, when: { fs: true }, clips: CLIPS.fs,
+        // (tools/variants rigged-check / extShots, vseed 1: the first shifty of a run is FS)
+        check: ['xShifty', 'xShiftyToe', 'xShiftySwitch'], shot: { scenario: 'xShifty', phases: [1.2, 1.3, 1.42] },
+        src: 'fsshiftyprepare n:4, fsshifty loop:6, fsshiftyleft / right end; delta from airbase@0 [data]' },
+      { id: 'x.shifty.bs', weight: 2, when: { fs: false }, clips: CLIPS.bs,
+        // (BS needs a second shifty after a slice-4 sub on the first: vseed 6 or 9 on xShiftySlow, not the tools' vseed 1)
+        check: ['xShiftySlow'], shot: { scenario: 'xShiftySlow', phases: [1.5, 1.6, 1.72] },
+        src: 'bsshiftyprepare n:4, bsshifty loop:6, bsshiftyleft / right end, mirrored; delta from airbase@0 [data]' },
     ],
   },
 };
