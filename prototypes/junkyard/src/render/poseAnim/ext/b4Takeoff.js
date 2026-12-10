@@ -6,7 +6,7 @@
 //              today's counter-twist (X.windScale = 0).
 //   x.popTurn  a spin thrown at the lip (takeoffleft / right, takeoffLeftFull / takeoffrightfull), picked at the first
 //              spin frame when that is under SPIN_AT s after the take-off and slice 4's `takeoff.pop` showed main; played
-//              over popT up to POP_T s, in place of today's throw (X.throwScale = 0).
+//              over popT up to POP_T s, on top of today's throw: only the clip's hip drop and a share of its twist.
 //   x.popBoard the board's own pop (boardTakeoffLeft / Right, jumpBoardFB, boardTakeoffFB) at a pop with no spin within
 //              SPIN_AT s, only if `takeoff.pop` showed main.
 //
@@ -39,9 +39,13 @@ export const SPIN_AT = 0.25;
 export const POP_T = 0.33;
 /** x.popTurn: in over TURN_IN s from the spin's first frame, held to POP_T, out over TURN_OUT s after it; its twist (the
  * throw) out over TWIST_OUT s ending at POP_T, so the chest at POP_T is today's (PLAN_REV B4: within 0.2 rad) [ours] */
-export const TURN_IN = 0.06, TURN_OUT = 0.12, TWIST_OUT = 0.15;
-/** x.popTurn: the hips' height share (Shredders' take-off starts from its crouch; ours is the ollie's top by then) [ours] */
-export const TURN_K = { hipY: 0.5 };
+export const TURN_IN = 0.15, TURN_OUT = 0.15, TWIST_OUT = 0.15;
+/** x.popTurn: the channels' shares. Shredders' take-off starts from its crouch, ours is the ollie's top by then: hipY x 0.3.
+ * Its twist x 0.3 on top of today's throw (THROW). Its yaw, side bend and hands are left out: any share of them lifted the
+ * natural J5 of spin540 at 60 fps (3.41 to 3.6 and more) or its J6 at 30 fps by more than 2%, the hands fighting the
+ * grab's reach at 0.30 s; in place of the throw (THROW false) the same [measured; ours] */
+export const TURN_K = { hipY: 0.3, yaw: 0, twist: 0.3, side: 0, hLx: 0, hLy: 0, hLz: 0, hRx: 0, hRy: 0, hRz: 0 };
+const THROW = true;
 /** x.popBoard: from popT BOARD_AT s (after the pop's own leg extension, which turns the knees fastest), the clip's own
  * length played this many times slower, in over BOARD_IN s, out over BOARD_OUT s after its end; a spin starting in it
  * (within SPIN_AT s) cuts it over BOARD_CUT s [ours] */
@@ -64,9 +68,9 @@ const MOVES = {
     main: 'x.popTurn.main', mainWeight: 1, over: ['takeoff.pop', 'x.spinEnter'],
     subs: [
       sub('x.popTurn.turn', 2, { turn: [0, 540], dir: false }, ['takeoffleft', 'takeoffright'],
-        { rec: { L: 'takeoffleft', R: 'takeoffright' }, check: ['xPopSpinLip', 'xPopSpinLipR'], shot: { scenario: 'xPopSpinLip', phases: ['pop', 'spin'] }, src: 'takeoffleft / takeoffright n:4 against olly @0.333 (our pop), yaw twist side hands, hipY x 0.5 [data; scale ours]' }),
+        { rec: { L: 'takeoffleft', R: 'takeoffright' }, check: ['xPopSpinLip', 'xPopSpinLipR'], shot: { scenario: 'xPopSpinLip', phases: ['pop', 'spin'] }, src: 'takeoffleft / takeoffright n:4 against olly @0.333 (our pop), hipY x 0.3, twist x 0.3 over the throw [data; scale ours]' }),
       sub('x.popTurn.full', 2, { any: [{ turn: [540, 1e9] }, { dir: true }] }, ['takeoffLeftFull', 'takeoffrightfull'],
-        { rec: { L: 'takeoffLeftFull', R: 'takeoffrightfull' }, check: ['spin540', 'xPopSpin540R'], shot: { scenario: 'spin540', phases: ['pop', 'spin'] }, src: 'takeoffLeftFull n:3 / takeoffrightfull n:4 against olly @0.333, over 0.33 s [data; time ours]' }),
+        { rec: { L: 'takeoffLeftFull', R: 'takeoffrightfull' }, check: ['spin540', 'xPopSpin540R'], shot: { scenario: 'spin540', phases: ['pop', 'spin'] }, src: 'takeoffLeftFull n:3 / takeoffrightfull n:4 against olly @0.333, over 0.33 s, hipY x 0.3, twist x 0.3 over the throw [data; time and scale ours]' }),
     ],
   },
   'x.popBoard': {
@@ -87,7 +91,7 @@ const state = (X) => {
   let st = ST.get(X);
   if (!st) {
     st = { wind: null, windRec: null, popOk: false, popKind: false, setDir: false, railAt: -9,
-      turn: null, turnRec: null, turnAt: 9, turnPicked: false, board: null, boardRec: null, cutAt: 9 };
+      turn: null, turnRec: null, turnAt: 9, turnOff: 9, turnPicked: false, board: null, boardRec: null, cutAt: 9 };
     ST.set(X, st);
   }
   return st;
@@ -136,14 +140,17 @@ function pop(dt, s, tr, X) {
     st.turnPicked = true;
     if (st.popOk && X.spinAfterTakeoff < SPIN_AT && p < SPIN_AT) {
       const v = X.pick('x.popTurn', { turn: (tr.target || 0) * DEGR, dir: st.setDir });
-      if (v) { st.turn = v; st.turnAt = p; st.turnRec = D[(tr.sign || X.trickSign) > 0 ? v.rec.L : v.rec.R]; }
+      if (v) { st.turn = v; st.turnAt = p; st.turnOff = 9; st.turnRec = D[(tr.sign || X.trickSign) > 0 ? v.rec.L : v.rec.R]; }
     }
   }
   // a spin started within SPIN_AT s cuts the board pop: the turn owns the take-off (x.popTurn)
   if (spin && st.board && p < SPIN_AT && st.cutAt > 8) st.cutAt = p;
   if (st.turn) {
-    const w = smooth01((p - st.turnAt) / TURN_IN) * (1 - smooth01((p - POP_T) / TURN_OUT));
-    if (p < POP_T) X.throwScale = 0;
+    // (a grab shown hands the arms to its reach: out from there, over TURN_OUT s)
+    if (X.held && st.turnOff > 8) st.turnOff = p;
+    const w = smooth01((p - st.turnAt) / TURN_IN) * (1 - smooth01((p - Math.min(POP_T, st.turnOff)) / TURN_OUT));
+    // (THROW: today's throw kept)
+    if (p < POP_T && !THROW) X.throwScale = 0;
     if (w > 0) {
       const f = scaled(X.sample(st.turnRec, p / POP_T), TURN_K);
       if ('twist' in f) f.twist *= 1 - smooth01((p - (POP_T - TWIST_OUT)) / TWIST_OUT);
