@@ -16,6 +16,8 @@ import { riderWorld, mountWorld, ankleWorld, qmul, qaxis, qrot } from '../src/ve
 import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../src/vendor/apex/rig.js';
 import { FEEL, SIM, CAMERA, AIR, FLOWLAYER, TRICKLAYER } from '../src/config.js';
+// (the held air camera, CAMERA.FLOW.HELD, frames the air for the show; these rows measure the rider against the chase camera they were stored with)
+if (CAMERA.FLOW && CAMERA.FLOW.HELD) CAMERA.FLOW.HELD.ON = false;
 import { normalAt, groundAt } from '../src/park/terrain.js';
 import { KICKERS, kickerSpan } from '../src/park/layout.js';
 

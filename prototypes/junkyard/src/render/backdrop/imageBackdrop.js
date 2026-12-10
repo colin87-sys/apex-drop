@@ -28,7 +28,11 @@ export const IMAGE_BACKDROPS = {
   // stitch.py --span 60 --horizon 0.45 --band=-15,19 --overlap 4 --seam-search 7 (sources: project files backdrops/tripo-peak-park-v2). Below -15 deg the skirt and its cloud sea carry on as before.
   threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines', el: [-15, 19], foot: { span: 0.04, amount: 0.5 }, haze: 0.08 },
   glacier: { ...PANO, ready: true, dir: 'assets/backdrops/glacier' },
-  junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard' },
+  // The Yard: one painted scene from the sky down to the valley floor (an alpine village of chalets, frosted birch groves, a frozen pond),
+  // 8 Tripo GPT Image 2.5 4K views, a hero summit straight down the course (0) and behind the start (180):
+  // stitch.py --span 52 --horizon 0.42 --band=-12,18 --overlap 3 --seam-search 3 (project files backdrops/tripo-yard/SOURCES.md).
+  // clouds: false: sky.js's cloud banks sit at infinity in front of the band and hid the hero summit; the painted sky carries its own.
+  junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard', el: [-12, 18], foot: { span: 0.04, amount: 0.5 }, haze: 0.06, clouds: false },
   indy540: { ...PANO, ready: true, dir: 'assets/backdrops/indy540' },
   frozenwood: { ...PANO, ready: true, dir: 'assets/backdrops/frozenwood' },
 };
