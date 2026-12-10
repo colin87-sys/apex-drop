@@ -8,7 +8,7 @@
 //                the heel sub only, else both fit (seeded). Shown as the fitted delta (shredClipFit_b1a.js: the clip's end
 //                less <c>@0.33, fitted with the grab hand on its grip, less GRAB_BODY[g].hold) added by
 //                on x vIn x vOut x extFit x (1 - tw): out as the tweak comes in, and out before the main wind-out.
-//   x.reach.<g>  sub x.<g>.prepare (weight 1, main 1; none for indy and stalefish: DROPPED). Picked at the latch when the air is >= 0.9 s and slice 4's `reach`
+//   x.reach.<g>  sub x.<g>.prepare (weight 1, main 1; none for indy, method, mute and stalefish: DROPPED). Picked at the latch when the air is >= 0.9 s and slice 4's `reach`
 //                showed main. Its 3 frames (<c>prepare at 0, len/2, len, less <c>@0) play over phase clamp(grabT / 0.3),
 //                by 1 - smooth01((reach - 0.6) / 0.4) (gone once the hand is on), times the fit's leg scale.
 //
@@ -51,16 +51,23 @@ const other = (s) => (s === 'left' ? 'right' : 'left');
 const toeIs = (g) => TOE[g], heelIs = (g) => other(TOE[g]);
 
 /** [ours] scales on top of the data (PLAN_REV 7: scales allowed, each documented; none below 0.5): the least that keeps
- * T8 (the grab hand within 3 cm of its grip wherever main's is) in tests/animPortB1a.test.mjs's forced runs.
+ * T8 (the grab hand within 3 cm of its grip wherever main's is) in tests/animPortB1a.test.mjs's forced runs, or the
+ * rigged-rider check (PLAN_REV 6.11).
  *   x.nose.leanToe   0.8: at 1 the hand leaves the grip by 3.2 cm for two frames as the nose's tweak comes in
+ *   x.method.leanHeel 0.8: at 1 the rigged riders' feet leave the toy's by 2.0 to 2.4 cm more than main's
+ *                    (tools/variants/rigged-check.mjs on dane, freya, mia; at 0.8: 1.7 to 1.9)
  *   x.crail.prepare  0.8: at 1 the hand reaches the grip 2.9 cm later than main's
  *   x.nose.prepare   0.8 of fit_ext's 0.2: at 1 x 0.2 the hand reaches 0.1 cm late */
-export const OURS = { 'x.nose.leanToe': 0.8, 'x.crail.prepare': 0.8, 'x.nose.prepare': 0.8 };
+export const OURS = { 'x.nose.leanToe': 0.8, 'x.method.leanHeel': 0.8, 'x.crail.prepare': 0.8, 'x.nose.prepare': 0.8 };
 /** clips of the plan's 30 that failed their checks and could not be kept by a scale of 0.5 or more (not shipped):
  *   nosegrableft      T8: the hand 3.3 cm off its grip as the tweak comes in, and further off at every scale under 1
  *   indyprepare       T8: the hand reaches the grip 3.7 cm late; it needs 0.1 of the clip (0.2 leaves 0.2 cm over)
- *   stalefishprepare  J16 8.1 (main 5.8) and T8 7.5 cm late; it needs 0.2 of the clip */
-export const DROPPED = { nosegrableft: 'T8', indyprepare: 'T8', stalefishprepare: 'J16, T8' };
+ *   stalefishprepare  J16 8.1 (main 5.8) and T8 7.5 cm late; it needs 0.2 of the clip
+ *   methodprepare     variants-on rows (animPort-rows.json): cork1440's J6 at 30 fps 10.87 -> 13.10 (a method latched in
+ *                     the cork, vseed 1); 11.14 at 0.5 of the clip, still over the 2% the rows allow
+ *   muteprepare       variants-on rows: J46's short-air board rise 10.24 -> 8.47 cm (tapGrabShortOnly, vseeds 3, 4: the
+ *                     clip starts the board 38 cm low, against the pull to the hand); 9.24 at 0.5 */
+export const DROPPED = { nosegrableft: 'T8', indyprepare: 'T8', stalefishprepare: 'J16, T8', methodprepare: 'rows J6', muteprepare: 'rows J46' };
 const CUT = 0.5; // (fit_ext.mjs CUT: under it a record does not count as visible)
 
 const moves = {};

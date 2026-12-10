@@ -570,35 +570,6 @@
   "phase": "hold"
  },
  {
-  "key": "x.method.prepare",
-  "clip": "methodprepare",
-  "frame": "grab",
-  "at": "n:3",
-  "ref": {
-   "clip": "method",
-   "t": 0
-  },
-  "channels": [
-   "hipX",
-   "hipY",
-   "hipZ",
-   "yaw",
-   "twist",
-   "bend",
-   "lean",
-   "side",
-   "bPitch",
-   "bYaw",
-   "bRoll",
-   "bX",
-   "bY",
-   "bZ"
-  ],
-  "fit": "legs",
-  "grab": "method",
-  "base": "air"
- },
- {
   "key": "x.tail.prepare",
   "clip": "tailgrabprepare",
   "frame": "grab",
@@ -625,35 +596,6 @@
   ],
   "fit": "legs",
   "grab": "tail",
-  "base": "air"
- },
- {
-  "key": "x.mute.prepare",
-  "clip": "muteprepare",
-  "frame": "grab",
-  "at": "n:3",
-  "ref": {
-   "clip": "mute",
-   "t": 0
-  },
-  "channels": [
-   "hipX",
-   "hipY",
-   "hipZ",
-   "yaw",
-   "twist",
-   "bend",
-   "lean",
-   "side",
-   "bPitch",
-   "bYaw",
-   "bRoll",
-   "bX",
-   "bY",
-   "bZ"
-  ],
-  "fit": "legs",
-  "grab": "mute",
   "base": "air"
  },
  {

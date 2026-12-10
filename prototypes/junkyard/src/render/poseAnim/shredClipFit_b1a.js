@@ -19,9 +19,7 @@
 //   x.crail.lean.right (crailright@0.1667): least turn kept 100%; wrist to grip 0.0 cm, leg 0.370 m, thigh twist 45 deg, ankle twist 13 deg, turn kept 100%
 //   x.seatbelt.lean.left (seatbeltleft@0.1667): least turn kept 100%; wrist to grip 0.0 cm, leg 0.370 m, thigh twist 41 deg, ankle twist 25 deg, turn kept 100%
 //   x.seatbelt.lean.right (seatbeltright@0.1667): least turn kept 100%; wrist to grip 0.0 cm, leg 0.377 m, thigh twist 45 deg, ankle twist 28 deg, turn kept 100%
-//   x.method.prepare (methodprepare@0,0.3333,0.6667): scale 1.00, leg 0.380 m, feet off 0.0 cm
 //   x.tail.prepare (tailgrabprepare@0,0.4167,0.8333): scale 1.00, leg 0.389 m, feet off 0.0 cm
-//   x.mute.prepare (muteprepare@0,0.4167,0.8333): scale 1.00, leg 0.389 m, feet off 0.0 cm
 //   x.japan.prepare (japanprepare@0,0.4167,0.8333): scale 0.20, leg 0.362 m, feet off 0.0 cm CUT
 //   x.melon.prepare (melonprepare@0,0.4167,0.8333): scale 1.00, leg 0.389 m, feet off 0.0 cm
 //   x.nose.prepare (nosegrabprepare@0,0.4167,0.8333): scale 0.20, leg 0.364 m, feet off 0.0 cm CUT
@@ -47,9 +45,7 @@ export const FIT = {
   "x.crail.lean.right": {"grab":"crail","phase":"hold","frames":[{"abs":{"hipX":-0.128,"hipY":0.74,"hipZ":0.093,"yaw":0.895,"twist":0.285,"bend":0.585,"lean":0.617,"side":0.465,"bPitch":0.889,"bYaw":0.287,"bRoll":0.161,"bX":0.034,"bY":0.132,"bZ":-0.088},"delta":{"hipX":-0.001,"hipY":0,"hipZ":0.002,"yaw":0.011,"twist":0.011,"bend":0.008,"lean":-0.004,"side":0.013,"bPitch":0.052,"bYaw":0.116,"bRoll":0.048,"bX":-0.002,"bY":0,"bZ":-0.03},"w":1,"report":"wrist to grip 0.0 cm, leg 0.370 m, thigh twist 45 deg, ankle twist 13 deg, turn kept 100%"}],"w":1,"cut":false},
   "x.seatbelt.lean.left": {"grab":"seatbelt","phase":"hold","frames":[{"abs":{"hipX":-0.223,"hipY":0.738,"hipZ":0.045,"yaw":-0.034,"twist":0.041,"bend":0.56,"lean":0.707,"side":0.4,"bPitch":-1.004,"bYaw":0.335,"bRoll":-0.016,"bX":-0.075,"bY":0.201,"bZ":-0.061},"delta":{"hipX":-0.001,"hipY":-0.002,"hipZ":-0.002,"yaw":0.006,"twist":0.017,"bend":-0.005,"lean":-0.005,"side":0.015,"bPitch":-0.017,"bYaw":-0.05,"bRoll":0.029,"bX":-0.026,"bY":0,"bZ":-0.015},"w":1,"report":"wrist to grip 0.0 cm, leg 0.370 m, thigh twist 41 deg, ankle twist 25 deg, turn kept 100%"}],"w":1,"cut":false},
   "x.seatbelt.lean.right": {"grab":"seatbelt","phase":"hold","frames":[{"abs":{"hipX":-0.223,"hipY":0.738,"hipZ":0.045,"yaw":0.022,"twist":0.033,"bend":0.566,"lean":0.701,"side":0.572,"bPitch":-0.987,"bYaw":0.418,"bRoll":-0.064,"bX":-0.077,"bY":0.201,"bZ":-0.075},"delta":{"hipX":-0.001,"hipY":-0.002,"hipZ":-0.002,"yaw":0.062,"twist":0.009,"bend":0.001,"lean":-0.011,"side":0.187,"bPitch":0,"bYaw":0.033,"bRoll":-0.019,"bX":-0.028,"bY":0,"bZ":-0.029},"w":1,"report":"wrist to grip 0.0 cm, leg 0.377 m, thigh twist 45 deg, ankle twist 28 deg, turn kept 100%"}],"w":1,"cut":false},
-  "x.method.prepare": {"scale":1,"cut":false,"report":"scale 1.00, leg 0.380 m, feet off 0.0 cm"},
   "x.tail.prepare": {"scale":1,"cut":false,"report":"scale 1.00, leg 0.389 m, feet off 0.0 cm"},
-  "x.mute.prepare": {"scale":1,"cut":false,"report":"scale 1.00, leg 0.389 m, feet off 0.0 cm"},
   "x.japan.prepare": {"scale":0.2,"cut":true,"report":"scale 0.20, leg 0.362 m, feet off 0.0 cm"},
   "x.melon.prepare": {"scale":1,"cut":false,"report":"scale 1.00, leg 0.389 m, feet off 0.0 cm"},
   "x.nose.prepare": {"scale":0.2,"cut":true,"report":"scale 0.20, leg 0.364 m, feet off 0.0 cm"},

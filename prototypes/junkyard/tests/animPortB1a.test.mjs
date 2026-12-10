@@ -1,6 +1,6 @@
 // The Shredders animation port, batch B1a (/mnt/project-files/animation-port/PLAN_REV.md section 7, B1a; 10.1): grab
 // leans (x.lean.<g>: <c>left / <c>right) and grab reach-ins (x.reach.<g>: <c>prepare), src/render/poseAnim/ext/b1aGrabLean.js.
-//   registry   18 moves, 27 subs: the plan's 30 clips less 3 dropped (b1aGrabLean.js DROPPED), each shipped in a record; the generated files are
+//   registry   16 moves, 25 subs: the plan's 30 clips less 5 dropped (b1aGrabLean.js DROPPED), each shipped in a record; the generated files are
 //              what the generator and the fit write today
 //   T7/T8/T10  every id forced through its scenarios (tests/animPortB1a.scenarios.mjs) against the EXT main branch on the
 //              same seed: every air row main passes (J3 <= 15, J4 <= 14, J5 <= 11, J6 <= 11, J7 <= 12 cm / 18 deg,
@@ -45,10 +45,10 @@ const PLAN_CLIPS = ['indyleft', 'indyright', 'methodleft', 'methodright', 'tailg
 const SUBS = Object.values(B1A.moves).flatMap((M) => M.subs);
 
 // ---- the registry and the data ----
-test('B1a registry: x.lean.<g> and x.reach.<g> over the plan\'s 30 clips less the 3 dropped, each shipped in a record', () => {
+test('B1a registry: x.lean.<g> and x.reach.<g> over the plan\'s 30 clips less the 5 dropped, each shipped in a record', () => {
   const mine = Object.entries(EXT_MOVES).filter(([, M]) => M.batch === 'b1a');
-  assert.deepEqual(Object.keys(DROPPED).sort(), ['indyprepare', 'nosegrableft', 'stalefishprepare']);
-  assert.equal(mine.length, 18);
+  assert.deepEqual(Object.keys(DROPPED).sort(), ['indyprepare', 'methodprepare', 'muteprepare', 'nosegrableft', 'stalefishprepare']);
+  assert.equal(mine.length, 16);
   for (const [k, M] of mine) {
     assert.equal(M.repeat, 'sub', k);
     for (const v of M.subs) { assert.equal(v.weight, 1, v.id); assert.ok(v.scale >= 0.5 || v.cut, `${v.id}: scale ${v.scale} under 0.5 and not cut`); }
@@ -57,12 +57,12 @@ test('B1a registry: x.lean.<g> and x.reach.<g> over the plan\'s 30 clips less th
     const L = EXT_MOVES[`x.lean.${g}`], R = EXT_MOVES[`x.reach.${g}`];
     assert.equal(L.mainWeight, 0.5);
     assert.deepEqual(L.subs.map((v) => v.id), g === 'nose' ? ['x.nose.leanToe'] : [`x.${g}.leanToe`, `x.${g}.leanHeel`]);
-    if (g === 'indy' || g === 'stalefish') assert.equal(R, undefined); else { assert.equal(R.mainWeight, 1); assert.deepEqual(R.subs.map((v) => v.id), [`x.${g}.prepare`]); }
+    if (['indy', 'method', 'mute', 'stalefish'].includes(g)) assert.equal(R, undefined); else { assert.equal(R.mainWeight, 1); assert.deepEqual(R.subs.map((v) => v.id), [`x.${g}.prepare`]); }
   }
   for (const id in OURS) assert.ok(OURS[id] >= 0.5 && OURS[id] < 1, id);
-  assert.equal(SUBS.length, 27);
+  assert.equal(SUBS.length, 25);
   assert.deepEqual(SUBS.flatMap((v) => v.clips).sort(), PLAN_CLIPS.filter((c) => !DROPPED[c]).sort());
-  assert.deepEqual(Object.keys(DATA).length, 27);
+  assert.equal(Object.keys(DATA).length, 25);
   for (const v of SUBS) {
     const rec = DATA[v.data];
     assert.ok(rec, v.id); assert.equal(rec.src.split('@')[0], v.clips[0], v.id);
