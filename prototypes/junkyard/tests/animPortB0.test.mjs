@@ -264,13 +264,19 @@ test('B0 shredFrames (b, c): gen_shredClips writes only its output; unwrapped de
   assert.equal(DATA['x.t.a'].delta, true);
   for (const f of DATA['x.t.a'].frames) for (const k of ['twist', 'roll', 'side', 'yaw', 'bYaw', 'bRoll', 'headY', 'pitch', 'bPitch']) if (k in f) assert.ok(f[k] > -Math.PI && f[k] <= Math.PI, `${k} ${f[k]}`);
 });
-test('B0 fit_grabs refactor: --out output byte-identical to a3a8596b (one hand and --two)', { timeout: 120000 }, () => {
+// (grabsrc) the one-hand fit now also has the Crail and Seatbelt and keeps the Crail's, Seatbelt's and Japan's bodies out
+// of the board (fit_grabs.mjs PEN_GRABS: an hour's fit): the seven other grabs, fitted on their own (--only), still
+// give a3a8596b's fit and report lines for them exactly; --two is byte-identical
+const OLD7 = ['indy', 'method', 'tail', 'mute', 'stalefish', 'melon', 'nose'];
+test('B0 fit_grabs refactor: --out output for the grabs it had identical to a3a8596b (one hand, the seven grabs not re-fitted since) and byte-identical (--two)', { timeout: 120000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b0fit-'));
   const sha = (f) => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-  execFileSync('node', ['tools/shredders/fit_grabs.mjs', '--out', path.join(dir, 'a.js')], { cwd: root, stdio: 'ignore' });
+  execFileSync('node', ['tools/shredders/fit_grabs.mjs', '--only', OLD7.join(','), '--out', path.join(dir, 'a.js')], { cwd: root, stdio: 'ignore' });
   execFileSync('node', ['tools/shredders/fit_grabs.mjs', '--two', '--out', path.join(dir, 'b.js')], { cwd: root, stdio: 'ignore' });
-  // (sha256 of the same commands' output on a3a8596b)
-  assert.equal(sha(path.join(dir, 'a.js')), '5e4219375c0ab07545b23aaf6608aa15a6df1bf51d2e40e00f7c8213b494afe1');
+  // (sha256 of a3a8596b's own `--out` output's lines and entries for the seven, as below)
+  const s = fs.readFileSync(path.join(dir, 'a.js'), 'utf8'), fit = JSON.parse(s.split('export const GRAB_FIT = ')[1].trim().replace(/;$/, ''));
+  const part = JSON.stringify([s.split('\n').filter((l) => OLD7.some((g) => l.startsWith(`//   ${g} `))), OLD7.map((g) => fit[g])]);
+  assert.equal(createHash('sha256').update(part).digest('hex'), '3dfbe0cb19987af555a674506038bc57df53be854267ea53617e90924f4861bc');
   assert.equal(sha(path.join(dir, 'b.js')), 'cb0c8c1bb9678508f11244f7df23e30a954abb1e95aa8e01407ce8896ac32a54');
 });
 test('B0 fit_ext: on the empty data stubs it writes exactly the empty fit stubs', async () => {

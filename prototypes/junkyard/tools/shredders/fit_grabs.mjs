@@ -469,7 +469,7 @@ for (const g of Object.keys(GRAB_BODY_RAW)) {
     const { c, m, base, w } = fitPhase(raw, G, { from, init: GRAB_FIT[g]?.[ph], turnMax: TURN_MAX[g]?.[ph] ?? 1, spin, label: `${g} ${ph}` });
     const keys = ['bX', 'bY', 'bZ', 'bPitch', 'bRoll', 'bend', 'lean', 'side', ...(spin ? [] : ['bYaw', 'yaw', 'twist'])];
     out[g][ph] = Object.fromEntries(keys.map((k) => [k, +c[k].toFixed(3)])); fitted[ph] = { ...c };
-    report.push(`${g} ${ph}: wrist to grip ${(m.d * 100).toFixed(1)} cm, reach ${m.need.toFixed(2)} of the arm, feet off ${(m.off * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg, turn kept ${Math.round(w * 100)}%, board moved ${(len(sub([c.bX, c.bY, c.bZ], [raw.bX, raw.bY, raw.bZ])) * 100).toFixed(1)} cm, torso ${['bend', 'lean', 'side'].map((k) => ((c[k] - base[k]) * D).toFixed(0)).join('/')} deg${penTxt(c, G, from)}`);
+    report.push(`${g} ${ph}: wrist to grip ${(m.d * 100).toFixed(1)} cm, reach ${m.need.toFixed(2)} of the arm, feet off ${(m.off * 100).toFixed(1)} cm, leg ${m.leg.toFixed(3)} m, thigh twist ${m.tw.toFixed(0)} deg, ankle twist ${m.atw.toFixed(0)} deg, turn kept ${Math.round(w * 100)}%, board moved ${(len(sub([c.bX, c.bY, c.bZ], [raw.bX, raw.bY, raw.bZ])) * 100).toFixed(1)} cm, torso ${['bend', 'lean', 'side'].map((k) => ((c[k] - base[k]) * D).toFixed(0)).join('/')} deg${PEN.on ? penTxt(c, G, from) : ''}`);
   }
   { const o = out[g]; out[g] = {}; for (const ph of ['hold', 'tweak', 'holdSpin', 'tweakSpin']) out[g][ph] = o[ph]; // (the file's order)
     const n = report.length - 4, mine = report.splice(n, 4); for (const ph of ['hold', 'tweak', 'holdSpin', 'tweakSpin']) report.push(mine.find((l) => l.startsWith(`${g} ${ph}:`))); }
