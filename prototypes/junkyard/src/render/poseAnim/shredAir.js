@@ -20,6 +20,8 @@ function conv(v, out, o) {
   out[o + 1] = n[1] + (v[1] * SCALE + OFFSET[1] - h[1]) * K;
   out[o + 2] = n[2] + (-v[2] * SCALE + OFFSET[2] - h[2]) * K;
 }
+/** ?air=shred: both hands from their arm targets (their frame), into out = [Lx, Ly, Lz, Rx, Ry, Rz]. */
+export function convArms(l, r, out) { conv(l, out, 0); conv(r, out, 3); return out; }
 const ease = (t) => t * t * (3 - 2 * t);
 const _a = [0, 0, 0, 0, 0, 0], _b = [0, 0, 0, 0, 0, 0];
 

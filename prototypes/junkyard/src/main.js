@@ -4,7 +4,7 @@
 // Adding &cam=<name> shows a fixed camera instead (src/render/shotCams.js). ?view=grey is the step 2 grey-box
 // park, ?view=map the top-down map and ?view=rider the rider contact sheet. M toggles the map overlay in any view.
 import * as THREE from 'three';
-import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile, CONTROLS, setRails2 } from './config.js';
+import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile, CONTROLS, setRails2, SHRED_AIR } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
 import { portraitFov } from './render/camera.js';
@@ -99,6 +99,11 @@ async function buildView() {
   if (play) {
     const { buildLookScene } = await import('./render/lookScene.js');
     await buildLookScene(scene, renderer, camera, { ...cam, rider: null });
+    // ?air=shred: Shredders' air movement (src/sim/shred); its pose library loads only then
+    if (params.get('air') === 'shred' || globalThis.JJ_AIR_SHRED === true) {
+      const [{ setShredLib }, lib] = await Promise.all([import('./sim/shred/index.js'), import('./sim/shred/airLibData.js')]);
+      setShredLib(lib.default); SHRED_AIR.ON = true;
+    }
     const { createGame } = await import('./game.js');
     // ?drive=1: the touches are timed by the driven clock, so a tool's flick lasts the same simulated time as on a phone
     game = createGame({ scene, camera, canvas, params, renderer, clock: driven ? () => drivenNow : null });

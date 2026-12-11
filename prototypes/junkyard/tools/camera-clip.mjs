@@ -22,9 +22,10 @@ const out = path.resolve(arg('--out', '/tmp/camera-clip.mp4'));
 const from = +arg('--from', 2), secs = +arg('--secs', 20), fps = +arg('--fps', 30);
 const portrait = !process.argv.includes('--landscape');
 const extra = arg('--q', '');
+const port = +arg('--port', 5197); // (two clips at once need two ports)
 const size = portrait ? { width: 390, height: 844 } : { width: 844, height: 390 };
 
-const server = await createServer({ configFile: path.join(root, 'vite.config.js'), root, server: { port: 5197, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
+const server = await createServer({ configFile: path.join(root, 'vite.config.js'), root, server: { port, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camclip-'));
@@ -32,7 +33,7 @@ try {
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1, hasTouch: true, isMobile: portrait });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`http://127.0.0.1:5197/?drive=1&line=main&t=${from}&adapt=0${extra}`);
+  await page.goto(`http://127.0.0.1:${port}/?drive=1&line=main&t=${from}&adapt=0${extra}`);
   await page.waitForFunction(() => window.__shotReady === true, null, { timeout: 180000 });
   const n = Math.round(secs * fps);
   for (let i = 0; i < n; i++) {

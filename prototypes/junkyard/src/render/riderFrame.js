@@ -284,7 +284,7 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
     const tp = trickPose.update(adt, {
       yaw: I.ty, pitch: I.tpitch,
       active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, flips: tr.flips || 0, corkFrom: tr.corkFrom || 0, roll: !!tr.roll, hold: state.canGrow, queued: tr.queued || 0, airLeft: state.airLeft,
-      mode: I.mode, switch: I.sw, snap: I.trickSnap, lip: state.lip, rdt: dt,
+      mode: I.mode, switch: I.sw, snap: I.trickSnap, lip: state.lip, rdt: dt, shred: tr.shred || null,
     });
     state.tp = tp;
     state.rdt = dt; // the real frame time (the pose animator's balance drift runs on it through hang time)

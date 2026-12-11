@@ -22,7 +22,11 @@ import { LAND_SEQ as LS } from './shredLandSeqData.js';
 import { POSES, RIDE, GRABS, GRAB_BODY, GRAB_TWO } from './poses.js';
 import { solvePose, gripOf } from './solve.js';
 import { capture } from './capture.js';
-import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
+import { DATA as SHRED, sampleArms, mixArms, convArms } from './shredAir.js';
+// ?air=shred: the channels their followed pose sets in the air (src/sim/shred/engine.js channelsOf), and the settle time
+// our springs then add (s)
+const SHRED_KEYS = ['hipX', 'hipY', 'hipZ', 'yaw', 'twist', 'bend', 'lean', 'side', 'bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
+const SHRED_T = 0.04;
 import { RIDE_DATA, sampleTable, sampleLoop } from './shredRide.js';
 import { SET_AT, SET_IN, SET_OUT, EARLY_OUT, HEAD_IN, PREP_PICK, PREP_RAMP, PREP_FLAIL, HANDS_OUT, SHIFTY4 } from './variants4.js';
 import { GROUND_DATA as GD } from './shredGroundData.js';
@@ -434,6 +438,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     if (V) { X.extGrabOn = false; for (const k in vInfo.shown) vInfo.shown[k] = 0; xSync(); } // (B0)
     const air = s.mode === 'AIR';
     const tr = s.trick || {};
+    const SHP = air && tr.shred ? tr.shred.pose : null; // ?air=shred
     if (V && (air || cap)) { calmFor = 0; X.calmFor = 0; } // (B0: the calm ride is on the snow only)
     let phase = 'ride';
     if (cap === 'press' && s.pressSide) {
@@ -634,9 +639,11 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       // (P7) the arms: Shredders' ArmIdleAir, four keys looping (forward and up, out, back down)
       mixArms(want, sampleArms(SHRED.idle, time / ARM_LOOP.IDLE, true, _h), 1);
       phase = 'air';
+      // ?air=shred: the body is their followed pose (src/sim/shred), the grabs ours on top of it
+      if (SHP) { for (const n of SHRED_KEYS) want[n] = SHP[n]; mixArms(want, convArms(SHP.armL, SHP.armR, _h), 1); phase = 'shred'; }
       const active = tr.active && tr.active !== 'shifty' ? tr.active : null;
       // (slice 4, M4) the plain air's sub-branch: while nothing turns and no grab is held, out before the landing
-      if (V && vAir && !active) airVariant(s, outOf(s) * (1 - clamp(ch.x.reach, 0, 1)));
+      if (V && vAir && !active && !SHP) airVariant(s, outOf(s) * (1 - clamp(ch.x.reach, 0, 1)));
       // (slice 4, M8) the shifty: the board turned under the body by the sim's twist, the chest the other way (its main
       // shape, shifty.std, shown only with variants on: without them the pose animator shows no shifty, as before)
       if (V) {
@@ -859,20 +866,20 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       }
       // the balance drift: each hand circles slowly (a circle never stops, a sway does at its ends), so the figure is
       // never a statue in the air (J12)
-      const dc = Math.cos(time * 4.4) * AIR_DRIFT, ds = Math.sin(time * 4.4) * AIR_DRIFT;
-      want.hLy += ds; want.hLx += dc * 0.8; want.hRy += dc; want.hRx -= ds * 0.8; want.twist += 0.05 * Math.sin(time * 1.7);
+      const dc = SHP ? 0 : Math.cos(time * 4.4) * AIR_DRIFT, ds = SHP ? 0 : Math.sin(time * 4.4) * AIR_DRIFT; // (?air=shred: their arm loops move the arms)
+      if (!SHP) want.hLy += ds; want.hLx += dc * 0.8; want.hRy += dc; want.hRx -= ds * 0.8; want.twist += 0.05 * Math.sin(time * 1.7);
       // (and the knees: the board breathes under the body, Shredders' indyIdle drift)
-      want.bY += 0.025 * Math.sin(time * 3.1); want.lean += 0.06 * Math.sin(time * 2.3);
+      if (!SHP) { want.bY += 0.025 * Math.sin(time * 3.1); want.lean += 0.06 * Math.sin(time * 2.3); }
       // the reach for the landing (not while still turning: the rotation ends before it)
       const left = s.landLeft > 0 ? s.landLeft : s.airLeft;
       const prepFrom = V ? prepPick(s, tr, left, active) : SEQ.PREPLAND; // (slice 4, M25)
-      if (airTotal >= SEQ.PREPLAND_MIN_AIR && left > 0 && left < prepFrom && !g) {
+      if (!SHP && airTotal >= SEQ.PREPLAND_MIN_AIR && left > 0 && left < prepFrom && !g) { // (?air=shred: their prepare-land poses)
         const w = smooth01(1 - left / prepFrom) * (active ? 0.5 : 1);
         mix(POSES.PREPLAND, w);
         mixArms(want, sampleArms(SHRED.prepLand, 0, false, _h), w); // (P7) PrepareLand's arms
         if (w > 0.5) phase = 'prepland';
       }
-      if (V && vPrep) prepShape(dt, left, g); // (slice 4, M25)
+      if (V && vPrep && !SHP) prepShape(dt, left, g); // (slice 4, M25)
       if (V && XN.prep) for (let i = 0; i < XN.prep; i++) XH.prep[i](dt, s, tr, left, X); // (B0)
       if (V) X.prepNew = false;
     }
@@ -883,6 +890,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     if (V && !cap) { want.headP += clamp(vHeadP, -HEAD_CAP, HEAD_CAP); want.headY += clamp(vHeadY, -HEAD_CAP, HEAD_CAP); }
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
+    // ?air=shred: their follower already moved each part on its own time; our springs only take it up (SHRED_T)
+    if (SHP && air) { for (const n of SHRED_KEYS) if (!overT[n]) overT[n] = SHRED_T; if (!held) for (const n of ARM_CH) overT[n] = SHRED_T; }
     // the balance drift on the arcs themselves (an angle never runs into the reach's limits, so the hands keep moving
     // wherever the pose puts them; out of phase between the arms)
     if (air && !cap) {
