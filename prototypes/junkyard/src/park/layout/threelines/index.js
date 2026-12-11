@@ -23,6 +23,12 @@ const EMPTY = { KICKERS: [], MESH_SURFACES: [], ROOFS: [], SOLIDS3D: [], SOFTS: 
 const B = ACTIVE ? build() : EMPTY;
 export const BUILT = B;
 export const VISUALS = B.VISUALS;
+const CAMERA_FIT = {
+  ride: { dist: 2.2, height: 1.6 }, air: { dist: 2.7, height: 1.2 },
+  flow: { DIST_SPEED_FROM: 8 * ADAPT.SPEED_FACTOR, DIST_SPEED_TO: 26 * ADAPT.SPEED_FACTOR, DIST_SLOW: 1, DIST_FAST: 2.0,
+    PITCH_BASE: -13.6 * DEG, PITCH_K_RIDE: 1, PITCH_MIN: -50 * DEG, PITCH_MAX: 20 * DEG,
+    YAW_HL: 1.3, YAW_LAG_MAX: 40 * DEG, YAW_OFF_MAX: 30 * DEG },
+};
 export const PARAMS = {
   // a solid's sides are walls when its foot is on the snow under it (park/colliders.js): the scenes' buildings are ridden on top and bounced off at the side
   wallFootOnSnow: true,
@@ -119,6 +125,10 @@ export const PARAMS = {
   // Shredders' crouch adds no speed (ActionPrepare: it loads the pop, zeroes the brake and holds the carve; parity row G7). coin chose a speed-building
   // tuck on 7 Dec and, shown the parity table on 11 Dec, asked for Shredders' (sim/rider.js CROUCH_PLAIN). This map only
   crouchPlain: true,
+  // the chase camera fitted to Shredders' developer ghost on the Peak Park top line (tools/shredParity/camera.mjs against ghostPeak.json camera: distance
+  // from the board by speed 2.5 m at 10 m/s to 3.6 m at 26, height, the air's, and the yaw's lag on the snow). FITTED to the ghost's recorded camera
+  // (StandardFollow's own code is not decoded); one camera for both screen shapes (render/camera.js SHRED_CAM)
+  camera: CAMERA_FIT,
   // Shredders' ollie on the snow (movement port B3; crouch-pop/SHREDDERS_CROUCH_POP.md): the charge fills over ActionPrepare's 0.3 s, a tap pops 0.4 of a
   // full charge (0.4 + 0.6 x charge), the board leaves the snow 0.15 s after the thumb (MaxTakeoffTime: the legs extend first). The full pop's size is
   // FITTED, not decoded (MaxTakeoffVelocity's scale is not in the data): 4 m/s real, inside the ghost's flat take-offs (0.5 to 4.5 m/s). Off a

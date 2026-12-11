@@ -15,6 +15,7 @@ const C = await import('../../src/config.js');
 const { ADAPT } = await import('../../src/park/layout/threelines/adapt.js');
 const { PARAMS } = await import('../../src/park/layout/threelines/index.js');
 const R = await import('../threelines/ride.mjs');
+const CAM = await import('./camera.mjs');
 
 const SF = ADAPT.SPEED_FACTOR, DT = 1 / 120, DEG = Math.PI / 180;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -227,7 +228,17 @@ export function rows() {
   add('A4a', 'Body: arms settle time', 'PORT', 'data (pose 0.1 + ArmRelaxTimeAdd 0.15)', `${FL.SETTLE.arms} s`, '0.25 s', Math.abs(FL.SETTLE.arms - 0.25) <= 0.03);
   add('A4b', 'Body: spine settle time', 'PORT', 'data (pose 0.1 + SpineRelaxTimeAdd 0.3)', `${FL.SETTLE.pitch} s`, '0.40 s', Math.abs(FL.SETTLE.pitch - 0.40) <= 0.05);
 
-  add('C1', 'Camera: distance, height, pitch and lag on the snow vs the ghost camera', 'TRUTH', 'data (ghost camera)', 'not measured yet', `dist ${GHOST.camera.dist3[50]} m, behind ${GHOST.camera.behind[50]} m, yaw lag ${GHOST.camera.yawLagS} s`, false, 'batch 4');
+  // the camera on the snow and in the air, against the developer ghost's camera (tools/shredParity/camera.mjs: the same reductions as the ghost's)
+  const cm = CAM.cameraOnLine(), GC = GHOST.camera;
+  for (const b of GC.byspeed.filter((q) => q.vFrom < 24)) {
+    const o = cm.bands.find((q) => q.vFrom === b.vFrom);
+    add(`C1.${b.vFrom}`, `Camera on the snow at ${b.vFrom} to ${b.vTo} m/s: distance from the board`, 'TRUTH', 'data (ghost camera)', o ? `${f(o.dist3, 2)} m` : 'n/a', `${b.dist3} m`, !!o && Math.abs(o.dist3 - b.dist3) <= 0.25);
+  }
+  add('C2', 'Camera on the snow: distance behind along the travel (median)', 'TRUTH', 'data (ghost camera)', `${f(cm.behind, 2)} m`, `${GC.behind[50]} m`, Math.abs(cm.behind - GC.behind[50]) <= 0.3);
+  add('C3', 'Camera in the air: behind / over the rider (median)', 'TRUTH', 'data (ghost camera)', `${f(cm.airBehind, 2)} / ${f(cm.airOver, 2)} m`, `${GC.airBehind[50]} / ${GC.airOverRider[50]} m`,
+    Math.abs(cm.airBehind - GC.airBehind[50]) <= 0.3 && Math.abs(cm.airOver - GC.airOverRider[50]) <= 0.3);
+  add('C4', 'Camera yaw lag on the snow (the delay that lines its heading up with the travel)', 'TRUTH', 'data (ghost camera)', `${f(cm.yawLag, 2)} s`, `${GC.yawLagS} s`, Math.abs(cm.yawLag - GC.yawLagS) <= 0.2,
+    PARAMS.camera ? 'PARAMS.camera: fitted to the ghost (StandardFollow\'s code is not decoded); ?cam=old for the game\'s' : '');
   return out;
 }
 
