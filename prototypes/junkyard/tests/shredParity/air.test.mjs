@@ -40,3 +40,12 @@ for (const m of MOVES) {
     assert.ok(p.end >= 0.15, `${names.join('+')}: still turning ${p.end.toFixed(2)} s out`);
   });
 }
+
+// a second flick, a hold, or the air filling a flip into a double: the flips never turn faster than Shredders' top flip rate
+for (const [label, script] of [['up, up', [{ dir: 'up', at: 0.05 }, { dir: 'up', at: 0.3 }]], ['fill to a double', [{ dir: 'up', at: 0.05 }]]]) {
+  test(`parity flips, ${label} on a 3.4 s air: every flip no faster than Shredders' top rate`, () => {
+    const { rows, names } = fly(3.4, script);
+    const p = pace(rows), [, hi] = band(kindOf(names[0]));
+    assert.ok(p.med <= hi * (1 + TOL), `${names.join('+')}: ${p.med.toFixed(0)} deg/s, Shredders at most ${hi.toFixed(0)}`);
+  });
+}

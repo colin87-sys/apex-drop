@@ -478,6 +478,9 @@ export function createTricks(r, emit) {
 
   /** (Shredders parity) the least air a flip or a cork asks for: one flip at Shredders' top flip rate (TRICK.SHRED_FLIP_AIR,
    * 1500 / the tuck MOI 5.1); a shorter air gives the spin. The sandbox pace keeps its own FLIP_MIN / CORK_MIN_AIR. */
+  /** (Shredders parity) the least time a flip added to a turning one may take at the game pace: one flip at their top tucked
+   * rate, 1500 / MOI 5.1 = 294 deg/s (CORK_FLIP_TIME; the first flip's open take-off and landing are already paid). 0: no floor. */
+  function shredFlip() { return TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && pm().flip <= 1 ? TRICK.CORK_FLIP_TIME : 0; }
   function flipAir() { return TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && pm().flip <= 1 ? TRICK.SHRED_FLIP_AIR + TRICK.SPIN_END_EARLY : TRICK.FLIP_MIN; } // (against the whole air: the flip ends SPIN_END_EARLY before it)
   function corkAir() { return TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && pm().flip <= 1 ? TRICK.SHRED_FLIP_AIR : TRICK.CORK_MIN_AIR; }
   /** What a flick asks for: { kind, axis, sign } on `D` s (a flip needs FLIP_MIN, a cork CORK_MIN_AIR and its tier). */
@@ -537,7 +540,7 @@ export function createTricks(r, emit) {
     if (a.kind === 'flip' ? a.target >= tier.flips * 2 * PI : a.target >= Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * PI) return false;
     const need = (remaining(a) + unit) / until;
     const { spin: S, flip: F } = pm();
-    const cap = Math.min(pace, a.kind === 'flip' ? (2 * PI) / (TRICK.FILL ? TRICK.FILL_FLIP_MIN / F : TRICK.FLIP_MIN) : Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax, TRICK.FILL ? TRICK.PACE_HOLD : Infinity) * S);
+    const cap = Math.min(pace, a.kind === 'flip' ? (2 * PI) / Math.max(TRICK.FILL ? TRICK.FILL_FLIP_MIN / F : TRICK.FLIP_MIN, shredFlip()) : Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax, TRICK.FILL ? TRICK.PACE_HOLD : Infinity) * S);
     if (need > cap) return false;
     a.target += unit;
     a.rate = Math.max(a.rate, need);
@@ -574,10 +577,11 @@ export function createTricks(r, emit) {
     if (until <= 0) return false;
     if (t.kind === 'flip') {
       if (t.target >= tier.flips * 2 * PI) return false;
-      if (until < rem / t.rate + TRICK.FLIP_MIN) return false;
+      const fm = Math.max(TRICK.FLIP_MIN, shredFlip()); // (Shredders parity: a flip more at no more than their top rate)
+      if (until < rem / t.rate + fm) return false;
       t.target += 2 * PI;
       t.rate = Math.max(t.rate, (rem + 2 * PI) / until);
-      t.rate = Math.min(t.rate, (2 * PI) / TRICK.FLIP_MIN);
+      t.rate = Math.min(t.rate, (2 * PI) / fm);
     } else {
       if (t.target >= Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * PI) return false;
       const need = (rem + PI) / until;
@@ -816,7 +820,7 @@ export function createTricks(r, emit) {
             // A2: a held finger goes bigger: every half turn (flip) that fits by the trick's end at the hold pace is
             // added, and the turn speeds up to it smoothly (HOLD_RAMP), to end where it was sized to end
             const { spin: S, flip: F } = pm();
-            const pace = a.kind === 'flip' ? (2 * PI) / (TRICK.HOLD_FLIP_TIME_FILL / F) : Math.min((a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE) * S, TRICK.PACE_HOLD * S);
+            const pace = a.kind === 'flip' ? (2 * PI) / Math.max(TRICK.HOLD_FLIP_TIME_FILL / F, shredFlip()) : Math.min((a.tier ? a.tier.hold : TRICK.HOLD_SPIN_RATE) * S, TRICK.PACE_HOLD * S);
             const until = a.kind === 'flip' ? left - descent() : Math.min((a.endAt ?? r.time) - r.time, left - descent());
             if (until > 0.05) {
               const tier = a.tier || SET.TIERS[SET.TIERS.length - 1], unit = a.kind === 'flip' ? 2 * PI : PI;
@@ -887,7 +891,7 @@ export function createTricks(r, emit) {
             && a.target <= 2 * PI + 1e-6 && (a.tier?.flips ?? 1) >= 2 && a.w > 0 && a.target - a.progress <= a.w * TRICK.FILL_DECIDE) {
             a.filled = true;
             const r0 = Math.max(0, a.target - a.progress), t0 = r0 / a.w, spare = left - descent() - t0;
-            if (spare >= Math.max(TRICK.FILL_SPARE, TRICK.FLIP_MIN)) {
+            if (spare >= Math.max(TRICK.FILL_SPARE, TRICK.FLIP_MIN, shredFlip())) { // (Shredders parity: the second flip at no more than their top rate)
               a.target += 2 * PI;
               a.rate = (r0 + 2 * PI) / (t0 + Math.min(spare, TRICK.FILL_FLIP_MAX));
               growFlips(a); emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a), fill: true });
