@@ -61,7 +61,8 @@ test('cork flips: the count varies from cork to cork (one fewer or all that fit)
 });
 
 test('cork flips: a short air still corks with one flip (a single CORK, no DOUBLE)', () => {
-  const { names } = run(1.0, [{ dir: 'up-left', at: 0.05 }]);
+  // (Shredders parity: a cork needs TRICK.SHRED_FLIP_AIR, 1.45 s of turn; 1.9 s is about the shortest air that gives one)
+  const { names } = run(1.9, [{ dir: 'up-left', at: 0.05 }]);
   assert.equal(names.length, 1, names.join());
   assert.match(names[0], /^FS CORK \d+$/);
 });
@@ -83,7 +84,7 @@ test('cork flips: with TRICK.CORK_FLIPS off the old naming holds (DOUBLE only fr
 // (TRICK.FLIP_ROLL) the steam trick list's two flip inputs: nose over tail, and the body's somersault about the board's length
 test('somersaults: up and down flicks pick BACKFLIP / FRONTFLIP or WILDCAT / TAMEDOG, both kinds, never three alike running', () => {
   const rider = makeRider(), names = [];
-  for (let i = 0; i < 8; i++) for (const dir of ['up', 'down']) names.push(run(1.6, [{ dir, at: 0.05 }], { rider }).names[0]);
+  for (let i = 0; i < 8; i++) for (const dir of ['up', 'down']) names.push(run(2.0, [{ dir, at: 0.05 }], { rider }).names[0]);
   const back = names.filter((n, i) => i % 2 === 0), front = names.filter((n, i) => i % 2 === 1);
   assert.ok(back.every((n) => /^(BACKFLIP|WILDCAT)$/.test(n)) && front.every((n) => /^(FRONTFLIP|TAMEDOG)$/.test(n)), names.join());
   assert.ok(names.some((n) => /WILDCAT|TAMEDOG/.test(n)) && names.some((n) => /BACKFLIP|FRONTFLIP/.test(n)), names.join());
@@ -96,7 +97,7 @@ test('somersaults: a WILDCAT turns the figure about the board\'s length (head ov
   try {
     const rider = makeRider();
     let got = null;
-    for (let i = 0; i < 4 && !got; i++) { const x = run(1.6, [{ dir: 'up', at: 0.05 }], { rider }); if (x.names[0] === 'WILDCAT') got = x; }
+    for (let i = 0; i < 4 && !got; i++) { const x = run(2.0, [{ dir: 'up', at: 0.05 }], { rider }); if (x.names[0] === 'WILDCAT') got = x; }
     assert.ok(got, 'no WILDCAT in four flips');
     assert.equal(got.inv, 1);
     assert.ok(Math.abs(got.land.e) < 1e-6);
