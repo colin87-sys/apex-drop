@@ -364,8 +364,10 @@ export function createTricks(r, emit) {
   function flip(sign, D, flick, full = true, thrown = false, most = Infinity) {
     const F = pm().flip;
     // (a faster flip pace is a flip of its own steady length, FILL_FLIP_MIN / F = 0.64 s at the sandbox pace; the game pace fills the air)
-    const dur = TRICK.FILL ? Math.min(clamp(D, TRICK.FILL_FLIP_MIN / F, F > 1 ? TRICK.FILL_FLIP_MIN / F : TRICK.FILL_FLIP_MAX), Math.max(TRICK.FLIP_MIN, most))
+    let dur = TRICK.FILL ? Math.min(clamp(D, TRICK.FILL_FLIP_MIN / F, F > 1 ? TRICK.FILL_FLIP_MIN / F : TRICK.FILL_FLIP_MAX), Math.max(TRICK.FLIP_MIN, most))
       : clamp(full ? D + TRICK.SAFETY - TRICK.SPIN_END_EARLY : D, TRICK.FLIP_MIN, TRICK.FLIP_MAX);
+    // (Shredders parity) at the game pace a flip is never quicker than Shredders' fastest (SHRED_FLIP_AIR)
+    if (TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && F <= 1) dur = Math.max(dur, Math.min(TRICK.SHRED_FLIP_AIR, Math.max(TRICK.FLIP_MIN, most)));
     const t = begin(commit({ kind: 'flip', roll: flipAxisPick(), sign, flick, target: 2 * PI, progress: 0, rate: (2 * PI) / dur, done: false, leftAtStart: D }, 'pitch', sign, thrown));
     if (st.active) st.active.endAt = r.time + dur;
     return t;
@@ -388,12 +390,12 @@ export function createTricks(r, emit) {
     if (dir === 'left' || dir === 'right') { kind = 'spin'; axis = 'yaw'; sign = side; }
     else if (dir === 'up' || dir === 'down') {
       sign = dir === 'up' ? -1 : 1;
-      if (D < TRICK.FLIP_MIN) { kind = 'spin'; axis = 'yaw'; } // too short for a flip: a 180
+      if (D < flipAir()) { kind = 'spin'; axis = 'yaw'; } // too short for a flip: a 180
       else { kind = 'flip'; axis = 'pitch'; }
     } else {
       // diagonals: up = back cork, down = rodeo; too short for a cork (or a LATE take-off), a plain spin
       axis = 'yaw'; sign = side;
-      kind = D < TRICK.CORK_MIN_AIR || !tierFor('yaw', side, thrown).tier.cork ? 'spin' : dir.startsWith('up') ? 'cork' : 'rodeo';
+      kind = D < corkAir() || !tierFor('yaw', side, thrown).tier.cork ? 'spin' : dir.startsWith('up') ? 'cork' : 'rodeo';
     }
     // control review C0: a spin cannot be reversed; the other way with nothing turning is a shifty that way
     const c = committed(axis);
@@ -474,15 +476,19 @@ export function createTricks(r, emit) {
     growFlips(a); emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
   }
 
+  /** (Shredders parity) the least air a flip or a cork asks for: one flip at Shredders' top flip rate (TRICK.SHRED_FLIP_AIR,
+   * 1500 / the tuck MOI 5.1); a shorter air gives the spin. The sandbox pace keeps its own FLIP_MIN / CORK_MIN_AIR. */
+  function flipAir() { return TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && pm().flip <= 1 ? TRICK.SHRED_FLIP_AIR + TRICK.SPIN_END_EARLY : TRICK.FLIP_MIN; } // (against the whole air: the flip ends SPIN_END_EARLY before it)
+  function corkAir() { return TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && pm().flip <= 1 ? TRICK.SHRED_FLIP_AIR : TRICK.CORK_MIN_AIR; }
   /** What a flick asks for: { kind, axis, sign } on `D` s (a flip needs FLIP_MIN, a cork CORK_MIN_AIR and its tier). */
-  function asks(dir, D, Dflip, thrown) {
+  function asks(dir, D, Dflip, thrown, Dinv = D) {
     const side = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
     if (dir === 'left' || dir === 'right') return { kind: 'spin', axis: 'yaw', sign: side };
     if (dir === 'up' || dir === 'down') {
       const sign = dir === 'up' ? -1 : 1;
-      return Dflip < TRICK.FLIP_MIN ? { kind: 'spin', axis: 'yaw', sign } : { kind: 'flip', axis: 'pitch', sign };
+      return Dflip < flipAir() ? { kind: 'spin', axis: 'yaw', sign } : { kind: 'flip', axis: 'pitch', sign };
     }
-    const kind = D < TRICK.CORK_MIN_AIR || !tierFor('yaw', side, thrown).tier.cork ? 'spin' : dir.startsWith('up') ? 'cork' : 'rodeo';
+    const kind = (TRICK.FILL && TRICK.SHRED_FLIP_AIR != null && pm().flip <= 1 ? Dinv : D) < corkAir() || !tierFor('yaw', side, thrown).tier.cork ? 'spin' : dir.startsWith('up') ? 'cork' : 'rodeo';
     return { kind, axis: 'yaw', sign: side };
   }
   /**
@@ -498,7 +504,8 @@ export function createTricks(r, emit) {
     // Throw and Hold: up and down are the flips; with no room for one it is nothing, not a 180 that lands the rider
     // switch (coin, 8 Dec: a swipe up to pop, read in the air, turned the rider round)
     if (st.throw && (dir === 'up' || dir === 'down') && must < TRICK.FLIP_MIN) { refuse('flip'); return; }
-    const { kind, axis, sign } = asks(dir, D, must, thrown);
+    const Dinv = TRICK.INVERT_DESCENT != null && left - descent() >= TRICK.SHIFTY_MIN ? Math.max(D, left - Math.min(descent(), TRICK.INVERT_DESCENT)) : D;
+    const { kind, axis, sign } = asks(dir, D, must, thrown, Dinv);
     // (Shredders rebuild) a flip, cork or rodeo turns on until INVERT_DESCENT before the landing, as theirs do (clip 1: the
     // double cork turns through nearly the whole air), not the calm DESCENT a flat spin keeps
     if (TRICK.INVERT_DESCENT != null && kind !== 'spin' && left - descent() >= TRICK.SHIFTY_MIN) D = Math.max(D, left - Math.min(descent(), TRICK.INVERT_DESCENT));

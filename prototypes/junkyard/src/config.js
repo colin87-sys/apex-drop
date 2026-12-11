@@ -909,6 +909,9 @@ export const TRICK = {
   SHIFTY_BELOW: simTime(0.2),
   FLIP_MIN: simTime(0.5),
   FLIP_MAX: simTime(1.1),
+  // (Shredders parity) the least turn time for a flip or a cork at the game pace: 360 deg = 1500 (BothFlick, the top flip momentum)
+  // x the integral of 1/MOI over StartJump -> FlipInput tuck -> AutoLandStraight (trickPose's shredPace), which reaches 0.24 at 1.45 s
+  SHRED_FLIP_AIR: simTime(1.45), // (null: FLIP_MIN, CORK_MIN_AIR)
   CORK_MIN_AIR: simTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
   CORK_RATE_MAX: simSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
@@ -959,8 +962,8 @@ export const TRICK = {
   PACE_HOLD: simSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
   HOLD_FLIP_TIME_FILL: simTime(0.9), // a held flip takes this long (was 0.55)
   FILL_RATE: simSpeed(360 * DEG),
-  FILL_RATE_MIN: simSpeed(240 * DEG),
-  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  FILL_RATE_MIN: simSpeed(268 * DEG), // (Shredders parity: SpinSpeed 1100 / the tuck's spin MOI 4.10; was 240)
+  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1; at the game pace never under SHRED_FLIP_AIR)
   // flashier tricks (PLAN.md 2.4): a single flip ending with more than FILL_SPARE s of dead air before the descent goes on into a double
   // (tricks.js step; decided FILL_DECIDE s before its end, with nothing waiting and a tier that allows two flips)
   FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), FILL_DECIDE: simTime(0.12),

@@ -53,12 +53,42 @@ export function fly(Treal, script) {
   return { rows, land, names: land.tricks.map((t) => t.name) };
 }
 
-/** The turning frames (over 30 deg/s), their median rate, and the rate over the first 0.15 s of the turn against the median. */
+/** The move a land's names say: spin, flip, roll (WILDCAT / TAMEDOG) or cork (CORK / RODEO). */
+export function kindOf(name) {
+  if (/CORK|RODEO/.test(name)) return 'cork';
+  if (/WILDCAT|TAMEDOG/.test(name)) return 'roll';
+  if (/FLIP/.test(name)) return 'flip';
+  return 'spin';
+}
+/** The turning frames (over 30 deg/s), their median rate, and the rate from 0.1 s to 0.25 s into the turn against the median
+ * (the take-off pose's pace; the first 0.1 s is our render's follow taking up the turn, TRICK_POSE.LAG 0.09 s, which no
+ * decoded Shredders data covers: ActionTakeoff is not decoded yet). */
 export function pace(rows) {
   const A = rows.filter((r) => r.rate > 30);
   if (!A.length) return { med: 0, early: 0, dur: 0 };
   const s = A.map((r) => r.rate).sort((a, b) => a - b), med = s[Math.floor(s.length / 2)];
-  const t0 = A[0].t, E = A.filter((r) => r.t - t0 <= 0.15);
+  const t0 = A[0].t, E = A.filter((r) => r.t - t0 >= 0.1 && r.t - t0 <= 0.25);
   const early = E.reduce((a, r) => a + r.rate, 0) / E.length / med;
   return { med, early, dur: A.at(-1).t - t0, end: A.at(-1).left };
+}
+
+/** Shredders' turn-rate shape over a turn of T s (rate / its mean), from the pose MOI: StartJump easing into the FlipInput tuck
+ * over TUCK_IN s, then AutoLandStraight over the last LAND_PREP s (or 0.4 T). A cork turns on two axes at once, 1300 each. */
+export const TUCK_IN = 0.2; // s (ours: the time the body takes to tuck is not in the decoded data yet; JumpPoseData's settle times are)
+export function modelShape(kind, T) {
+  const sm = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+  const Lt = Math.min(LAND_PREP, 0.4 * T);
+  const I = (ax, t) => { const a = MOI.start[ax], b = MOI.tuck[ax], c = MOI.land[ax]; return t > T - Lt ? b + (c - b) * sm((t - (T - Lt)) / Lt) : a + (b - a) * sm(t / TUCK_IN); };
+  const rate = (t) => kind === 'spin' ? 1 / I('y', t) : kind === 'flip' ? 1 / I('x', t) : kind === 'roll' ? 1 / I('z', t) : Math.hypot(1 / I('y', t), 1 / I('x', t));
+  const N = 200; let m = 0; for (let i = 0; i < N; i++) m += rate(T * (i + 0.5) / N); m /= N;
+  return (t) => rate(t) / m;
+}
+/** Our shown rate shape against Shredders' over the turn (from 0.1 s in, past our render's take-up): the rms difference. */
+export function shapeMiss(rows, kind) {
+  const A = rows.filter((r) => r.rate > 30);
+  if (A.length < 10) return 1;
+  const t0 = A[0].t, T = A.at(-1).t - t0, mean = A.reduce((a, r) => a + r.rate, 0) / A.length, f = modelShape(kind, T);
+  let e = 0, n = 0;
+  for (const r of A) { const t = r.t - t0; if (t < 0.1) continue; e += (r.rate / mean - f(t)) ** 2; n++; }
+  return Math.sqrt(e / Math.max(1, n));
 }

@@ -118,7 +118,8 @@ test('one axis: corks, going bigger, spin then cork and the check are unchanged'
   assert.deepEqual(run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'left', at: 0.3 }]).names, ['FS 540']);
   // (spin-speed fix, owner's choice: a queued flick keeps the spin's speed, so the first trick drops the half turn
   // that only fitted by spinning faster)
-  assert.deepEqual(run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up-left', at: 0.3 }]).names, ['FS 180', 'FS CORK 360']);
+  // (Shredders parity: a flip or cork needs TRICK.SHRED_FLIP_AIR, 1.45 s of turn, so this runs on a bigger air than before)
+  assert.deepEqual(run(2.6, [{ dir: 'left', at: 0.1 }, { dir: 'up-left', at: 0.3 }]).names, ['FS 180', 'FS CORK 540']);
   const chk = run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'right', at: 0.3 }]);
   assert.equal(of(chk.ev, 'trick-check').length, 1, chk.ev.map((e) => e.type).join());
   assert.ok(!axisRefused(chk.ev));
@@ -144,11 +145,12 @@ test('one axis: a waiting flick is replaced by a flick on the turning axis (up, 
   assert.deepEqual(names, ['DOUBLE BACKFLIP']);
 });
 
-test('one axis: ONE_AXIS false is a true off switch (left, up on 2.0 s queues the flip as before)', () => {
+test('one axis: ONE_AXIS false is a true off switch (left, up on 2.6 s queues the flip as before)', () => {
   const was = TRICK.ONE_AXIS;
   TRICK.ONE_AXIS = false;
   try {
-    const { ev, names } = run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up', at: 0.3 }]);
+    // (Shredders parity: a flip or cork needs TRICK.SHRED_FLIP_AIR, 1.45 s of turn, so this runs on a bigger air than before)
+    const { ev, names } = run(2.6, [{ dir: 'left', at: 0.1 }, { dir: 'up', at: 0.3 }]);
     assert.ok(!axisRefused(ev));
     assert.ok(of(ev, 'trick-queued').some((e) => !e.calm));
     assert.deepEqual(names, ['FS 180', 'BACKFLIP']); // (the 180: steady speed, fewer turns)
@@ -159,6 +161,7 @@ test('fill the air (PLAN.md 2.4): a lone flip on a big air goes on into a double
   const big = run(3.2, [{ dir: 'up', at: 0.1 }]);
   assert.deepEqual(big.names, ['DOUBLE BACKFLIP']);
   assert.ok(Math.abs(big.land.e) < 1e-6, `landing error ${big.land.e}`);
-  const small = run(1.6, [{ dir: 'up', at: 0.1 }]);
+  // (Shredders parity: a flip or cork needs TRICK.SHRED_FLIP_AIR, 1.45 s of turn, so this runs on a bigger air than before)
+  const small = run(1.8, [{ dir: 'up', at: 0.1 }]);
   assert.deepEqual(small.names, ['BACKFLIP']);
 });
