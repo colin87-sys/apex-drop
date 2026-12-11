@@ -158,7 +158,8 @@ test('one axis: ONE_AXIS false is a true off switch (left, up on 2.6 s queues th
 });
 
 test('fill the air (PLAN.md 2.4): a lone flip on a big air goes on into a double that ends at the descent; a short air keeps one', () => {
-  const big = run(3.2, [{ dir: 'up', at: 0.1 }]);
+  // (Shredders parity: the second flip takes at least CORK_FLIP_TIME, 1.22 s at their top tucked rate, so the double needs 3.6 s)
+  const big = run(3.6, [{ dir: 'up', at: 0.1 }]);
   assert.deepEqual(big.names, ['DOUBLE BACKFLIP']);
   assert.ok(Math.abs(big.land.e) < 1e-6, `landing error ${big.land.e}`);
   // (Shredders parity: a flip or cork needs TRICK.SHRED_FLIP_AIR, 1.45 s of turn, so this runs on a bigger air than before)
