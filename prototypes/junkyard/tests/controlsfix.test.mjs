@@ -14,6 +14,8 @@ import { grabOf, grabLabel } from '../src/sim/tricks.js';
 import { STANCE_NAMES, stanceCell } from '../src/sim/jib.js';
 import { gardenRider } from './garden.mjs';
 import { oldDirector } from './fill.mjs';
+// (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
+TRICK.FLIP_ROLL = false;
 
 const DT = 1 / 120;
 const IDEAL = { right: 0, 'down-right': 45, down: 90, 'down-left': 135, left: 180, 'up-left': 225, up: 270, 'up-right': 315 };

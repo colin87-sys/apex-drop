@@ -916,6 +916,10 @@ export const TRICK = {
   // FLIPS: the count is the turn's air over FLIP_TIME, 1 to MAX (render/trickPose.js turns the figure over that many times, fully upside
   // down each time, while the spin turns). false: the old drawn cork (the axis tilt alone, DOUBLE from a 1080).
   CORK_FLIPS: true, CORK_FLIP_TIME: simTime(0.7), CORK_FLIPS_MAX: 3,
+  // Shredders rebuild: a flip turns about one of two axes, as its two flip inputs do (the steam trick list: "back-to-front" and
+  // "side-to-side"): nose over tail (BACKFLIP / FRONTFLIP) or the body's own somersault about the board's length (WILDCAT back,
+  // TAMEDOG front). One flick, the random relevant move: each up or down flick picks one, never three of a kind running
+  FLIP_ROLL: true,
   CORK_FLIPS_RANDOM: true, // the auto trick: a flick's cork picks one fewer than the air allows or all of it (tricks.js corkPick), a hold always all
   GRAB_BLEND: simTime(0.12),
   GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)

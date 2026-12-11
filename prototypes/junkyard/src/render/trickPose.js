@@ -59,7 +59,7 @@ export const TRICK_POSE = {
   // Shredders rebuild: a cork or rodeo with its own flip count (sim TRICK.CORK_FLIPS, s.flips) turns the figure over that many times
   // about its own side axis (fully upside down each time) while the spin turns, ending with it; the axis keeps a lean of CORK_FLIP_AXIS
   CORK_FLIP_AXIS: 10 * DEG,
-  CORK_FLIP_LAG: 0.06, CORK_FLIP_RATE: 600 * DEG, CORK_FLIP_DONE: 0.3, // s, the flip follows the spin's progress with this time constant (a hold that adds flips eases in)
+  CORK_FLIP_LAG: 0.06, CORK_FLIP_RATE: 600 * DEG, CORK_FLIP_DONE: 0.3, ROLL_SIGN: 1, // s, the flip follows the spin's progress with this time constant (a hold that adds flips eases in)
   PLANT_ROLL: 150 * DEG, // the handplant's roll over the lip (the wall ride's own lean gives the rest)
   PLANT_IN: 0.22, PLANT_OUT: 0.4, // s, critically damped, 80% there in about this
   REF_DT: 1 / 60, // s of real time: the follow's reference step (the frame the numbers above were tuned at)
@@ -72,7 +72,7 @@ if (typeof location !== 'undefined' && new URLSearchParams(location.search).get(
 export function createTrickPose(C = TRICK_POSE) {
   const ax = () => ({ phi: 0, om: 0, S: 0, Sprev: null, res: 0 });
   const Y = ax(), P = ax(), K = ax(); // K: a cork's own flips (Shredders rebuild)
-  let kMem = null;
+  let kMem = null, rollMix = 0; // rollMix: 1 while the flips are somersaults about the board's length (WILDCAT, TAMEDOG)
   let c = 0, cV = 0, wasAir = false, t = 0, omPrev = 0, plant = 0, plantV = 0, plantSide = 1;
   const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false, plant: 0 };
   const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
@@ -133,7 +133,7 @@ export function createTrickPose(C = TRICK_POSE) {
 
   return {
     state: { Y, P, K },
-    reset() { K.phi = K.om = 0; kMem = null; Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; plant = plantV = 0; },
+    reset() { K.phi = K.om = 0; kMem = null; rollMix = 0; Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; plant = plantV = 0; },
     update(dt, s) {
       t += dt;
       const inAir = s.mode === 'AIR';
@@ -148,7 +148,10 @@ export function createTrickPose(C = TRICK_POSE) {
           // take-off: the sim's angle starts at 0 (flat); what is left of a landing unwind carries on from there
           Y.Sprev = P.Sprev = null;
           kMem = null; K.phi -= Math.round(K.phi / (2 * PI)) * 2 * PI;
+          rollMix = 0;
         }
+        // a flip's axis is set as it starts (the figure is upright then, so the change of axis shows nothing)
+        if (s.active === 'flip' && Math.abs(P.phi - Math.round(P.phi / (2 * PI)) * 2 * PI) < 0.05) rollMix = s.roll ? 1 : 0;
         const yawTurn = s.active && s.active !== 'flip' && s.active !== 'shifty';
         const pitchTurn = s.active === 'flip';
         // a jump the filter cannot follow (a respawn, a tool's fast-forward): show the sim's angle
@@ -243,7 +246,8 @@ export function createTrickPose(C = TRICK_POSE) {
       if (plant) qmul(qaxis(0, 0, 1, plantSide * plant, _a), q, q);
       qmul(q, qaxis(0, 1, 0, -Y.phi, _a), q);
       qmul(q, qaxis(0, 0, 1, -c, _a), q);
-      qmul(q, qaxis(1, 0, 0, P.phi + K.phi, _a), q);
+      qmul(q, qaxis(1, 0, 0, (1 - rollMix) * P.phi + K.phi, _a), q);
+      if (rollMix) qmul(q, qaxis(0, 0, 1, C.ROLL_SIGN * rollMix * P.phi, _a), q);
       if (s.switch) qmul(q, qaxis(0, 1, 0, PI, _b), q);
       const pom = P.om + K.om, om = Math.abs(pom) > Math.abs(Y.om) ? pom : Y.om;
       out.omega = om / DEG;

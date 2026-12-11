@@ -7,6 +7,9 @@ import { createTricks } from '../src/sim/tricks.js';
 import { createTricks as createTricksBefore } from './fixtures/tricks-before-c0.js';
 import { SET, simTime as S } from '../src/config.js';
 import { oldDirector } from './fill.mjs';
+import { TRICK as _TRICK_ROLL } from '../src/config.js';
+// (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
+_TRICK_ROLL.FLIP_ROLL = false;
 
 const DT = 1 / 120;
 const PI = Math.PI;

@@ -226,7 +226,7 @@ export function createTricks(r, emit) {
     if (t.kind === 'cork') return `${hw}${side} ${dbl}CORK ${halves * 180}`;
     if (t.kind === 'rodeo') return `${hw}${sw()}${dbl}RODEO ${halves * 180}`;
     const n = Math.max(1, Math.round(t.target / (2 * PI)));
-    const base = t.sign < 0 ? 'BACKFLIP' : 'FRONTFLIP';
+    const base = t.roll ? (t.sign < 0 ? 'WILDCAT' : 'TAMEDOG') : t.sign < 0 ? 'BACKFLIP' : 'FRONTFLIP';
     return `${sw()}${n === 2 ? 'DOUBLE ' : n >= 3 ? 'TRIPLE ' : ''}${base}`;
   }
 
@@ -246,6 +246,16 @@ export function createTricks(r, emit) {
     let n = corkSeed / 4294967296 < 0.5 ? lo : fit;
     if (n === lastCorkFlips) n = n === lo ? fit : lo;
     return (lastCorkFlips = n);
+  }
+  // (Shredders rebuild, TRICK.FLIP_ROLL) which way a flip turns: nose over tail or the somersault, by a coin, never three alike running
+  let flipSeed = 0x6d2b79f5 >>> 0, flipRun = [];
+  function flipAxisPick() {
+    if (!TRICK.FLIP_ROLL) return false;
+    flipSeed = (Math.imul(flipSeed, 1664525) + 1013904223) >>> 0;
+    let roll = flipSeed / 4294967296 < 0.5;
+    if (flipRun.length >= 2 && flipRun[0] === flipRun[1] && flipRun[1] === roll) roll = !roll;
+    flipRun = [...flipRun, roll].slice(-2);
+    return roll;
   }
   /** A cork that grows (a hold, a fill) may flip more: the count for its whole turn as now planned, never fewer. */
   function growFlips(a) {
@@ -355,7 +365,7 @@ export function createTricks(r, emit) {
     // (a faster flip pace is a flip of its own steady length, FILL_FLIP_MIN / F = 0.64 s at the sandbox pace; the game pace fills the air)
     const dur = TRICK.FILL ? Math.min(clamp(D, TRICK.FILL_FLIP_MIN / F, F > 1 ? TRICK.FILL_FLIP_MIN / F : TRICK.FILL_FLIP_MAX), Math.max(TRICK.FLIP_MIN, most))
       : clamp(full ? D + TRICK.SAFETY - TRICK.SPIN_END_EARLY : D, TRICK.FLIP_MIN, TRICK.FLIP_MAX);
-    const t = begin(commit({ kind: 'flip', sign, flick, target: 2 * PI, progress: 0, rate: (2 * PI) / dur, done: false, leftAtStart: D }, 'pitch', sign, thrown));
+    const t = begin(commit({ kind: 'flip', roll: flipAxisPick(), sign, flick, target: 2 * PI, progress: 0, rate: (2 * PI) / dur, done: false, leftAtStart: D }, 'pitch', sign, thrown));
     if (st.active) st.active.endAt = r.time + dur;
     return t;
   }
@@ -1034,7 +1044,7 @@ export function createTricks(r, emit) {
       // (slice 2) grab: null from the let-go on; two: the second hand is on; stretch: a turn is held open (the lawn dart)
       return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grabOn ? st.grab : null, two: st.grabOn && st.two, stretch: !!(st.dart && !st.dart.out), grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
         target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched,
-        flips: a && (a.kind === 'cork' || a.kind === 'rodeo') && TRICK.CORK_FLIPS ? a.flips || 1 : 0, corkFrom: a ? a.corkFrom || 0 : 0 };
+        flips: a && (a.kind === 'cork' || a.kind === 'rodeo') && TRICK.CORK_FLIPS ? a.flips || 1 : 0, corkFrom: a ? a.corkFrom || 0 : 0, roll: !!(a && a.kind === 'flip' && a.roll) };
     },
   };
   return api;

@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { createTricks } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
 import { TRICK, simTime, realTime } from '../src/config.js';
+// (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
+TRICK.FLIP_ROLL = false;
 
 const DT = 1 / 120, DEG = Math.PI / 180;
 const RDT = realTime(DT), GAP = realTime(TRICK.AXIS_GAP); // one step and the axis gap in real seconds

@@ -283,7 +283,7 @@ export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTr
     const tr = state.trick;
     const tp = trickPose.update(adt, {
       yaw: I.ty, pitch: I.tpitch,
-      active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, flips: tr.flips || 0, corkFrom: tr.corkFrom || 0, hold: state.canGrow, queued: tr.queued || 0, airLeft: state.airLeft,
+      active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, flips: tr.flips || 0, corkFrom: tr.corkFrom || 0, roll: !!tr.roll, hold: state.canGrow, queued: tr.queued || 0, airLeft: state.airLeft,
       mode: I.mode, switch: I.sw, snap: I.trickSnap, lip: state.lip, rdt: dt,
     });
     state.tp = tp;

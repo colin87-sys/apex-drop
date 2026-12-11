@@ -77,3 +77,26 @@ test('cork flips: with TRICK.CORK_FLIPS off the old naming holds (DOUBLE only fr
     assert.ok(names.length === 1 && !/DOUBLE|TRIPLE/.test(names[0]), names.join());
   } finally { TRICK.CORK_FLIPS = was; }
 });
+
+// (TRICK.FLIP_ROLL) the steam trick list's two flip inputs: nose over tail, and the body's somersault about the board's length
+test('somersaults: up and down flicks pick BACKFLIP / FRONTFLIP or WILDCAT / TAMEDOG, both kinds, never three alike running', () => {
+  const rider = makeRider(), names = [];
+  for (let i = 0; i < 8; i++) for (const dir of ['up', 'down']) names.push(run(1.6, [{ dir, at: 0.05 }], { rider }).names[0]);
+  const back = names.filter((n, i) => i % 2 === 0), front = names.filter((n, i) => i % 2 === 1);
+  assert.ok(back.every((n) => /^(BACKFLIP|WILDCAT)$/.test(n)) && front.every((n) => /^(FRONTFLIP|TAMEDOG)$/.test(n)), names.join());
+  assert.ok(names.some((n) => /WILDCAT|TAMEDOG/.test(n)) && names.some((n) => /BACKFLIP|FRONTFLIP/.test(n)), names.join());
+  const roll = names.map((n) => /WILDCAT|TAMEDOG/.test(n));
+  for (let i = 2; i < roll.length; i++) assert.ok(!(roll[i] === roll[i - 1] && roll[i] === roll[i - 2]), names.join());
+});
+
+test('somersaults: a WILDCAT turns the figure about the board\'s length (head over heels sideways), goes over once and lands upright', () => {
+  const was = TRICK.FLIP_ROLL; TRICK.FLIP_ROLL = true;
+  try {
+    const rider = makeRider();
+    let got = null;
+    for (let i = 0; i < 4 && !got; i++) { const x = run(1.6, [{ dir: 'up', at: 0.05 }], { rider }); if (x.names[0] === 'WILDCAT') got = x; }
+    assert.ok(got, 'no WILDCAT in four flips');
+    assert.equal(got.inv, 1);
+    assert.ok(Math.abs(got.land.e) < 1e-6);
+  } finally { TRICK.FLIP_ROLL = was; }
+});
