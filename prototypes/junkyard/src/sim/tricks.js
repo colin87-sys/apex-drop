@@ -185,7 +185,8 @@ export function createTricks(r, emit) {
     const halves = Math.round(Math.abs(acc.spin) / 180), sideRoll = Math.abs(acc.roll) > Math.abs(acc.flip);
     let t = null;
     if (inv > 0 && halves <= 1) t = { kind: 'flip', roll: sideRoll, sign: Math.sign(sideRoll ? acc.roll : acc.flip) || -1, target: inv * 2 * PI, progress: inv * 2 * PI };
-    else if (inv > 0) t = { kind: sideRoll ? 'cork' : 'rodeo', flips: inv, sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
+    // (a spun flip is named by the flick that threw it, as today's air names it: up a cork, down a rodeo) [ours]
+    else if (inv > 0) t = { kind: st.shredFlick ? (st.shredFlick.startsWith('down') ? 'rodeo' : 'cork') : sideRoll ? 'cork' : 'rodeo', flips: inv, sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
     else if (halves > 0) t = { kind: 'spin', sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
     if (t) {
       t.done = true; t.mult = chainMul(); t.axis = t.kind === 'flip' ? 'pitch' : 'yaw';
@@ -667,7 +668,7 @@ export function createTricks(r, emit) {
       st.latched = null; st.latches = 0; st.peaked = false; st.lastRot = null; st.autoGrab = null;
       st.grabOn = false; st.two = false; st.twoRefused = null; st.letGoAt = -1e9; // (slice 2)
       st.dart = null; st.dartWant = false; st.dartRefused = false;
-      if (shred) shred.takeoff({ switch: st.switchAtTakeoff, air: 1 });
+      st.shredFlick = null; if (shred) shred.takeoff({ switch: st.switchAtTakeoff, air: 1 });
     },
     /** The tier word a take-off with this set gives its best trick (for the HUD): null with no set. */
     tierName() {
@@ -694,7 +695,7 @@ export function createTricks(r, emit) {
       st.flickAt = r.time; // a hold that follows this flick (GESTURE.HOLD_MS later) goes bigger
       if (!st.air0) st.air0 = left + (r.airTime || 0);
       // ?air=shred: the flick is the stick (the air's first sets the take-off momentum; a carve into it at the lip adds the turn)
-      if (shredOn()) { shred.flick(dir, { carve: opts.thrown && st.set ? st.set.carve || 0 : 0 }); emit({ type: 'shred-flick', dir }); return; }
+      if (shredOn()) { if (!st.shredFlick) st.shredFlick = dir; shred.flick(dir, { carve: opts.thrown && st.set ? st.set.carve || 0 : 0 }); emit({ type: 'shred-flick', dir }); return; }
       // thrown from the lip: the pop's own direction, a pre-wind, or a flick in the first grace of the air (air plan G1:
       // clamp(GRACE_K T, GRACE_MIN, GRACE_MAX) s, T the air at the take-off; SET.GRACE without GRACE_K)
       const grace = graceOf(st.air0);

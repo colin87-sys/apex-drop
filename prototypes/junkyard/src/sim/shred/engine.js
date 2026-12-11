@@ -74,6 +74,8 @@ const RIG = { SpineRelaxTimeAdd: 0.3, ArmRelaxTimeAdd: 0.15, Acc: 12, MaxAngV: 2
 const INAIR = { TakeoffOffset: 0.3, TakeoffFadeout: 0.5, TakeoffSpinOffset: 0.1, TakeoffSpinFadeout: 0.3, LandFar: 0.5, LandNear: 0.2 };
 /** [inferred] the prepare-land action starts this many seconds before the predicted touchdown (its trigger was not decoded) */
 export const PREP_TTL = 0.4;
+/** [ours] a flick counts as a stick push this long even when the finger lifts at once (a swipe takes about this long) */
+export const FLICK_STICK = 0.12;
 const TYPE = { None: 0, RightFlick: 2, LeftFlick: 3, BothFlick: 4 };
 
 // ---- the library ----
@@ -266,7 +268,7 @@ export function createShredAir(jobs) {
     flick(dir, o = {}) {
       const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
       const vz = dir.startsWith('up') ? -1 : dir.startsWith('down') ? 1 : 0;
-      s.stickDir = V(h, 0, vz);
+      s.stickDir = V(h, 0, vz); s.stickT = s.t;
       if (s.flicked) return;
       s.flicked = true; s.flickT = s.t;
       const L = takeoffL(dir, o.carve || 0);
@@ -284,7 +286,9 @@ export function createShredAir(jobs) {
       if (!s.on) return;
       s.t += dt; s.ttl = i.ttl ?? Math.max(0, s.air0 - s.t);
       if (i.landNormal) s.landNormal = i.landNormal;
-      // the stick: the last flick's way until the prepare-land [ours]
+      // the stick: the last flick's way while the finger stays down after it (their players hold the stick through the
+      // trick and let go to stop adding turn); a lifted finger is a centred stick [ours: a phone has no stick]
+      if (!i.hold && s.t - (s.stickT ?? s.flickT) > FLICK_STICK) s.stickDir = null;
       s.stick = s.job === 'air' && s.stickDir ? s.stickDir : V();
       // their pose job: scoring, blend, time to pose, follower, at 60 Hz (their fixed step [inferred: DECOMPILE_NOTES])
       // [ours] stepped with every sim step, not held for 60 Hz ticks: a pose that moves on only some frames judders on a
@@ -403,7 +407,8 @@ export function createShredAir(jobs) {
     s.acc.spin += s.localAV.y * dt; s.acc.flip += s.localAV.x * dt; s.acc.roll += s.localAV.z * dt;
     const uy = qrot(s.rot, V(0, 1, 0)).y;
     s.minUpY = Math.min(s.minUpY, uy);
-    if (uy < -0.25 && !s.wasInv) { s.inv++; s.wasInv = true; } else if (uy > 0.25) s.wasInv = false;
+    // (a cork's tilted spin dips the up axis below level without turning over: count only a real upside down)
+    if (uy < -0.5 && !s.wasInv) { s.inv++; s.wasInv = true; } else if (uy > 0.5) s.wasInv = false;
   }
 
   return api;

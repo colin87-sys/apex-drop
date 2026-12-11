@@ -38,9 +38,9 @@ function air(Treal, script, { hold = false } = {}) {
 }
 
 test('shred air: a backflip on a 1.6 s air turns over once, speeds up into the tuck and slows into the landing', () => {
-  const { names, inv, rates, land } = air(1.6, [{ dir: 'up', at: 0.05 }], {});
+  const { names, inv, rates, land } = air(1.6, [{ dir: 'up', at: 0.05 }], { hold: true }); // (the finger kept down: the stick held, the tuck)
   assert.equal(inv, 1);
-  assert.deepEqual(names, ['BACKFLIP']);
+  assert.deepEqual(names.filter((n) => n !== 'TWEAKED INDY'), ['BACKFLIP']); // (this harness's held finger is also a grab)
   const n = rates.length, early = rates[Math.round(n * 0.1)], mid = Math.max(...rates.slice(Math.round(n * 0.3), Math.round(n * 0.7))), late = rates[n - 1];
   assert.ok(mid > early * 1.2, `tuck: ${early.toFixed(0)} -> ${mid.toFixed(0)} deg/s`);
   assert.ok(late < mid * 0.8, `opens to land: ${mid.toFixed(0)} -> ${late.toFixed(0)} deg/s`);
@@ -68,4 +68,11 @@ test('shred air: the flag off leaves the trick lifecycle as it was', () => {
   tr.flick('right', simTime(1.6), {});
   assert.equal(tr.view().active, 'spin');
   assert.equal(tr.view().shred, undefined);
+});
+
+test('shred air: a flick with the finger lifted at once turns one flip, not two (the stick is let go)', () => {
+  const R = air(2.2, [{ dir: 'up', at: 0.05 }]);
+  assert.equal(R.inv, 1, R.names.join());
+  const H = air(2.2, [{ dir: 'up', at: 0.05 }], { hold: true });
+  assert.ok(H.inv >= R.inv, `held ${H.inv} vs lifted ${R.inv}`);
 });
