@@ -11,6 +11,10 @@
 // on the way out to the landing (the wind-out, index.js GRAB_OUT, with the hand still reaching), and fits the Crail's and
 // Seatbelt's two tweak ends (ENDS below). It was run for crail, seatbelt and japan only (--only); the other grabs keep
 // the fits they had, made before this term.
+// (sbfix) Two more checks in that term: the free arm's twist under the held air's drift of the hand (the Seatbelt's tw2
+// end: J9's arm row) and the board's tips a frame, with a spin ending into the calm grab's wind-out (its tuck: J16). Only
+// the Seatbelt's tw2 and holdSpin were re-fitted with them (--only seatbelt --phases tw2, then holdSpin); every other
+// phase keeps the fit it had, and its report line, made before them.
 // (animation port B0, PLAN_REV.md 6.7) also a module: measure, fit, arcs, the limits and fitPhase (one phase's fit, the
 // per-phase loop below) are exported for tools/shredders/fit_ext.mjs; the CLI runs only when this file is the script.
 // NEVER run it without --out: today it does not reproduce the committed shredGrabFit.js.
@@ -99,11 +103,13 @@ function cost(c, base, G, vars, from) {
 export const PEN_GRABS = new Set(['japan', 'crail', 'seatbelt']);
 export const REACH_PEN = 1.02;
 // from: the pose the checks come in from, where it is not the fit's own (fit_ext.mjs: a record over the hold)
-export const PEN = { on: false, W: 3000, CLEAR: 0.02, JUMP: 0.08, ARM_TW: 70, DT: 1 / 60, IN_T: 0.3, grab: null, arm: null, calm: null, calmIn: null, from: undefined };
+export const PEN = { on: false, W: 3000, CLEAR: 0.02, JUMP: 0.08, ARM_TW: 70, TIP: 0.075, DT: 1 / 60, IN_T: 0.3, grab: null, arm: null, calm: null, calmIn: null, from: undefined };
 // the board up in the air: the solver keeps the legs whole by moving the board only where bY > 0.05 (solve.js legGuard;
 // under it the hips move, as on the snow), and the held grab's rock moves bY 0.025 either way: a hold at the line steps the
 // whole figure 15 cm in a frame as the rock crosses it (the Seatbelt's tweak at bY 0.03, J4)
 const AIR_BY = 0.1;
+// (sbfix) s: the spin's end before the wind-out starts, for the check of a spin's grab ending into it (PEN.calm)
+const SPIN_OUT_AT = [0.05, 0.1, 0.2];
 const REACH_T = 0.33;
 const AIR_STARTS = SHRED.idle.keys; // (the air's arm loop, index.js)
 const AIR0 = arcs({ ...POSES.AIR, reach: 0 }); // (the air before the grab)
@@ -131,8 +137,8 @@ function limitArms(pose, prev, dt) {
  * its own spring (channels.js), the arm bones no faster than ARM_RATE; the deepest part on it */
 export function sweep(x0, at, T, G, g) {
   ch.reset(x0); solvePose({ reach: 1, ...ch.x, noPull: false }, pa, G);
-  let w = { d: -9, at: null, t: 0 }, need = 0, jump = 0, arm = 0;
-  marks(pa, _m0);
+  let w = { d: -9, at: null, t: 0 }, need = 0, jump = 0, arm = 0, tip = 0;
+  marks(pa, _m0); tips(pa, _t0);
   for (let t = PEN.DT; t <= T + 1e-9; t += PEN.DT) {
     const y = at(t); for (const n of CH_NAMES) if (typeof y[n] === 'number') ch.target[n] = y[n];
     ch.step(PEN.DT);
@@ -141,15 +147,20 @@ export function sweep(x0, at, T, G, g) {
     // (the legs' answer flipping: the board and feet stepping in one frame, the solver's guards taking another branch)
     marks(pb, _m1); for (let i = 0; i < _m0.length; i++) jump = Math.max(jump, Math.hypot(_m1[i][0] - _m0[i][0], _m1[i][1] - _m0[i][1], _m1[i][2] - _m0[i][2]));
     for (let i = 0; i < _m0.length; i++) _m0[i].splice(0, 3, ..._m1[i]);
+    // (sbfix) the board's tips in the rider's space a frame (J16, 8 cm: the board pull to the hand, solve.js GRAB_PULL,
+    // taking hold and letting go frame by frame where the grip is at the edge of the reach)
+    tips(pb, _t1); for (let i = 0; i < 2; i++) { tip = Math.max(tip, Math.hypot(_t1[i][0] - _t0[i][0], _t1[i][1] - _t0[i][1], _t1[i][2] - _t0[i][2])); _t0[i].splice(0, 3, ..._t1[i]); }
     // (the hand at its grip: within the arm's reach, under the held grab's rock, which plays on the way in too)
     if (ch.x.reach > 0.97) for (const r of [null, ...ROCK8]) need = Math.max(need, measure(r ? arcs(add(ch.x, r)) : ch.x, G).need);
     pa.copy(pb);
   }
-  return { ...w, need, jump, arm };
+  return { ...w, need, jump, arm, tip };
 }
 // (the landmarks whose step per frame a sweep watches: the legs and the board under them, the hips)
 const MARKS = ['hips', 'kneeL', 'kneeR', 'footL', 'footR'], _m0 = MARKS.map(() => [0, 0, 0]), _m1 = MARKS.map(() => [0, 0, 0]), _mq = [0, 0, 0, 1];
 function marks(pose, out) { MARKS.forEach((b, i) => riderWorld(pose, b, out[i], _mq)); }
+const _t0 = [[0, 0, 0], [0, 0, 0]], _t1 = [[0, 0, 0], [0, 0, 0]];
+function tips(pose, out) { mountWorld(pose, 'noseTip', out[0], _mq); mountWorld(pose, 'tailTip', out[1], _mq); }
 /**
  * The free hand where the animator puts it in grab g's phase ph (index.js: the grab's own held loop, SHRED.grabs[g].idle,
  * each of its keys; at a tweak its tweak sequence's end over that by 0.85; a sub-branch's tweak end's own free-hand
@@ -178,6 +189,9 @@ const handPre = (G) => {
  * its grip at one corner of it (the Crail's tweak: 10 cm for 0.4 s) */
 export function rockNeed(c, G) { let n = 0; for (const r of ROCK) n = Math.max(n, measure(arcs(add(c, r)), G).need); return n; }
 const add = (c, d) => { const o = { ...c }; for (const k in d) o[k] = (o[k] || 0) + d[k]; return o; };
+// (index.js: the arcs' drift in the air, 0.06 and 0.05 rad on the free hand's azimuth and elevation, 3.4 times over under a
+// held grab) eight points round it
+const DRIFT8 = Array.from({ length: 8 }, (_, i) => [0.06 * 3.4 * Math.sin(i * Math.PI / 4), 0.05 * 3.4 * Math.cos(i * Math.PI / 4)]);
 const withArm = (c, arm, k) => (arm ? arcs({ ...c, [`h${arm.side}x`]: k[0], [`h${arm.side}y`]: k[1], [`h${arm.side}z`]: k[2] }) : c);
 /** the checks: [label, { d, at }] as held (each of the free hand's keys, the board's rock at its corners), on the way in
  * (from the hold) and on the way out; arm: freeArm()'s (PEN.arm) or null (the pose's own hands) */
@@ -187,6 +201,10 @@ export function penChecks(c, G, from, g = PEN.grab, arm = PEN.arm) {
   const ks = arm ? arm.keys : [null];
   let hArm = 0;
   for (const k of ks) for (const r of [null, ...(k === ks[0] ? ROCK : ROCK8)]) { const x = penOf(withArm(r ? add(c, r) : c, arm, k), G, g); hArm = Math.max(hArm, x.arm); if (x.d > held.d) held = x; }
+  // (sbfix) the free arm's twist under the held air's own circle of the hand on its arc (index.js: the balance drift on
+  // the arcs, 3.4 times over while a grab is held): an end whose free hand sits where the upper arm is about to turn over
+  // turns it over on that circle (the Seatbelt's tw2: 17 deg at its target, 77 in play, J9's arm row 75)
+  if (arm) for (const k of ks) for (const [da, de] of DRIFT8) { const x = withArm(c, arm, k); x[`h${arm.side}a`] += da; x[`h${arm.side}e`] += de; hArm = Math.max(hArm, penOf(x, G, g).arm); }
   held = { ...held, arm: hArm };
   const out = [['held', held]];
   if (arm) { c = withArm(c, arm, arm.keys[0]); if (from) from = withArm(from, arm, arm.keys[0]); }
@@ -207,6 +225,14 @@ export function penChecks(c, G, from, g = PEN.grab, arm = PEN.arm) {
   }
   // a spin's grab: the spin ends with the grab held, and the calm hold or tweak comes in (PEN.calm)
   if (PEN.calm) out.push(['calm', sweep(c, () => PEN.calm, 0.5, G, g)]);
+  // (sbfix) and a spin that ends just before the landing: the calm grab coming in while it already winds out (the tuck, a
+  // sub-branch with no tweak: the Seatbelt's spin hold into its calm hold's wind-out swung the nose 8.1 cm in a frame, J16)
+  if (PEN.calm) {
+    const [, OUT] = GRAB_OUT, air = GRAB0(), C = arm ? withArm(c, arm, arm.keys[0]) : c;
+    let r = { d: -9 };
+    for (const dl of SPIN_OUT_AT) { const w = sweep(C, (t) => mixC(air, PEN.calm, 1 - s01((t - dl) / OUT)), dl + OUT + GRAB_OUT[0], G, g); r = { ...(w.d > r.d ? w : r), jump: Math.max(w.jump, r.jump || 0), arm: Math.max(w.arm, r.arm || 0), tip: Math.max(w.tip, r.tip || 0), need: 0 }; }
+    out.push(['spin out', r]);
+  }
   // a calm grab: a spin ends into it from the spin's own grab (PEN.calmIn: the spin poses it is reached from)
   for (const s of PEN.calmIn || []) out.push(['calm in', sweep(arm ? withArm(s, arm, arm.keys[0]) : s, () => c, 0.5, G, g)]);
   if (from) out.push(['in', sweep(from, (t) => mixC(from, c, s01(t / PEN.IN_T)), PEN.IN_T, G, g)]);
@@ -226,6 +252,8 @@ function penCost(c, G, from) {
   // arms not turned over past PEN.ARM_TW (J9's arm row, 75: the Seatbelt's tw2 end, its free hand across the chest)
   for (const [l, r] of penChecks(c, G, from)) {
     v += PEN.W * Math.max(0, r.d + PEN.CLEAR) ** 2 + PEN.W * Math.max(0, (r.jump || 0) - PEN.JUMP) ** 2 + 0.2 * Math.max(0, (r.arm || 0) - PEN.ARM_TW) ** 2;
+    // (sbfix) and the board's tips no further than PEN.TIP in a frame (J16's 8 cm, less what the sweep's frames run over the game's)
+    v += PEN.W * Math.max(0, (r.tip || 0) - PEN.TIP) ** 2;
     if (l !== 'out' && r.need) v += 300 * (Math.max(0, r.need - 1) * ARM) ** 2;
   }
   return v;
@@ -453,7 +481,7 @@ const kept = only ? fs.readFileSync(fitFile, 'utf8').split('\n').filter((l) => /
 // upper arm 7 cm into the deck at japan.out.)
 const { BOARD3, VARIANTS } = await import('../../src/render/poseAnim/variants.js');
 const ENDS = { crail: ['tw1', 'tw2'], seatbelt: ['tw1', 'tw2'], japan: ['in', 'out'] };
-const penTxt = (c, G, from) => `; body into the board (cm, - clear) ${penChecks(c, G, from).map(([l, r]) => `${l} ${(r.d * 100).toFixed(1)} ${r.at}${l !== 'out' && r.need ? ` (reach ${r.need.toFixed(2)})` : ''}${r.jump > PEN.JUMP ? ` (step ${(r.jump * 100).toFixed(0)} cm)` : ''}${r.arm > PEN.ARM_TW ? ` (arm twist ${r.arm.toFixed(0)} deg)` : ''}`).join(', ')}`;
+const penTxt = (c, G, from) => `; body into the board (cm, - clear) ${penChecks(c, G, from).map(([l, r]) => `${l} ${(r.d * 100).toFixed(1)} ${r.at}${l !== 'out' && r.need ? ` (reach ${r.need.toFixed(2)})` : ''}${r.jump > PEN.JUMP ? ` (step ${(r.jump * 100).toFixed(0)} cm)` : ''}${r.arm > PEN.ARM_TW ? ` (arm twist ${r.arm.toFixed(0)} deg)` : ''}${r.tip > PEN.TIP ? ` (tip ${(r.tip * 100).toFixed(1)} cm a frame)` : ''}`).join(', ')}`;
 const PEN_ON = process.env.FIT_PEN !== '0'; // (FIT_PEN=0: the fit without the term, a trial)
 for (const g of Object.keys(GRAB_BODY_RAW)) {
   if (only && !only.includes(g)) { out[g] = GRAB_FIT[g]; report.push(...kept.filter((l) => l.startsWith(g + ' '))); continue; }
