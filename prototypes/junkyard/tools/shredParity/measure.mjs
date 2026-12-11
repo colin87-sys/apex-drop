@@ -150,13 +150,15 @@ export function pop() {
     }
     return { delay: took !== null && rel !== null ? (took - rel) * SF : null, vy: vy / SF, kind };
   };
-  const tap = go(0), full = go(0.6), half = go(C.SET.CHARGE_FULL * SF / 2);
-  return { delay: tap.delay, vyTap: tap.vy, vyFull: full.vy, vyHalf: half.vy, chargeFull: C.SET.CHARGE_FULL * SF };
+  const tap = go(0), full = go(0.6), half = go((PARAMS.pop ? PARAMS.pop.chargeTime : C.SET.CHARGE_FULL) * SF / 2);
+  return { delay: tap.delay, vyTap: tap.vy, vyFull: full.vy, vyHalf: half.vy, chargeFull: PARAMS.pop ? PARAMS.pop.chargeTime * SF : C.SET.CHARGE_FULL * SF };
 }
 
 /** TRUTH: the whole Peak Park top line ridden by the bot, against the ghost (TraversalPoints, take-off speeds, airs, speed after landing). */
 export function line() {
-  const o = R.peakLine();
+  // (SP_TAPS=1: the bot taps every line kicker as well, as the developer seems to: today that is the game's PERFECT POP, not Shredders' ollie)
+  const taps = ['PEAK-go7759', ...L.KICKERS.filter((k) => k.line === 'peak' && k.role === 'line' && k.id !== 'PEAK-go7759').map((k) => k.id)];
+  const o = R.peakLine(process.env.SP_TAPS ? { taps } : {});
   const t0 = o.tps.TP0?.t;
   const tps = Object.entries(R.PEAK_TP).map(([n, [, tg, vg]]) => ({ n, t: o.tps[n] ? o.tps[n].t - t0 : null, tg, v: o.tps[n]?.vReal ?? null, vg }));
   const airs = o.events.filter((e) => e.type === 'air');
@@ -190,13 +192,13 @@ export function rows() {
   // (the ghost has no held brake on the line: its fast-slowing frames are slopes and landings at under 7 degrees of slip, so this row is PORT)
   add('G6', 'Speed check held from 18 m/s on the flat: peak slow-down, speed after 2.5 s', 'PORT', 'fitted (MaxGravityCounter 9 m/s^2; no floor: a crawl)', `${f(br.peak)} m/s^2, ${f(br.end)} m/s after ${f(br.held)} s`, '9 m/s^2 (8 to 10), under 4 m/s', br.peak >= 8 && br.peak <= 10.5 && br.end < 4 + 0.01);
   const cg = crouchGain();
-  add('G7', 'Crouch held 3 s: speed gained over riding', 'PORT', 'data (ActionPrepare adds none)', `${f(cg.gain, 2)} m/s`, '0 m/s', Math.abs(cg.gain) <= 0.2, 'coin chose a tuck that builds speed (7 Dec): decision D2');
+  add('G7', 'Crouch held 3 s: speed gained over riding', 'PORT', 'data (ActionPrepare adds none)', `${f(cg.gain, 2)} m/s`, '0 m/s', Math.abs(cg.gain) <= 0.2, PARAMS.crouchPlain ? 'PARAMS.crouchPlain (coin, 11 Dec)' : 'coin chose a tuck that builds speed (7 Dec): decision D2');
   const p = pop();
   add('G8a', 'Pop: release to leaving the snow', 'PORT', 'data (MaxTakeoffTime 0.15)', `${f(p.delay, 2)} s`, '0.15 s', p.delay != null && Math.abs(p.delay - SHRED.popExtension) <= 0.04);
   add('G8b', 'Pop: crouch time to a full charge', 'PORT', 'data (ActionPrepare progress 0.3 s)', `${f(p.chargeFull, 2)} s`, '0.30 s', Math.abs(p.chargeFull - SHRED.popChargeFull) <= 0.05);
   add('G8c', 'Pop: tap vs full charge, vertical speed', 'TRUTH', 'fitted (ghost flat take-offs, 0.5 to 4.5 m/s; ratio 0.4 : 1 from the code)', `${f(p.vyTap, 2)} / ${f(p.vyFull, 2)} m/s (ratio ${f(p.vyTap / p.vyFull, 2)})`, '0.4 : 1, full 3 to 4.5 m/s',
     p.vyFull >= 3 && p.vyFull <= 4.5 && Math.abs(p.vyTap / p.vyFull - 0.4) <= 0.1);
-  add('G10a', 'Air gravity (real)', 'PORT', 'data (JumpGravity -10)', `${f(C.SIM.AIR_G, 1)} m/s^2`, '10 m/s^2', Math.abs(C.SIM.AIR_G - 10) < 0.01, 'coin raised it to 15 on 9 Dec ("still floaty"): decision D1');
+  add('G10a', 'Air gravity (real)', 'PORT', 'data (JumpGravity -10)', `${f(C.SIM.AIR_G, 1)} m/s^2`, '10 m/s^2', Math.abs(C.SIM.AIR_G - 10) < 0.01, C.SIM.AIR_G === 10 ? 'coin, 11 Dec ("fix them"): back to Shredders\' 10; the trick clock follows' : 'coin raised it to 15 on 9 Dec ("still floaty"): decision D1');
   add('G10b', 'Air drag, horizontal (per m)', 'PORT', 'data', `${PARAMS.airDrag || 0}`, '0.01914', Math.abs((PARAMS.airDrag || 0) - SHRED.dragAir) < 1e-5);
   add('G12', 'Landing keeps the speed along the snow (friction x impulse)', 'PORT', 'data (assumed form, fits the ghost within 2 m/s)', PARAMS.landTangent ? `mu ${PARAMS.landTangent.mu}` : 'off', 'mu 0.012', !!PARAMS.landTangent);
   add('G14', 'Board held on the snow after a landing', 'PORT', 'data (ActionLand minTime)', `${PARAMS.landSettle || 0} s`, '0.2 s', Math.abs((PARAMS.landSettle || 0) - SHRED.landSettle) < 1e-6);

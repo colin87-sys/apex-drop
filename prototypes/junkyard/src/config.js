@@ -24,7 +24,9 @@ export const SIM = {
   // where the jumps land and how high they go are untouched (only time changes). The rate eases in over AIR_IN real s after the take-off and back over
   // AIR_OUT after the landing, so a hop over a crease does not pulse. With it on, the old hang-time slow-down at the top of a big air (FEEL.HANG_SLOW)
   // is off. AIR_G 12.5 (the snow's own clock) switches the pass off; ?airg=N sets it for a side by side on the phone.
-  AIR_G: 15,
+  // Movement port (coin, 11 Dec, shown the Shredders parity table: "fix them"): Shredders' own 10 (JumpGravity -10, parity row G10a). The air now runs
+  // on the snow's clock (the air's own clock is off: airClockOn() false); ?airg=15 gives back the 9 Dec value for a side by side
+  AIR_G: 10,
   AIR_IN: 0.2,
   AIR_OUT: 0.25,
 };
@@ -45,7 +47,8 @@ export const simAccel = (a) => a / (SIM.WORLD_RATE * SIM.WORLD_RATE);
 // Speed pass (11 Dec): the trick timings and rates below (TIERS, REGRAB_GAP, TRICK) play in the AIR, which runs on its own clock (AIR_G).
 // They were tuned, and coin is happy with them, when the snow ran at 12.5, so they convert at that rate: slowing the snow to Shredders'
 // pace leaves every spin, flip and grab exactly as fast as before. (simTime and friends above follow the snow's clock: rails, the HUD.)
-const AIR_TUNED = Math.sqrt(12.5 / 15);
+// (movement port, 11 Dec: AIR_G is Shredders' 10, so the air runs on the snow clock; the trick values are Shredders' real seconds, so they follow it)
+const AIR_TUNED = Math.sqrt(SIM.AIR_G / 15);
 export const trickTime = (t) => t * AIR_TUNED, trickSpeed = (v) => v / AIR_TUNED, trickAccel = (a) => a / (AIR_TUNED * AIR_TUNED);
 
 // ---- RIDE ----

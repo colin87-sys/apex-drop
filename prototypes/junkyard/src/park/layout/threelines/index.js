@@ -116,6 +116,14 @@ export const PARAMS = {
   turnLag: { lean: 0.15, smooth: 12, sf: ADAPT.SPEED_FACTOR },
   // Shredders' ground law runs on the speed along the snow (speed / cos(slope)), its result taken back across the ground (sim/rider.js slopeCos)
   slopeTravel: true,
+  // Shredders' crouch adds no speed (ActionPrepare: it loads the pop, zeroes the brake and holds the carve; parity row G7). coin chose a speed-building
+  // tuck on 7 Dec and, shown the parity table on 11 Dec, asked for Shredders' (sim/rider.js CROUCH_PLAIN). This map only
+  crouchPlain: true,
+  // Shredders' ollie on the snow (movement port B3; crouch-pop/SHREDDERS_CROUCH_POP.md): the charge fills over ActionPrepare's 0.3 s, a tap pops 0.4 of a
+  // full charge (0.4 + 0.6 x charge), the board leaves the snow 0.15 s after the thumb (MaxTakeoffTime: the legs extend first). The full pop's size is
+  // FITTED, not decoded (MaxTakeoffVelocity's scale is not in the data): 4 m/s real, inside the ghost's flat take-offs (0.5 to 4.5 m/s). Off a
+  // kicker's run, a gold zone or a natural lip the game's own pop laws stay (sim/rider.js SHRED_POP)
+  pop: { chargeTime: 0.3 / ADAPT.SPEED_FACTOR, tap: 0.4, full: 4.0 * ADAPT.SPEED_FACTOR, extension: 0.15 / ADAPT.SPEED_FACTOR },
   // The speed check: the board turns across its travel (ActionRotationAngles brake yaw 90, skid yaw 25; ActionRide SlideIntentionRotationSpeed
   // 150 deg/s: data) and the side brake takes speed in proportion to the sideways share, aMax at 90 degrees (PhysicsBrake MaxGravityCounter 9 m/s^2:
   // fitted, CalculateSideBrake's formula is not decoded) down to floor (Shredders: a crawl; ours 3 m/s so the stuck-rider respawn never fires)

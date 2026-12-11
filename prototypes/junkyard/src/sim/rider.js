@@ -425,6 +425,12 @@ const AIR_DRAG = PARAMS?.airDrag || 0;
 // JJ_SHRED_RIDE=0 (or ?ride=old) turns both off. Null on the other maps
 const SHRED_OFF = (typeof process !== 'undefined' && process.env?.JJ_SHRED_RIDE === '0') || (typeof location !== 'undefined' && /[?&]ride=old\b/.test(location.search || ''));
 const SLOPE_TRAVEL = !SHRED_OFF && !!PARAMS?.slopeTravel;
+// (PARAMS.crouchPlain, movement port, coin 11 Dec "fix them"): Shredders' crouch (ActionPrepare) loads the pop and adds no speed: no tuck's push or drag cut
+const CROUCH_PLAIN = !SHRED_OFF && !!PARAMS?.crouchPlain;
+// (PARAMS.pop, movement port B3) Shredders' ollie on the snow (crouch-pop/SHREDDERS_CROUCH_POP.md): the charge fills over ActionPrepare's 0.3 s, the pop's
+// upward speed is (tap + (1 - tap) x charge) x full, and the board leaves the snow `extension` s after the thumb (the 0.15 s extension). Off a kicker's
+// run, a gold zone or a natural lip the game's own pop laws stay. All in sim units (the map's PARAMS convert)
+const SHRED_POP = SHRED_OFF ? null : PARAMS?.pop || null;
 // (PARAMS.slopeTravel, Shredders movement port B2) the engine's ground speed is the speed ACROSS the ground (every launch reads it so); Shredders' law is
 // for the speed ALONG the snow, u = speed / cos(slope). With it on, the law runs on u (the v^2 drag on u^2) and its result is taken back across the
 // ground (x cos). Before, it ran on the speed across the ground: on a 20 degree pitch the rider gained 6% too much and the Peak Park line ran 11% fast
@@ -491,6 +497,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     burstT: 0, // the burst's time left (s)
     snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
     popBuf: null, // time a crouch's lift was read in the air (kept CROUCH.BUFFER_S for the touchdown)
+    popDue: null, // (PARAMS.pop) a pop on the snow waiting out its extension: { t, up }
     popAt: null, // a pop kept for the kicker's lip: { up, perfect, t, dir, loaded }
     // control review C1: the take-off set (config.js SET)
     crouchZone: false, // controls plan: a kicker's run, or a kicker or locking wall within CROUCH.AHEAD s ahead: a thumb down is the crouch
@@ -1262,7 +1269,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.grabWait = null; r.grabSide = null; r.twoWait = false;
     // (PARAMS.turnLag / skid) off the snow the board comes back along the travel; the body's lean keeps chasing the thumb in the air, so on the
     // touchdown it is already where the thumb is (only the 12/s low-pass starts again): NaN marks it
-    r.slip = 0; r.turnLean = NaN; r.turnW = 0;
+    r.slip = 0; r.turnLean = NaN; r.turnW = 0; r.popDue = null;
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
     r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
@@ -1341,7 +1348,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   const SET_KINDS = new Set(['lip', 'pop', 'perfect-pop', 'drop', 'hop']);
   const setKind = (kind) => SET_KINDS.has(kind);
   /** The duck's charge 0..1 (full at SET.CHARGE_FULL s), kept SET.CHARGE_KEEP s after the finger leaves it. */
-  const chargeNow = () => clamp((r.duckT - SET.CHARGE_FROM) / (SET.CHARGE_FULL - SET.CHARGE_FROM), 0, 1);
+  const chargeNow = () => SHRED_POP ? clamp(r.duckT / SHRED_POP.chargeTime, 0, 1) : clamp((r.duckT - SET.CHARGE_FROM) / (SET.CHARGE_FULL - SET.CHARGE_FROM), 0, 1);
   /** The approach over the last SET.WINDOW s of riding: carved one way (-1 | 1), a flat base, or neither. */
   function readApproach() {
     // (active-reload A2: past FLAT_PEAK only counts against a flat base when held FLAT_STROKE s or more in one stroke)
@@ -2607,7 +2614,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1) * (NAT && isBackcountry(r.x, r.z) ? NAT.drag : 1);
     // coin (7 Dec): the crouch is a tuck: less drag and a small push (not on a kicker's own ramp: there the crouch only
     // loads the pop). In a run-in governor the tuck is let past the design speed up to CROUCH.GOV_CAP x it (below)
-    const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun;
+    const tuck = CROUCH.ANYWHERE && r.popPrep && !r.kickerRun && !CROUCH_PLAIN;
     let a = SHRED_GROUND
       // PARAMS.ground (Three Lines): Shredders' own ground law (physics/FRICTION_DRAG_RECOVERED.md), in our gravity: g sin - mu g cos (x (1 + edge |steer|)
       // when carving: the edge friction) - k v^2, mu and k unscaled (k is per metre); its floor is the map's own (a push from a near stop only). The tuck
@@ -2833,7 +2840,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     // (a pop already kept for the lip ignores more presses: one pop per take-off; PARAMS.rideIntoEither: but a second tap with a rail to hop onto takes it)
     // (and a tap kept for a kicker's lip stays a tap for `rideIntoEither` s: a rail that rises out of the ramp under the rider in that time is hopped onto)
     if (r.popAt && RIDE_INTO_EITHER && (input.pop || r.time - r.popAt.t <= RIDE_INTO_EITHER) && autoHopOn(true)) { r.popAt = null; return; }
-    if (input.pop && !r.popAt) {
+    // (PARAMS.pop) the extension done, the board leaves the snow with the pop's upward speed on top of the snow's own
+    if (r.popDue && r.time >= r.popDue.t) { const up = r.popDue.up; r.popDue = null; takeoff(r.vy + up, 'pop', { pop: true }); return; }
+    if (input.pop && !r.popAt && !r.popDue) {
       if ((PLAY?.hop?.tapHops || HOP_ALT_TAP) && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it (PARAMS.hopOnLineOnly: how a neighbour rail is taken)
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
@@ -2849,7 +2858,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       // (trick depth: a nose press charges the same way, for the NOLLIE; off a kicker's run only)
       const charge = Math.max(chargeNow(), !r.kickerRun && r.pressPop ? r.pressPop.k : 0);
       // (animation plan A1: there the take-off's launch adds SET.CHARGE_GAIN_KICKER for a full charge, below)
-      const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : nat || RIDE.POP_UP) * (perfect || r.kickerRun || nat ? 1 : 1 + SET.CHARGE_GAIN * charge);
+      const flatShred = SHRED_POP && !perfect && !r.kickerRun && !nat;
+      const popUp = flatShred ? SHRED_POP.full * (SHRED_POP.tap + (1 - SHRED_POP.tap) * charge)
+        : (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : nat || RIDE.POP_UP) * (perfect || r.kickerRun || nat ? 1 : 1 + SET.CHARGE_GAIN * charge);
       const vy = r.vy + popUp;
       // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
       const popDir = SET.DIAG_POP && input.popDir ? (input.popDir.includes('left') ? 'left' : 'right') : null;
@@ -2895,6 +2906,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         // an ollie on the flat that landed on the ramp, and the lip was then taken with no pop at all (10 of 18 line kickers at 0.5 s early)
         const ka = !kr && !nat && POP_APPROACH ? kickerAhead(POP_APPROACH.time) : null;
         if (ka) { r.popAt = { up: RIDE.POP_UP, perfect: false, t: r.time, dir: popDir, charge, approach: ka.id, on: false, keep: LAUNCH.POP_KEEP }; r.popDir = null; emit({ type: 'pop-armed', perfect: false, charge, approach: ka.id }); }
+        else if (flatShred && SHRED_POP.extension > 0) { r.popDue = { t: r.time + SHRED_POP.extension, up: popUp }; return; } // (the legs extend first: below)
         else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
       }
     }
