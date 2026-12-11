@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { createTricks, stickGrab } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
 import { CONTROLS, TRICK, SIM, simTime } from '../src/config.js';
+// (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
+TRICK.FLIP_ROLL = false;
+CONTROLS.AUTO_GRAB = false; // these rows test the manual grabs (a tap is INDY); the auto grab has its own file, tests/autoGrab.test.mjs
 
 const DT = 1 / 120, DEG = Math.PI / 180;
 
@@ -209,7 +212,9 @@ test('throw, sandbox pace: the shown turn keeps up with the sim (the trickPose f
   // the shown angle never trails the sim by more than the filter's own lag at the fastest pace (about 60 degrees)
   assert.ok(r.lag / DEG < 75, `the shown turn trails by up to ${(r.lag / DEG).toFixed(0)} deg at ${r.lagAt.toFixed(2)} s`);
   const f = run(2.0, [{ dir: 'up', at: 0.1 }]);
-  assert.ok(f.lag / DEG < 60, `a flip: the shown turn trails by up to ${(f.lag / DEG).toFixed(0)} deg`);
+  // (trickPose SHRED_PACE: Shredders' turn rate is momentum / the pose's inertia, so the flip starts slow in the open
+  // take-off pose (8.17) and speeds up in the tuck (5.10): the shown flip runs behind the even sim pace early, by design)
+  assert.ok(f.lag / DEG < 80, `a flip: the shown turn trails by up to ${(f.lag / DEG).toFixed(0)} deg`);
 }));
 
 // ---- classic is untouched ----

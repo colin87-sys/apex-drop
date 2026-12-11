@@ -181,7 +181,7 @@ test('the flat base powers flips: no lean, duck, PERFECT POP, flick up, keep: WO
   assert.equal(ride({ flick: ['up', 0.05], hold: 2.2 }).starts[0].tier, 'SET'); // (A1: no duck, no top tier)
   const { starts, land } = ride({ duck: (t) => t > 0.3 && t < 1.0, flick: ['up', 0.05], hold: 2.2 });
   assert.equal(starts[0].tier, 'WOUND');
-  assert.ok(land.tricks.some((t) => /BACKFLIP|FRONTFLIP|DOUBLE|TRIPLE/.test(t.name)), land.tricks.map((t) => t.name).join()); // (flip pace about 350 deg/s: one flip on this air, was a double)
+  assert.ok(land.tricks.some((t) => /BACKFLIP|FRONTFLIP|WILDCAT|TAMEDOG|DOUBLE|TRIPLE/.test(t.name)), land.tricks.map((t) => t.name).join()); // (flip pace about 350 deg/s: one flip on this air, was a double)
 });
 
 test('the duck charges: on the kicker a little higher and a loaded set; off it a higher pop that counts like a PERFECT POP', () => {

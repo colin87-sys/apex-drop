@@ -95,8 +95,10 @@ export function createChaseCamera(camera, { high = true } = {}) {
 
   return {
     state: st,
+    /** The held air camera's weight now (0..1): the rider's warm rim follows it (riderView RIM_AIR). */
+    get held() { return st.held || 0; },
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.offV = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; st.hp = null; st.high = high && CAMERA.HIGH && CAMERA.HIGH.ON ? 1 : 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.offV = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; st.approach = 0; st.apHold = 0; st.hp = null; st.high = high && CAMERA.HIGH && CAMERA.HIGH.ON ? 1 : 0; st.hy = null; st.held = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
     onLand(drop = 0, { portrait = st.portrait } = {}) {
       const F = CAMERA.FLOW;
@@ -244,6 +246,24 @@ export function createChaseCamera(camera, { high = true } = {}) {
         cx = fx - sx * dist * cp; cz = fz - sz * dist * cp;
         cy = (fy + F.HIP - dist * Math.sin(st.pitch)) * (1 - rb) + (fy + height) * rb;
         if (hwr > 0) cy += HI.RISE * hwr;
+        // the held air camera (trick and backdrop plan 3.2 step 1): on a long air the camera's height lags the rider,
+        // so as the rider climbs off the lip the camera stays low and looks up at it against the sky and the far
+        // ranges (as in the reference clips); it never sits above the flow height, and hands back to the flow camera
+        // before the landing window opens
+        const HD = CAMERA.FLOW.HELD;
+        if (HD && HD.ON && !hwr) {
+          let wT = 0;
+          if (r.mode === 'AIR' && r.landing && Number.isFinite(r.landing.time)) {
+            const left = Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))), tot = (r.airTime || 0) + left;
+            if (tot >= HD.MIN_AIR) wT = smooth((r.airTime || 0) / HD.IN) * smooth((left - HD.OUT_AT) / HD.OUT);
+          }
+          // the held height: ELEV under the level line from the hips, at this distance (never above the flow height)
+          const hT = Math.min(cy, fy + F.HIP - Math.tan(HD.ELEV) * dist * cp);
+          if (st.hy === null || st.hy === undefined || r.mode !== 'AIR') st.hy = cy;
+          else st.hy += (hT - st.hy) * follow(HD.HL, dt);
+          st.held = wT;
+          cy += (st.hy - cy) * wT;
+        } else st.held = 0;
         // the landing sink: a damped spring on the aim, kicked by onLand
         const w = 2 * Math.PI * F.SINK_HZ;
         // in steps of at most 1/120 s, so a long frame (dt is allowed up to 0.25 s) cannot blow the spring up
@@ -318,11 +338,13 @@ export function createChaseCamera(camera, { high = true } = {}) {
         const ah = F.LOOK_AHEAD + (CAMERA.RAIL.ahead - F.LOOK_AHEAD) * rb;
         const tilt = clamp(st.pitch - (r.mode === 'AIR' ? F.PITCH_BASE_AIR : F.PITCH_BASE), -0.7, 0.7);
         const bs = b * b * (3 - 2 * b); // eased, so the aim's lift starts and ends without a step in rate
-        const up = F.HIP + F.LOOK_RAISE + F.AIM_AIR * bs * (1 - rb) + ah * Math.tan(tilt) * (1 - rb) - st.sink;
+        const up = F.HIP + F.LOOK_RAISE + F.AIM_AIR * bs * (1 - rb) * (1 - (CAMERA.FLOW.HELD ? CAMERA.FLOW.HELD.AIM_KEEP : 0) * (st.held || 0)) + (CAMERA.FLOW.HELD ? CAMERA.FLOW.HELD.AIM_UP * (st.held || 0) : 0) + ah * Math.tan(tilt) * (1 - rb) - st.sink;
         tmp.set(dx * ah, up * (1 - rb) + CAMERA.LOOK_UP * rb, -dz * ah);
         if (ap > 0) tmp.lerp(_ap.set(st.apX - fx, st.apY - fy, -(st.apZ - fz)), RA.AIM * ap); // feel pass R2: toward the rail
         if (!st.lookInit || !st.lookFlow) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(F.AIM_HL, dt));
         tmp.set(fx + st.look.x, fy + st.look.y, -fz + st.look.z);
+        // held air camera: the aim is drawn onto the rider's chest, so a fast climb never leaves the figure at the top edge
+        if (st.held > 0) tmp.lerp(_ap.set(fx, fy + F.HIP + CAMERA.FLOW.HELD.AIM_UP, -fz), CAMERA.FLOW.HELD.CENTRE * st.held);
         if (F.FRAME_MAX) frameRider(tmp, fx, fy + F.HIP, fz, F.FRAME_MAX);
         const hwl = hw0 * (1 - rb);
         if (hwl > 0) highPitch(tmp, fx, fy + F.HIP, fz, hwl, dt, HI);

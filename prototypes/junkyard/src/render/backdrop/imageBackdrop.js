@@ -24,11 +24,15 @@ const DEG = Math.PI / 180;
 const PANO = { tiles: 4, az0: 0, el: [-6, 30], foot: { span: 0.3, amount: 0.85 }, haze: 0.12 }; // el: keep in step with tools/backdrop/stitch.py --band
 // The tiles come from the Tripo prompt pack (16:9 ChatGPT-image views, front = downhill from the start), stitched by tools/backdrop/stitch.py.
 export const IMAGE_BACKDROPS = {
-  // Peak Park: the painted cloud sea carried down to -18 degrees (stitch.py --foot=-18,120 --crop-top 60). rows: [elevation on screen, v] from the foot up;
-  // the main zone keeps the old mapping (v 0.1364..1 is the old v 0..0.9268 of el [-6, 30]), so the ranges stand where they stood
-  threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines', rows: [[-18, 0], [-6, 120 / 880], [27.80, 1]], foot: { span: 0.055, amount: 0.9 }, haze: 0.12, sea: { v: [0.06, 0.36], amount: 0.14 } },
+  // Peak Park: one painted scene from the sky down to the ground (valleys, forests, a village, a frozen lake), 8 Tripo GPT Image 2.5 4K views at 45 degrees (towering massifs and big valleys):
+  // stitch.py --span 60 --horizon 0.45 --band=-15,19 --overlap 4 --seam-search 7 (sources: project files backdrops/tripo-peak-park-v2). Below -15 deg the skirt and its cloud sea carry on as before.
+  threelines: { ...PANO, ready: true, dir: 'assets/backdrops/threelines', el: [-15, 19], foot: { span: 0.04, amount: 0.5 }, haze: 0.08 },
   glacier: { ...PANO, ready: true, dir: 'assets/backdrops/glacier' },
-  junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard' },
+  // The Yard: one painted scene from the sky down to the valley floor (an alpine village of chalets, frosted birch groves, a frozen pond),
+  // 8 Tripo GPT Image 2.5 4K views, a hero summit straight down the course (0) and behind the start (180):
+  // stitch.py --span 52 --horizon 0.42 --band=-12,18 --overlap 3 --seam-search 3 (project files backdrops/tripo-yard/SOURCES.md).
+  // clouds: false: sky.js's cloud banks sit at infinity in front of the band and hid the hero summit; the painted sky carries its own.
+  junkyard: { ...PANO, ready: true, dir: 'assets/backdrops/junkyard', el: [-12, 18], foot: { span: 0.04, amount: 0.5 }, haze: 0.06, clouds: false },
   indy540: { ...PANO, ready: true, dir: 'assets/backdrops/indy540' },
   frozenwood: { ...PANO, ready: true, dir: 'assets/backdrops/frozenwood' },
 };

@@ -909,9 +909,21 @@ export const TRICK = {
   SHIFTY_BELOW: simTime(0.2),
   FLIP_MIN: simTime(0.5),
   FLIP_MAX: simTime(1.1),
+  // (Shredders parity) the least turn time for a flip or a cork at the game pace: 360 deg = 1500 (BothFlick, the top flip momentum)
+  // x the integral of 1/MOI over StartJump -> FlipInput tuck -> AutoLandStraight (trickPose's shredPace), which reaches 0.24 at 1.45 s
+  SHRED_FLIP_AIR: simTime(1.45), // (null: FLIP_MIN, CORK_MIN_AIR)
   CORK_MIN_AIR: simTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
   CORK_RATE_MAX: simSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
+  // Shredders rebuild: a cork or rodeo carries its own flip count, apart from its spin (clip 5: DOUBLE FS CORK 720, SW TRIPLE FS CORK 540).
+  // FLIPS: the count is the turn's air over FLIP_TIME, 1 to MAX (render/trickPose.js turns the figure over that many times, fully upside
+  // down each time, while the spin turns). false: the old drawn cork (the axis tilt alone, DOUBLE from a 1080).
+  CORK_FLIPS: true, CORK_FLIP_TIME: simTime(1.22), CORK_FLIPS_MAX: 3, // (FLIP_TIME, Shredders data: a flick sets about 1500 of flip momentum over the tucked FlipInput pose MOI x 5.1, about 294 deg/s: a flip in 1.22 s; clip 1 doubles in about 2.5 s)
+  // Shredders rebuild: a flip turns about one of two axes, as its two flip inputs do (the steam trick list: "back-to-front" and
+  // "side-to-side"): nose over tail (BACKFLIP / FRONTFLIP) or the body's own somersault about the board's length (WILDCAT back,
+  // TAMEDOG front). One flick, the random relevant move: each up or down flick picks one, never three of a kind running
+  FLIP_ROLL: true,
+  CORK_FLIPS_RANDOM: true, // the auto trick: a flick's cork picks one fewer than the air allows or all of it (tricks.js corkPick), a hold always all
   GRAB_BLEND: simTime(0.12),
   GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
   TWEAK_AFTER: simTime(0.5),
@@ -950,8 +962,13 @@ export const TRICK = {
   PACE_HOLD: simSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
   HOLD_FLIP_TIME_FILL: simTime(0.9), // a held flip takes this long (was 0.55)
   FILL_RATE: simSpeed(360 * DEG),
-  FILL_RATE_MIN: simSpeed(240 * DEG),
-  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  FILL_RATE_MIN: simSpeed(268 * DEG), // (Shredders parity: SpinSpeed 1100 / the tuck's spin MOI 4.10; was 240)
+  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1; at the game pace never under SHRED_FLIP_AIR)
+  // flashier tricks (PLAN.md 2.4): a single flip ending with more than FILL_SPARE s of dead air before the descent goes on into a double
+  // (tricks.js step; decided FILL_DECIDE s before its end, with nothing waiting and a tier that allows two flips)
+  FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), FILL_DECIDE: simTime(0.12),
+  FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), // flashier tricks: a flip throw that would leave more than FILL_SPARE s of dead air is a double (tricks.js flip)
+  INVERT_DESCENT: simTime(0.3), // (Shredders rebuild) a flip, cork or rodeo turns until this long before the landing (tricks.js startFill)
   DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
   HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
   SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
@@ -970,6 +987,7 @@ export const TRICK = {
 // picks the spin and flip pace in throw mode (src/main.js reads the three and keeps them in localStorage).
 const CTL_DEG = Math.PI / 180;
 export const CONTROLS = {
+  AUTO_GRAB: true, // flashier tricks (owner decision 2): the left thumb's tap is an auto grab, a different silhouette each air (sim/tricks.js AUTO_GRAB); ?autograb=0: INDY
   THROW: true, // Throw and Hold in the air; false: today's scheme (?controls=classic)
   LEFTY: false, // ?lefty=1: the hold thumb on the right
   SPLIT: 0.4, // hold side: x < SPLIT * width (lefty: x > (1 - SPLIT) * width)
@@ -1125,7 +1143,7 @@ export const CAMERA = {
   PORTRAIT: { RIDE: { dist: 2.85, height: 1.95 }, AIR: { dist: 3.3, height: 2.15 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 2, HFOV_MIN: 56, VFOV_MAX: 110 },
   POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
   LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
-  TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
+  TRICK_DIST: 1.35, TRICK_FOV: 0, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only). (Shredders rebuild: their StandardFollow camera sits 3 to 6 m back by speed and never closes in on a trick, so a turning figure stays whole in frame: about 4.5 m here, was 0.88 x, closer)
   AIR_ELEV_MAX: 22 * DEG, // in the air the line to the hips stays within this of level
   HIP_Y: 0.8, // m above the feet
   // Flow camera (feel plan F1 and F2, junkyard-proto/v2-feel/FABLE-FEEL-AND-CAMERA-PLAN.md 3.1 and 3.2). On in the
@@ -1163,6 +1181,12 @@ export const CAMERA = {
     // a hit (smack, beam tap, perfect pop) still shakes, at HIT_SHAKE_SCALE of the size and SHAKE_FREQ Hz
     HIT_SHAKE_SCALE: 0.5, SHAKE_FREQ: 8,
     FOV_HL: 0.5, // s: the lens eases slower (was 0.3)
+    // the held air camera (trick and backdrop plan 3.2 step 1; off by default since the owner found its up-and-down swing disorienting; ?aircam=held turns it on): on airs of MIN_AIR s or more
+    // the camera drops to ELEV under the level line from the rider's hips (never above the flow height), easing with
+    // HL s, so it looks up at the rider against the sky and the far ranges; eased in over the first IN s and handed
+    // back over OUT s ending OUT_AT s before the landing (before the landing tap window). AIM_KEEP of the air's aim
+    // lift is dropped while held
+    HELD: { ON: false, MIN_AIR: 1.0, ELEV: 9 * DEG, HL: 0.3, IN: 0.7, OUT_AT: 0.8, OUT: 0.8, AIM_KEEP: 0.8, AIM_UP: 0.35, CENTRE: 0.6 },
     PORTRAIT: { PITCH_K_RIDE: 0.7, PITCH_MIN: -32 * DEG, PITCH_MAX: 10 * DEG, PITCH_K_AIR: 0.45, PITCH_MIN_AIR: -26 * DEG, PITCH_MAX_AIR: 8 * DEG, LOOK_RAISE: 0, AIM_AIR: -0.7, AIR_CLOSE: 0.6, SINK: 1.3 },
   },
   // The high chase camera (a test option for the maps in MAPS, off by default: the pause panel's HIGH CAM button, ?chasecam=high|std, kept in

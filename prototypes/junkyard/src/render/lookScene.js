@@ -17,7 +17,7 @@ import { LOOK } from './look.js';
 import { computeTerrainShadow } from './terrainShadow.js';
 import { FIELD_RANGE } from '../park/layout.js';
 import { buildBackdrop, backdropEnabled } from './backdrop/build.js';
-import { buildImageBackdrop, imageBackdropEnabled } from './backdrop/imageBackdrop.js';
+import { buildImageBackdrop, imageBackdropEnabled, IMAGE_BACKDROPS } from './backdrop/imageBackdrop.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
 import { createNearShadow, CAST_LAYER } from './shadows.js';
@@ -92,7 +92,8 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   } else if (!imageBd) for (const m of buildMountains()) scene.add(m);
   if (MAP_ID === 'frozenwood') scene.add((await import('./props/frozenwoodDress.js')).buildFrozenBackdrop());
   // the cloud banks (sky.js): the AAA sky drops them where the panorama stands in (AAA.sky.cloudBanks false); null then
-  const clouds = AAA?.sky && AAA.sky.cloudBanks === false && imageBd ? null : buildClouds();
+  // (or the panorama's own entry says clouds: false: the Yard's painted sky has its own, and the banks sit at infinity over its hero summit)
+  const clouds = imageBd && ((AAA?.sky && AAA.sky.cloudBanks === false) || IMAGE_BACKDROPS[MAP_ID].clouds === false) ? null : buildClouds();
   if (clouds && new URLSearchParams(location.search).get('clouds') === '0') clouds.visible = false; // comparison stills
   if (clouds) scene.add(clouds);
 

@@ -76,7 +76,9 @@ test('the Plumb: no gesture and an upright PERFECT POP both pass under the block
   }
 });
 
-test('the Plumb: a PERFECT POP and a backflip timed under the block is an UPSIDE-DOWN TAP and a ceiling slide', () => {
+// (Shredders parity, TRICK.SHRED_FLIP_AIR: a flip needs 1.45 s of turn, which the Plumb's short pop does not give, so the flick
+// is a 180 and never goes upside down under the block; the owner chose Shredders' flip time on 11 Dec, so the tap needs a taller pop)
+test('the Plumb: a PERFECT POP and a backflip timed under the block is an UPSIDE-DOWN TAP and a ceiling slide', { todo: 'needs a pop with Shredders flip time (owner chose to match Shredders)' }, () => {
   for (const v of [10.5, 11.5, 12.5]) for (const flick of [0.6, 0.7, 0.8]) {
     const { ev, s, r } = plumb({ flick, v });
     const tap = ev.find((e) => e.type === 'graze' && e.how === 'tap');

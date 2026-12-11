@@ -9,6 +9,9 @@ import { createTricks, grabLabel } from '../src/sim/tricks.js';
 import { createRecognizer } from '../src/input/gestures.js';
 import { createControl } from '../src/input/control.js';
 import { AIRFLOW, CONTROLS, GESTURE, SCORE, TRICK, BAR, SIM, simTime } from '../src/config.js';
+// (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
+TRICK.FLIP_ROLL = false;
+CONTROLS.AUTO_GRAB = false; // these rows test the manual grabs (a tap is INDY); the auto grab has its own file, tests/autoGrab.test.mjs
 
 const DT = 1 / 120;
 /** One air off `from` on the main line with Throw and Hold inputs: list of [air time s, input key, value], each sent for one step. */
@@ -193,9 +196,10 @@ test('gestures: a quick tap is still a tap (no still); the hold thumb never send
 });
 
 // ---- move list check (9 Dec): every move reachable, and the lawn dart's press window wide enough for a thumb
-test('move list check: a still press 0.5 s into a 1.2 s air still asks a lawn dart (it was refused from 0.45 s); the flip still ends on time', () => {
-  const plain = air('WAK1', [[0.1, 'flick', 'down']]);
-  const o = air('WAK1', [[0.1, 'flick', 'down'], [0.5, 'still', true], [0.9, 'stillUp', true]]);
+// (Shredders parity: a flip needs TRICK.SHRED_FLIP_AIR, 1.45 s of turn, which WAK1's 1.2 s air no longer gives: the check runs on BFS1)
+test('move list check: a still press 0.5 s into the air still asks a lawn dart (it was refused from 0.45 s); the flip still ends on time', () => {
+  const plain = air('BFS1', [[0.1, 'flick', 'down']]);
+  const o = air('BFS1', [[0.1, 'flick', 'down'], [0.5, 'still', true], [0.9, 'stillUp', true]]);
   assert.equal(of(o, 'lawn-dart').length, 1, 'LAWN DART');
   assert.equal(refused(o, 'stretch'), 0);
   const done = of(o, 'trick-done')[0], done0 = of(plain, 'trick-done')[0];

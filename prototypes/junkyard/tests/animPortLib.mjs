@@ -172,7 +172,7 @@ export async function rowsOn({ seeds = [1, 2, 3, 4, 5], fps = 60, extForce = nul
     const R = {}, o = { seed, fps, extForce, force };
     for (const s of SCENARIO_NAMES) {
       const m = scenarioMetrics(naturalRun(s, o));
-      for (const M of METRICS) if ((JUDGED[M.id] || []).includes(s)) R[`${M.id}:${s}`] = { ok: !!M.pass(m), v: pick(M.id, m) };
+      for (const M of METRICS) if ((JUDGED[M.id] || []).includes(s)) R[`${M.id}:${s}`] = { ok: !!M.pass(m, s), v: pick(M.id, m) };
     }
     const per = {};
     for (const s of GROUND_NAMES) per[s] = groundMetrics(naturalRun(s, o));

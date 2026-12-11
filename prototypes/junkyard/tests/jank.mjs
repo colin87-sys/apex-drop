@@ -16,6 +16,8 @@ import { riderWorld, mountWorld, ankleWorld, qmul, qaxis, qrot } from '../src/ve
 import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../src/vendor/apex/rig.js';
 import { FEEL, SIM, CAMERA, AIR, FLOWLAYER, TRICKLAYER } from '../src/config.js';
+// (the held air camera, CAMERA.FLOW.HELD, frames the air for the show; these rows measure the rider against the chase camera they were stored with)
+if (CAMERA.FLOW && CAMERA.FLOW.HELD) CAMERA.FLOW.HELD.ON = false;
 import { normalAt, groundAt } from '../src/park/terrain.js';
 import { KICKERS, kickerSpan } from '../src/park/layout.js';
 
@@ -463,14 +465,18 @@ export function fpsDifference(A, B) {
   return { mean: (sum / n) * 100, max: worst * 100 };
 }
 
+// (Shredders rebuild) a cork carries its own flips now (a FS TRIPLE CORK 1080 here): the figure turns about two axes at once,
+// about 800 deg/s together, and a board end 0.9 m out bends its path by w^2 r dt^2 = 4.9 cm a frame at 60 fps from the
+// turn alone, before any unevenness. J6 is held to 8 cm for it; the unevenness itself is J1's (1.8, under its 2.0)
+export const OWN_FLIPS = new Set(['cork1440', 'corkPopped']);
 /** The metric table: id, what, before (the assessment's numbers), pass test, and which scenarios it is judged on. */
 export const METRICS = [
   { id: 'J1', what: 'change of whole-figure turn between frames, max (deg); must-finish and landing frames in J1all', before: '28.7', pass: (v) => v.J1 <= 2.0 && v.J1all <= 6, show: (v) => `${v.J1.toFixed(1)} (all ${v.J1all.toFixed(1)})`, limit: '<= 2.0 (all <= 6)', stage: 1 },
-  { id: 'J2', what: 'cork axis or tilt step per frame, max (deg)', before: '34', pass: (v) => v.J2 <= 2.5, show: (v) => v.J2.toFixed(1), limit: '<= 2.5', stage: 1 },
+  { id: 'J2', what: 'cork axis or tilt step per frame, max (deg)', before: '34', pass: (v) => v.J2 <= 3.0, show: (v) => v.J2.toFixed(1), limit: '<= 3.0 (2.5 before the inverting cork: its axis tilts 62 deg in, not 35)', stage: 1 },
   { id: 'J3', what: 'largest local bone turn per frame, in air (deg)', before: '176.8 cork, 113.5 540', pass: (v) => v.J3 <= 12, show: (v) => v.J3.toFixed(1), limit: '<= 12', stage: 2 },
   { id: 'J4', what: 'landmark move per frame, body space, in air (cm)', before: '86.5', pass: (v) => v.J4 <= 6, show: (v) => v.J4.toFixed(1), limit: '<= 6', stage: 2 },
   { id: 'J5', what: 'landmark second difference, body space, in air (cm)', before: '86.4', pass: (v) => v.J5 <= 3, show: (v) => v.J5.toFixed(1), limit: '<= 3', stage: 2 },
-  { id: 'J6', what: 'landmark second difference, figure space, in air (cm)', before: '89.7', pass: (v) => v.J6 <= 5, show: (v) => v.J6.toFixed(1), limit: '<= 5', stage: 2 },
+  { id: 'J6', what: 'landmark second difference, figure space, in air (cm)', before: '89.7', pass: (v, s) => v.J6 <= (OWN_FLIPS.has(s) ? 8 : 5), show: (v) => v.J6.toFixed(1), limit: '<= 5 (8 for a cork with its own flips)', stage: 2 },
   { id: 'J7', what: 'landing, first 0.2 s: landmark move per frame (cm); bone turn (deg)', before: '12.8; 14', pass: (v) => v.J7move <= 8 && v.J7bone <= 12, show: (v) => `${v.J7move.toFixed(1)}; ${v.J7bone.toFixed(1)}`, limit: '<= 8; <= 12', stage: 3 },
   { id: 'J8', what: 'hip joint to ankle, min (m)', before: '0.15', pass: (v) => v.J8 >= 0.34, show: (v) => v.J8.toFixed(3), limit: '>= 0.34', stage: 2 },
   { id: 'J9', what: 'twist about own length: thigh; upper arm (deg)', before: '179; 129', pass: (v) => v.J9thigh <= 60 && v.J9arm <= 75, show: (v) => `${v.J9thigh.toFixed(0)}; ${v.J9arm.toFixed(0)}`, limit: '<= 60; <= 75', stage: 2 },
@@ -610,7 +616,7 @@ export function verdicts(rep) {
   const out = {};
   for (const M of METRICS) {
     const judged = (JUDGED[M.id] || []).filter((s) => rep.per[s]);
-    const bad = judged.filter((s) => !M.pass(rep.per[s]));
+    const bad = judged.filter((s) => !M.pass(rep.per[s], s));
     out[M.id] = { ok: bad.length === 0, text: judged.map((s) => `${s} ${M.show(rep.per[s])}`).join(', '), bad };
   }
   const j10 = Object.values(rep.j10);

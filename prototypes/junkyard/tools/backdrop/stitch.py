@@ -75,6 +75,7 @@ def main():
     ap.add_argument('--foot', default=None, help='el,rows: a foot zone below the band, rows at 8192 wide')
     ap.add_argument('--crop-top', type=int, default=0)
     ap.add_argument('--overlap', type=float, default=12, help='cross-fade width (deg) at each seam')
+    ap.add_argument('--seam-search', type=float, default=0, help='look this far (deg) either side of half way between two views for the seam where their ridges agree best (and sit low), so no half-faded peak shows over the sky; 0: half way')
     o = ap.parse_args()
     b0, b1 = map(float, o.band.split(','))
     W = o.width
@@ -98,8 +99,39 @@ def main():
         views.append((float(k), f))
     n = len(views)
     overlap = max(1.0, min(o.overlap, o.span - 360 / n))
-    for c, f in views:
-        rgb, a = load_view(f)
+    loaded = [load_view(f) for _, f in views]
+
+    def geom(h, w):
+        if o.el:
+            return tuple(map(float, o.el.split(',')))
+        vspan = o.span * h / w
+        return -o.horizon * vspan, -o.horizon * vspan + vspan
+
+    # the seams: half way between neighbouring centres, or (--seam-search) the azimuth near it where both ridges agree
+    order = sorted(range(n), key=lambda i: views[i][0])
+    seam_after = {}
+    for k, i in enumerate(order):
+        j = order[(k + 1) % n]
+        ci, cj = views[i][0], views[j][0] + (360 if k == n - 1 else 0)
+        mid = (ci + cj) / 2
+        if o.seam_search > 0:
+            def ridge(idx, azs):
+                rgb_, a_ = loaded[idx]
+                h_, w_ = a_.shape
+                e0, e1 = geom(h_, w_)
+                rel_ = (azs - views[idx][0] + 540) % 360 - 180
+                u_ = np.clip(np.round((rel_ / o.span + 0.5) * (w_ - 1)).astype(int), 0, w_ - 1)
+                top = np.argmax(a_ > 0.5, axis=0)  # first opaque row per column
+                return e1 - top[u_] / (h_ - 1) * (e1 - e0)
+            cand = mid + np.linspace(-o.seam_search, o.seam_search, int(o.seam_search * 8) + 1)
+            ri, rj = ridge(i, cand % 360), ridge(j, cand % 360)
+            score = np.abs(ri - rj) + 0.3 * np.maximum(ri, rj)
+            mid = float(cand[np.argmin(score)])
+            print(f'seam {views[i][0]:.0f}|{views[j][0]:.0f}: {mid % 360:.1f} deg (ridges {ri[np.argmin(score)]:.1f} / {rj[np.argmin(score)]:.1f})')
+        seam_after[i] = mid
+    seam_before = {order[(k + 1) % n]: seam_after[i] - (360 if k == n - 1 else 0) for k, i in enumerate(order)}
+    for vi, (c, f) in enumerate(views):
+        rgb, a = loaded[vi]
         h, w = a.shape
         if o.el:
             el0, el1 = map(float, o.el.split(','))
@@ -112,8 +144,9 @@ def main():
         vv = (el1 - el) / (el1 - el0) * (h - 1)
         # ramp: full in the middle, 0 at the edges over `overlap` degrees
         # the seam sits half way between neighbouring centres; the ramp straddles it
-        half = 180 / n
-        wt = np.clip((half + overlap / 2 - np.abs(rel)) / overlap, 0, 1)
+        # distance (deg) inside this view's own sector, from its nearer seam: + inside, - past it
+        d_in = np.minimum(rel - (seam_before[vi] - c), (seam_after[vi] - c) - rel)
+        wt = np.clip((d_in + overlap / 2) / overlap, 0, 1)
         wt = wt * wt * (3 - 2 * wt)
         cols = np.where(inside)[0]
         uu = np.clip(u[cols], 0, w - 1)

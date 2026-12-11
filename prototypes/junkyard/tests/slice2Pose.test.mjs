@@ -3,7 +3,7 @@
 // tucks inside the jank limits. Limits are the measured values of the spec's section 8 with margin.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { POSEANIM } from '../src/config.js';
+import { POSEANIM, CONTROLS } from '../src/config.js';
 import { runScenario, scenarioMetrics, SCENARIOS } from './jank.mjs';
 import { createPoseAnim, GRAB_SHOWN } from '../src/render/poseAnim/index.js';
 import { gripOf } from '../src/render/poseAnim/solve.js';
@@ -11,6 +11,7 @@ import { GRABS, GRAB_TWO, POSES, BLOODY_SHARE } from '../src/render/poseAnim/pos
 import { riderWorld, mountWorld } from '../src/vendor/apex/ik.js';
 import { FLIP_POSE_DATA, GRAB_TWO_DATA } from '../src/render/poseAnim/shredGrabTwoData.js';
 import { FLIP_CLIP_DATA } from '../src/render/poseAnim/shredFlipData.js';
+CONTROLS.AUTO_GRAB = false; // the two-hand rows ride a tap as INDY; the auto grab has its own file, tests/autoGrab.test.mjs
 
 POSEANIM.ON = true;
 const once = (ta, at) => ta >= at && ta < at + 1 / 119;

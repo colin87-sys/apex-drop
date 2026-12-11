@@ -38,6 +38,7 @@ import { attachRigged } from './riggedRider.js';
 export const RIDER_LOOK = {
   RIM: '#FFC98A', // warm rim on the sun side
   RIM_STRENGTH: 0, // look plan L3: the highlight band replaces the warm rim (was 0.42); the timing bar's rim is the ink's
+  RIM_AIR: 0.38, // flashier airs (PLAN.md 3.1): the warm rim comes back while the held air camera frames the rider against the sky (p.rim 0..1)
   // look plan L3: two tones per colour, hard edged: lit, and the colour times a violet multiply (cooler, not greyer)
   SHADE: [0.55, 0.50, 0.72],
   HIGHLIGHT_NDL: 0.86, HIGHLIGHT_MIX: 0.3, // one highlight band facing the sun: 30% toward white, hard edge
@@ -450,7 +451,8 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map', sk
       else if (tr) pivot.rotation.set(tr.pitch, -tr.yaw + (p.switch ? Math.PI : 0), tr.tilt, 'YXZ');
       else pivot.rotation.set(0, p.switch ? Math.PI : 0, 0);
       const fl = RIDER_LOOK.FLUTTER_MAX * THREE.MathUtils.smoothstep(p.speed || 0, RIDER_LOOK.FLUTTER_FROM, RIDER_LOOK.FLUTTER_FULL);
-      for (const m of Object.values(mats)) { m.uniforms.uTime.value = time; m.uniforms.uFlutter.value = fl; }
+      const rk = RIDER_LOOK.RIM_STRENGTH + (RIDER_LOOK.RIM_AIR || 0) * (p.rim || 0);
+      for (const m of Object.values(mats)) { m.uniforms.uTime.value = time; m.uniforms.uFlutter.value = fl; if (m.uniforms.uRimK) m.uniforms.uRimK.value = rk; }
       // the snow's tangent plane under the rider, for the shadow
       const gy = p.ground ? p.ground.y : groundAt(p.x, p.z);
       const [nx, ny, nz] = p.ground ? [0, 1, 0] : normalAt(p.x, p.z);

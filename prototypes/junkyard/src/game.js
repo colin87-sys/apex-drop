@@ -864,7 +864,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const p = rf.p;
     view.applyPose(anim.pose);
     game.deep = rf.deep; // PEAK PARK AAA deep snow: { d, sink, pitch, trench } from riderFrame.js (WP3), else undefined
-    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash, pitch: rf.pitch, deep: rf.deep }, adt);
+    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash, pitch: rf.pitch, deep: rf.deep, rim: chase.held }, adt);
     if (tails) tails.update(rf, anim.pose, game.paused ? 0 : adt, game.govLevel || 0); // (main.js sets govLevel from the governor)
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space

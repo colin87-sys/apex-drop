@@ -33,6 +33,38 @@
 //   wall's side (lip.side), in over PLANT_IN and back over PLANT_OUT. Drawn only: the sim's angles are untouched.
 import { qaxis, qmul } from '../vendor/apex/ik.js';
 
+// (Shredders pace) their air turn is angular momentum over the body's moment of inertia, w = L / I, I set by the pose
+// (animation/raw/poseanim: JumpCommon and JumpPoseData, the MOI of each pose, x flip, y spin, z roll): the take-off pose
+// StartJump, the tucked FlipInput within about 0.2 s (the air clip folds the knees in 0.2 s), and AutoLandStraight over the
+// last MinMaxTimeToLand.x = 0.5 s (JumpSettings). L stays, so the turn starts slower, speeds up in the tuck and slows as the
+// body opens for the landing. pace(axis, u, T): the share of the turn done when the sim (even pace) has done u of it
+export const SHRED_MOI = {
+  x: { start: 8.17, tuck: 5.10, land: 12.72 },
+  y: { start: 3.72, tuck: 4.10, land: 4.11 },
+  z: { start: 9.22, tuck: 5.10, land: 11.93 },
+};
+const SHRED_TUCK_T = 0.2, SHRED_LAND_T = 0.5, PACE_N = 48;
+const paceCache = new Map();
+function paceTable(axis, T) {
+  const key = axis + Math.round(T * 50);
+  let tab = paceCache.get(key);
+  if (tab) return tab;
+  const m = SHRED_MOI[axis], Tq = Math.round(T * 50) / 50, Lt = Math.min(SHRED_LAND_T, 0.4 * Tq);
+  const sm = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); };
+  const I = (t) => t > Tq - Lt ? m.tuck + (m.land - m.tuck) * sm((t - (Tq - Lt)) / Lt) : m.start + (m.tuck - m.start) * sm(t / SHRED_TUCK_T);
+  tab = new Float64Array(PACE_N + 1);
+  for (let i = 1; i <= PACE_N; i++) { const t = Tq * (i - 0.5) / PACE_N; tab[i] = tab[i - 1] + 1 / I(t); }
+  for (let i = 1; i <= PACE_N; i++) tab[i] /= tab[PACE_N];
+  if (paceCache.size > 512) paceCache.clear();
+  paceCache.set(key, tab);
+  return tab;
+}
+export function shredPace(axis, u, T) {
+  if (!(T > 0.05)) return u;
+  const c = Math.min(1, Math.max(0, u)), tab = paceTable(axis, T), x = c * PACE_N, i = Math.min(PACE_N - 1, Math.floor(x));
+  return tab[i] + (tab[i + 1] - tab[i]) * (x - i);
+}
+
 const DEG = Math.PI / 180;
 const PI = Math.PI;
 export const TRICK_POSE = {
@@ -47,10 +79,19 @@ export const TRICK_POSE = {
   LAND_MARGIN: 0.15, // s, the shown turn ends this long before touchdown when it can
   SNAP_TIME: 0.18, // s, landing unwind (a critically damped spring that settles in about this time)
   ACC_LAND: 20000 * DEG, // rad/s2, the landing unwind's largest acceleration (an unfinished spin turns back)
-  CORK_AXIS: 35 * DEG, // axis tilt (body 70 deg off at half turns)
-  CORK_DAMP: 0.18, // s, axis tilt smoothing (half way in this time)
-  CORK_LEVEL_WITHIN: 120 * DEG, // level the axis over the last part of an odd half-turn target
-  CORK_LEVEL_AIR: 0.3, // s of air left: level the axis
+  CORK_AXIS: 35 * DEG, // axis tilt on the turns that stay off axis (body 70 deg off at their half turn)
+  // flashier tricks (PLAN.md 1.1): a real cork goes upside down. From a 720 the axis tilts CORK_INVERT, so at each later half turn the
+  // body is about 2 x CORK_INVERT off (head below the board): a cork 720 inverts once, a 1080 twice (DOUBLE CORK, named in sim/tricks.js).
+  // A 360 stays on CORK_AXIS, a 540 lays over on CORK_SIDE. ?cork=flat keeps the old 35 deg on every cork.
+  CORK_INVERT: 66 * DEG,
+  CORK_SIDE: 55 * DEG, // a 540: laid well over on its side
+  CORK_DAMP: 0.24, // s, axis tilt smoothing (half way in this time)
+  CORK_LEVEL_WITHIN: 300 * DEG, // level the axis over the last part of an odd half-turn target or an inverting cork (was 120: the bigger tilt needs longer)
+  CORK_LEVEL_AIR: 0.7, // s of air left: level the axis (was 0.3; the inverting cork lands upright, jank J1all)
+  // Shredders rebuild: a cork or rodeo with its own flip count (sim TRICK.CORK_FLIPS, s.flips) turns the figure over that many times
+  // about its own side axis (fully upside down each time) while the spin turns, ending with it; the axis keeps a lean of CORK_FLIP_AXIS
+  CORK_FLIP_AXIS: 10 * DEG,
+  CORK_FLIP_LAG: 0.06, CORK_FLIP_RATE: 600 * DEG, CORK_FLIP_DONE: 0.3, ROLL_SIGN: 1, SHRED_PACE: true, // s, the flip follows the spin's progress with this time constant (a hold that adds flips eases in)
   PLANT_ROLL: 150 * DEG, // the handplant's roll over the lip (the wall ride's own lean gives the rest)
   PLANT_IN: 0.22, PLANT_OUT: 0.4, // s, critically damped, 80% there in about this
   REF_DT: 1 / 60, // s of real time: the follow's reference step (the frame the numbers above were tuned at)
@@ -58,10 +99,12 @@ export const TRICK_POSE = {
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('cork') === 'flat') TRICK_POSE.CORK_INVERT = 0;
 
 export function createTrickPose(C = TRICK_POSE) {
   const ax = () => ({ phi: 0, om: 0, S: 0, Sprev: null, res: 0 });
-  const Y = ax(), P = ax();
+  const Y = ax(), P = ax(), K = ax(); // K: a cork's own flips (Shredders rebuild)
+  let kMem = null, rollMix = 0; // rollMix: 1 while the flips are somersaults about the board's length (WILDCAT, TAMEDOG)
   let c = 0, cV = 0, wasAir = false, t = 0, omPrev = 0, plant = 0, plantV = 0, plantSide = 1;
   const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false, plant: 0 };
   const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
@@ -121,8 +164,8 @@ export function createTrickPose(C = TRICK_POSE) {
   }
 
   return {
-    state: { Y, P },
-    reset() { Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; plant = plantV = 0; },
+    state: { Y, P, K },
+    reset() { K.phi = K.om = 0; kMem = null; rollMix = 0; Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; plant = plantV = 0; },
     update(dt, s) {
       t += dt;
       const inAir = s.mode === 'AIR';
@@ -136,7 +179,11 @@ export function createTrickPose(C = TRICK_POSE) {
         if (!wasAir) {
           // take-off: the sim's angle starts at 0 (flat); what is left of a landing unwind carries on from there
           Y.Sprev = P.Sprev = null;
+          kMem = null; K.phi -= Math.round(K.phi / (2 * PI)) * 2 * PI;
+          rollMix = 0;
         }
+        // a flip's axis is set as it starts (the figure is upright then, so the change of axis shows nothing)
+        if (s.active === 'flip' && Math.abs(P.phi - Math.round(P.phi / (2 * PI)) * 2 * PI) < 0.05) rollMix = s.roll ? 1 : 0;
         const yawTurn = s.active && s.active !== 'flip' && s.active !== 'shifty';
         const pitchTurn = s.active === 'flip';
         // a jump the filter cannot follow (a respawn, a tool's fast-forward): show the sim's angle
@@ -146,8 +193,58 @@ export function createTrickPose(C = TRICK_POSE) {
         if (s.queued && yawTurn) remSim += (s.sign || 0) * PI;
         // while the hold may still add a half turn the end is not known: brake late (ACC_MAX), not early
         const decel = s.hold || airLeft < C.TAIL_MAX ? C.ACC_MAX : C.TAIL_DECEL;
-        forced = air(Y, s.yaw, yawTurn, airLeft, dt, yawTurn ? remSim : 0, decel, n, lead) | air(P, s.pitch, pitchTurn, airLeft, dt, pitchTurn ? remSim : 0, decel, n, lead);
-        Y.S = s.yaw; P.S = s.pitch;
+        // (Shredders pace) the shown turn runs on their MOI pace (shredPace), the sim's even pace mapped onto it; the end is the same
+        let yawS = s.yaw, pitchS = s.pitch;
+        if (C.SHRED_PACE && s.active && s.target > 0 && s.dur > 0) {
+          const u = (s.progress || 0) / s.target, sg = s.sign || 0;
+          if (yawTurn) yawS = s.yaw + sg * s.target * (shredPace('y', u, s.dur) - u);
+          if (pitchTurn) pitchS = s.pitch + sg * s.target * (shredPace(s.roll ? 'z' : 'x', u, s.dur) - u);
+        }
+        forced = air(Y, yawS, yawTurn, airLeft, dt, yawTurn ? remSim : 0, decel, n, lead) | air(P, pitchS, pitchTurn, airLeft, dt, pitchTurn ? remSim : 0, decel, n, lead);
+        Y.S = s.yaw; P.S = s.pitch; // (the sim's own angles: the touchdown snap works from them)
+        // a cork's own flips: from where the figure is (Fa at the shown yaw ya) to its end (Fend at the spin's end yEnd), in step with the
+        // shown spin; a change of either end (a hold that grows the spin or adds a flip) starts again from where the figure is, so nothing jumps
+        if ((s.active === 'cork' || s.active === 'rodeo') && s.flips > 0 && s.target > 0) {
+          const sg = s.sign || 1, from = s.corkFrom || 0, yS = s.yaw - sg * ((s.progress || 0) - from);
+          const yEnd = yS + sg * (s.target - from);
+          if (!kMem || Math.abs(kMem.yS - yS) > 1.0) kMem = { yS, F0: Math.round(K.phi / (2 * PI)) * 2 * PI, yEnd: null, Fend: null };
+          const Fend = kMem.F0 + (s.active === 'cork' ? -1 : 1) * s.flips * 2 * PI;
+          if (kMem.yEnd === null || Math.abs(kMem.yEnd - yEnd) > 0.1 || kMem.Fend !== Fend) { kMem.yEnd = yEnd; kMem.Fend = Fend; kMem.ya = Y.phi; kMem.Fa = K.phi; kMem.gPrev = kMem.gPrev0 = null; kMem.ua = null; }
+        }
+        if (kMem && dt > 0) {
+          // (Shredders pace) the flips on their x MOI pace over the cork's own turn, from where the last re-plan left them
+          let u;
+          if (C.SHRED_PACE && s.dur > 0 && s.target > 0 && (s.active === 'cork' || s.active === 'rodeo')) {
+            const from = s.corkFrom || 0, w = shredPace('x', ((s.progress || 0) - from) / Math.max(1e-6, s.target - from), s.dur * (s.target - from) / s.target);
+            if (kMem.ua == null) kMem.ua = w;
+            u = kMem.ua >= 1 - 1e-6 ? 1 : clamp((w - kMem.ua) / (1 - kMem.ua), 0, 1);
+          } else { const span = kMem.yEnd - kMem.ya; u = Math.abs(span) > 1e-6 ? clamp((Y.phi - kMem.ya) / span, 0, 1) : 1; }
+          // the goal moves at most CORK_FLIP_RATE (a short spin with three flips planned would whip them over; its hold
+          // usually grows it): the flips may finish a little after the spin
+          const want = kMem.Fa + (kMem.Fend - kMem.Fa) * u;
+          // ... but never so slow that the flips are not round before the landing (CORK_FLIP_DONE s ahead of it)
+          const lim = Math.max(C.CORK_FLIP_RATE, Math.abs(kMem.Fend - (kMem.g ?? K.phi)) / Math.max(airLeft - C.CORK_FLIP_DONE, 0.05)) * dt;
+          if (kMem.g == null) kMem.g = K.phi;
+          kMem.g += clamp(want - kMem.g, -lim, lim);
+          const goalF = kMem.g;
+          // a critically damped follow of the goal and its rate, its acceleration at most ACC_MAX (as the other axes)
+          const gRate = kMem.gPrev == null ? 0 : (goalF - kMem.gPrev) / dt;
+          kMem.gPrev = goalF;
+          const w = 1 / C.CORK_FLIP_LAG;
+          const g0 = kMem.gPrev0 == null ? goalF : kMem.gPrev0;
+          kMem.gPrev0 = goalF;
+          for (let j = 0; j < n; j++) {
+            const gj = g0 + (goalF - g0) * (j + 1) / n; // the goal in even steps over the frame, so 30 and 120 fps follow one path (J11)
+            const acc = clamp(w * w * (gj - K.phi) + 2 * w * (gRate - K.om), -C.ACC_MAX, C.ACC_MAX);
+            K.om += acc * h;
+            // the flips turn one way only and brake into their end (as the other axes), so the figure does not swing back
+            // past it: a turn that reverses reads as a wobble, and flips the shown turn's sign (the arms' lead) at the end
+            const dirF = Math.sign(kMem.Fend - kMem.F0), rem = (kMem.Fend - K.phi) * dirF;
+            const dc = 0.7 * C.ACC_MAX;
+            K.om = dirF * clamp(K.om * dirF, 0, dc * (Math.sqrt(h * h + 2 * Math.max(0, rem) / dc) - h));
+            K.phi += K.om * h;
+          }
+        }
       } else {
         if (wasAir) {
           // touchdown: the flat pose the sim snapped to is its last angle less the snap's residual; the shown
@@ -156,18 +253,23 @@ export function createTrickPose(C = TRICK_POSE) {
           const sy = s.snap ? s.snap.yaw : 0, sp = s.snap ? s.snap.pitch : 0;
           const flatY = Math.round((Y.S - sy) / PI) * PI, flatP = Math.round((P.S - sp) / (2 * PI)) * 2 * PI;
           Y.phi -= flatY; P.phi -= flatP;
+          K.phi -= Math.round(K.phi / (2 * PI)) * 2 * PI; kMem = null;
           if (Math.abs(Y.phi) > PI) Y.phi = 0;
           if (Math.abs(P.phi) > PI) P.phi = 0;
         }
-        if (dt > 0) for (let j = 0; j < n; j++) { ground(Y, h); ground(P, h); }
+        if (dt > 0) for (let j = 0; j < n; j++) { ground(Y, h); ground(P, h); ground(K, h); }
       }
       wasAir = inAir;
       // the cork axis
       let goal = 0;
       if (inAir && (s.active === 'cork' || s.active === 'rodeo')) {
-        goal = (s.active === 'cork' ? 1 : -1) * C.CORK_AXIS;
         const halves = Math.round((s.target || 0) / PI), rem = (s.target || 0) - (s.progress || 0);
-        if (halves % 2 === 1 && rem < C.CORK_LEVEL_WITHIN) goal *= clamp(rem / C.CORK_LEVEL_WITHIN, 0, 1);
+        // (the body is upside down only at a turn's half, yaw = PI mod 2 PI; the axis needs about 0.35 s to tilt in, so a 540's one half
+        // comes too soon: it lays over on CORK_SIDE instead. From a 720 the axis tilts in from the start and every later half inverts)
+        const own = s.flips > 0; // (Shredders rebuild: the cork's own flips turn it over; the axis only leans)
+        const inverts = !own && C.CORK_INVERT > C.CORK_AXIS && halves >= 4;
+        goal = (s.active === 'cork' ? 1 : -1) * (own ? C.CORK_FLIP_AXIS : inverts ? C.CORK_INVERT : halves === 3 && C.CORK_INVERT > C.CORK_AXIS ? C.CORK_SIDE : C.CORK_AXIS);
+        if ((halves % 2 === 1 || inverts) && rem < C.CORK_LEVEL_WITHIN) goal *= clamp(rem / C.CORK_LEVEL_WITHIN, 0, 1);
         if (airLeft < C.CORK_LEVEL_AIR) goal = 0;
       }
       if (dt > 0) {
@@ -189,16 +291,17 @@ export function createTrickPose(C = TRICK_POSE) {
       if (plant) qmul(qaxis(0, 0, 1, plantSide * plant, _a), q, q);
       qmul(q, qaxis(0, 1, 0, -Y.phi, _a), q);
       qmul(q, qaxis(0, 0, 1, -c, _a), q);
-      qmul(q, qaxis(1, 0, 0, P.phi, _a), q);
+      qmul(q, qaxis(1, 0, 0, (1 - rollMix) * P.phi + K.phi, _a), q);
+      if (rollMix) qmul(q, qaxis(0, 0, 1, C.ROLL_SIGN * rollMix * P.phi, _a), q);
       if (s.switch) qmul(q, qaxis(0, 1, 0, PI, _b), q);
-      const om = Math.abs(P.om) > Math.abs(Y.om) ? P.om : Y.om;
+      const pom = P.om + K.om, om = Math.abs(pom) > Math.abs(Y.om) ? pom : Y.om;
       out.omega = om / DEG;
       out.alpha = dt > 0 ? (Math.abs(om) - Math.abs(omPrev)) / dt / DEG : 0;
       omPrev = om;
       out.corkC = c;
       out.phiYaw = Y.phi; out.phiPitch = P.phi;
       out.forced = !!forced;
-      out.residual = inAir ? 0 : Math.max(Math.abs(Y.phi), Math.abs(P.phi)) / DEG;
+      out.residual = inAir ? 0 : Math.max(Math.abs(Y.phi), Math.abs(P.phi), Math.abs(K.phi)) / DEG;
       out.plant = plant / DEG;
       out.spinning = Math.abs(om) > 1;
       return out;
