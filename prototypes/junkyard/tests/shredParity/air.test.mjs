@@ -26,10 +26,7 @@ for (const m of MOVES) for (const T of AIRS) {
 }
 
 for (const m of MOVES) for (const T of [2.0, 2.6]) {
-  // known miss: a short spin's shown rate overshoots by about 25% at 0.1 to 0.3 s while our render's follow catches up the
-  // flick's take-up (TRICK_POSE.LAG, ACC_MAX), and eases off over the last 0.1 s; Shredders' spin is flat (MOI y 3.72 to 4.11)
-  const todo = m.kind === 'spin' && T === 2.0 ? 'the render follow overshoot on a spin (see the note above)' : undefined;
-  test(`parity ${m.name}, ${T} s air: the turn's pace over the air follows Shredders' (rate = momentum / the pose's MOI), rms under 0.15`, { todo }, () => {
+  test(`parity ${m.name}, ${T} s air: the turn's pace over the air follows Shredders' (rate = momentum / the pose's MOI), rms under 0.15`, () => {
     const { rows, names } = fly(T, [{ dir: m.dir, at: 0.05 }]);
     const e = shapeMiss(rows, kindOf(names[0]));
     assert.ok(e <= 0.15, `${names.join('+')}: the rate's shape misses Shredders' by ${e.toFixed(2)} rms`);

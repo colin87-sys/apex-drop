@@ -84,12 +84,16 @@ export function modelShape(kind, T) {
   const N = 200; let m = 0; for (let i = 0; i < N; i++) m += rate(T * (i + 0.5) / N); m /= N;
   return (t) => rate(t) / m;
 }
-/** Our shown rate shape against Shredders' over the turn (from 0.1 s in, past our render's take-up): the rms difference. */
+/** The last part of a turn the shape check leaves out: Shredders' landing pull (JumpAngularVelocityCorrection, MaxRestoreAVChange)
+ * brakes the turn there and is not decoded yet, so the model has no shape for it; our turn eases off over about 0.1 s. */
+export const RESTORE_END = 0.15;
+/** Our shown rate shape against Shredders' over the turn (from 0.1 s in, past our render's take-up, to RESTORE_END before its
+ * end): the rms difference. */
 export function shapeMiss(rows, kind) {
   const A = rows.filter((r) => r.rate > 30);
   if (A.length < 10) return 1;
   const t0 = A[0].t, T = A.at(-1).t - t0, mean = A.reduce((a, r) => a + r.rate, 0) / A.length, f = modelShape(kind, T);
   let e = 0, n = 0;
-  for (const r of A) { const t = r.t - t0; if (t < 0.1) continue; e += (r.rate / mean - f(t)) ** 2; n++; }
+  for (const r of A) { const t = r.t - t0; if (t < 0.1 || t > T - RESTORE_END) continue; e += (r.rate / mean - f(t)) ** 2; n++; }
   return Math.sqrt(e / Math.max(1, n));
 }
