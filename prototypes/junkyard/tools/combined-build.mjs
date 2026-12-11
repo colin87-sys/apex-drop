@@ -12,6 +12,8 @@ const file = path.join(here, 'dist', 'index.html');
 let html = readFileSync(file, 'utf8');
 const flags = '<script>window.JJ_RAILS2 = true; /* combined build: rails 2 on without ?rails=2 */</script>';
 if (!html.includes('JJ_RAILS2')) html = html.replace('<head>', `<head>\n    ${flags}`);
+// --shred: Shredders' air movement on (?air=shred, src/sim/shred), for a phone test link
+if (process.argv.includes('--shred') && !html.includes('JJ_AIR_SHRED')) html = html.replace('<head>', '<head>\n    <script>window.JJ_AIR_SHRED = true; /* ?air=shred without a query string */</script>');
 // the artifact page's title and search line (claude.ai artifact rules)
 html = html.replace(/<title>[^<]*<\/title>/, '<title>Peak Park AAA overhaul build</title>\n  <meta name="claude:search" content="A one-thumb arcade snowboard game played in the browser. Tap to ride, pick from six snow park maps in the map menu (Peak Park and Maple &amp; Petrov among them), carve, pop off kickers, grind rails and throw spins and grabs in the air. Bright stylised mountains, parks and rails.">');
 // the artifact host serves no .ktx2 or .bin: each becomes <file>.b64.txt (same bytes as base64; src/render/peak/textures.js fetchBinary reads it)
