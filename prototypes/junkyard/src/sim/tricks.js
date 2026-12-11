@@ -221,14 +221,39 @@ export function createTricks(r, emit) {
     // control review decision 10: a switch frontside spin is a CAB
     const side = st.switchAtTakeoff && SET.CAB_NAMES && t.sign < 0 ? 'CAB' : `${sw()}${sideName(t.sign)}`;
     if (t.kind === 'spin') return `${hw}${side} ${halves * 180}`;
-    // flashier tricks: from a 1080 the drawn cork goes upside down twice (render/trickPose.js CORK_INVERT)
-    const dbl = halves >= 6 ? 'DOUBLE ' : '';
+    // Shredders rebuild: the cork's own flip count names it (TRICK.CORK_FLIPS); before it, from a 1080 the drawn cork went upside down twice
+    const fl = corkFlipsOf(t), dbl = fl === 2 ? 'DOUBLE ' : fl >= 3 ? 'TRIPLE ' : '';
     if (t.kind === 'cork') return `${hw}${side} ${dbl}CORK ${halves * 180}`;
     if (t.kind === 'rodeo') return `${hw}${sw()}${dbl}RODEO ${halves * 180}`;
     const n = Math.max(1, Math.round(t.target / (2 * PI)));
     const base = t.sign < 0 ? 'BACKFLIP' : 'FRONTFLIP';
     return `${sw()}${n === 2 ? 'DOUBLE ' : n >= 3 ? 'TRIPLE ' : ''}${base}`;
   }
+
+  /** Shredders rebuild: the flips a cork or rodeo turning over `D` s makes (1 to CORK_FLIPS_MAX). */
+  const corkFlipsFor = (D) => clamp(Math.floor(D / TRICK.CORK_FLIP_TIME + 1e-6), 1, TRICK.CORK_FLIPS_MAX);
+  /** A cork's flip count: its own (TRICK.CORK_FLIPS) or, the old way, two from a 1080. */
+  /**
+   * Shredders rebuild, the auto trick: a flick's cork flips one fewer than the air allows or all of it, picked at random (a seeded
+   * LCG, so a replay is the same) and not the count the last cork had when both fit; TRICK.CORK_FLIPS_RANDOM false: always one fewer.
+   */
+  let corkSeed = 20261211 >>> 0, lastCorkFlips = 0;
+  const corkCoin = () => { corkSeed = (Math.imul(corkSeed, 1664525) + 1013904223) >>> 0; return corkSeed / 4294967296 < 0.5; };
+  function corkPick(fit) {
+    const lo = Math.max(1, fit - 1);
+    if (!TRICK.CORK_FLIPS_RANDOM || lo === fit) return (lastCorkFlips = lo);
+    corkSeed = (Math.imul(corkSeed, 1664525) + 1013904223) >>> 0;
+    let n = corkSeed / 4294967296 < 0.5 ? lo : fit;
+    if (n === lastCorkFlips) n = n === lo ? fit : lo;
+    return (lastCorkFlips = n);
+  }
+  /** A cork that grows (a hold, a fill) may flip more: the count for its whole turn as now planned, never fewer. */
+  function growFlips(a) {
+    if (!a || (a.kind !== 'cork' && a.kind !== 'rodeo') || a.startAt == null) return;
+    const whole = (r.time - a.startAt) + remaining(a) / Math.max(a.w || a.rate || 1e-6, 1e-6);
+    a.flips = Math.max(a.flips || 1, corkFlipsFor(whole));
+  }
+  const corkFlipsOf = (t) => (TRICK.CORK_FLIPS ? t.flips || 1 : Math.round(t.target / PI) >= 6 ? 2 : 1);
 
   function shifty(left, flick = null) {
     // quick enough to finish before the landing when it can (never under 0.08 s; A2: never under SHIFTY_MIN, and
@@ -293,6 +318,9 @@ export function createTricks(r, emit) {
    */
   function spin(sign, D, kind = 'spin', minHalves = 1, flick = null, full = true, thrown = false, base = Infinity) {
     const t = commit({ kind, sign, flick, progress: 0, done: false, leftAtStart: D }, 'yaw', sign, thrown);
+    t.startAt = r.time;
+    // (a flick alone: a fitting count picked like the auto grab, corkPick; a hold that grows the turn adds the last one: growFlips)
+    if (kind === 'cork' || kind === 'rodeo') t.flips = corkPick(corkFlipsFor(D));
     // the tier caps the rate (a LATE take-off turns slower, so fewer half turns fit) and the half turns
     const S = pm().spin; // (throw mode: the pace setting's multiplier on every pace, rate and fill constant; 1 otherwise)
     const cap = Math.min((kind === 'spin' ? t.tier.flick : t.tier.holdMax) * S, TRICK.FILL ? TRICK.PACE_FLICK * S : Infinity);
@@ -305,7 +333,9 @@ export function createTricks(r, emit) {
       // (spin-speed fix) a spin right after one on the same axis is sized at the pace that one turns, so it keeps it
       const prev = st.lastRot, carry = prev && prev.axis === 'yaw' && prev.w && st.completedAt !== null && r.time - st.completedAt < TRICK.CARRY_WITHIN;
       const pace = carry ? clamp(prev.w, TRICK.FILL_RATE_MIN * S, cap) : TRICK.FILL_RATE * S;
-      const n = clamp(Math.floor((D * pace) / PI + 1e-6), minHalves, Math.min(most, base));
+      let n = clamp(Math.floor((D * pace) / PI + 1e-6), minHalves, Math.min(most, base));
+      // Shredders rebuild, the auto trick: a cork or rodeo sometimes spins a half turn less and flips over more slowly (TRIPLE CORK 540)
+      if ((kind === 'cork' || kind === 'rodeo') && TRICK.CORK_FLIPS && TRICK.CORK_FLIPS_RANDOM && n - 1 >= Math.max(minHalves, 3) && corkCoin()) n--;
       const dur = Math.max(0.05, D);
       t.target = n * PI;
       // (the sandbox pace turns at its own steady rate, FILL_RATE x S = 720 deg/s, and finishes early; the game pace sizes to the air)
@@ -372,6 +402,8 @@ export function createTricks(r, emit) {
         const turning = a && !a.done && a.kind !== 'shifty' ? a : null;
         const prev = turning || (st.lastRot && st.completedAt !== null && r.time - st.completedAt < TRICK.AXIS_GAP - 1e-9 ? st.lastRot : null);
         const axis = axisOf(dir);
+        // Shredders rebuild: a flip asked while a spin turns flips the spin over (it becomes a cork up, a rodeo down)
+        if (TRICK.CORK_FLIPS && turning && turning.kind === 'spin' && axis === 'pitch') { corkify(turning, dir === 'up' ? 'up' : 'down', left); return true; }
         if (prev && prev.axis !== axis) {
           const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
           const c = committed(axis);
@@ -426,7 +458,9 @@ export function createTricks(r, emit) {
     }
     a.kind = v === 'up' ? 'cork' : 'rodeo';
     a.corkFrom = a.progress;
-    emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
+    a.startAt = r.time; // (its flips start now: growFlips counts from here)
+    a.flips = Math.max(1, corkFlipsFor(remaining(a) / Math.max(a.w || a.rate || 1, 1e-6)) - 1);
+    growFlips(a); emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
   }
 
   /** What a flick asks for: { kind, axis, sign } on `D` s (a flip needs FLIP_MIN, a cork CORK_MIN_AIR and its tier). */
@@ -486,7 +520,7 @@ export function createTricks(r, emit) {
     if (need > cap) return false;
     a.target += unit;
     a.rate = Math.max(a.rate, need);
-    emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
+    growFlips(a); emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
     return true;
   }
 
@@ -530,7 +564,7 @@ export function createTricks(r, emit) {
       t.target += PI;
       t.rate = Math.max(t.rate, need);
     }
-    emit({ type: 'trick-extend', kind: t.kind, name: nameOf(t) });
+    growFlips(t); emit({ type: 'trick-extend', kind: t.kind, name: nameOf(t) });
     return true;
   }
 
@@ -768,7 +802,7 @@ export function createTricks(r, emit) {
               const most = a.kind === 'flip' ? tier.flips * 2 * PI : Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * PI;
               while (a.target + unit <= most + 1e-6 && (remaining(a) + unit) / until <= pace) {
                 a.target += unit;
-                emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
+                growFlips(a); emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a) });
               }
               const want = remaining(a) / until;
               a.rate = want > a.rate ? Math.min(want, a.rate + TRICK.HOLD_RAMP * S * dt) : Math.max(want, TRICK.FILL_RATE_MIN * S);
@@ -835,7 +869,7 @@ export function createTricks(r, emit) {
             if (spare >= Math.max(TRICK.FILL_SPARE, TRICK.FLIP_MIN)) {
               a.target += 2 * PI;
               a.rate = (r0 + 2 * PI) / (t0 + Math.min(spare, TRICK.FILL_FLIP_MAX));
-              emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a), fill: true });
+              growFlips(a); emit({ type: 'trick-extend', kind: a.kind, name: nameOf(a), fill: true });
             }
           }
           if (a.progress >= a.target - 1e-6) {
@@ -948,7 +982,7 @@ export function createTricks(r, emit) {
         const corked = (t.kind === 'cork' || t.kind === 'rodeo') && halves >= 2;
         if (!corked) tt.kind = 'spin';
         const hw = (t.hard ? SET.HARDWAY_MUL : 1) * (t.alley ? SET.ALLEY_MUL : 1);
-        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS * (halves >= 6 ? 2 : 1) : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}), ...(t.alley ? { alley: true } : {}) });
+        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS * corkFlipsOf(t) : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}), ...(t.alley ? { alley: true } : {}) });
         if (corked) dart(t, m);
       }
       // trick-depth stage 1: spin OUT (the first spin of an air popped off a rail) and spin ON (the last spin of an
@@ -999,7 +1033,8 @@ export function createTricks(r, emit) {
       const a = st.active && !st.active.done ? st.active : null;
       // (slice 2) grab: null from the let-go on; two: the second hand is on; stretch: a turn is held open (the lawn dart)
       return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grabOn ? st.grab : null, two: st.grabOn && st.two, stretch: !!(st.dart && !st.dart.out), grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
-        target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched };
+        target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched,
+        flips: a && (a.kind === 'cork' || a.kind === 'rodeo') && TRICK.CORK_FLIPS ? a.flips || 1 : 0, corkFrom: a ? a.corkFrom || 0 : 0 };
     },
   };
   return api;

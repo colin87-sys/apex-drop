@@ -912,6 +912,11 @@ export const TRICK = {
   CORK_MIN_AIR: simTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
   CORK_RATE_MAX: simSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
+  // Shredders rebuild: a cork or rodeo carries its own flip count, apart from its spin (clip 5: DOUBLE FS CORK 720, SW TRIPLE FS CORK 540).
+  // FLIPS: the count is the turn's air over FLIP_TIME, 1 to MAX (render/trickPose.js turns the figure over that many times, fully upside
+  // down each time, while the spin turns). false: the old drawn cork (the axis tilt alone, DOUBLE from a 1080).
+  CORK_FLIPS: true, CORK_FLIP_TIME: simTime(0.7), CORK_FLIPS_MAX: 3,
+  CORK_FLIPS_RANDOM: true, // the auto trick: a flick's cork picks one fewer than the air allows or all of it (tricks.js corkPick), a hold always all
   GRAB_BLEND: simTime(0.12),
   GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
   TWEAK_AFTER: simTime(0.5),

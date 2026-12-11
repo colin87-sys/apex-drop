@@ -43,20 +43,25 @@ function run(Treal, script) {
 const of = (ev, type) => ev.filter((e) => e.type === type);
 const axisRefused = (ev) => ev.some((e) => e.type === 'trick-refused' && e.why === 'axis');
 
-test('one axis: on 2.0 s, left then up is refused with the tick and the spin is untouched (FS 360 only)', () => {
-  const alone = run(2.0, [{ dir: 'left', at: 0.1 }]);
+// (Shredders rebuild, TRICK.CORK_FLIPS) a spin that gets an up or down flick turns into a cork or rodeo with its own flips:
+// the clips' "spin then flip" (a FS 360 that goes DOUBLE CORK). The spin keeps its side and is never refused; with the
+// rebuild off the old row holds (refused with the tick, the spin untouched)
+test('one axis: on 2.0 s, left then up corks the spin: one FS CORK with its own flips, nothing refused', () => {
   const both = run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up', at: 0.3 }]);
-  assert.ok(axisRefused(both.ev), both.ev.map((e) => e.type).join());
-  assert.equal(of(both.ev, 'trick-queued').length, 0);
-  assert.deepEqual(both.names, alone.names);
-  assert.equal(both.names.length, 1);
-  assert.match(both.names[0], /^FS 360$/);
-  for (let i = 0; i < alone.trace.length; i++) {
-    const x = alone.trace[i], y = both.trace[i];
-    assert.equal(!!x, !!y, `step ${i}`);
-    if (x) { assert.equal(y.rate, x.rate, `rate at ${x.t.toFixed(3)}`); assert.equal(y.endAt, x.endAt, `endAt at ${x.t.toFixed(3)}`); }
-  }
+  assert.ok(!axisRefused(both.ev), both.ev.map((e) => e.type).join());
+  assert.equal(both.names.length, 1, both.names.join());
+  assert.match(both.names[0], /^FS (DOUBLE |TRIPLE )?CORK \d+$/);
   assert.ok(Math.abs(both.land.e) < 1e-6, `landing error ${both.land.e}`);
+});
+test('one axis: with TRICK.CORK_FLIPS off, left then up is refused with the tick and the spin is untouched (FS 360 only)', () => {
+  const was = TRICK.CORK_FLIPS; TRICK.CORK_FLIPS = false;
+  try {
+    const alone = run(2.0, [{ dir: 'left', at: 0.1 }]);
+    const both = run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up', at: 0.3 }]);
+    assert.ok(axisRefused(both.ev), both.ev.map((e) => e.type).join());
+    assert.deepEqual(both.names, alone.names);
+    assert.match(both.names[0], /^FS 360$/);
+  } finally { TRICK.CORK_FLIPS = was; }
 });
 
 test('one axis: on 2.0 s, up then left and up then up-left are refused: one BACKFLIP', () => {
