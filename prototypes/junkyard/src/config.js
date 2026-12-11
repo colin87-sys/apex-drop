@@ -934,28 +934,20 @@ export const TRICK = {
   CORK_MIN_AIR: trickTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
   CORK_RATE_MAX: trickSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
-<<<<<<< HEAD
   // Shredders rebuild: a cork or rodeo carries its own flip count, apart from its spin (clip 5: DOUBLE FS CORK 720, SW TRIPLE FS CORK 540).
   // FLIPS: the count is the turn's air over FLIP_TIME, 1 to MAX (render/trickPose.js turns the figure over that many times, fully upside
   // down each time, while the spin turns). false: the old drawn cork (the axis tilt alone, DOUBLE from a 1080).
-  CORK_FLIPS: true, CORK_FLIP_TIME: simTime(1.22), CORK_FLIPS_MAX: 3, // (FLIP_TIME, Shredders data: a flick sets about 1500 of flip momentum over the tucked FlipInput pose MOI x 5.1, about 294 deg/s: a flip in 1.22 s; clip 1 doubles in about 2.5 s)
+  CORK_FLIPS: true, CORK_FLIP_TIME: trickTime(1.22), CORK_FLIPS_MAX: 3, // (FLIP_TIME, Shredders data: a flick sets about 1500 of flip momentum over the tucked FlipInput pose MOI x 5.1, about 294 deg/s: a flip in 1.22 s; clip 1 doubles in about 2.5 s)
   // Shredders rebuild: a flip turns about one of two axes, as its two flip inputs do (the steam trick list: "back-to-front" and
   // "side-to-side"): nose over tail (BACKFLIP / FRONTFLIP) or the body's own somersault about the board's length (WILDCAT back,
   // TAMEDOG front). One flick, the random relevant move: each up or down flick picks one, never three of a kind running
   FLIP_ROLL: true,
   CORK_FLIPS_RANDOM: true, // the auto trick: a flick's cork picks one fewer than the air allows or all of it (tricks.js corkPick), a hold always all
-  GRAB_BLEND: simTime(0.12),
-  GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
-  TWEAK_AFTER: simTime(0.5),
-  SECOND_TRICK_MIN: simTime(0.3),
-  SHIFTY_TIME: simTime(0.42), // controls fix (was 0.3): out fast, held, back: a twist you can see
-=======
   GRAB_BLEND: trickTime(0.12),
   GRAB_MIN: trickTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
   TWEAK_AFTER: trickTime(0.5),
   SECOND_TRICK_MIN: trickTime(0.3),
   SHIFTY_TIME: trickTime(0.42), // controls fix (was 0.3): out fast, held, back: a twist you can see
->>>>>>> origin/claude/project-thread-n8i76e
   SHIFTY_AMP: 1.15, // rad of board twist at the shifty's peak (was 0.75)
   // controls fix, the chain: each flick trick takes at most a share of the air measured at the take-off, so the next
   // flick has room: CHAIN_SHARE of it, never under CHAIN_MIN or over CHAIN_MAX seconds (the hold still goes bigger).
@@ -985,32 +977,20 @@ export const TRICK = {
   // director (CHAIN_SHARE, the late shifty, the flourish twist, the latch going bigger)
   FILL: true,
   // spin and flip pace (coin's pick: match Shredders, about 350 deg/s; the calm lifecycle only: FILL off keeps the old tiers)
-<<<<<<< HEAD
-  PACE_FLICK: simSpeed(420 * DEG), // a flicked spin or cork never turns faster than this (was the tier's 640)
-  PACE_HOLD: simSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
-  HOLD_FLIP_TIME_FILL: simTime(0.9), // a held flip takes this long (was 0.55)
-  FILL_RATE: simSpeed(360 * DEG),
-  FILL_RATE_MIN: simSpeed(240 * DEG),
-  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
-  // flashier tricks (PLAN.md 2.4): a single flip ending with more than FILL_SPARE s of dead air before the descent goes on into a double
-  // (tricks.js step; decided FILL_DECIDE s before its end, with nothing waiting and a tier that allows two flips)
-  FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), FILL_DECIDE: simTime(0.12),
-  FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), // flashier tricks: a flip throw that would leave more than FILL_SPARE s of dead air is a double (tricks.js flip)
-  INVERT_DESCENT: simTime(0.3), // (Shredders rebuild) a flip, cork or rodeo turns until this long before the landing (tricks.js startFill)
-  DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
-  HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
-  SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
-=======
   PACE_FLICK: trickSpeed(420 * DEG), // a flicked spin or cork never turns faster than this (was the tier's 640)
   PACE_HOLD: trickSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
   HOLD_FLIP_TIME_FILL: trickTime(0.9), // a held flip takes this long (was 0.55)
   FILL_RATE: trickSpeed(360 * DEG),
   FILL_RATE_MIN: trickSpeed(240 * DEG),
   FILL_FLIP_MIN: trickTime(0.95), FILL_FLIP_MAX: trickTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  // flashier tricks (PLAN.md 2.4): a single flip ending with more than FILL_SPARE s of dead air before the descent goes on into a double
+  // (tricks.js step; decided FILL_DECIDE s before its end, with nothing waiting and a tier that allows two flips)
+  FILL_DOUBLE: true, FILL_SPARE: trickTime(0.4), FILL_DECIDE: trickTime(0.12),
+  FILL_DOUBLE: true, FILL_SPARE: trickTime(0.4), // flashier tricks: a flip throw that would leave more than FILL_SPARE s of dead air is a double (tricks.js flip)
+  INVERT_DESCENT: trickTime(0.3), // (Shredders rebuild) a flip, cork or rodeo turns until this long before the landing (tricks.js startFill)
   DESCENT: trickTime(0.55), DESCENT_SHORT: trickTime(0.45), DESCENT_SHORT_BELOW: trickTime(1.2),
   HOLD_RAMP: trickAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
   SHIFTY_MIN: trickTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
->>>>>>> origin/claude/project-thread-n8i76e
   // one rotation at a time (owner feedback): while a spin, cork, rodeo or flip turns, a flick on the other axis (up or
   // down against a spin; sideways or diagonal against a flip) never changes it: no re-size, no hurry. It waits
   // (AXIS_BUFFER) only when the rotation's own end leaves room for it before the descent, and then starts AXIS_GAP s

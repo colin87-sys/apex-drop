@@ -8,14 +8,10 @@ import { SPAWN } from '../src/park/zones.js';
 import { createTricks, grabLabel } from '../src/sim/tricks.js';
 import { createRecognizer } from '../src/input/gestures.js';
 import { createControl } from '../src/input/control.js';
-<<<<<<< HEAD
-import { AIRFLOW, CONTROLS, GESTURE, SCORE, TRICK, BAR, SIM, simTime } from '../src/config.js';
+import { AIRFLOW, CONTROLS, GESTURE, SCORE, TRICK, BAR, SIM, trickTime as simTime } from '../src/config.js'; // (speed pass: the air's trick clock)
 // (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
 TRICK.FLIP_ROLL = false;
 CONTROLS.AUTO_GRAB = false; // these rows test the manual grabs (a tap is INDY); the auto grab has its own file, tests/autoGrab.test.mjs
-=======
-import { AIRFLOW, CONTROLS, GESTURE, SCORE, TRICK, BAR, SIM, trickTime as simTime } from '../src/config.js'; // (speed pass: the air's trick clock)
->>>>>>> origin/claude/project-thread-n8i76e
 
 const DT = 1 / 120;
 /** One air off `from` on the main line with Throw and Hold inputs: list of [air time s, input key, value], each sent for one step. */
