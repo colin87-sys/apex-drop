@@ -1715,7 +1715,8 @@ export const FLOWLAYER = {
   STAGE: 5,
   // GAIN: how much more the body reads on a phone than the study measured (1: as measured): scales the depth of the landing's
   // absorb and load, the crouch, the carve and the arms' lift. GAIN_FLOOR: the stretch it never goes under
-  GAIN: 1.5, GAIN_MAX: 0.6, GAIN_FLOOR: 0.5, // (visibility pass: 1.25 was not seen on a phone; ?look=big is 2.4)
+  // (movement port, coin 11 Dec "fix them": 1, the pose data's own depth; the 1.5 of the visibility pass is ?flowgain=1.5)
+  GAIN: 1, GAIN_MAX: 0.6, GAIN_FLOOR: 0.5, // (visibility pass: 1.25 was not seen on a phone; ?look=big is 2.4)
   LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
   STRETCH_MIN: 0.5, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
   TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
@@ -1724,16 +1725,18 @@ export const FLOWLAYER = {
   SETTLE: { ground: 0.05, crouch: 0.09, pop: 0.045, air: 0.16, prepare: 0.10, absorb: 0.06, recover: 0.2, pitch: 0.4, arms: 0.25, off: 0.1 },
   ZETA: { ground: 0.62, crouch: 0.62, pop: 0.7, air: 1, prepare: 1, absorb: 0.8, recover: 0.75, off: 1 },
   // the crouch: decision 7 (deepen to 0.61 so the head still drops 20 cm); no decay (decision 3: the charge is a hold)
-  CROUCH_STRETCH: 0.61, WINDUP_RISE: 0.25, WINDUP_DECAY: 0, WINDUP_DECAY_T: 0.4, // M, M, P, O
+  // (movement port: Shredders' PrepareStraight 0.62 m over its neutral 0.94 m; was 0.61, the raw metres)
+  CROUCH_STRETCH: 0.66, WINDUP_RISE: 0.25, WINDUP_DECAY: 0, WINDUP_DECAY_T: 0.4, // M, M, P, O
   PULL_SHARE: 0.5, // the finger's pull counts this much of a full crouch, at once (the coil's own: ANIM.COIL_PULL)
   // the pop: the weight each take-off kind plays at (the ollie clip's own, riderAnim.js), the stretch it runs to
   POP_KIND: { pop: 1, 'perfect-pop': 1, 'rail-end': 0.6, lip: 0.6, quarter: 0.6, push: 0, drop: 0, other: 0.4 },
-  POP_START: 0.96, POP_STRETCH: 1.22, KICKER_STRETCH: 1.33, POP_TIME: 0.15, POP_PEAK: 0.6, TURN_AT: 0.6, // M, M, M, O, O
+  POP_START: 0.96, POP_STRETCH: 1.14, KICKER_STRETCH: 1.33, // (POP_STRETCH, movement port: the Ollie's 1.075 m over 0.94; was 1.22. KICKER_STRETCH is ours, no clip)
+  POP_TIME: 0.15, POP_PEAK: 0.6, TURN_AT: 0.6, // M, M, M, O, O
   // the air; the tuck only matters if the trick gate is opened later (decision 10)
   AIR_STRETCH: 0.90, TUCK_STRETCH: 0.72,
   // before landing: the legs load (decision 4) from LAND_AT s out (the circle's clock, rider.landView().left)
   PREPARE_AT: 0.5, PREPARE_STRETCH: 0.80, PREPARE_RAMP: 0.22, PREPARE_MIN_AIR: 0.2,
-  LAND_HOLD: 0.755, // M: the held pose after a landing
+  LAND_HOLD: 0.80, // M: the held pose after a landing (movement port: _LandIdle2's 0.755 m over the neutral 0.94; was the raw 0.755)
   // the landing by grade: extra depth under the held pose (stretch), the way down (s), the spring, the hold, the recover
   LAND_DEPTH: { STOMPED: 0.05, GOOD: 0.03, CLEAN: 0, PERFECT: 0, SKETCHY: 0.09, HARD: 0.13 },
   LAND_SETTLE: { STOMPED: 0.045, GOOD: 0.06, CLEAN: 0.06, PERFECT: 0.06, SKETCHY: 0.07, HARD: 0.06 },
@@ -1747,7 +1750,8 @@ export const FLOWLAYER = {
   IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
   HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.28, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
   // the carve (F4): low through light turns, taller at full lean, gated so straight stays tall
-  CARVE_LOW: 0.66, CARVE_HIGH: 0.85, CARVE_GATE: 0.2, CARVE_V_FROM: 3, CARVE_V_SPAN: 10, CARVE_GATE_T: 0.22, CARVE_T: 0.10,
+  // (CARVE_LOW, movement port: CarveLeft's 0.66 m over the neutral 0.94; was the raw 0.66)
+  CARVE_LOW: 0.70, CARVE_HIGH: 0.85, CARVE_GATE: 0.2, CARVE_V_FROM: 3, CARVE_V_SPAN: 10, CARVE_GATE_T: 0.22, CARVE_T: 0.10,
   // the spine's forward pitch targets (rad), added to the stance's own
   PITCH: { crouch: 0.28, edge: 0.05, pop: -0.05, air: 0.08, tuck: 0.12, prepare: 0.20, absorb: 0.30, hold: 0.18 },
   // the arms' lift targets (rest 0.3; the output is relative to it)
@@ -1838,7 +1842,8 @@ export const POSEANIM = {
   // deg: the carve's board roll while the pose animator draws (Shredders' carve clips: 45); null keeps CARVE.ROLL_MAX
   // (27). ?carveroll=45 in the URL for the clips' own angle. 45 at every full steer read as a comic slant (the owner,
   // 2026-12-06): 45 is their deepest carve, not their usual one (RideSettings.RadialLean 22; about 30 in their footage)
-  CARVE_ROLL: 30,
+  // (movement port, coin 11 Dec "fix them": Shredders' ActionRotationAngles Carve 40, slow 20; 30 since 6 Dec)
+  CARVE_ROLL: 40,
   // move variants (/mnt/project-files/move-variants/PLAN.md, slice 1: Indy, tail grab, spin shape, clean landing): each
   // move shows today's look or one of its sub-branches, picked by condition then a seeded hash (render only; the sim,
   // score and grades never see it). ON on this test branch (the plan's default is off); ?variants=0 turns it off,
