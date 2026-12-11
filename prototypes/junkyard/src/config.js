@@ -15,7 +15,10 @@ export const SIM = {
   // simSpeed() or simAccel(). 1 switches the clock off (today's game).
   // Landing pass (owner: "way too floaty"): 12.5 real m/s^2, not 10. The air is 9.5% longer than before the feel pass
   // (was 22%); every jump still lands where it did (the clock only changes time). Shredders' 10 would be sqrt(10 / 15).
-  WORLD_RATE: Math.sqrt(12.5 / 15),
+  // Speed pass (coin, 10 Dec, "I'm just going way too fast ... I don't have enough time to turn, to slow down"; picked "Make Shredders' pace
+  // default"): the snow runs at Shredders' own pace, gravity 10 (sqrt(10 / 15)), 10.6% slower than the 12.5 above. The air keeps its own clock
+  // (AIR_G), so air timing is unchanged; where every jump lands is unchanged. ?pace=game gives back 12.5 for a side by side
+  WORLD_RATE: Math.sqrt(10 / 15),
   // Feel pass 9 Dec (owner: "still a bit floaty", "raise the gravity"): the air has its own clock. While the rider is off the snow the world runs at AIR_RATE,
   // so the air's gravity reads AIR_G real m/s^2 (15: the simulation's own, 1.5 x Shredders' 10) and every air is 8.7% shorter, while the speed on the snow,
   // where the jumps land and how high they go are untouched (only time changes). The rate eases in over AIR_IN real s after the take-off and back over
@@ -39,6 +42,11 @@ export const simTime = (t) => t * SIM.WORLD_RATE;
 export const simSpeed = (v) => v / SIM.WORLD_RATE;
 /** A real acceleration as sim units. */
 export const simAccel = (a) => a / (SIM.WORLD_RATE * SIM.WORLD_RATE);
+// Speed pass (11 Dec): the trick timings and rates below (TIERS, REGRAB_GAP, TRICK) play in the AIR, which runs on its own clock (AIR_G).
+// They were tuned, and coin is happy with them, when the snow ran at 12.5, so they convert at that rate: slowing the snow to Shredders'
+// pace leaves every spin, flip and grab exactly as fast as before. (simTime and friends above follow the snow's clock: rails, the HUD.)
+const AIR_TUNED = Math.sqrt(12.5 / 15);
+export const trickTime = (t) => t * AIR_TUNED, trickSpeed = (v) => v / AIR_TUNED, trickAccel = (a) => a / (AIR_TUNED * AIR_TUNED);
 
 // ---- RIDE ----
 // controls plan v3 (speed check, crouch zone): a flick down on the snow is a SLASH that scrubs speed, and keeping the
@@ -622,10 +630,10 @@ export const SET = {
   // (feel pass G2: the tiers' rates are trick pace, written in real deg/s like TRICK's: simSpeed)
   // name, flick rate cap, hold (tucked) rate, most a hold may push it to (and corks' cap), most half turns, flips
   TIERS: [
-    { name: 'LATE', flick: simSpeed(400 * SET_DEG), hold: simSpeed(520 * SET_DEG), holdMax: simSpeed(520 * SET_DEG), halves: 2, flips: 1, cork: false },
-    { name: 'POPPED', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 4, flips: 1, cork: true },
-    { name: 'SET', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 6, flips: 2, cork: true },
-    { name: 'WOUND', flick: simSpeed(640 * SET_DEG), hold: simSpeed(760 * SET_DEG), holdMax: simSpeed(880 * SET_DEG), halves: 8, flips: 3, cork: true },
+    { name: 'LATE', flick: trickSpeed(400 * SET_DEG), hold: trickSpeed(520 * SET_DEG), holdMax: trickSpeed(520 * SET_DEG), halves: 2, flips: 1, cork: false },
+    { name: 'POPPED', flick: trickSpeed(640 * SET_DEG), hold: trickSpeed(760 * SET_DEG), holdMax: trickSpeed(880 * SET_DEG), halves: 4, flips: 1, cork: true },
+    { name: 'SET', flick: trickSpeed(640 * SET_DEG), hold: trickSpeed(760 * SET_DEG), holdMax: trickSpeed(880 * SET_DEG), halves: 6, flips: 2, cork: true },
+    { name: 'WOUND', flick: trickSpeed(640 * SET_DEG), hold: trickSpeed(760 * SET_DEG), holdMax: trickSpeed(880 * SET_DEG), halves: 8, flips: 3, cork: true },
   ],
   DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
   TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
@@ -635,7 +643,7 @@ export const SET = {
   GRACE_K: 0.3,
   GRACE_MIN: 0.35,
   GRACE_MAX: 0.8,
-  CHECK_RATE_MIN: simSpeed(360 * SET_DEG), // a checked spin never turns slower than this to its half turn
+  CHECK_RATE_MIN: trickSpeed(360 * SET_DEG), // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
   ALLEY_MUL: 1.25, // pipe plan P2: a wall air's first spin that turns up the pipe first: named ALLEY-OOP, x this
   CAB_NAMES: true, // SW FS spins are named CAB
@@ -814,7 +822,7 @@ export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs
   MAX_GRABS: 2, // move variants slice 2 (owner decision, 9 Dec): two different grabs an air (a regrab); was 1 (active-reload plan R2, owner decision 8)
-  REGRAB_GAP: simTime(0.12), // s between a let-go and the next latch (= TRICK.GRAB_BLEND: the hand is off the board first)
+  REGRAB_GAP: trickTime(0.12), // s between a let-go and the next latch (= TRICK.GRAB_BLEND: the hand is off the board first)
   // the two-hand grabs: with a grab on, the other thumb puts the second hand on and the grab is named for both
   TWO_HAND_INTO: { tail: 'bloody', nose: 'rocket', indy: 'double', mute: 'double' },
   PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
@@ -886,56 +894,56 @@ export const TRICK = {
   // the lawn dart (move variants slice 2): a flip, cork or rodeo held open. The turn eases to STRETCH_PACE of its pace
   // over STRETCH_IN, and after the let-go eases over STRETCH_OUT to the pace that ends the turn where it was planned to end
   STRETCH_PACE: 0.45,
-  STRETCH_IN: simTime(0.12),
-  STRETCH_OUT: simTime(0.15),
+  STRETCH_IN: trickTime(0.12),
+  STRETCH_OUT: trickTime(0.15),
   STRETCH_FROM: 0.05, // of the turn: no stretch before this much is turned (it waits)
   STRETCH_TO: 0.55, // of the turn: no stretch starts after this
   STRETCH_FORCE: 0.60, // of the turn: the tuck is forced here
   SNAP_MAX: 1.5, // the tuck is forced when finishing would take more than this x the planned pace
-  STRETCH_MIN: simTime(0.25), // s stretched before it counts (and a stretch this long must still fit when it starts)
-  STRETCH_FULL: simTime(0.6), // s stretched for the whole of SCORE.LAWN_DART
-  SAFETY: simTime(0.12),
-  HALF_TURN_TIME: simTime(0.34),
-  SPIN_END_EARLY: simTime(0.05),
-  SPIN_RATE_MIN: simSpeed(360 * DEG),
-  SPIN_RATE_MAX: simSpeed(640 * DEG),
-  SPIN_RATE_HOLD_MAX: simSpeed(880 * DEG),
-  SPIN_RATE_RESCUE: simSpeed(1000 * DEG),
+  STRETCH_MIN: trickTime(0.25), // s stretched before it counts (and a stretch this long must still fit when it starts)
+  STRETCH_FULL: trickTime(0.6), // s stretched for the whole of SCORE.LAWN_DART
+  SAFETY: trickTime(0.12),
+  HALF_TURN_TIME: trickTime(0.34),
+  SPIN_END_EARLY: trickTime(0.05),
+  SPIN_RATE_MIN: trickSpeed(360 * DEG),
+  SPIN_RATE_MAX: trickSpeed(640 * DEG),
+  SPIN_RATE_HOLD_MAX: trickSpeed(880 * DEG),
+  SPIN_RATE_RESCUE: trickSpeed(1000 * DEG),
   SPIN_ADD_WITHIN: 60 * DEG,
   SPIN_MAX_HALVES: 8, // 1440
   SPIN_FLICK_MAX_HALVES: 4,
-  SHIFTY_BELOW: simTime(0.2),
-  FLIP_MIN: simTime(0.5),
-  FLIP_MAX: simTime(1.1),
-  CORK_MIN_AIR: simTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
-  CORK_RATE_MAX: simSpeed(880 * DEG), // a short cork may turn this fast
+  SHIFTY_BELOW: trickTime(0.2),
+  FLIP_MIN: trickTime(0.5),
+  FLIP_MAX: trickTime(1.1),
+  CORK_MIN_AIR: trickTime(0.45), // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
+  CORK_RATE_MAX: trickSpeed(880 * DEG), // a short cork may turn this fast
   CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
-  GRAB_BLEND: simTime(0.12),
-  GRAB_MIN: simTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
-  TWEAK_AFTER: simTime(0.5),
-  SECOND_TRICK_MIN: simTime(0.3),
-  SHIFTY_TIME: simTime(0.42), // controls fix (was 0.3): out fast, held, back: a twist you can see
+  GRAB_BLEND: trickTime(0.12),
+  GRAB_MIN: trickTime(0.1), // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
+  TWEAK_AFTER: trickTime(0.5),
+  SECOND_TRICK_MIN: trickTime(0.3),
+  SHIFTY_TIME: trickTime(0.42), // controls fix (was 0.3): out fast, held, back: a twist you can see
   SHIFTY_AMP: 1.15, // rad of board twist at the shifty's peak (was 0.75)
   // controls fix, the chain: each flick trick takes at most a share of the air measured at the take-off, so the next
   // flick has room: CHAIN_SHARE of it, never under CHAIN_MIN or over CHAIN_MAX seconds (the hold still goes bigger).
   // A flick while a trick turns is buffered and starts the moment it ends; past HURRY_AT of its turn the current
   // trick hurries to finish within HURRY_TIME.
   CHAIN_SHARE: 0.3,
-  CHAIN_MIN: simTime(0.55),
-  CHAIN_MAX: simTime(1.2),
+  CHAIN_MIN: trickTime(0.55),
+  CHAIN_MAX: trickTime(1.2),
   HURRY_AT: 0.7,
-  HURRY_TIME: simTime(0.1),
+  HURRY_TIME: trickTime(0.1),
   // spin-speed fix: a turn's pace never jumps. It eases toward the rate it is asked for at SPIN_ACCEL (rad/s/s); a
   // trick that starts within CARRY_WITHIN s of one on the same axis begins at that one's pace; within CARRY_RESCUE s
   // of the landing the pace is the rate (the landing must finish the turn)
-  SPIN_ACCEL: simAccel(900 * DEG),
-  CARRY_WITHIN: simTime(0.3),
-  CARRY_RESCUE: simTime(0.3),
+  SPIN_ACCEL: trickAccel(900 * DEG),
+  CARRY_WITHIN: trickTime(0.3),
+  CARRY_RESCUE: trickTime(0.3),
   RESIZE_PACE: 1.1, // a flick queued while a trick turns: the first ends sooner by dropping the half turns it could only fit faster than this x its pace
-  HOLD_SPIN_RATE: simSpeed(760 * DEG), // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
-  HOLD_FLIP_TIME: simTime(0.55), // and a held flip takes this long, so a second fits off K6 and the quarters
-  FLICK_HOLD_WINDOW: simTime(0.3), // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
-  AUTO_LEVEL: simTime(0.22), // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
+  HOLD_SPIN_RATE: trickSpeed(760 * DEG), // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
+  HOLD_FLIP_TIME: trickTime(0.55), // and a held flip takes this long, so a second fits off K6 and the quarters
+  FLICK_HOLD_WINDOW: trickTime(0.3), // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
+  AUTO_LEVEL: trickTime(0.22), // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
   // active-reload plan A2 (3.3, owner decisions 6, 7, 9): the calm trick lifecycle. FILL: a flick trick is sized to
   // end where the descent starts (DESCENT before the landing; DESCENT_SHORT on airs under DESCENT_SHORT_BELOW) at
   // about FILL_RATE (the half turns that fit, rounded down; never under FILL_RATE_MIN or over the tier's cap); a
@@ -944,15 +952,15 @@ export const TRICK = {
   // director (CHAIN_SHARE, the late shifty, the flourish twist, the latch going bigger)
   FILL: true,
   // spin and flip pace (coin's pick: match Shredders, about 350 deg/s; the calm lifecycle only: FILL off keeps the old tiers)
-  PACE_FLICK: simSpeed(420 * DEG), // a flicked spin or cork never turns faster than this (was the tier's 640)
-  PACE_HOLD: simSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
-  HOLD_FLIP_TIME_FILL: simTime(0.9), // a held flip takes this long (was 0.55)
-  FILL_RATE: simSpeed(360 * DEG),
-  FILL_RATE_MIN: simSpeed(240 * DEG),
-  FILL_FLIP_MIN: simTime(0.95), FILL_FLIP_MAX: simTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
-  DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
-  HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
-  SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
+  PACE_FLICK: trickSpeed(420 * DEG), // a flicked spin or cork never turns faster than this (was the tier's 640)
+  PACE_HOLD: trickSpeed(500 * DEG), // a held one goes bigger no faster than this (was 760 to 880)
+  HOLD_FLIP_TIME_FILL: trickTime(0.9), // a held flip takes this long (was 0.55)
+  FILL_RATE: trickSpeed(360 * DEG),
+  FILL_RATE_MIN: trickSpeed(240 * DEG),
+  FILL_FLIP_MIN: trickTime(0.95), FILL_FLIP_MAX: trickTime(1.6), // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  DESCENT: trickTime(0.55), DESCENT_SHORT: trickTime(0.45), DESCENT_SHORT_BELOW: trickTime(1.2),
+  HOLD_RAMP: trickAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
+  SHIFTY_MIN: trickTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
   // one rotation at a time (owner feedback): while a spin, cork, rodeo or flip turns, a flick on the other axis (up or
   // down against a spin; sideways or diagonal against a flip) never changes it: no re-size, no hurry. It waits
   // (AXIS_BUFFER) only when the rotation's own end leaves room for it before the descent, and then starts AXIS_GAP s
@@ -960,7 +968,7 @@ export const TRICK = {
   // false: the A2 director (the first re-sizes to half of what is left and hurries, the other starts the same step)
   ONE_AXIS: true,
   AXIS_BUFFER: true,
-  AXIS_GAP: simTime(0.1), // s between the end of one rotation and the start of one on the other axis
+  AXIS_GAP: trickTime(0.1), // s between the end of one rotation and the start of one on the other axis
 };
 
 // ---- Throw and Hold (PLAN-popular-tricks): right thumb throws, left thumb holds, in the air ----

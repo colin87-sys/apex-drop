@@ -397,7 +397,7 @@ const checkFloor = () => (CHECK.MAP !== false && PARAMS?.check?.floor) || CHECK.
 // 0.7 s over the landing (10 % of the free-ride landings on Peak Park, tools/threelines/freeride-bumps.mjs). Shredders' land action holds the board on
 // the ground for its minTime 0.2 s (ActionLand) and the ride keeps it there (LimitTargetVelocityY). JJ_LAND_SETTLE=0: off, for an A/B
 const LAND_SETTLE = (typeof process !== 'undefined' && process.env?.JJ_LAND_SETTLE === '0') ? 0 : PARAMS?.landSettle || 0;
-const STRAIGHT_IN = PARAMS?.straightIn || null; // { angle, side, up }: a neighbour rail ridden straight into is taken without a tap (autoHopOn)
+const STRAIGHT_IN = process.env.JJ_STRAIGHT_IN === '0' ? null : PARAMS?.straightIn || null; // { angle, side, up }: a neighbour rail ridden straight into is taken without a tap (autoHopOn)
 const TERRAIN_GLUE = PARAMS?.terrainGlue || null; // { time, height }: per map, the glue for a hop off the snow (not off a kicker)
 // PARAMS.hopOnLineOnly (Three Lines): the automatic hop-on takes only the line's own rails; a neighbour rail beside the line (alt) is ridden from the
 // air or a tap, as in Shredders, which has no automatic hop-on at all. Null elsewhere

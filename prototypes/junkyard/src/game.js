@@ -825,9 +825,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
 
   let airK = 0; // 0 on the snow, 1 in the air: how far the world clock has eased to the air's rate
   { const g = parseFloat(params.get('airg')); if (Number.isFinite(g) && g >= 8 && g <= 25) SIM.AIR_G = g; }
-  // ?pace=shredders (coin, 10 Dec: "I feel like I'm just going way too fast"): the snow's clock at Shredders' own pace (gravity 10, sqrt(10 / 15)),
-  // 10.6% slower than the game's 12.5 (every speed and time on the snow, where the jumps land unchanged); the air's own clock (AIR_G) is untouched
-  if (params.get('pace') === 'shredders') SIM.WORLD_RATE = Math.sqrt(10 / 15);
+  // ?pace=game: the snow's clock as it was before the speed pass (gravity 12.5, 11.8% faster than Shredders) for a side by side; ?pace=shredders is the default
+  if (params.get('pace') === 'game') SIM.WORLD_RATE = Math.sqrt(12.5 / 15);
   game.frame = (dt, portrait) => {
     portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)

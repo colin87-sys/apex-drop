@@ -28,6 +28,11 @@ if (process.argv.includes('--rails2')) (await import('../../src/config.js')).set
 const { groundAt } = await import('../../src/park/terrain.js');
 const { ADAPT } = await import('../../src/park/layout/threelines/adapt.js');
 const B = await import('../../src/park/layout/threelines/build.js');
+// speed pass: a thumb lags in real time. The lags and tap errors below were set at the 12.5 snow clock; PACE scales them to the clock in use
+// (at Shredders' pace a 0.2 s real lag is 0.163 s of sim, not 0.183). --pace game runs the old clock
+const { SIM: SIM_ } = await import('../../src/config.js');
+if (process.argv.includes('--pace') && process.argv[process.argv.indexOf('--pace') + 1] === 'game') SIM_.WORLD_RATE = Math.sqrt(12.5 / 15);
+const PACE = SIM_.WORLD_RATE / Math.sqrt(12.5 / 15);
 const { createAutopilot } = await import('../../src/sim/autopilot.js');
 import fs from 'node:fs';
 
@@ -150,13 +155,13 @@ export function tryPair(pr, vRef, R, trace = null, P = null) {
   const r = createRider({ spawn: { x: x0, z: z0, y: groundAt(x0, z0), heading: h } });
   const vMul = 0.7 + 0.55 * R();
   r.speed = Math.max(4 * SF, vRef * vMul);
-  const lag = Math.round((0.10 + 0.15 * R()) / DT), gain = 2.0 * (0.7 + 0.6 * R());
+  const lag = Math.round(PACE * (0.10 + 0.15 * R()) / DT), gain = 2.0 * (0.7 + 0.6 * R());
   // how a rider plays a kicker into a rail: pop at the lip only, pop and tap again near the rail, or roll off and tap near the rail
   // and a kicker into a kicker: pop it (60 %) or roll it (40 %): rollers set close together are often meant to be rolled
   // (rail reach pass: a rail that stands above the kicker's lip is never rolled into: anyone pops for it)
   const high = pr.B.kind === 'R' && pr.A.kind === 'K' && pr.B.railY > (pr.A.k.lipY ?? -Infinity);
   const style = pr.B.kind === 'R' && pr.A.kind === 'K' ? (R() < 0.4 ? 'pop' : R() < 0.667 ? 'pop+tap' : high ? 'pop+tap' : 'roll+tap') : pr.A.kind === 'K' ? (R() < 0.6 ? 'pop' : 'roll') : 'pop';
-  const err = seq.map(() => gauss(R) * 0.07);
+  const err = seq.map(() => gauss(R) * 0.07 * PACE);
   let wander = 0, t = 0, seen = 0, i = 0, outcome = null, tOff = null, tapped = seq.map(() => false), landed = false, flewOff = false, landShort = false, minLat = Infinity;
   const used = seq.map(() => false), hist = [];
   const isN = (k, id) => id && (base(id) === seq[k].id || (k === last && seq[k].kind === 'R' && !!twinsOf(seq[k].id)?.has(base(id))));

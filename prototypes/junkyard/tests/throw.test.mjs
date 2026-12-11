@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTricks, stickGrab } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
-import { CONTROLS, TRICK, SIM, simTime } from '../src/config.js';
+import { CONTROLS, TRICK, SIM, trickTime as simTime } from '../src/config.js'; // (speed pass: the air's trick clock)
 
 const DT = 1 / 120, DEG = Math.PI / 180;
 
@@ -192,7 +192,7 @@ test('throw, sandbox pace: the spin turns at the sandbox rate (about 720 deg/s w
       for (const s of todo) if (!s.fired && r.airTime >= s.at - 1e-9) { s.fired = true; if (s.dir) tr.flick(s.dir, T - r.airTime, {}); else tr.wind(s.wind, T - r.airTime); }
       tr.step(DT, { left: T - r.airTime });
       r.time += DT; r.airTime += DT;
-      mx = Math.max(mx, (Math.abs(tr.state[key] - last) / DT / DEG) * SIM.WORLD_RATE); last = tr.state[key]; // real deg/s
+      mx = Math.max(mx, (Math.abs(tr.state[key] - last) / DT / DEG) * simTime(1)); last = tr.state[key]; // real deg/s
     }
     return mx;
   });
