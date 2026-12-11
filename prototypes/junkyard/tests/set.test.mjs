@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTricks } from '../src/sim/tricks.js';
 import { createTricks as createTricksBefore } from './fixtures/tricks-before-c0.js';
-import { SET, simTime as S } from '../src/config.js';
+import { SET, trickTime as S } from '../src/config.js'; // (speed pass: the air's trick clock)
 import { oldDirector } from './fill.mjs';
 import { TRICK as _TRICK_ROLL } from '../src/config.js';
 // (Shredders rebuild) these rows name flips nose over tail; the somersault pick (TRICK.FLIP_ROLL) has its own rows in tests/corkFlips.test.mjs
