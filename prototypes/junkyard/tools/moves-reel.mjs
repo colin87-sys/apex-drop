@@ -35,6 +35,9 @@ const MOVES = {
   'double-back': { spot: 'huge', play: async (h) => { const f = await h.down(...R0); await h.run(14); await f.flick(DIRS.up, 72, 95); await circle(h, f, 360, 1); await f.up(); } },
   cork: { spot: 'big', play: (h) => h.flick(DIRS['up-left'], { at: R0 }) },
   rodeo: { spot: 'big', play: (h) => h.flick(DIRS['down-right'], { at: R0 }) },
+  'spin-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS.left, { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
+  'flip-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS.up, { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
+  'cork-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS['up-left'], { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
   'grab-tap': { spot: 'big', play: async (h) => { await h.run(250); await h.tap(W - 40, 120); } },
   'grab-drag': { spot: 'big', play: async (h) => { await h.run(250); const b = await h.down(...L0); await h.run(100); await b.glide(L0[0], L0[1] - 60, 200); await h.run(700); await b.up(); } },
 };
@@ -47,7 +50,7 @@ async function circle(h, f, deg, sense) {
 
 const m = MOVES[move]; if (!m) throw new Error(`no move ${move}`);
 const spot = SPOTS[m.spot];
-await page.goto(`${origin}/?line=main&${spot.url}&tricks=0&drive=1`, { waitUntil: 'load' });
+await page.goto(`${origin}/?line=main&${spot.url}&tricks=0&drive=1&air=${process.env.AIR||"shred"}`, { waitUntil: 'load' });
 await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 240000, polling: 200 });
 const cdp = await ctx.newCDPSession(page); const h = hands(page, cdp);
 // ride (no frames) to 1.2 s before the take-off, then record
@@ -59,7 +62,7 @@ const t0 = await page.evaluate((from) => {
 await page.close();
 // second pass: reload and stop 1.2 s before the lip, so the clip shows the run-in
 const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errs.push(e.message));
-await p2.goto(`${origin}/?line=main&${spot.url}&tricks=0&drive=1`, { waitUntil: 'load' });
+await p2.goto(`${origin}/?line=main&${spot.url}&tricks=0&drive=1&air=${process.env.AIR||"shred"}`, { waitUntil: 'load' });
 await p2.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 240000, polling: 200 });
 const cdp2 = await ctx.newCDPSession(p2); const h2 = hands(p2, cdp2);
 await p2.evaluate((t) => { const g = window.__game, r = g.rider; g.hud.hidePrompt(); g.start(); while (r.time < t - 1.2) window.__tick(1, { dt: 1 / 60, render: false }); }, t0);
