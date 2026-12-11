@@ -30,6 +30,7 @@ import { RAIL_DATA as RD } from './shredRailData.js';
 import { HEAD_CAP, V_IN, V_OUT, V_SWAP, SIDEWAYS, CONTACT } from './variants.js';
 import { RAIL_MOVE, END_CH } from './variantsJib.js';
 import { HOOKS as XH } from './ext/registry.js';
+const SHRED_OPEN = 0.5; // s of air left when a flip's ball opens (0: the old 62% of the flip)
 import { sample as xSample, mirror as xMirror } from './ext/clipSample.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -916,7 +917,12 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     if (air && popT < SEQ.POP_UP + SEQ.POP_OUT && tr.active === 'spin') want.twist += (tr.sign || windSign) * SEQ.THROW_TWIST * (WV ? WV.throw ?? 1 : 1) * (X ? X.throwScale : 1) * (1 - smooth01(popT / (SEQ.POP_UP + SEQ.POP_OUT)));
     // a flip opens out of its ball for its last third (flipcrouch, then flipstretch)
     if (air && tr.active === 'flip' && tr.target > 0) {
-      const o = smooth01(((tr.progress || 0) / tr.target - (vFlip && vFlip.time && vFlip.time.openAt != null ? vFlip.time.openAt : 0.62)) / 0.28); // (slice 4, M6: time.openAt)
+      // (Shredders rebuild) theirs holds the tucked FlipInput pose until the land preparation, MinMaxTimeToLand.x = 0.5 s
+      // before the ground (JumpSettings), so the ball opens on the air left, not at 62% of the flip
+      // A variant's own openAt (their PrepareLand / layout sub-poses, slice 4 M6) still opens it early when it asks to
+      const vOpen = vFlip && vFlip.time && vFlip.time.openAt != null ? vFlip.time.openAt : null;
+      const byFlip = smooth01(((tr.progress || 0) / tr.target - (vOpen ?? 0.62)) / 0.28);
+      const o = SHRED_OPEN ? Math.max(smooth01((SHRED_OPEN - (s.airLeft ?? 1)) / 0.3), vOpen != null ? byFlip : 0) : byFlip;
       if (o > 0) { mix(POSES.AIR, o * 0.8); want.hipY += 0.04 * o; want.squash -= 0.05 * o; }
     }
     // a held grab is never still (indyIdle: four poses over 2.3 s): the board rocks under the hand

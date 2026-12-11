@@ -51,7 +51,8 @@ test('cork flips: a cork flick on a long air names its flip count and lands clea
 test('cork flips: the count varies from cork to cork (one fewer or all that fit), never past CORK_FLIPS_MAX', () => {
   const seen = new Set(), rider = makeRider();
   for (let i = 0; i < 6; i++) {
-    const { maxFlips } = run(2.4, [{ dir: 'up-left', at: 0.05 }], { rider });
+    // (Shredders' flip takes 1.22 s, so a 2.4 s air only ever fits one: a bigger air shows the varying count)
+    const { maxFlips } = run(3.2, [{ dir: 'up-left', at: 0.05 }], { rider });
     assert.ok(maxFlips >= 1 && maxFlips <= TRICK.CORK_FLIPS_MAX, `${maxFlips}`);
     seen.add(maxFlips);
   }

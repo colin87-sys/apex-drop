@@ -915,7 +915,7 @@ export const TRICK = {
   // Shredders rebuild: a cork or rodeo carries its own flip count, apart from its spin (clip 5: DOUBLE FS CORK 720, SW TRIPLE FS CORK 540).
   // FLIPS: the count is the turn's air over FLIP_TIME, 1 to MAX (render/trickPose.js turns the figure over that many times, fully upside
   // down each time, while the spin turns). false: the old drawn cork (the axis tilt alone, DOUBLE from a 1080).
-  CORK_FLIPS: true, CORK_FLIP_TIME: simTime(0.7), CORK_FLIPS_MAX: 3,
+  CORK_FLIPS: true, CORK_FLIP_TIME: simTime(1.22), CORK_FLIPS_MAX: 3, // (FLIP_TIME, Shredders data: a flick sets about 1500 of flip momentum over the tucked FlipInput pose MOI x 5.1, about 294 deg/s: a flip in 1.22 s; clip 1 doubles in about 2.5 s)
   // Shredders rebuild: a flip turns about one of two axes, as its two flip inputs do (the steam trick list: "back-to-front" and
   // "side-to-side"): nose over tail (BACKFLIP / FRONTFLIP) or the body's own somersault about the board's length (WILDCAT back,
   // TAMEDOG front). One flick, the random relevant move: each up or down flick picks one, never three of a kind running
@@ -965,6 +965,7 @@ export const TRICK = {
   // (tricks.js step; decided FILL_DECIDE s before its end, with nothing waiting and a tier that allows two flips)
   FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), FILL_DECIDE: simTime(0.12),
   FILL_DOUBLE: true, FILL_SPARE: simTime(0.4), // flashier tricks: a flip throw that would leave more than FILL_SPARE s of dead air is a double (tricks.js flip)
+  INVERT_DESCENT: simTime(0.3), // (Shredders rebuild) a flip, cork or rodeo turns until this long before the landing (tricks.js startFill)
   DESCENT: simTime(0.55), DESCENT_SHORT: simTime(0.45), DESCENT_SHORT_BELOW: simTime(1.2),
   HOLD_RAMP: simAccel(3000 * DEG), // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
   SHIFTY_MIN: simTime(0.3), // s: a shifty is never squeezed under this; with less air than that, nothing
@@ -1139,7 +1140,7 @@ export const CAMERA = {
   PORTRAIT: { RIDE: { dist: 2.85, height: 1.95 }, AIR: { dist: 3.3, height: 2.15 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 2, HFOV_MIN: 56, VFOV_MAX: 110 },
   POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
   LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
-  TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
+  TRICK_DIST: 1.35, TRICK_FOV: 0, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only). (Shredders rebuild: their StandardFollow camera sits 3 to 6 m back by speed and never closes in on a trick, so a turning figure stays whole in frame: about 4.5 m here, was 0.88 x, closer)
   AIR_ELEV_MAX: 22 * DEG, // in the air the line to the hips stays within this of level
   HIP_Y: 0.8, // m above the feet
   // Flow camera (feel plan F1 and F2, junkyard-proto/v2-feel/FABLE-FEEL-AND-CAMERA-PLAN.md 3.1 and 3.2). On in the

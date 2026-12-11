@@ -212,7 +212,9 @@ test('throw, sandbox pace: the shown turn keeps up with the sim (the trickPose f
   // the shown angle never trails the sim by more than the filter's own lag at the fastest pace (about 60 degrees)
   assert.ok(r.lag / DEG < 75, `the shown turn trails by up to ${(r.lag / DEG).toFixed(0)} deg at ${r.lagAt.toFixed(2)} s`);
   const f = run(2.0, [{ dir: 'up', at: 0.1 }]);
-  assert.ok(f.lag / DEG < 60, `a flip: the shown turn trails by up to ${(f.lag / DEG).toFixed(0)} deg`);
+  // (trickPose SHRED_PACE: Shredders' turn rate is momentum / the pose's inertia, so the flip starts slow in the open
+  // take-off pose (8.17) and speeds up in the tuck (5.10): the shown flip runs behind the even sim pace early, by design)
+  assert.ok(f.lag / DEG < 80, `a flip: the shown turn trails by up to ${(f.lag / DEG).toFixed(0)} deg`);
 }));
 
 // ---- classic is untouched ----

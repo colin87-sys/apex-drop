@@ -14,7 +14,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, paceMul, grabLastOf } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, paceMul, grabLastOf, realTime } from '../config.js';
 import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
@@ -208,6 +208,7 @@ export function createTricks(r, emit) {
     // and eases to its own (SPIN_ACCEL), a body does not change its spin at once
     const prev = st.lastRot;
     if (TRICK.FILL && t.rate && prev && prev.axis === t.axis && prev.w && st.completedAt !== null && r.time - st.completedAt < TRICK.CARRY_WITHIN) { t.w = prev.w; t.eased = true; }
+    if (t.startAt == null) t.startAt = r.time;
     st.active = t;
     st.list.push(t);
     emit({ type: 'trick-start', kind: t.kind, dir: t.flick, name: nameOf(t), left: t.leftAtStart, mult: t.mult, n: st.airChain,
@@ -498,6 +499,9 @@ export function createTricks(r, emit) {
     // switch (coin, 8 Dec: a swipe up to pop, read in the air, turned the rider round)
     if (st.throw && (dir === 'up' || dir === 'down') && must < TRICK.FLIP_MIN) { refuse('flip'); return; }
     const { kind, axis, sign } = asks(dir, D, must, thrown);
+    // (Shredders rebuild) a flip, cork or rodeo turns on until INVERT_DESCENT before the landing, as theirs do (clip 1: the
+    // double cork turns through nearly the whole air), not the calm DESCENT a flat spin keeps
+    if (TRICK.INVERT_DESCENT != null && kind !== 'spin' && left - descent() >= TRICK.SHIFTY_MIN) D = Math.max(D, left - Math.min(descent(), TRICK.INVERT_DESCENT));
     const c = committed(axis);
     if (SET.COMMIT && c && sign !== c) { if (shifty(left, dir)) emit({ type: 'trick-counter', dir }); return; }
     if (kind === 'flip') flip(sign, D, dir, true, thrown, must - TRICK.SPIN_END_EARLY);
@@ -1044,7 +1048,9 @@ export function createTricks(r, emit) {
       // (slice 2) grab: null from the let-go on; two: the second hand is on; stretch: a turn is held open (the lawn dart)
       return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grabOn ? st.grab : null, two: st.grabOn && st.two, stretch: !!(st.dart && !st.dart.out), grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
         target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched,
-        flips: a && (a.kind === 'cork' || a.kind === 'rodeo') && TRICK.CORK_FLIPS ? a.flips || 1 : 0, corkFrom: a ? a.corkFrom || 0 : 0, roll: !!(a && a.kind === 'flip' && a.roll) };
+        flips: a && (a.kind === 'cork' || a.kind === 'rodeo') && TRICK.CORK_FLIPS ? a.flips || 1 : 0, corkFrom: a ? a.corkFrom || 0 : 0, roll: !!(a && a.kind === 'flip' && a.roll),
+        // (Shredders pace) the turn's whole length in real s, for the view's MOI pace (trickPose shredPace)
+        dur: a && a.endAt != null && a.startAt != null ? realTime(a.endAt - a.startAt) : 0 };
     },
   };
   return api;

@@ -136,12 +136,15 @@ export function j40() {
   // switch chest's fade after a 540, so the settle is judged by whether it has stopped, not by the air's value)
   return { settle: max(sw), late: Math.abs(end - late) };
 }
+/** (TRICK.INVERT_DESCENT: an inverted trick turns on to 0.3 s out, as Shredders' does, and eases off over about 0.12 s, so
+ * the check starts at 0.18 s out; it was 0.25 s when every trick stopped at the descent) */
+const J41_OUT = 0.18;
 /** J41: done before contact: the turn rate (deg/s) and the board's tilt (deg) from 0.25 s out, over the rotations (rate); the gripping hand's reach at touchdown. */
 export function j41() {
   let rate = 0, tilt = 0;
   for (const n of ['spinClean', 'flipStomp', 'corkPlain']) {
     const { rows } = trickRows(n);
-    for (const r of rows) if (r.mode === 'AIR' && r.left != null && r.left < 0.25 && r.left > 0.03) { rate = Math.max(rate, Math.abs(r.omega || 0)); tilt = Math.max(tilt, r.boardTilt); }
+    for (const r of rows) if (r.mode === 'AIR' && r.left != null && r.left < J41_OUT && r.left > 0.03) { rate = Math.max(rate, Math.abs(r.omega || 0)); tilt = Math.max(tilt, r.boardTilt); }
   }
   let reach = 0;
   for (const n of ['plainMethod', 'tapGrabIndy', 'cork1440']) {
@@ -222,7 +225,7 @@ export const TRICK_METRICS = [
   { id: 'J38', what: 'reach: the hips at 0.15 s out against the air pose (0.6 s out); the hands\' height gain between them (cm)', limit: '>= +2; >= 12', before: '-3.8; 2 to 5', stage: 3, value: j38, pass: (v) => v.hips >= 2 && v.hands >= 12, show: (v) => `${f1(v.hips)}; ${f1(v.hands)}` },
   { id: 'J39', what: 'grades on screen: the head\'s drop in figure space, STOMP less CLEAN (cm); STOMP\'s bottom time (s); STOMP\'s hips over CLEAN\'s at +0.40 s (cm)', limit: '>= 8; <= 0.10; >= 4', before: '1.3; 0.12; 0', stage: 3, value: j39, pass: (v) => v.drop >= 8 && v.bottomU <= 0.10 + 1e-9 && v.rebound >= 4, show: (v) => `${f1(v.drop)} (STOMP ${f1(v.stompDrop)}, CLEAN ${f1(v.cleanDrop)}); ${f1(v.bottomU, 2)}; ${f1(v.rebound)}` },
   { id: 'J40', what: 'rotation settle: the chest\'s twist change after a 540 touches down (deg), and what is left at +0.7 s (deg)', limit: '>= 8, then < 2', before: 'not built', stage: 3, value: j40, pass: (v) => v.settle >= 8 && v.late < 2, show: (v) => `${f1(v.settle)}, then ${f1(v.late)}` },
-  { id: 'J41', what: 'done before contact: turn rate (deg/s) and the board\'s tilt (deg) from 0.25 s out, rotations; the gripping hand\'s reach at touchdown', limit: '<= 30; <= 3; <= 0.3', before: 'rate pass; 0.5 to 0.63', stage: 3, value: j41, pass: (v) => v.rate <= 30 && v.tilt <= 3 && (TRICKLAYER.STAGE < 5 || v.reach <= 0.3), show: (v) => `${f1(v.rate, 0)}; ${f1(v.tilt)}; ${f1(v.reach, 2)}${TRICKLAYER.STAGE < 5 ? ' (the hand\'s reach is T5\'s)' : ''}` },
+  { id: 'J41', what: 'done before contact: turn rate (deg/s) and the board\'s tilt (deg) from 0.18 s out, rotations; the gripping hand\'s reach at touchdown', limit: '<= 30; <= 3; <= 0.3', before: 'rate pass; 0.5 to 0.63', stage: 3, value: j41, pass: (v) => v.rate <= 30 && v.tilt <= 3 && (TRICKLAYER.STAGE < 5 || v.reach <= 0.3), show: (v) => `${f1(v.rate, 0)}; ${f1(v.tilt)}; ${f1(v.reach, 2)}${TRICKLAYER.STAGE < 5 ? ' (the hand\'s reach is T5\'s)' : ''}` },
   { id: 'J42', what: 'tuck depth: the hips at mid rotation under the plain air\'s: a spin; a flip (cm)', limit: '>= 7; >= 11', before: '4.5; 1.0', stage: 4, value: j42, pass: (v) => v.spin >= 7 && v.flip >= 11, show: (v) => `${f1(v.spin)}; ${f1(v.flip)}` },
   { id: 'J43', what: 'open: the hips\' rise from mid rotation to the reach\'s top; the hands\' spread gain (cm)', limit: '>= 8; >= 15', before: '4; 2', stage: 4, value: j43, pass: (v) => v.rise >= 8 && v.spread >= 15, show: (v) => `${f1(v.rise)}; ${f1(v.spread)}` },
   { id: 'J44', what: 'not a statue: over the steady turn of a 540 the hips\' range, or a hand\'s range (cm)', limit: '>= 3 or >= 8', before: '1.5; 1.6', stage: 4, value: j44, pass: (v) => v.hips >= 3 || v.hand >= 8, show: (v) => `${f1(v.hips)}; ${f1(v.hand)}` },

@@ -113,7 +113,8 @@ test('one axis: no step turns both axes, in the sim or as drawn', () => {
 });
 
 test('one axis: corks, going bigger, spin then cork and the check are unchanged', () => {
-  assert.deepEqual(run(2.0, [{ dir: 'up-left', at: 0.1 }]).names, ['FS CORK 360']);
+  // (TRICK.INVERT_DESCENT: an inverted trick keeps turning to 0.3 s out, as in Shredders, so a 2.0 s air fits a 540)
+  assert.deepEqual(run(2.0, [{ dir: 'up-left', at: 0.1 }]).names, ['FS CORK 540']);
   assert.deepEqual(run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'left', at: 0.3 }]).names, ['FS 540']);
   // (spin-speed fix, owner's choice: a queued flick keeps the spin's speed, so the first trick drops the half turn
   // that only fitted by spinning faster)
