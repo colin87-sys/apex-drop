@@ -1796,7 +1796,7 @@ export const TRICKLAYER = {
   FLIP_WIND: 0.175, // rad: a flip's chest and head back before the chin comes in
   RAIL_OUT_T: 0.4, PIPE_K: 0.5,
   // the head (4.5)
-  HEAD_YAW_MAX: 1.4, SPOT_CONE: 1.745, SPOT_OMEGA_MAX: 500, HEAD_LEAD: 0.61, SPOT_LAST: 0.6, HEAD_AFTER: 0.6, // rad, rad, deg/s, rad, s
+  HEAD_YAW_MAX: 1.4, SPOT_CONE: 1.745, SPOT_OMEGA_MAX: trickSpeed(500), HEAD_LEAD: 0.61, SPOT_LAST: trickTime(0.6), HEAD_AFTER: trickTime(0.6), // rad, rad, deg/s, rad, s (on the trick clock)
   HEAD_PITCH: [-0.785, -0.175], HEAD_PITCH_NONE: -0.436, HEAD_FLIP_IN: 0.35, HEAD_FLIP_BACK: -0.436, FLIP_CHIN_SHARE: 0.55,
   SWITCH_OPEN: 0.9, HEAD_YAW_SWITCH: 1.57, // rad: riding or landing switch (the chest sits about 174 deg from the travel, not the plan's 130): the chest opens toward it by this much and the head turns up to this far
   // the grab (4.6)
