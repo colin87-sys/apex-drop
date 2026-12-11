@@ -23,6 +23,12 @@ const EMPTY = { KICKERS: [], MESH_SURFACES: [], ROOFS: [], SOLIDS3D: [], SOFTS: 
 const B = ACTIVE ? build() : EMPTY;
 export const BUILT = B;
 export const VISUALS = B.VISUALS;
+const CAMERA_FIT = {
+  ride: { dist: 2.2, height: 1.6 }, air: { dist: 2.7, height: 1.2 },
+  flow: { DIST_SPEED_FROM: 8 * ADAPT.SPEED_FACTOR, DIST_SPEED_TO: 26 * ADAPT.SPEED_FACTOR, DIST_SLOW: 1, DIST_FAST: 2.0,
+    PITCH_BASE: -13.6 * DEG, PITCH_K_RIDE: 1, PITCH_MIN: -50 * DEG, PITCH_MAX: 20 * DEG,
+    YAW_HL: 1.3, YAW_LAG_MAX: 40 * DEG, YAW_OFF_MAX: 30 * DEG },
+};
 export const PARAMS = {
   // a solid's sides are walls when its foot is on the snow under it (park/colliders.js): the scenes' buildings are ridden on top and bounced off at the side
   wallFootOnSnow: true,
@@ -65,6 +71,19 @@ export const PARAMS = {
   // the playtest audit (tools/threelines/audit.mjs): Petrov's built terrain threw the rider into 24 short hops on one run (16 s of 58 in the air off
   // creases, step edges and knuckles), Maple 15, Peak 9. Off the kickers a hop under 0.5 s and 0.6 m is ridden over (glued), as Shredders' board holds the snow
   terrainGlue: { time: 0.5, height: 0.6 },
+  // coin (10 Dec, "I land ... there's another bump up ahead and it just makes me fly over"): for 0.2 s after a touchdown on the snow (Shredders'
+  // ActionLand.minTime) the board stays down unless the snow drops away as a ledge (sim/rider.js LAND_SETTLE); a landing where the slope steepens no
+  // longer throws the rider straight back into the air
+  landSettle: 0.2,
+  // the speed check (coin, 10 Dec: "I can't speed check or slow down"): Shredders' brake has no floor, ours stopped at 12 m/s (40 km/h) whatever the
+  // thumb did. Here a kept brake slows the rider to RIDE.SPEED_MIN (6, about 20 km/h), and bites at most 15 m/s^2 (1 g in Shredders' units), so it
+  // is a steady slow-down, not a snap. A kicker's run-in still keeps 75 % of its speed (CHECK.GOV_SHARE)
+  check: { floor: 6, aMax: 15 },
+  // riding straight at a rail (coin, 10 Dec: "if I ride straight ... it just rides right past it"): with hopOnLineOnly a rail off the guided line was
+  // never taken without a tap, even ridden straight into its end, and no rail was taken from its far end. A rider lined up with either end of a rail
+  // (heading within `angle` of it, its line within `side` m of the board) whose end stands at most `up` m over the board rides onto it, line rail or
+  // not, as onto a Shredders ride-on rail or box (sim/rider.js autoHopOn). A rail higher than that still wants the tap (Shredders' ollie)
+  straightIn: { angle: 12 * DEG, side: 0.7, up: 0.5 },
   // the packs give take-off speeds at the lip (a 6.5 m ramp climb costs Jump Takeoff 06 about 2 m/s): the run-in governor aims at the speed that climbs to it
   govLipTarget: true,
   govPushOnly: true,
@@ -97,6 +116,28 @@ export const PARAMS = {
   // up to 16 m/s and falls behind above: radius 13.9 m against 11.5 at 20 m/s, 19.9 against 14.1 at 24, 27.2 against 16.7 at 28. The difference comes in
   // with steer^2, so a small thumb movement steers as before. max: Shredders' 4 rad/s cap in our time
   turn: { K: 47.25, sf: ADAPT.SPEED_FACTOR, vOff: 2, vSpan: 25, max: 4 * ADAPT.SPEED_FACTOR, sharp: 2 },
+  // ---- Shredders movement port B2 (movement-port/PLAN.md; checked by tests/shredParity/ground.test.mjs G3, G4, G6) ----
+  // The carve answers the thumb as Shredders' does: the body's lean chases the stick (CharacterRotationPhysics RotationTime 0.15 s) and the turn
+  // rate follows at PhysicsTurnData.SmoothSpeed 12/s, in Shredders' seconds (sim s x sf). Data; the chase's exact law (first order here) is fitted
+  turnLag: { lean: 0.15, smooth: 12, sf: ADAPT.SPEED_FACTOR },
+  // Shredders' ground law runs on the speed along the snow (speed / cos(slope)), its result taken back across the ground (sim/rider.js slopeCos)
+  slopeTravel: true,
+  // Shredders' crouch adds no speed (ActionPrepare: it loads the pop, zeroes the brake and holds the carve; parity row G7). coin chose a speed-building
+  // tuck on 7 Dec and, shown the parity table on 11 Dec, asked for Shredders' (sim/rider.js CROUCH_PLAIN). This map only
+  crouchPlain: true,
+  // the chase camera fitted to Shredders' developer ghost on the Peak Park top line (tools/shredParity/camera.mjs against ghostPeak.json camera: distance
+  // from the board by speed 2.5 m at 10 m/s to 3.6 m at 26, height, the air's, and the yaw's lag on the snow). FITTED to the ghost's recorded camera
+  // (StandardFollow's own code is not decoded); one camera for both screen shapes (render/camera.js SHRED_CAM)
+  camera: CAMERA_FIT,
+  // Shredders' ollie on the snow (movement port B3; crouch-pop/SHREDDERS_CROUCH_POP.md): the charge fills over ActionPrepare's 0.3 s, a tap pops 0.4 of a
+  // full charge (0.4 + 0.6 x charge), the board leaves the snow 0.15 s after the thumb (MaxTakeoffTime: the legs extend first). The full pop's size is
+  // FITTED, not decoded (MaxTakeoffVelocity's scale is not in the data): 4 m/s real, inside the ghost's flat take-offs (0.5 to 4.5 m/s). Off a
+  // kicker's run, a gold zone or a natural lip the game's own pop laws stay (sim/rider.js SHRED_POP)
+  pop: { chargeTime: 0.3 / ADAPT.SPEED_FACTOR, tap: 0.4, full: 4.0 * ADAPT.SPEED_FACTOR, extension: 0.15 / ADAPT.SPEED_FACTOR },
+  // The speed check: the board turns across its travel (ActionRotationAngles brake yaw 90, skid yaw 25; ActionRide SlideIntentionRotationSpeed
+  // 150 deg/s: data) and the side brake takes speed in proportion to the sideways share, aMax at 90 degrees (PhysicsBrake MaxGravityCounter 9 m/s^2:
+  // fitted, CalculateSideBrake's formula is not decoded) down to floor (Shredders: a crawl; ours 3 m/s so the stuck-rider respawn never fires)
+  skid: { brakeYaw: 90 * DEG, checkYaw: 25 * DEG, yawRate: 150 * DEG * ADAPT.SPEED_FACTOR, aMax: 9 * GRAVITY.OURS / GRAVITY.REAL, floor: 3 * ADAPT.SPEED_FACTOR },
   // A pop up to 1 s short of a kicker's ramp is kept for its lip (sim/rider.js kickerAhead)
   popApproach: { time: 1.0 },
   // A tap beside or across a rail hops onto it (sim/rider.js autoHopOn): the rail within `side` m of the point `lead` s ahead (at least leadMin m), its line

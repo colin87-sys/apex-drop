@@ -1,0 +1,272 @@
+{
+ "source": "PeakParkRace developer ghost (Shredders), line frames 345..2110; tools/shredParity/ghost_fixture.py",
+ "turn": [
+  {
+   "vFrom": 10,
+   "vTo": 14,
+   "n": 54,
+   "aLatTop2pct": 13.43,
+   "aLatMax": 14.38,
+   "radiusMin": 13.1
+  },
+  {
+   "vFrom": 14,
+   "vTo": 18,
+   "n": 185,
+   "aLatTop2pct": 18.54,
+   "aLatMax": 20.37,
+   "radiusMin": 13.0
+  },
+  {
+   "vFrom": 18,
+   "vTo": 22,
+   "n": 286,
+   "aLatTop2pct": 14.89,
+   "aLatMax": 15.3,
+   "radiusMin": 22.4
+  },
+  {
+   "vFrom": 22,
+   "vTo": 26,
+   "n": 137,
+   "aLatTop2pct": 14.96,
+   "aLatMax": 15.82,
+   "radiusMin": 32.4
+  }
+ ],
+ "camera": {
+  "dist3": {
+   "5": 2.214,
+   "50": 3.278,
+   "95": 3.655
+  },
+  "behind": {
+   "5": 1.486,
+   "50": 2.355,
+   "95": 3.28
+  },
+  "overSnow": {
+   "5": 0.637,
+   "50": 1.925,
+   "95": 4.32
+  },
+  "pitchDeg": {
+   "5": -43.719,
+   "50": -31.621,
+   "95": -10.846
+  },
+  "pitchVsTravelDeg": {
+   "5": -52.626,
+   "50": -13.626,
+   "95": 24.134
+  },
+  "yawOffDeg": {
+   "5": -25.806,
+   "50": 0.831,
+   "95": 21.555
+  },
+  "airBehind": {
+   "5": 2.084,
+   "50": 2.603,
+   "95": 3.34
+  },
+  "airOverRider": {
+   "5": -0.184,
+   "50": 0.552,
+   "95": 1.323
+  },
+  "airPitchVsTravelDeg": {
+   "5": -53.929,
+   "50": 2.233,
+   "95": 31.017
+  },
+  "byspeed": [
+   {
+    "vFrom": 8,
+    "vTo": 12,
+    "dist3": 2.5,
+    "behind": 1.61
+   },
+   {
+    "vFrom": 12,
+    "vTo": 16,
+    "dist3": 2.79,
+    "behind": 1.84
+   },
+   {
+    "vFrom": 16,
+    "vTo": 20,
+    "dist3": 3.25,
+    "behind": 2.41
+   },
+   {
+    "vFrom": 20,
+    "vTo": 24,
+    "dist3": 3.53,
+    "behind": 2.55
+   },
+   {
+    "vFrom": 24,
+    "vTo": 28,
+    "dist3": 3.63,
+    "behind": 2.5
+   }
+  ],
+  "yawLagS": 1.033
+ },
+ "skid": {
+  "frames": 227,
+  "decelMedian": 6.68
+ },
+ "events": [
+  {
+   "t_takeoff": 0.945,
+   "s_takeoff": 15.345,
+   "s_landing": 42.102,
+   "duration_s": 2.234,
+   "v_takeoff": 15.54,
+   "vh": 15.51,
+   "vy": -0.19,
+   "angle_deg": -0.7,
+   "v_after_landing": 23.07,
+   "feature_order": 1
+  },
+  {
+   "t_takeoff": 5.939,
+   "s_takeoff": 98.273,
+   "s_landing": 126.751,
+   "duration_s": 3.403,
+   "v_takeoff": 17.55,
+   "vh": 11.41,
+   "vy": 13.38,
+   "angle_deg": 49.5,
+   "v_after_landing": 20.16,
+   "feature_order": 2
+  },
+  {
+   "t_takeoff": 12.006,
+   "s_takeoff": 177.701,
+   "s_landing": 194.729,
+   "duration_s": 1.291,
+   "v_takeoff": 19.07,
+   "vh": 15.64,
+   "vy": 10.97,
+   "angle_deg": 35.0,
+   "v_after_landing": 11.24,
+   "feature_order": 3
+  },
+  {
+   "t_takeoff": 13.338,
+   "s_takeoff": 195.105,
+   "s_landing": 195.852,
+   "duration_s": 0.062,
+   "v_takeoff": 11.27,
+   "vh": 11.1,
+   "vy": -1.99,
+   "angle_deg": -10.2,
+   "v_after_landing": 11.24,
+   "feature_order": 4
+  },
+  {
+   "t_takeoff": 13.441,
+   "s_takeoff": 196.221,
+   "s_landing": 207.935,
+   "duration_s": 1.191,
+   "v_takeoff": 11.23,
+   "vh": 10.89,
+   "vy": -2.7,
+   "angle_deg": -13.9,
+   "v_after_landing": 17.01,
+   "feature_order": null
+  },
+  {
+   "t_takeoff": 18.008,
+   "s_takeoff": 268.645,
+   "s_landing": 304.416,
+   "duration_s": 3.104,
+   "v_takeoff": 19.08,
+   "vh": 16.59,
+   "vy": 9.5,
+   "angle_deg": 29.8,
+   "v_after_landing": 20.82,
+   "feature_order": 5
+  },
+  {
+   "t_takeoff": 25.41,
+   "s_takeoff": 387.459,
+   "s_landing": 410.466,
+   "duration_s": 2.366,
+   "v_takeoff": 15.51,
+   "vh": 12.36,
+   "vy": 9.41,
+   "angle_deg": 37.3,
+   "v_after_landing": 12.61,
+   "feature_order": 6
+  },
+  {
+   "t_takeoff": 31.9,
+   "s_takeoff": 468.373,
+   "s_landing": 487.384,
+   "duration_s": 2.601,
+   "v_takeoff": 13.63,
+   "vh": 8.94,
+   "vy": 10.39,
+   "angle_deg": 49.3,
+   "v_after_landing": 15.82,
+   "feature_order": 7
+  },
+  {
+   "t_takeoff": 37.581,
+   "s_takeoff": 537.027,
+   "s_landing": 561.683,
+   "duration_s": 2.061,
+   "v_takeoff": 16.41,
+   "vh": 15.24,
+   "vy": 6.18,
+   "angle_deg": 22.1,
+   "v_after_landing": 15.01,
+   "feature_order": 8
+  },
+  {
+   "t_takeoff": 45.142,
+   "s_takeoff": 653.89,
+   "s_landing": 679.477,
+   "duration_s": 2.001,
+   "v_takeoff": 16.66,
+   "vh": 16.45,
+   "vy": 3.09,
+   "angle_deg": 10.6,
+   "v_after_landing": 19.01,
+   "feature_order": 9
+  },
+  {
+   "t_takeoff": 49.241,
+   "s_takeoff": 715.644,
+   "s_landing": 745.383,
+   "duration_s": 3.203,
+   "v_takeoff": 16.58,
+   "vh": 12.56,
+   "vy": 10.85,
+   "angle_deg": 40.8,
+   "v_after_landing": 20.53,
+   "feature_order": 10
+  },
+  {
+   "t_takeoff": 55.282,
+   "s_takeoff": 799.044,
+   "s_landing": 829.721,
+   "duration_s": 3.392,
+   "v_takeoff": 17.99,
+   "vh": 12.46,
+   "vy": 13.0,
+   "angle_deg": 46.2,
+   "v_after_landing": 20.6,
+   "feature_order": 11
+  }
+ ],
+ "line": {
+  "speedMedian": 17.88,
+  "yawRateP95Deg": 42.2,
+  "aLatP95": 14.29
+ }
+}

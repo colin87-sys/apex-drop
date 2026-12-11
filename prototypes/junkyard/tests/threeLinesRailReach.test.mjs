@@ -91,6 +91,6 @@ test('RR8: the Moustache bar is reached up the thin bar on 154\'s ramp; a hop at
 test('RR9: twin rails (Peak\'s Pipe 11 Rainbow pair, 1.6 m apart) are one feature to the audit; the billboard\'s rail is ridden under it', () => {
   assert.ok(C.twinsOf('PEAK-go8394')?.has('PEAK-go8399'));
   assert.equal(C.twinsOf('PEAK-go9919'), null);
-  const r = best('go5887');
+  const r = best('go5887', 20); // (speed pass: 20 tries, 12 swung 0.5 to 0.9 by seed alone; mean over 6 seeds 0.84 at Shredders' pace, 0.80 at the old)
   assert.ok(r.best >= 0.6, JSON.stringify(r.approaches.map((x) => [x.how, x.ok, x.used])));
 });

@@ -5,7 +5,7 @@ import { createFlowLayer } from '../src/render/flowLayer.js';
 import { FLOWLAYER as F } from '../src/config.js';
 
 // The module's numbers are the study's: GAIN 1 here (the phone's gain is tested at the end of this file, and by the jank gates)
-const GAIN_ON = F.GAIN; F.GAIN = 1;
+const GAIN_ON = F.GAIN > 1 ? F.GAIN : 1.5; F.GAIN = 1; // (the gain itself is still tested at the visibility pass's 1.5 (?flowgain=1.5): the game's default is the pose data's own 1 since the movement port)
 const DT = 1 / 60;
 const ride = (over = {}) => ({ mode: 'ride', speed: 16, edge: 0, crouch: 0, pull: 0, armed: false, turn: 0, tuck: 0, airLeft: 0, ...over });
 const air = (over = {}) => ({ mode: 'air', speed: 16, edge: 0, crouch: 0, pull: 0, armed: false, turn: 0, tuck: 0, airLeft: 0, ...over });

@@ -32,7 +32,8 @@ test('FE3: a tap 0.4 to 1.0 s before a Peak Park line kicker\'s lip is kept for 
 
 test('FE4: with no tap a kicker\'s flight is unchanged by the pass (Jump Takeoff 06: 28.7 m)', () => {
   const f = flyKicker(L.KICKERS.find((q) => q.id === 'PEAK-go3331'), 'none');
-  assert.ok(f && f.kind === 'lip' && Math.abs(f.dist - 28.7) < 0.5, `${f && f.dist}`);
+  // (29.6 m since the movement port's ground law runs on the speed along the snow (PARAMS.slopeTravel): the run-in arrives 0.3 m/s faster; the pack flies 30.0)
+  assert.ok(f && f.kind === 'lip' && Math.abs(f.dist - 29.6) < 0.5, `${f && f.dist}`);
 });
 
 /** Riding along rail q, `off` m to its side, one tap beside the point `frac` along it: does it grind q (or its twin)? */
@@ -65,11 +66,11 @@ test('FE6: no tap, no snap: riding 1.5 m beside a neighbour rail with no input n
   assert.ok(!r.events.some((e) => e.type === 'grind'));
 });
 
-test('FE7: the parameters are this map\'s only, deep snow sinks Shredders\' 0.1 m, and the air runs on its own clock (gravity 15 for the player)', () => {
+test('FE7: the parameters are this map\'s only, deep snow sinks Shredders\' 0.1 m, and the air runs on the snow\'s clock (Shredders\' gravity 10 for the player: movement port, coin 11 Dec)', () => {
   assert.equal(TL.PARAMS.surfaces.deep.sink, 0.1);
   assert.ok(TL.PARAMS.turn && TL.PARAMS.popApproach && TL.PARAMS.railSnap);
-  assert.ok(airClockOn());
+  assert.ok(!airClockOn());
   assert.ok(Math.abs(worldRate(0) - SIM.WORLD_RATE) < 1e-12 && Math.abs(worldRate(1) - Math.sqrt(SIM.AIR_G / 15)) < 1e-12);
-  assert.ok(Math.abs(15 * worldRate(1) ** 2 - 15) < 1e-9 && Math.abs(15 * worldRate(0) ** 2 - 12.5) < 1e-9);
+  assert.ok(Math.abs(15 * worldRate(1) ** 2 - 10) < 1e-9 && Math.abs(15 * worldRate(0) ** 2 - 10) < 1e-9);
   assert.equal(GESTURE.FLICK_MS_AIR, 280);
 });

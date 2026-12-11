@@ -4,7 +4,8 @@
 // (PhysicsCharacter.SetAngularVelocityFromMomentum). Momentum in deg/s units; MOI x flip, y spin, z roll.
 import { createTricks } from '../../src/sim/tricks.js';
 import { createTrickPose } from '../../src/render/trickPose.js';
-import { simTime, realTime } from '../../src/config.js';
+import { trickTime as simTime } from '../../src/config.js'; // (the air's trick clock: the air runs on its own clock, config.js trickTime)
+const realTime = (t) => t / simTime(1);
 
 export const MOMENTUM = { // TakeoffSettings
   spin: [1100, 1500], // SpinSpeed 1100, RightFlick_SpinSpeed 1300, StickSpinSpeed 1500

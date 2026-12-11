@@ -22,9 +22,12 @@ const out = [];
 export function turnRate(v, steer = 1) {
   const r = createRider({ spawn: L.SPAWNS[0] });
   let acc = 0, n = 0, last = null;
-  for (let t = 0; t < 1; t += DT) {
-    r.speed = v; r.step(DT, { steer });
-    if (t > 0.5 && r.mode === 'RIDE') { if (last !== null) { acc += wrap(r.heading - last); n++; } last = r.heading; } else last = null;
+  // (held at the spawn: a full carve at speed otherwise runs off the hub's pad into its edge. The turn's lag (PARAMS.turnLag, Shredders' 0.15 s lean and
+  // 1/12 s smoothing) has settled by 0.8 s)
+  const x0 = r.x, z0 = r.z;
+  for (let t = 0; t < 1.3; t += DT) {
+    r.speed = v; r.x = x0; r.z = z0; r.step(DT, { steer });
+    if (t > 0.8 && r.mode === 'RIDE') { if (last !== null) { acc += wrap(r.heading - last); n++; } last = r.heading; } else last = null;
   }
   return n ? acc / (n * DT) : NaN;
 }

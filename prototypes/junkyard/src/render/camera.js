@@ -16,7 +16,10 @@
 import * as THREE from 'three';
 import { CAMERA, HITFX } from '../config.js';
 import { groundAt } from '../park/terrain.js';
-import { QUARTERS } from '../park/layout.js';
+import { QUARTERS, PARAMS } from '../park/layout.js';
+// (PARAMS.camera, Shredders movement port B4: a map that replicates Shredders' (Three Lines) sets its chase camera to the developer ghost's own camera, one
+// camera for both screen shapes as in Shredders; ?cam=old keeps the game's)
+const SHRED_CAM = PARAMS?.camera && !(typeof location !== 'undefined' && /[?&]cam=old\b/.test(location.search || '')) ? PARAMS.camera : null;
 import { quarterExtent } from '../park/footprints.js';
 
 const Q_ZONES = QUARTERS.map((q) => { const e = quarterExtent(q); return { x0: e.x0 - 0.3, x1: q.lipPx + e.deck, z0: q.pz0 - 0.5, z1: q.pz1 + 0.5 }; });
@@ -130,7 +133,7 @@ export function createChaseCamera(camera, { high = true } = {}) {
     update(r, dt, { portrait = false, coil = 0 } = {}) {
       st.portrait = portrait;
       const F0 = CAMERA.FLOW, flow = !!(F0 && F0.ON);
-      const F = flow ? (portrait ? { ...F0, ...F0.PORTRAIT } : F0) : null;
+      const F = flow ? { ...F0, ...(portrait ? F0.PORTRAIT : null), ...(SHRED_CAM ? SHRED_CAM.flow : null) } : null;
       const yawT = travelYaw(r);
       // the high chase camera option eases in and out over HIGH.EASE s when it is switched (flow camera only)
       const HI = high && CAMERA.HIGH && (portrait ? CAMERA.HIGH : { ...CAMERA.HIGH, ...CAMERA.HIGH.LANDSCAPE });
@@ -157,7 +160,7 @@ export function createChaseCamera(camera, { high = true } = {}) {
       st.blend += clamp(air - st.blend, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       st.rail += clamp(rail - st.rail, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       const b = st.blend, rb = st.rail * (1 - b);
-      const RIDE = portrait ? CAMERA.PORTRAIT.RIDE : CAMERA.RIDE, AIR = portrait ? CAMERA.PORTRAIT.AIR : CAMERA.AIR;
+      const RIDE = SHRED_CAM ? SHRED_CAM.ride : portrait ? CAMERA.PORTRAIT.RIDE : CAMERA.RIDE, AIR = SHRED_CAM ? SHRED_CAM.air : portrait ? CAMERA.PORTRAIT.AIR : CAMERA.AIR;
       // trick framing: closer and tighter while a trick turns or a grab is held
       const ts = r.tricks && r.tricks.state;
       const tricking = r.mode === 'AIR' && ts && ((ts.active && !ts.active.done) || ts.grabBlend > 0.5) ? 1 : 0;

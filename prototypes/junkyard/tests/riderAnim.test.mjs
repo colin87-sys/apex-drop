@@ -130,7 +130,8 @@ test('the take-off set: a carve winds the shoulders, the duck crouches, a check 
   assert.ok(Math.abs(deg(chestYaw(run(S({ set: { zone: false, lean: 0.5, charge: 0 } }))) - base)) < 1);
   // the duck (animation plan A1: the coil): down with the finger's pull, lower as it charges
   const h0 = hipsY(run(S())), h1 = hipsY(run(S({ duck: true, pull: 0.6, set: { zone: false, lean: 0, charge: 0 } }))), h2 = hipsY(run(S({ duck: true, pull: 1, set: { zone: false, lean: 0, charge: 1 } })));
-  assert.ok(h1 < h0 - 0.04 && h2 < h1 - 0.08, `duck ${h0.toFixed(3)} ${h1.toFixed(3)} ${h2.toFixed(3)}`);
+  // (0.03: since the movement port the crouch is Shredders' own depth, 0.66 with no visibility gain; it was 0.61 x 1.5)
+  assert.ok(h1 < h0 - 0.03 && h2 < h1 - 0.08, `duck ${h0.toFixed(3)} ${h1.toFixed(3)} ${h2.toFixed(3)}`);
   // the check opens the arms out to the sides, then they come back
   const hand = (a, s) => { const p = [0, 0, 0], q = [0, 0, 0, 1]; riderWorld(a.pose, `hand${s}`, p, q); return p; };
   const air = S({ mode: 'AIR', airLeft: 1 });
