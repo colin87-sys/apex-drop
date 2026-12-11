@@ -3,7 +3,7 @@
 // constant speed and reaches the right end at the end of the late window (T + AFTER). On it: a lime GRAB block around
 // the top of the air, the grab cut-off, a pale GOOD block and the bright gold LAND block (the STOMP window).
 // All times in s from the take-off, lengths in CSS px.
-import { BAR, AIRFLOW, LANDING } from '../config.js';
+import { BAR, AIRFLOW, LANDING, grabLastOf } from '../config.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -26,7 +26,7 @@ export function barLayout(T, top, W, { armK = LANDING.ARM_K, d = 1, wFloor = 0.1
   // guarantee 4: the gold block at least MIN_PX wide; on a long air the bar starts later (the marker slows down less)
   const goldS = end - bright[0];
   if ((L / S) * goldS < BAR.MIN_PX) { S = (L * goldS) / BAR.MIN_PX; show = end - S; }
-  const cut = T - BAR.GRAB_LAST;
+  const cut = T - grabLastOf(T); // (two-thumb bot test: scaled on short airs)
   let grab = null;
   if (mode !== 'land' && T >= BAR.GRAB_MIN_T - 1e-9) {
     const c = clamp(top, topMin * T, AIRFLOW.TOP_MAX * T);

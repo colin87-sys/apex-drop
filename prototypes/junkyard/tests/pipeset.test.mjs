@@ -90,7 +90,7 @@ test('pipe P2 (A8): tiers on a wall: with no pop a late flick is LATE; with a po
     let tapped = false;
     return fastAir((r) => {
       if (popped && r.wallZone && !tapped) { tapped = true; return { pop: true }; }
-      if (r.mode === MODE.AIR && r.airTime > 0.5 && r.airTime < 0.5 + DT) return { flick: 'left' };
+      if (r.mode === MODE.AIR && r.airTime > 0.62 && r.airTime < 0.62 + DT) return { flick: 'left' }; // (past SET.GRACE_MIN 0.5)
       return {};
     });
   };

@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- The animation port's EXT stills (tools/variants/extShots.mjs; PLAN_REV 6.11): one forced EXT id (or main) through a
+     jank scenario at a fixed phase, drawn with the game's rider view from behind and from the side; with a rider id, as
+     PR 244's rigged model (riderView.setRigged), when the branch has it. A copy of the shots.html pattern. -->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#cfdcf5;overflow:hidden}canvas{display:block}#lab{position:fixed;left:8px;top:6px;font:700 15px system-ui,sans-serif;color:#1b2440}</style></head>
+<body><canvas id="c"></canvas><div id="lab"></div>
+<script type="module">
+import * as THREE from 'three';
+import { PALETTE } from '/src/config.js';
+import { SHARED } from '/src/render/shaderLib.js';
+import { createRiderView } from '/src/render/riderView.js';
+import { createPoseAnim } from '/src/render/poseAnim/index.js';
+import { createVariantPicker } from '/src/render/poseAnim/variants.js';
+import { groundAt } from '/src/park/terrain.js';
+import { runScenario } from '/tests/jank.mjs';
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(devicePixelRatio || 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const W = innerWidth, H = innerHeight;
+renderer.setSize(W, H);
+SHARED.uResolution?.value.set(W * renderer.getPixelRatio(), H * renderer.getPixelRatio());
+if (SHARED.uPixelRatio) SHARED.uPixelRatio.value = renderer.getPixelRatio();
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.skyMid);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9db4f0, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-20, 30, 10); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: 0xf4f7ff }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const view = createRiderView(scene, { shadowKind: 'ellipse' });
+const cam = new THREE.PerspectiveCamera(40, W / 2 / H, 0.05, 200);
+
+// PR 244's rigged riders, when this branch has them (riggedRider.js is absent before it)
+let rigged = null;
+const RIGGED_URL = '/src/render/riggedRider.js'; // (a variable: vite must not resolve it on a branch without the file)
+try { rigged = await import(/* @vite-ignore */ RIGGED_URL); } catch { rigged = null; }
+const gltfs = {};
+let riderNow = null;
+/** id: a rider id with public/assets/riders/<id>_rigged.glb, or null / 'toy' for the procedural rider */
+async function useRider(id) {
+  if ((id || 'toy') === (riderNow || 'toy')) return;
+  if (!id || id === 'toy' || !rigged || !view.setRigged) { if (view.setRigged) view.setRigged(null); riderNow = null; return; }
+  gltfs[id] ??= await rigged.loadRigged(`/assets/riders/${id}_rigged.glb`);
+  view.setRigged(gltfs[id]); riderNow = id;
+}
+window.__hasRigged = !!rigged;
+// the batches' scenarios (tests/animPort<B>.scenarios.mjs), named by extShots.mjs
+window.__loadScenarios = async (files) => { for (const f of files) await import(/* @vite-ignore */ f); };
+
+/** spec: { scenario, id, at: 'tweak' | 'spin' | 'pop' | 'land' | number (s from the window start), after?, share?, rider? } */
+window.__render = async (spec) => {
+  await useRider(spec.rider);
+  const anim = createPoseAnim({ variants: createVariantPicker({ seed: 1, force: spec.id }) });
+  const run = runScenario(spec.scenario, { anim, keep: true });
+  const F = run.frames.filter((f) => f.t >= -0.05);
+  let i = -1;
+  if (typeof spec.at === 'number') i = F.findIndex((f) => f.t >= spec.at);
+  else if (spec.at === 'tweak') { const g = F.findIndex((f) => f.mode === 'AIR' && f.grab); if (g >= 0) i = F.findIndex((f) => f.t >= F[g].t + (spec.after ?? 0.9)); }
+  else if (spec.at === 'spin') { const s = F.map((f, k) => (f.active === 'spin' ? k : -1)).filter((k) => k >= 0); i = s.length ? s[Math.floor(s.length * (spec.share ?? 0.5))] : -1; }
+  else if (spec.at === 'pop') { // the top of the first air
+    const a = F.findIndex((f) => f.mode === 'AIR'); i = a;
+    for (let k = a; a >= 0 && k < F.length && F[k].mode === 'AIR'; k++) if (F[k].view.y > F[i].view.y) i = k;
+  } else if (spec.at === 'land') {
+    const l = F.findIndex((f, k) => k > 0 && F[k - 1].mode === 'AIR' && f.mode !== 'AIR' && f.t > 0.1);
+    i = l; for (let k = l; l >= 0 && k < F.length && F[k].t < F[l].t + 0.8; k++) if (F[k].pa.ch.hipY < F[i].pa.ch.hipY) i = k;
+  }
+  const f = F[Math.max(0, Math.min(F.length - 1, i))], v = f.view;
+  view.applyPose({ q: f.q, t: v.t, L: anim.pose.L });
+  view.update({ x: v.x, y: v.y, z: v.z, yaw: v.yaw, roll: v.roll, trickQ: v.trickQ, switch: v.switch, speed: 12, squash: v.squash, ground: { y: groundAt(v.x, v.z) } }, 0);
+  ground.position.set(v.x, groundAt(v.x, v.z) - 0.01, -v.z);
+  const target = new THREE.Vector3(v.x, v.y + 0.75, -v.z);
+  const back = new THREE.Vector3().fromArray(f.cam.pos).sub(target); back.y = Math.max(back.y, 0.4); back.setLength(3.4);
+  const side = back.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (v.switch ? -1 : 1) * Math.PI / 2);
+  renderer.setScissorTest(true);
+  [[back, 0], [side, W / 2]].forEach(([off, x0]) => {
+    cam.position.copy(target).add(off); cam.lookAt(target); cam.aspect = W / 2 / H; cam.updateProjectionMatrix();
+    renderer.setViewport(x0, 0, W / 2, H); renderer.setScissor(x0, 0, W / 2, H); renderer.render(scene, cam);
+  });
+  const ext = Object.keys(anim.info.variants?.ext || {}).join(' ');
+  document.getElementById('lab').textContent = `${spec.id} ${spec.rider || 'toy'}  (${spec.scenario} ${spec.at}, t ${f.t.toFixed(2)} s, missed phase: ${i < 0})  ${ext}`;
+  return { t: f.t, mode: f.mode, found: i >= 0, ext: anim.info.variants?.ext || null };
+};
+window.__ready = true;
+</script></body></html>
