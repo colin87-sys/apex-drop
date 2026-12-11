@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, worldRate, airClockOn, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, applyLook, SLED_WHY_TEXT } from './config.js';
+import { SIM, worldRate, airClockOn, realTime, realSpeed, QUALITY, CAMERA, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER, TRICKLAYER, POSEANIM, CONTROLS, CROUCH, SHRED_AIR, applyLook, SLED_WHY_TEXT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -176,7 +176,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (params.get('cues') === '0') settings.cues = false;
   const haptics = createHaptics({ on: settings.buzz });
   // the pause panel's labels; CAM (the high chase camera option, CAMERA.HIGH) only on its maps (null hides the button)
-  const viewSettings = () => ({ ...settings, anim: POSEANIM.ON, cam: HIGH_CAM_MAP ? !!CAMERA.HIGH.ON : null });
+  const viewSettings = () => ({ ...settings, anim: POSEANIM.ON, air: SHRED_AIR.ON, cam: HIGH_CAM_MAP ? !!CAMERA.HIGH.ON : null });
   const applySettings = () => { sfx.setMuted(!settings.sound); sfx.setCues(settings.cues); haptics.on = settings.buzz; };
   applySettings();
   const cuePlayer = createCuePlayer({ sfx, haptics, settings });
@@ -227,7 +227,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onSled: PARAMS?.sled ? () => { if (!game.paused) game.sledPress = true; } : null, onPause: (on) => setPaused(on), onRestart: () => openMaps(), onGuide: () => openGuide(), onMaps: () => openMaps(),
-    onSetting: (k) => { if (k === 'cam') { if (!HIGH_CAM_MAP) return; CAMERA.HIGH.ON = !CAMERA.HIGH.ON; try { localStorage.setItem('junkyard-jam-chasecam', CAMERA.HIGH.ON ? 'high' : 'std'); } catch (e) { /* no storage */ } hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings(viewSettings(), { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
+    onSetting: (k) => { if (k === 'air') { try { localStorage.setItem('junkyard-jam-air', SHRED_AIR.ON ? 'old' : 'shred'); } catch (e) { return; } location.reload(); return; } if (k === 'cam') { if (!HIGH_CAM_MAP) return; CAMERA.HIGH.ON = !CAMERA.HIGH.ON; try { localStorage.setItem('junkyard-jam-chasecam', CAMERA.HIGH.ON ? 'high' : 'std'); } catch (e) { /* no storage */ } hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } if (k === 'anim') { POSEANIM.ON = !POSEANIM.ON; hud.setSettings(viewSettings(), { buzz: haptics.available }); return; } settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings(viewSettings(), { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   hud.setSettings(viewSettings(), { buzz: haptics.available });
   const spawnMap = MAP_ID === 'glacier' ? createSpawnMap({
     spawns: GLACIER_SPAWNS, lines: G_LINES, regionAt: gRegionAt,

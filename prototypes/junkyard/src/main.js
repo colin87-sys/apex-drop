@@ -100,7 +100,9 @@ async function buildView() {
     const { buildLookScene } = await import('./render/lookScene.js');
     await buildLookScene(scene, renderer, camera, { ...cam, rider: null });
     // ?air=shred: Shredders' air movement (src/sim/shred); its pose library loads only then
-    if (params.get('air') === 'shred' || globalThis.JJ_AIR_SHRED === true) {
+    // (or the pause menu's AIR button, remembered in localStorage, so a published link can switch it without a query string)
+    let airSaved = null; try { airSaved = localStorage.getItem('junkyard-jam-air'); } catch (e) { /* no storage */ }
+    if (params.get('air') === 'shred' || (params.get('air') !== 'old' && (airSaved === 'shred' || (airSaved !== 'old' && globalThis.JJ_AIR_SHRED === true)))) {
       const [{ setShredLib }, lib] = await Promise.all([import('./sim/shred/index.js'), import('./sim/shred/airLibData.js')]);
       setShredLib(lib.default); SHRED_AIR.ON = true;
     }
