@@ -8,7 +8,7 @@ import { SPAWN } from '../src/park/zones.js';
 import { createTricks, grabLabel } from '../src/sim/tricks.js';
 import { createRecognizer } from '../src/input/gestures.js';
 import { createControl } from '../src/input/control.js';
-import { AIRFLOW, CONTROLS, GESTURE, SCORE, TRICK, BAR, SIM, simTime } from '../src/config.js';
+import { AIRFLOW, CONTROLS, GESTURE, SCORE, TRICK, BAR, SIM, trickTime as simTime } from '../src/config.js'; // (speed pass: the air's trick clock)
 
 const DT = 1 / 120;
 /** One air off `from` on the main line with Throw and Hold inputs: list of [air time s, input key, value], each sent for one step. */
