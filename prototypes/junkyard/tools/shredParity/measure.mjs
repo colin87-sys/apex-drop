@@ -157,9 +157,10 @@ export function pop() {
 
 /** TRUTH: the whole Peak Park top line ridden by the bot, against the ghost (TraversalPoints, take-off speeds, airs, speed after landing). */
 export function line() {
-  // (SP_TAPS=1: the bot taps every line kicker as well, as the developer seems to: today that is the game's PERFECT POP, not Shredders' ollie)
+  // (the developer pops the line's kickers: the ghost leaves them steeper than their lips. The bot taps each line kicker's run, which on Three Lines is
+  // Shredders' ollie (PARAMS.pop), not the game's PERFECT POP. SP_TAPS=0: only the fallen tree's tap, as before)
   const taps = ['PEAK-go7759', ...L.KICKERS.filter((k) => k.line === 'peak' && k.role === 'line' && k.id !== 'PEAK-go7759').map((k) => k.id)];
-  const o = R.peakLine(process.env.SP_TAPS ? { taps } : {});
+  const o = R.peakLine(process.env.SP_TAPS === '0' ? {} : { taps });
   const t0 = o.tps.TP0?.t;
   const tps = Object.entries(R.PEAK_TP).map(([n, [, tg, vg]]) => ({ n, t: o.tps[n] ? o.tps[n].t - t0 : null, tg, v: o.tps[n]?.vReal ?? null, vg }));
   const airs = o.events.filter((e) => e.type === 'air');

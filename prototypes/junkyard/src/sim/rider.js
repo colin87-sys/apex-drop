@@ -1282,14 +1282,15 @@ export function createRider({ spawn = SPAWN } = {}) {
       const s = launchShape(r.x, r.z, r.speed, r.vy, r.heading);
       // animation plan A1: a pop in a gold zone or on a kicker's run goes up to SET.CHARGE_GAIN_KICKER higher with
       // the duck's charge (a kept pop hands its charge over in r.popCharge)
-      const ck = pop && (perfect || r.kickerRun) ? 1 + SET.CHARGE_GAIN_KICKER * clamp(r.popCharge ?? chargeNow(), 0, 1) : 1;
+      const ck = pop && (perfect || r.kickerRun) && !SHRED_POP ? 1 + SET.CHARGE_GAIN_KICKER * clamp(r.popCharge ?? chargeNow(), 0, 1) : 1;
       const up = vy - r.vy;
       vy = s.vy + up * ck;
       r.speed = s.speed;
       // phone test 3: a pop off a mountain kicker adds apex by the kicker's size, not a fixed upward speed on top
       const pk = pop && KICKER_BY_ID[kickerAt(r.x, r.z)];
       // (animation plan A1: and the duck's charge on top of that, past the size cap, so a loaded pop goes higher)
-      if (pk && pk.zone !== 'garden' && up > 0) vy = popLaunch(s.vy, up, pk, perfect, AIR.GRAVITY) * ck;
+      // (PARAMS.pop: Shredders' ollie off a lip is the same ollie as on the snow, on top of the lip's own launch: no size law)
+      if (pk && pk.zone !== 'garden' && up > 0 && !SHRED_POP) vy = popLaunch(s.vy, up, pk, perfect, AIR.GRAVITY) * ck;
     }
     // trick-depth stage 2: a take-off ends a ground press (it still scores); a butter spin cut short hands its side
     // to the air as a pre-wind, so "butter 180 into a spin" comes out of the model
@@ -2851,7 +2852,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const natId = nat ? _nat.id : null;
       // fun pass 1c: on the mountain a PERFECT POP goes bigger and faster than in the Garden
       const kz = perfect ? KICKER_BY_ID[zone.id] : null, mtn = !!(kz && kz.zone !== 'garden');
-      if (perfect) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+      if (perfect && !SHRED_POP) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
       // physics audit: a PERFECT POP off a mountain kicker adds upward speed by the kicker's size (launch.js)
       // control review C1: a charged duck pops up to 1 + CHARGE_GAIN higher, but never in a gold zone or on a
       // kicker's run (no tuned landing moves); there it raises the take-off's tier instead
@@ -2859,7 +2860,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       const charge = Math.max(chargeNow(), !r.kickerRun && r.pressPop ? r.pressPop.k : 0);
       // (animation plan A1: there the take-off's launch adds SET.CHARGE_GAIN_KICKER for a full charge, below)
       const flatShred = SHRED_POP && !perfect && !r.kickerRun && !nat;
-      const popUp = flatShred ? SHRED_POP.full * (SHRED_POP.tap + (1 - SHRED_POP.tap) * charge)
+      // (PARAMS.pop: a pop on a kicker's run or in its gold zone is Shredders' ollie too: no PERFECT POP height or speed, which are the game's own)
+      const popUp = SHRED_POP && !nat ? SHRED_POP.full * (SHRED_POP.tap + (1 - SHRED_POP.tap) * charge)
         : (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : nat || RIDE.POP_UP) * (perfect || r.kickerRun || nat ? 1 : 1 + SET.CHARGE_GAIN * charge);
       const vy = r.vy + popUp;
       // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
@@ -2905,7 +2907,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         // PARAMS.popApproach: a pop up to `time` s short of a kicker's ramp, heading onto it, is kept for its lip too (a plain pop there). Before, it was
         // an ollie on the flat that landed on the ramp, and the lip was then taken with no pop at all (10 of 18 line kickers at 0.5 s early)
         const ka = !kr && !nat && POP_APPROACH ? kickerAhead(POP_APPROACH.time) : null;
-        if (ka) { r.popAt = { up: RIDE.POP_UP, perfect: false, t: r.time, dir: popDir, charge, approach: ka.id, on: false, keep: LAUNCH.POP_KEEP }; r.popDir = null; emit({ type: 'pop-armed', perfect: false, charge, approach: ka.id }); }
+        if (ka) { r.popAt = { up: SHRED_POP ? popUp : RIDE.POP_UP, perfect: false, t: r.time, dir: popDir, charge, approach: ka.id, on: false, keep: LAUNCH.POP_KEEP }; r.popDir = null; emit({ type: 'pop-armed', perfect: false, charge, approach: ka.id }); }
         else if (flatShred && SHRED_POP.extension > 0) { r.popDue = { t: r.time + SHRED_POP.extension, up: popUp }; return; } // (the legs extend first: below)
         else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
       }
