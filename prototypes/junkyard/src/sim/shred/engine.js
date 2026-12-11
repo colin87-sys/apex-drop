@@ -287,8 +287,9 @@ export function createShredAir(jobs) {
       // the stick: the last flick's way until the prepare-land [ours]
       s.stick = s.job === 'air' && s.stickDir ? s.stickDir : V();
       // their pose job: scoring, blend, time to pose, follower, at 60 Hz (their fixed step [inferred: DECOMPILE_NOTES])
-      s.sub += dt;
-      if (s.sub >= 1 / 60 - 1e-9) { const h = s.sub; s.sub = 0; poseStep(h); }
+      // [ours] stepped with every sim step, not held for 60 Hz ticks: a pose that moves on only some frames judders on a
+      // phone (the sim's 1.83 steps a frame put two pose steps in some frames and none in others)
+      poseStep(dt);
       physics(dt);
     },
     /** A smack in the air: the body's spin stops (its momentum and the stick's spin), the restore levels it [ours] */

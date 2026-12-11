@@ -26,7 +26,7 @@ import { DATA as SHRED, sampleArms, mixArms, convArms } from './shredAir.js';
 // ?air=shred: the channels their followed pose sets in the air (src/sim/shred/engine.js channelsOf), and the settle time
 // our springs then add (s)
 const SHRED_KEYS = ['hipX', 'hipY', 'hipZ', 'yaw', 'twist', 'bend', 'lean', 'side', 'bPitch', 'bYaw', 'bRoll', 'bX', 'bY', 'bZ'];
-const SHRED_T = 0.04;
+const SHRED_T = 0.04, SHRED_T0 = 0.14, SHRED_IN = 0.3;
 import { RIDE_DATA, sampleTable, sampleLoop } from './shredRide.js';
 import { SET_AT, SET_IN, SET_OUT, EARLY_OUT, HEAD_IN, PREP_PICK, PREP_RAMP, PREP_FLAIL, HANDS_OUT, SHIFTY4 } from './variants4.js';
 import { GROUND_DATA as GD } from './shredGroundData.js';
@@ -155,6 +155,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   const ch = createChannels(arcOf({ ...RIDE }));
   const tgt = ch.target;
   const overT = {};
+  let shredFor = 0; // (?air=shred) s into this air, for the take-up's ease-in
   // the phase clocks
   let slashSide = 1;
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
@@ -883,18 +884,23 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       if (V && XN.prep) for (let i = 0; i < XN.prep; i++) XH.prep[i](dt, s, tr, left, X); // (B0)
       if (V) X.prepNew = false;
     }
-    if (!cap) responses(dt, s, air, tr);
-    balance(dt, s, air, cap);
-    if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
+    // ?air=shred: their followed pose is the whole body in the air; our reaction, balance and spotting layers on top of it
+    // fought it (the spot snaps the twist and head toward the landing as the body turns past it: the shaking limbs)
+    if (!cap && !SHP) responses(dt, s, air, tr);
+    if (!SHP) balance(dt, s, air, cap);
+    if (SHP) { spotW = 0; spotV = 0; } else if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
     // (variants H14) the sub-branches' head offsets after the look layer, capped
-    if (V && !cap) { want.headP += clamp(vHeadP, -HEAD_CAP, HEAD_CAP); want.headY += clamp(vHeadY, -HEAD_CAP, HEAD_CAP); }
+    if (V && !cap && !SHP) { want.headP += clamp(vHeadP, -HEAD_CAP, HEAD_CAP); want.headY += clamp(vHeadY, -HEAD_CAP, HEAD_CAP); }
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
     // ?air=shred: their follower already moved each part on its own time; our springs only take it up (SHRED_T)
-    if (SHP && air) { for (const n of SHRED_KEYS) if (!overT[n]) overT[n] = SHRED_T; if (!held) for (const n of ARM_CH) overT[n] = SHRED_T; }
+    // (the take-up eases in over the first SHRED_IN s of the air, so the ride's pose hands over without a pop [ours])
+    shredFor = SHP && air ? shredFor + dt : 0;
+    const shT = SHRED_T + (SHRED_T0 - SHRED_T) * (1 - smooth01(shredFor / SHRED_IN));
+    if (SHP && air) { for (const n of SHRED_KEYS) if (!overT[n]) overT[n] = shT; if (!held) for (const n of ARM_CH) overT[n] = shT; }
     // the balance drift on the arcs themselves (an angle never runs into the reach's limits, so the hands keep moving
     // wherever the pose puts them; out of phase between the arms)
-    if (air && !cap) {
+    if (air && !cap && !SHP) {
       // (P7: small now: the arms' own motion is Shredders' loops)
       // a spin's wrap and a grab's start are held (SpinStraightLow, startIndy barely move): there the arms keep a little more of the circle
       const dr = trickKind === 'spin' || held ? 3.4 : phase === 'prepland' ? 2.6 : 1;
@@ -1044,7 +1050,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     // the poses that tuck or throw the head on purpose keep it (a flip's, cork's or rodeo's ball until the landing's
     // spot; the pipe's lip; a hit's stagger)
     const tucked = (air && tr.active && tr.active !== 'spin' && !(s.airLeft > 0 && s.airLeft < LOOK.LAST)) || cap === 'lip' || cap === 'hit';
-    const to = POSEANIM.HEAD_LOOK && !tucked ? LOOK.AIM : 0;
+    const to = POSEANIM.HEAD_LOOK && !tucked && !(air && tr.shred) ? LOOK.AIM : 0; // (?air=shred: their pose holds the head)
     if (first) { aimW = to; aimV = 0; } else {
       const k = 4.7 / LOOK.AIM_T, steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
       for (let i = 0; i < steps; i++) { aimV += (k * k * (to - aimW) - 2 * k * aimV) * h; aimW += aimV * h; }
