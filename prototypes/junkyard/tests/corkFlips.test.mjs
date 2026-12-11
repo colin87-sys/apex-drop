@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTricks } from '../src/sim/tricks.js';
 import { createTrickPose } from '../src/render/trickPose.js';
-import { TRICK, simTime, realTime } from '../src/config.js';
+import { TRICK, trickTime as simTime } from '../src/config.js'; // (speed pass: the air's trick clock)
+const realTime = (t) => t / simTime(1);
 
 const DT = 1 / 120;
 
