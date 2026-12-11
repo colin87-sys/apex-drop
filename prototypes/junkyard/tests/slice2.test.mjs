@@ -46,7 +46,8 @@ test('config: two grabs an air, the regrab gap, the two-hand table, the still pr
 });
 
 test('regrab: let go, grab again: two grabs scored; a new pick inside the gap waits for it', () => {
-  const o = air('BFS1', [[0.4, 'grabTap', H('down')], [0.9, 'stickUp', true], [0.92, 'grabTap', H('right')], [1.4, 'stickUp', true]]);
+  // (AIR_G 10) both holds are under 0.4 s: TWEAK_AFTER is trickTime(0.5) = 0.41 s now, and a 0.5 s hold tweaks
+  const o = air('BFS1', [[0.4, 'grabTap', H('down')], [0.8, 'stickUp', true], [0.82, 'grabTap', H('right')], [1.2, 'stickUp', true]]);
   const L = of(o, 'grab-latch'), rel = of(o, 'grab-release');
   assert.deepEqual(L.map((e) => e.name), ['TAIL GRAB', 'MUTE']);
   assert.ok(L[1].ta - rel[0].ta >= AIRFLOW.REGRAB_GAP - 1e-9 && L[1].ta - rel[0].ta < AIRFLOW.REGRAB_GAP + 0.03, `the second latch ${(L[1].ta - rel[0].ta).toFixed(3)} s after the let-go`);
@@ -67,7 +68,7 @@ test('regrab: a third different grab is refused with the tick; the same grab aga
 });
 
 test('regrab: no second grab after the cut-off (BAR.GRAB_LAST before the landing): the tick, and the first grab stands', () => {
-  const o = air('BFS1', [[0.4, 'grabTap', H('down')], [0.9, 'stickUp', true], [1.9, 'grabTap', H('right')]]);
+  const o = air('BFS1', [[0.4, 'grabTap', H('down')], [0.8, 'stickUp', true], [1.9, 'grabTap', H('right')]]); // (AIR_G 10) a hold under TWEAK_AFTER
   assert.ok(o.T - 1.9 < BAR.GRAB_LAST, 'the pick is inside the cut-off');
   assert.equal(of(o, 'grab-latch').length, 1);
   assert.equal(refused(o, 'grab'), 1);
