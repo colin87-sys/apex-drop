@@ -11,6 +11,7 @@ const { groundAt } = await import('../src/park/terrain.js');
 const { createAutopilot } = await import('../src/sim/autopilot.js');
 const L = await import('../src/park/layout.js');
 const { CROUCH, RIDE } = await import('../src/config.js');
+const TL = await import('../src/park/layout/threelines/index.js');
 
 /** A recogniser on the snow that landed at `landT` ms; a thumb strokes up 60 px over `ms` ms, then is kept (`keep` ms) or lifted at once. */
 function strokeUp({ landT = 0, start = 100, ms = 150, keep = 600, kickerRun = false } = {}) {
@@ -58,7 +59,8 @@ test('Peak Park: a kept speed check slows the rider well below the old 12 m/s fl
   if (process.env.BL_PRINT) console.log(JSON.stringify({ a, b }));
   assert.ok(b.v0 > 18, `fast enough: ${b.v0.toFixed(1)}`);
   assert.ok(b.v < 9 && b.v < a.v - 8, `braked ${b.v.toFixed(1)} against ${a.v.toFixed(1)} m/s`);
-  assert.ok(b.v >= RIDE.SPEED_MIN - 1e-9);
+  // (Shredders' brake has no floor but its push from a near stop, 3 m/s real: PARAMS.skid.floor; the parity row G6 checks the crawl)
+  assert.ok(b.v >= (TL.PARAMS.skid ? TL.PARAMS.skid.floor : RIDE.SPEED_MIN) - 1e-9, `${b.v}`);
   assert.ok(b.worst <= 15 + 0.5, `bite ${b.worst.toFixed(1)} m/s^2`);
 });
 

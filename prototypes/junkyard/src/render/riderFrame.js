@@ -57,7 +57,7 @@ export function hangOf(r) {
 /** The state interpolated between two fixed steps (taken before and after each step). */
 export function snapRider(r) {
   const st = r.tricks.state;
-  const s = { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, lean: r.lean, steer: r.steer || 0, mode: r.mode, ty: st.yaw, tp: st.pitch };
+  const s = { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading + (r.slip || 0), lean: r.lean, steer: r.steer || 0, mode: r.mode, ty: st.yaw, tp: st.pitch };
   // (J11) while the frames are long enough to be taken in sub-frames (FRAME_REF below), each step's snapshot also
   // keeps what the animator reads, so a sub-frame gets the simulation's state of its own time
   const h = HISTORY.get(r);

@@ -110,6 +110,16 @@ export const PARAMS = {
   // up to 16 m/s and falls behind above: radius 13.9 m against 11.5 at 20 m/s, 19.9 against 14.1 at 24, 27.2 against 16.7 at 28. The difference comes in
   // with steer^2, so a small thumb movement steers as before. max: Shredders' 4 rad/s cap in our time
   turn: { K: 47.25, sf: ADAPT.SPEED_FACTOR, vOff: 2, vSpan: 25, max: 4 * ADAPT.SPEED_FACTOR, sharp: 2 },
+  // ---- Shredders movement port B2 (movement-port/PLAN.md; checked by tests/shredParity/ground.test.mjs G3, G4, G6) ----
+  // The carve answers the thumb as Shredders' does: the body's lean chases the stick (CharacterRotationPhysics RotationTime 0.15 s) and the turn
+  // rate follows at PhysicsTurnData.SmoothSpeed 12/s, in Shredders' seconds (sim s x sf). Data; the chase's exact law (first order here) is fitted
+  turnLag: { lean: 0.15, smooth: 12, sf: ADAPT.SPEED_FACTOR },
+  // Shredders' ground law runs on the speed along the snow (speed / cos(slope)), its result taken back across the ground (sim/rider.js slopeCos)
+  slopeTravel: true,
+  // The speed check: the board turns across its travel (ActionRotationAngles brake yaw 90, skid yaw 25; ActionRide SlideIntentionRotationSpeed
+  // 150 deg/s: data) and the side brake takes speed in proportion to the sideways share, aMax at 90 degrees (PhysicsBrake MaxGravityCounter 9 m/s^2:
+  // fitted, CalculateSideBrake's formula is not decoded) down to floor (Shredders: a crawl; ours 3 m/s so the stuck-rider respawn never fires)
+  skid: { brakeYaw: 90 * DEG, checkYaw: 25 * DEG, yawRate: 150 * DEG * ADAPT.SPEED_FACTOR, aMax: 9 * GRAVITY.OURS / GRAVITY.REAL, floor: 3 * ADAPT.SPEED_FACTOR },
   // A pop up to 1 s short of a kicker's ramp is kept for its lip (sim/rider.js kickerAhead)
   popApproach: { time: 1.0 },
   // A tap beside or across a rail hops onto it (sim/rider.js autoHopOn): the rail within `side` m of the point `lead` s ahead (at least leadMin m), its line

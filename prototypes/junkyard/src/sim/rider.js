@@ -416,7 +416,24 @@ const RAIL_LAW = PARAMS?.railLaw || null;
 const GOV_PUSH_ONLY = !!PARAMS?.govPushOnly;
 const LAND_TANGENT = PARAMS?.landTangent || null; // Three Lines: a landing keeps the speed along the ground (land() below); null elsewhere // Three Lines: Shredders' ground law (accel() below); null elsewhere
 const LIP_CARRY = PARAMS?.lipCarry || 0; // s (Three Lines): see the air step
-const AIR_DRAG = PARAMS?.airDrag || 0; // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
+const AIR_DRAG = PARAMS?.airDrag || 0;
+// Shredders movement port B2 (movement-port/PLAN.md; tools/shredParity): PARAMS.turnLag, the carve answers the thumb as Shredders' does: the body's lean
+// chases the stick (CharacterRotationPhysics RotationTime 0.15 s) and the turn rate is low-passed at 12/s (PhysicsTurnData.SmoothSpeed), both in Shredders'
+// seconds. PARAMS.skid, the speed check turns the board across its travel (ActionRotationAngles: brake yaw 90, skid yaw 25; ActionRide
+// SlideIntentionRotationSpeed 150 deg/s) and the side brake takes speed by the share of the travel that is sideways, up to aMax (PhysicsBrake
+// MaxGravityCounter 9 m/s^2: fitted, the side-brake formula is not decoded), down to `floor`, with the lean's grip fading by cos(slip) (UpdateFromLean).
+// JJ_SHRED_RIDE=0 (or ?ride=old) turns both off. Null on the other maps
+const SHRED_OFF = (typeof process !== 'undefined' && process.env?.JJ_SHRED_RIDE === '0') || (typeof location !== 'undefined' && /[?&]ride=old\b/.test(location.search || ''));
+const SLOPE_TRAVEL = !SHRED_OFF && !!PARAMS?.slopeTravel;
+// (PARAMS.slopeTravel, Shredders movement port B2) the engine's ground speed is the speed ACROSS the ground (every launch reads it so); Shredders' law is
+// for the speed ALONG the snow, u = speed / cos(slope). With it on, the law runs on u (the v^2 drag on u^2) and its result is taken back across the
+// ground (x cos). Before, it ran on the speed across the ground: on a 20 degree pitch the rider gained 6% too much and the Peak Park line ran 11% fast
+// against the developer's ghost. (Where the pitch changes the speed across the ground is kept: into a flatter pitch that loses the share of the speed
+// that pointed into the snow, as Shredders' velocity does; tried keeping u instead, the line ran 14% fast)
+const slopeCos = (sl) => (SLOPE_TRAVEL ? Math.cos(Math.max(-1.2, Math.min(1.2, sl))) : 1);
+const alongSq = (s, sl) => { const c = slopeCos(sl); return (s * s) / (c * c); };
+const TURN_LAG = SHRED_OFF ? null : PARAMS?.turnLag || null, SHRED_SKID = SHRED_OFF ? null : PARAMS?.skid || null;
+ // per map: horizontal air drag per metre (Three Lines); 0 elsewhere
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
 const _gp = { d: 0, nx: 0, nz: 0 };
@@ -428,6 +445,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // a spawn may carry its own start speed (Three Lines' Petrov start: the pack rides it from rest, 17 m before its first kicker); others as before
     speed: Number.isFinite(spawn.speed) ? spawn.speed : inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
+    slip: 0, turnLean: 0, turnW: 0, // (PARAMS.skid / turnLag) the board's yaw off its travel (rad), the chased lean's turn rate and the low-passed one (rad/s)
     steer: 0, // the smoothed steer actually applied (-1..1), before assists
     lean: 0, // radians, LEAN_MAX * steer: the tracks, the spray and the sound read it; the figure's roll is the render's (carveLean.js)
     boost: 0, // FLOW: the floor (or in the Garden the cruise) rises by this
@@ -1242,6 +1260,9 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
     r.grabWait = null; r.grabSide = null; r.twoWait = false;
+    // (PARAMS.turnLag / skid) off the snow the board comes back along the travel; the body's lean keeps chasing the thumb in the air, so on the
+    // touchdown it is already where the thumb is (only the 12/s low-pass starts again): NaN marks it
+    r.slip = 0; r.turnLean = NaN; r.turnW = 0;
     r.takeIn = r.speed; // feel pass S1: before the launch law takes its upward share (a clean landing gives it back)
     r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
@@ -2591,7 +2612,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // PARAMS.ground (Three Lines): Shredders' own ground law (physics/FRICTION_DRAG_RECOVERED.md), in our gravity: g sin - mu g cos (x (1 + edge |steer|)
       // when carving: the edge friction) - k v^2, mu and k unscaled (k is per metre); its floor is the map's own (a push from a near stop only). The tuck
       // scales its v^2 drag and adds its push as on the other maps
-      ? SHRED_GROUND.g * (Math.sin(slope) - SHRED_GROUND.mu * surf.F * (1 + SHRED_GROUND.edge * Math.abs(r.steer)) * Math.cos(slope)) - SHRED_GROUND.k * surf.D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
+      ? slopeCos(slope) * (SHRED_GROUND.g * (Math.sin(slope) - SHRED_GROUND.mu * surf.F * (1 + SHRED_GROUND.edge * Math.abs(r.steer)) * (SHRED_SKID ? Math.abs(Math.cos(r.slip)) + Math.abs(Math.sin(r.slip)) : 1) * Math.cos(slope)) - SHRED_GROUND.k * surf.D * (tuck ? CROUCH.TUCK_DRAG : 1) * alongSq(s, slope)) + (tuck ? CROUCH.TUCK_ACCEL : 0)
         + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, SHRED_GROUND.floor + (burst ? BOOST.FLOOR_ADD : 0) - s)
       : RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * (tuck ? CROUCH.TUCK_DRAG : 1) * s * s - RIDE.SCRUB * Math.abs(r.steer) * s + (tuck ? CROUCH.TUCK_ACCEL : 0)
       + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
@@ -2906,7 +2927,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.wall.left -= dt;
       if (r.wall.left <= 0) r.wall = null;
     } else {
-      const st = clamp(r.steer + edgeAssist(), -1, 1);
+      // (PARAMS.turnLag: the turn reads the thumb itself, as Shredders reads its raw stick; the lean's chase below is the smoothing, not STEER_FOLLOW)
+      const st = clamp((TURN_LAG ? target : r.steer) + edgeAssist(), -1, 1);
       const scale = clamp(RIDE.TURN_SPEED_REF / Math.max(1, r.speed), RIDE.TURN_SCALE_MIN, RIDE.TURN_SCALE_MAX);
       let rate = st * RIDE.TURN_RATE * scale;
       if (TURN_LAW && !r.input?.linearTurn) { // (linearTurn: a line autopilot whose gain was set on the plain rate keeps it)
@@ -2915,6 +2937,15 @@ export function createRider({ spawn = SPAWN } = {}) {
         // movement steers as before and a full one carves as tight as Shredders does
         const v = Math.max(1, r.speed), full = Math.min(TURN_LAW.max, TURN_LAW.K * Math.min(1, (v / TURN_LAW.sf + TURN_LAW.vOff) / TURN_LAW.vSpan) / v), base = RIDE.TURN_RATE * scale;
         if (full > base) rate += Math.sign(st) * Math.pow(Math.abs(st), TURN_LAW.sharp) * (full - base);
+      }
+      if (SHRED_SKID) rate *= Math.cos(r.slip); // the lean's grip fades as the board turns across the travel (VelocityGrip.x = |cos slip| x control)
+      if (TURN_LAG) {
+        // the lean chases the thumb (RotationTime), then the turn rate follows it at SmoothSpeed: Shredders' seconds are sim seconds x sf
+        const dts = dt * TURN_LAG.sf;
+        if (!Number.isFinite(r.turnLean)) r.turnLean = rate;
+        r.turnLean += (rate - r.turnLean) * (1 - Math.exp(-dts / TURN_LAG.lean));
+        r.turnW += (r.turnLean - r.turnW) * Math.min(1, dts * TURN_LAG.smooth);
+        rate = r.turnW;
       }
       r.heading = wrap(r.heading + rate * (r.pressTurn || 1) * dt);
       const floor = pipeFloorAt(r.x, r.z);
@@ -2935,13 +2966,20 @@ export function createRider({ spawn = SPAWN } = {}) {
       const slope = slopeAlong(r.x, r.z, r.heading);
       if (!garden) pump(dt);
       r.speed += accel(slope, garden) * dt;
-      if (r.checkT > 0) {
+      if (SHRED_SKID) {
+        // the board turns across the travel while the check lasts (held: the brake's 90 degrees, a flick: the skid's 25), back along it after
+        const on = r.checkT > 0, want = on ? (r.checkSide || 1) * (r.braking ? SHRED_SKID.brakeYaw : SHRED_SKID.checkYaw) : 0, step = SHRED_SKID.yawRate * dt;
+        r.slip += clamp(want - r.slip, -step, step);
+        if (on) r.checkT -= dt;
+        const gz = govZoneAt(r.x, r.z), fl = Math.max(SHRED_SKID.floor, gz ? CHECK.GOV_SHARE * gz.v : 0);
+        if (r.speed > fl) r.speed = Math.max(fl, r.speed - SHRED_SKID.aMax * Math.abs(Math.sin(r.slip)) * dt);
+      } else if (r.checkT > 0) {
         r.checkT -= dt;
         const gz = govZoneAt(r.x, r.z), fl = Math.max(checkFloor(), gz ? CHECK.GOV_SHARE * gz.v : 0);
         if (r.speed > fl) r.speed = Math.max(fl, r.speed - Math.min(CHECK.K * (r.speed - fl), checkAMax()) * dt);
       }
       if (r.pressDrag) r.speed = Math.max(Math.min(r.speed, JIB.PRESS_DRAG_ABOVE), r.speed - r.pressDrag * dt); // never under PRESS_DRAG_ABOVE
-      r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+      r.speed = clamp(r.speed, SHRED_SKID ? Math.min(RIDE.SPEED_MIN, SHRED_SKID.floor) : RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     }
 
     // move
