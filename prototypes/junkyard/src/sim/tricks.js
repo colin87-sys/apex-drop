@@ -182,6 +182,9 @@ export function createTricks(r, emit) {
   // nothing (a flick sets the take-off momentum or holds the stick), and the landing names what the body turned
   const shred = SHRED_AIR.ON ? newShredAir() : null;
   const shredOn = () => !!(shred && shred.state.on);
+  // (the cork + Bloody Dracula slice) the grab job Shredders' air runs for a held grab: their pose file's own sequences
+  // (only the Bloody Dracula's so far: both hands with the first on the tail)
+  const shredGrabJob = () => ((st.grabOn || st.latched) && st.two && st.grab === 'tail' ? 'bloody' : null);
   const shredPose = {};
   /** The tricks' angles (yaw, pitch, tilt: radians, from the take-off stance) from the body's rotation, each step. */
   function shredSync(dt) {
@@ -894,7 +897,7 @@ export function createTricks(r, emit) {
     /** The quarters still to turn (radians, signed), 0 when none. */
     quarterLeft() { return st.qGoal === null || st.qGoal === undefined ? 0 : st.qGoal - st.yaw; },
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
-      if (shredOn()) { shred.step(realTime(dt), { hold, assist: SHRED_AIR.ASSIST !== false, ttl: realTime(left) }); shredSync(realTime(dt)); } // (their seconds are real ones)
+      if (shredOn()) { shred.step(realTime(dt), { hold, assist: SHRED_AIR.ASSIST !== false, ttl: realTime(left), grab: shredGrabJob(), tweak: !!st.tweakAsk }); shredSync(realTime(dt)); } // (their seconds are real ones)
       const a = st.active;
       if (st.qGoal !== null && st.qGoal !== undefined) {
         // (paced to finish 0.05 s before the lock, between QUARTER_RATE_MIN and QUARTER_RATE_MAX rad/s; what does not fit finishes on the rail)

@@ -17,6 +17,9 @@ const DIR = process.argv[2] || '/mnt/user-data/uploads/ShreddersExtract/animatio
 const JOBS = {
   air: ['8056_JumpBoardPoseData', '8057_JumpCommon', '8058_JumpLeftPoseData', '8059_JumpPoseData', '8060_JumpRightPoseData'],
   prep: ['8061_PrepareLandAutoPoseData', '8065_PrepareLandPoseData'],
+  // the take-off (ActionTakeoff: the crouch and the flick's throw) and the Bloody Dracula grab (ActionGrab)
+  takeoff: ['8103_TakeoffPoseData'],
+  bloody: ['8104_Bloodydracula2'],
 };
 const load = (name) => {
   const raw = fs.readFileSync(path.join(DIR, name + '.json'), 'utf8').replace(/([:\[,]\s*)(-?Infinity|NaN)(?=\s*[,\]}])/g, '$1"__$2"');
@@ -41,7 +44,8 @@ for (const [job, files] of Object.entries(JOBS)) {
   const byName = new Map(list.map((s) => [s._file + '/' + s.Name + '/' + s.IsSwitch, s]));
   const poses = [];
   for (const rt of seqs) {
-    const s = list.find((x) => x.Name === rt.name && x._file === rt.file && (!!x.IsSwitch === rt.IsSwitch || x.IsSwitch === undefined)) || byName.get(rt.file + '/' + rt.name + '/' + rt.IsSwitch);
+    const s = list.find((x) => x.Name === rt.name && x._file === rt.file && (!!x.IsSwitch === rt.IsSwitch || x.IsSwitch === undefined)) || byName.get(rt.file + '/' + rt.name + '/' + rt.IsSwitch)
+      || list.find((x) => x.Name === rt.name && x._file === rt.file); // (the grab files' -S copies carry their own IsSwitch)
     // an additive pose (blend mode 10) is kept as its difference from the sequence's AdditiveRefPoseIndex pose, the
     // usual meaning of an additive reference [inferred: Finalize's additive step was not decoded]
     const ref = flatPose(s.poses[Math.min(s.AdditiveRefPoseIndex | 0, s.poses.length - 1)]);

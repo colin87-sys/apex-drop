@@ -102,6 +102,8 @@ const RIG = { SpineRelaxTimeAdd: 0.3, ArmRelaxTimeAdd: 0.15, Acc: 12, MaxAngV: 2
 const INAIR = { TakeoffOffset: 0.3, TakeoffFadeout: 0.5, TakeoffSpinOffset: 0.1, TakeoffSpinFadeout: 0.3, LandFar: 0.5, LandNear: 0.2 };
 /** [inferred] the prepare-land action starts this many seconds before the predicted touchdown (its trigger was not decoded) */
 export const PREP_TTL = 0.4;
+/** [ours] how long the take-off job runs after the flick (their throw sequences are 0.15 to 0.3 s long) */
+export const TAKEOFF_T = 0.3;
 /** [ours] the prepare-land (legs reaching for the snow) waits until the body is near upright (up axis within 60 deg of
  * vertical) unless the touchdown is this close: their prepare-land is the player's land input, given when upright;
  * started by the clock alone it opened the legs while the body was still upside down (the "handstand"). */
@@ -120,10 +122,10 @@ export function sticksOf(dir, o = {}) {
   const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
   const v = dir.startsWith('up') ? 1 : dir.startsWith('down') ? -1 : 0;
   if (o.roll) return { l: { x: h, z: 0, cat: 2, roll: true }, r: { x: 0, y: 0, cat: 0 } };
-  const rcat = h ? (o.len == null || o.len >= FULL_FLICK_PX || v ? 2 : 1) : 0;
+  const rcat = h ? (o.len == null || o.len >= FULL_FLICK_PX ? 2 : 1) : 0; // (a short diagonal: their LeftFullRightHalfFlick, the cork with less spin)
   return { l: { x: 0, z: v, cat: v ? 2 : 0 }, r: { x: h, y: 0, cat: rcat } };
 }
-const TYPE = { None: 0, RightFlick: 2, LeftFlick: 3, BothFlick: 4 };
+const TYPE = { None: 0, RightFlick: 2, LeftFlick: 3, BothFlick: 4, RollFlick: 7, BothFlipFlick: 9 }; // (TakeoffType [code])
 
 // ---- the library ----
 const revive = (x) => (x === 'NaN' ? NaN : x === 'Inf' ? Infinity : x === '-Inf' ? -Infinity : x);
@@ -162,7 +164,10 @@ function samplePose(job, i, out) {
 
 // ---- the engine ----
 export function createShredAir(jobs) {
-  const air = jobs.air, prep = jobs.prep;
+  const air = jobs.air, prep = jobs.prep, takeoffJob = jobs.takeoff || null;
+  // the grab jobs (ActionTrick: one pose file per grab), by our grab job name
+  const grabJobs = { bloody: jobs.bloody || null };
+  const resetJob = (j) => { j.weights.fill(0); j.times.fill(0); j.InitializeTime = true; j.time = 0; };
   const tmp = new Float32Array(POSE_N), cur = new Float32Array(POSE_N), layerW = new Float32Array(16);
   const target = new Float32Array(POSE_N), next = new Float32Array(POSE_N), vel = new Float32Array(POSE_N);
   let followed = false;
@@ -337,6 +342,9 @@ export function createShredAir(jobs) {
       s.flickStick = o.roll ? { x: 0, y: 0, z: 0, r: st.l.x } : { x: st.r.x, y: 0, z: st.l.z, r: 0 }; s.stickT = s.t;
       if (s.flicked) return null;
       s.flicked = true; s.flickT = s.t;
+      // their take-off job (ActionTakeoff: the flick's throw, FlipBackwardFlick, the spin cells, the roll flicks) for
+      // TAKEOFF_T s from the flick [timing ours: theirs runs on the ramp before the lip, our flick comes just off it]
+      if (takeoffJob && s.job === 'air') { s.job = 'takeoff'; resetJob(takeoffJob); }
       const L = finalizeTakeoff(st.l, st.r);
       s.type = L.type; s.takeoffName = L.name; s.flipSign = Math.sign(L.flip); s.rollSign = Math.sign(L.roll); s.main = o.roll ? 'roll' : L.spin && Math.abs(L.spin) >= Math.abs(L.flip) * 0.5 ? 'spin' : L.flip ? 'flip' : 'spin';
       // L = RotationAxis spin + FlipAxis flip + bf roll, the axes from the board at the flick [code]
@@ -359,7 +367,8 @@ export function createShredAir(jobs) {
       s.assistHeld = !!(i.assist && s.flickStick && assistWants());
       s.held = !!(s.flickStick && (i.hold || s.assistHeld || s.t - (s.stickT ?? s.flickT) <= FLICK_STICK));
       s.stickDir = s.held ? s.flickStick : null;
-      s.stick = s.job === 'air' && s.stickDir ? s.stickDir : V();
+      s.stick = s.job !== 'prep' && s.stickDir ? s.stickDir : V();
+      s.grabWant = i.grab || null; s.tweak = !!i.tweak;
       // their pose job: scoring, blend, time to pose, follower, at 60 Hz (their fixed step [inferred: DECOMPILE_NOTES])
       // [ours] stepped with every sim step, not held for 60 Hz ticks: a pose that moves on only some frames judders on a
       // phone (the sim's 1.83 steps a frame put two pose steps in some frames and none in others)
@@ -386,6 +395,20 @@ export function createShredAir(jobs) {
     ctx.TurningInput = s.stick; ctx.RawTurningInput = s.stick;
     ctx.IsSwitch = false; // the switch copies key on it; the board's own facing is in the rotation [inferred]
     const ei = job.errorInput, jt = s.t, ty = s.type;
+    ctx.JumpInput = false;
+    if (job === takeoffJob) { // ActionTakeoff.OnFixedUpdate [code] (W2 1b)
+      ei.Custom01 = ty === TYPE.RightFlick || ty === TYPE.BothFlick || ty === TYPE.BothFlipFlick ? 1 : 0;
+      ei.Custom02 = ty === TYPE.LeftFlick || ty === TYPE.BothFlick || ty === TYPE.BothFlipFlick ? 1 : 0;
+      ei.Custom03 = ty === TYPE.RollFlick ? 1 : 0;
+      ei.Custom04 = 0; // (the board stick's raw fore and aft: no second stick on a phone)
+      ei.Custom05 = 0; ei.Selector = 0;
+      return;
+    }
+    if (job === grabJobs[s.grabName]) { // ActionTrick [inferred: its PoseInput writes were not found]: the tweak is the
+      // grab file's JumpInput-filtered tweak sequences (tailgrabtweak1/2, Custom01 weighted)
+      ei.Custom01 = s.tweak ? 1 : 0; ctx.JumpInput = s.tweak;
+      return;
+    }
     if (job === air) { // ActionInAir.OnFixedUpdate [code]
       ei.Custom01 = clamp01((INAIR.LandFar - s.ttl) / (INAIR.LandFar - INAIR.LandNear));
       ei.Custom02 = ty === TYPE.None ? clamp01((jt - INAIR.TakeoffOffset) / INAIR.TakeoffFadeout) : clamp01((jt - INAIR.TakeoffSpinOffset) / INAIR.TakeoffSpinFadeout);
@@ -407,9 +430,16 @@ export function createShredAir(jobs) {
     blend(job, target);
   }
   function poseStep(h) {
-    if (s.job === 'air' && s.ttl < PREP_TTL && (s.ttl < PREP_MIN || upY() > 0.5)) { s.job = 'prep'; s.prepT = 0; s.prepTTL = s.ttl; }
+    if (s.job === 'takeoff' && s.t - s.flickT > TAKEOFF_T) s.job = 'air';
+    const gj = s.grabWant ? grabJobs[s.grabWant] : null;
+    if (s.job !== 'prep' && s.job !== 'takeoff') {
+      // ActionTrick replaces ActionInAir while a grab is held [code: the action switch], and back when it lets go
+      if (gj && (s.job !== 'grab' || s.grabName !== s.grabWant)) { s.job = 'grab'; s.grabName = s.grabWant; resetJob(gj); }
+      else if (!gj && s.job === 'grab') { s.job = 'air'; s.grabName = null; }
+    }
+    if ((s.job === 'air' || s.job === 'grab') && s.ttl < PREP_TTL && (s.ttl < PREP_MIN || upY() > 0.5)) { s.job = 'prep'; s.prepT = 0; s.prepTTL = s.ttl; }
     if (s.job === 'prep') s.prepT += h;
-    scoreOnce(s.job === 'air' ? air : prep, h);
+    scoreOnce(s.job === 'air' ? air : s.job === 'prep' ? prep : s.job === 'takeoff' ? takeoffJob : grabJobs[s.grabName], h);
     s.resp = timeToPose(cur, target);
     follow(cur, target, s.resp, h);
     cur.set(next);
