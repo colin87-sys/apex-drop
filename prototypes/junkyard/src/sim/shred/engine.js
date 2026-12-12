@@ -102,6 +102,10 @@ const RIG = { SpineRelaxTimeAdd: 0.3, ArmRelaxTimeAdd: 0.15, Acc: 12, MaxAngV: 2
 const INAIR = { TakeoffOffset: 0.3, TakeoffFadeout: 0.5, TakeoffSpinOffset: 0.1, TakeoffSpinFadeout: 0.3, LandFar: 0.5, LandNear: 0.2 };
 /** [inferred] the prepare-land action starts this many seconds before the predicted touchdown (its trigger was not decoded) */
 export const PREP_TTL = 0.4;
+/** [ours] the prepare-land (legs reaching for the snow) waits until the body is near upright (up axis within 60 deg of
+ * vertical) unless the touchdown is this close: their prepare-land is the player's land input, given when upright;
+ * started by the clock alone it opened the legs while the body was still upside down (the "handstand"). */
+export const PREP_MIN = 0.15;
 /** [ours] a flick counts as a stick push this long even when the finger lifts at once (a swipe takes about this long) */
 export const FLICK_STICK = 0.12;
 /** [ours] a sideways swipe at least this long (px) is a full right-stick flick, a shorter one a half */
@@ -262,22 +266,46 @@ export function createShredAir(jobs) {
   }
 
   /**
-   * [ours: Shredders has no assist; its players hold the stick themselves] The auto-tuck: hold the stick (the tuck: the
-   * lower MOI and the FlipInput poses) while the turn, carried on at its rate to the touchdown, falls short of the
-   * whole turn it can reach (a flip or somersault 360, a spin 180); let go once it will get there. The next whole turn
-   * counts as in reach when held it needs at most half again of what open would turn.
+   * [ours: Shredders has no assist; its players hold the stick themselves] The auto-tuck: aim the turn at a whole turn
+   * (a flip or somersault 360, a spin 180) at the touchdown, using the stick the way a player would: held, the tuck
+   * (their FlipInput poses, the lower MOI) turns fast; let go, the body opens (their IdleJump cells) and turns slower.
+   * The range it can reach runs from all-open to all-held: the tuck's rate is the held rate's running mean once the tuck
+   * has settled (SETTLE s after the flick, held till then), the open rate the slowest since letting go (before that
+   * OPEN_K of the tuck's: about 165 against 255 deg/s in the sim); over the last LAND_T s the
+   * turn slows to LAND_K of its rate on average (their FlipInput fades as the landing nears and the prepare-land pose
+   * has the larger MOI; measured in the sim). The aim is kept once taken, unless the tuck can no longer get there or
+   * letting go would still overshoot it by half a turn. It aims at the most turns inside that range
+   * (TOL of a turn short still counts: the landing's restore takes the rest), else at the nearer end, and holds only
+   * while letting go now would fall short. So the body tucks for the part of the turn that needs it, not the whole air.
    */
+  const upY = () => (s.rot ? qrot(s.rot, V(0, 1, 0)).y : 1);
   const AXIS = { spin: 'y', flip: 'x', roll: 'z' };
+  const LAND_T = 0.55, LAND_K = 0.72, OPEN_K = 0.65, TOL = 0.1, SETTLE = 0.4;
   function assistWants() {
     const m = s.main || 'spin', unit = m === 'spin' ? 180 : 360;
     const w = Math.abs(s.localAV[AXIS[m]] || 0), ttl = Math.max(0, s.ttl), acc = Math.abs(s.acc[m]);
-    const proj = acc + w * ttl, lo = Math.floor(proj / unit) * unit, hi = lo + unit;
-    const target = hi - proj <= 0.5 * w * ttl ? hi : lo;
-    return target > 0 && proj < target - 0.03 * unit;
+    const since = s.t - s.flickT;
+    if (since < SETTLE) return true; // the tuck settles (and its rate shows) first
+    if (s.held) s.wHeld = s.wHeld ? s.wHeld + (w - s.wHeld) * 0.02 : w;
+    else if (since > SETTLE + 0.3) s.wOpen = Math.min(s.wOpen || Infinity, w);
+    const wH = s.wHeld || w, wO = Math.min(s.wOpen || OPEN_K * wH, wH);
+    const ahead = (r) => r * Math.max(0, ttl - LAND_T) + LAND_K * r * Math.min(ttl, LAND_T);
+    const reachH = acc + ahead(wH), reachO = acc + ahead(wO);
+    let target = s.aimed;
+    if (!target || reachH < target - 2 * TOL * unit || reachO > target + 0.5 * unit) {
+      target = Math.floor((reachH + TOL * unit) / unit) * unit;
+      if (target < reachO - TOL * unit) { // no whole turn in reach: the nearer end
+        const up = target + unit;
+        target = up - reachH < reachO - target ? up : target;
+      }
+      if (target < unit) target = unit; // always try to finish the one turn
+    }
+    s.aimed = target;
+    return acc + ahead(wO) < target - 0.03 * unit;
   }
 
   const api = {
-    state: s,
+    state: s, jobs: { air, prep },
     /**
      * Leave the snow. o: { switch, air: predicted air (s), takeoffNormal / landNormal in jump space }. Every take-off
      * starts with no angular momentum (StartUnexpectedJump [code]); the first flick sets it (flick()).
@@ -289,7 +317,7 @@ export function createShredAir(jobs) {
       s.dirs = { spin: 1, flip: 1, roll: 1 }; s.type = TYPE.None; s.flicked = false; s.flickT = -1;
       s.space = { up: V(0, 1, 0), fwd: V(0, 0, 1), right: V(1, 0, 0) };
       s.takeoffAxis = o.takeoffNormal || V(0, 1, 0); s.landNormal = o.landNormal || V(0, 1, 0);
-      s.stick = V(); s.stickDir = null; s.flickStick = null; s.held = false; s.assistHeld = false; s.main = null; s.takeoffName = null; s.flipSign = 0; s.rollSign = 0; s.av = V(); s.localAV = V();
+      s.stick = V(); s.stickDir = null; s.flickStick = null; s.held = false; s.assistHeld = false; s.wHeld = 0; s.wOpen = 0; s.aimed = 0; s.main = null; s.takeoffName = null; s.flipSign = 0; s.rollSign = 0; s.av = V(); s.localAV = V();
       s.acc = { spin: 0, flip: 0, roll: 0 }; s.inv = 0; s.wasInv = false; s.nHalf = 0; s.below = false; s.minUpY = 1;
       s.job = 'air'; s.prepT = 0; s.prepTTL = 0; s.sub = 0;
       for (const j of [air, prep]) { j.weights.fill(0); j.times.fill(0); j.InitializeTime = true; }
@@ -379,7 +407,7 @@ export function createShredAir(jobs) {
     blend(job, target);
   }
   function poseStep(h) {
-    if (s.job === 'air' && s.ttl < PREP_TTL) { s.job = 'prep'; s.prepT = 0; s.prepTTL = s.ttl; }
+    if (s.job === 'air' && s.ttl < PREP_TTL && (s.ttl < PREP_MIN || upY() > 0.5)) { s.job = 'prep'; s.prepT = 0; s.prepTTL = s.ttl; }
     if (s.job === 'prep') s.prepT += h;
     scoreOnce(s.job === 'air' ? air : prep, h);
     s.resp = timeToPose(cur, target);

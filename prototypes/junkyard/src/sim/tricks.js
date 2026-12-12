@@ -1174,7 +1174,7 @@ export function createTricks(r, emit) {
         dur: a && a.endAt != null && a.startAt != null ? realTime(a.endAt - a.startAt) : 0,
         // ?air=shred: the board's rotation in the rider's frame (x toes, y up, z tail: jump space with z flipped), the body's
         // rate (deg/s) and their followed pose as our channels
-        ...(shredOn() ? { shred: { q: [-shred.state.rot[0], -shred.state.rot[1], shred.state.rot[2], shred.state.rot[3]], omega: Math.hypot(shred.state.av.x, shred.state.av.y, shred.state.av.z), pose: channelsOf(shred.state.pose, shredPose) } } : {}) };
+        ...(shredOn() ? { shred: { q: [-shred.state.rot[0], -shred.state.rot[1], shred.state.rot[2], shred.state.rot[3]], omega: Math.hypot(shred.state.av.x, shred.state.av.y, shred.state.av.z), held: !!shred.state.held, job: shred.state.job, pose: channelsOf(shred.state.pose, shredPose) } } : {}) };
     },
   };
   return api;

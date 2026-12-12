@@ -130,3 +130,26 @@ test('shred air: a flick with the finger lifted at once turns one flip, not two 
   const H = air(2.2, [{ dir: 'up', at: 0.05 }], { hold: true });
   assert.ok(H.inv >= R.inv, `held ${H.inv} vs lifted ${R.inv}`);
 });
+
+test('fix: the auto-tuck lets go when the turn will finish open, and the landing reach waits for upright (no handstand)', () => {
+  // Frame by frame the old build kept the stick held the whole air (the FlipInput tuck never let go: a ball all the
+  // way) and started the prepare-land on the clock with the body still over (legs out upside down: the "handstand").
+  for (const T of [1.8, 2.3, 2.6]) {
+    SHRED_AIR.ON = true; SHRED_AIR.ASSIST = true;
+    const r = { time: 0, airTime: 0, switch: false }, tr = createTricks(r, () => {});
+    SHRED_AIR.ON = false;
+    const Ts = simTime(T); tr.takeoff(null); tr.setAir(Ts);
+    let fired = false, heldAt = 0, prepUp = null;
+    while (r.airTime < Ts - 1e-9) {
+      if (!fired && r.airTime > simTime(0.05)) { fired = true; tr.flick('up', Ts - r.airTime, {}); }
+      tr.step(DT, { hold: false, left: Ts - r.airTime }); r.time += DT; r.airTime += DT;
+      const v = tr.view();
+      if (v.shred.held) heldAt = r.airTime / Ts;
+      if (prepUp === null && v.shred.job === 'prep') { const q = v.shred.q; prepUp = 1 - 2 * (q[0] * q[0] + q[2] * q[2]); }
+    }
+    const land = tr.land();
+    assert.deepEqual(land.tricks.map((t) => t.name), ['FRONTFLIP'], `T ${T}`);
+    assert.ok(heldAt < 0.75, `T ${T}: the tuck let go at ${heldAt.toFixed(2)} of the air`);
+    assert.ok(prepUp !== null && prepUp > 0.5, `T ${T}: prepare-land began with up.y ${prepUp}`);
+  }
+});
