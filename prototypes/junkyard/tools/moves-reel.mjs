@@ -38,6 +38,12 @@ const MOVES = {
   'spin-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS.left, { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
   'flip-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS.up, { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
   'cork-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS['up-left'], { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
+  'flip-hold': { spot: 'big', play: async (h) => { const f = await h.down(...R0); await h.run(14); await f.flick(DIRS.up, 72, 95); await h.run(700); await f.up(); } },
+  'spin-hold': { spot: 'big', play: async (h) => { const f = await h.down(...R0); await h.run(14); await f.flick(DIRS.left, 72, 95); await h.run(700); await f.up(); } },
+  'cork-hold': { spot: 'big', play: async (h) => { const f = await h.down(...R0); await h.run(14); await f.flick(DIRS['up-left'], 72, 95); await h.run(700); await f.up(); } },
+  'double-front': { spot: 'huge', play: async (h) => { const f = await h.down(...R0); await h.run(14); await f.flick(DIRS.down, 72, 95); await circle(h, f, 360, 1); await f.up(); } },
+  'frontflip-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS.down, { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
+  'rodeo-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS['down-right'], { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
   'grab-tap': { spot: 'big', play: async (h) => { await h.run(250); await h.tap(W - 40, 120); } },
   'grab-drag': { spot: 'big', play: async (h) => { await h.run(250); const b = await h.down(...L0); await h.run(100); await b.glide(L0[0], L0[1] - 60, 200); await h.run(700); await b.up(); } },
 };

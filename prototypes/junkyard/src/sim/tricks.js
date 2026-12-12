@@ -14,7 +14,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, SHRED_AIR, paceMul, grabLastOf, realTime } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, SHRED_AIR, AIR, paceMul, grabLastOf, realTime } from '../config.js';
 import { newShredAir, channelsOf } from './shred/index.js';
 import { spinName, columnOf } from './jib.js';
 
@@ -1016,7 +1016,8 @@ export function createTricks(r, emit) {
      */
     land(opts = {}) {
       api.closeGrab();
-      if (shredOn()) shredLand();
+      const shredLanded = shredOn();
+      if (shredLanded) shredLand();
       let yawRes = st.yaw - Math.round(st.yaw / PI) * PI;
       const onCol = opts.on ? columnOf(opts.on.stance || '5050') : 0;
       if (onCol) {
@@ -1024,8 +1025,12 @@ export function createTricks(r, emit) {
         if (Math.abs(q) < Math.abs(yawRes)) yawRes = q;
       }
       const pitchRes = st.pitch - Math.round(st.pitch / (2 * PI)) * 2 * PI;
-      const off = Math.max(Math.abs(yawRes), Math.abs(pitchRes), Math.abs(st.tilt));
-      const e = clamp(off / (PI / 2), 0, 1);
+      // ?air=shred: their LandAnalyzer grades the lean and tilt only; the twist (yaw) just picks regular or switch and
+      // LandRotationUpdater turns the board straight over 0.3 s [code: W4 section 5]. A perfect landing still needs the
+      // board within acos(0.9) = 25.8 degrees of straight (EvalPerfectLanding |flatFwd.z| > 0.9)
+      const off = shredLanded ? Math.max(Math.abs(pitchRes), Math.abs(st.tilt)) : Math.max(Math.abs(yawRes), Math.abs(pitchRes), Math.abs(st.tilt));
+      let e = clamp(off / (PI / 2), 0, 1);
+      if (shredLanded && Math.abs(yawRes) > Math.acos(0.9)) e = Math.max(e, AIR.PERFECT_E);
       const halfTurns = Math.round(st.yaw / PI);
       const switched = Math.abs(halfTurns) % 2 === 1;
       const a = st.active;
