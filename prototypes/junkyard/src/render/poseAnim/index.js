@@ -1305,7 +1305,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
 /** deg/s: the most an arm bone turns (the jank guard: a hand target that swings past the shoulder cannot whip the arm) */
 export const ARM_RATE = 720;
 /** ?air=shred: m the board may move to the locked hands [ours: their FullBodyBipedIK is not decoded] */
-const LOCK_PULL = 0.3;
+const LOCK_PULL = 0.5;
 /** ?air=shred: the two hands' locks as grabs for solvePose (grip: their lock, board frame from the centre) */
 const LOCK_L = { name: 'lock', hand: 'L', mount: 'toeMid', grip: [0, 0, 0], tweak: [0, 0, 0] }, LOCK_R = { name: 'lock', hand: 'R', mount: 'toeMid', grip: [0, 0, 0], tweak: [0, 0, 0] };
 const BOARD_ANG = new Set(['bPitch', 'bYaw', 'bRoll']);
