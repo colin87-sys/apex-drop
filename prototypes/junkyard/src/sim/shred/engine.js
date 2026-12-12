@@ -10,7 +10,7 @@
 // Frames. "Jump space" is Unity's: x right of the travel at take-off, y up, z the travel (a left-handed triple; all
 // the math here is numeric, so it is consistent). Their pose space: x toward the toes, y up, z toward the nose.
 import { makeJob, makeContext, step as scoreStep, setLayoutKeys } from './score.js';
-import { POSE_N, PO, ANG, ARM_SLOTS } from './poseLayout.js';
+import { POSE_N, PO, ANG, ARM_SLOTS, HAND_SLOTS } from './poseLayout.js';
 
 const D2R = Math.PI / 180, R2D = 180 / Math.PI;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -195,7 +195,8 @@ export function createShredAir(jobs) {
       else if (mode === 7) lerpInto(out, out, p, t); // LerpAllButPhysics: our layout's physics fields are only CustomMOI.. [inferred same]
       else if (mode === 5) lerpInto(out, out, p, t, ARM_SLOTS);
       else if (mode === 10) for (let k = 0; k < POSE_N; k++) out[k] = out[k] + p[k] * t; // AdditiveBlend float fields [code]
-      // 4 (hands) touches none of our fields; 11 (mask) is not decoded
+      else if (mode === 4) lerpInto(out, out, p, t, HAND_SLOTS); // LerpHand: the hand-lock fields
+      // 11 (mask) is not decoded
     }
     return out;
   }
@@ -251,6 +252,9 @@ export function createShredAir(jobs) {
     ang(PO.LArmAngles1, r.arms, RIG.MaxArmChg); ang(PO.LArmAngles2, r.arms, RIG.MaxArmChg);
     ang(PO.RArmAngles1, r.arms, RIG.MaxArmChg); ang(PO.RArmAngles2, r.arms, RIG.MaxArmChg);
     lin(PO.LArmTarget, r.arms); lin(PO.RArmTarget, r.arms);
+    // the hand locks follow on the arms' time [ours: their HandLock blend time is not decoded]
+    lin(PO.LeftHandLockPosition, r.arms); lin(PO.RightHandLockPosition, r.arms);
+    for (const o of [PO.LeftHandLockStrength, PO.RightHandLockStrength]) next[o] = P[o] + (T[o] - P[o]) * Math.min(1, dt / Math.max(r.arms, 1e-3));
     ang(PO.SpineAngles0, r.spine, RIG.MaxSpineChg); ang(PO.SpineAngles1, r.spine, RIG.MaxSpineChg); ang(PO.SpineAngles2, r.spine, RIG.MaxSpineChg);
     // the board: no wrap, its own caps and lock [code]
     const lock = T[PO.LockBoardRotStrength];
@@ -518,7 +522,7 @@ export function createShredAir(jobs) {
 }
 
 // ---- our rider from their pose (tools/shredders/gen_shredGrabsTwo.mjs rules) ----
-const S = 0.87, TG = 1.27, GAP = 0.10, AIR_HIP = 0.74;
+const S = 0.87, TG = 1.27, GAP = 0.10, AIR_HIP = 0.74, WRIST = [-0.03, 0.002, -0.103];
 /** Their followed pose -> our body and board channels (radians, metres; the board frame from the hips, the nose at -Z). */
 export function channelsOf(p, out = {}) {
   const bip = [p[PO.BipEulerAngles], p[PO.BipEulerAngles + 1], p[PO.BipEulerAngles + 2]];
@@ -534,5 +538,11 @@ export function channelsOf(p, out = {}) {
   out.bX = hipX + (bp[0] - pb[0]) * S; out.bY = AIR_HIP - (-(bp[1] - pb[1]) * S + GAP); out.bZ = hipZ - (bp[2] - pb[2]) * S;
   out.armL = [p[PO.LArmTarget], p[PO.LArmTarget + 1], p[PO.LArmTarget + 2]];
   out.armR = [p[PO.RArmTarget], p[PO.RArmTarget + 1], p[PO.RArmTarget + 2]];
+  // the hand locks: their board frame (nose +Z) -> ours (nose -Z, scaled S), then the wrist's place off the lock point
+  // (WRIST: gen_shredGrabsTwo.mjs's calibration for the tail, their one-hand tail grab's lock against its wrist)
+  const hl = PO.LeftHandLockPosition, hr = PO.RightHandLockPosition;
+  out.lockL = [p[hl] * S + WRIST[0], p[hl + 1] * S + WRIST[1], -p[hl + 2] * S + WRIST[2]];
+  out.lockR = [p[hr] * S + WRIST[0], p[hr + 1] * S + WRIST[1], -p[hr + 2] * S + WRIST[2]];
+  out.lockLW = p[PO.LeftHandLockStrength]; out.lockRW = p[PO.RightHandLockStrength];
   return out;
 }

@@ -71,13 +71,17 @@ export function solvePose(c, pose, grab = null, grab2 = null) {
   // (grab reach) the board comes to the hand: where the grab shoulder is further from the grip than GRAB_REACH of the
   // arm (a blend between two fitted grabs, a stalefish in a spin), the board moves toward that shoulder by the
   // shortfall, at most GRAB_PULL in all and by the reach's weight; then the legs' guard again
+  // (?air=shred hand locks: c.pullMax, both hands) their FullBodyBipedIK brings the board to both locked hands; its
+  // solve is not decoded, so ours pulls the board toward each locked hand's shoulder in turn, by up to c.pullMax
+  const pulls = c.pullMax && grab2 && c.reach2 > 0.01 ? [grab, grab2, grab, grab2] : [grab, grab];
   if (grab && c.reach > 0.01 && c.bY > 0.05 && !c.ground && !c.noPull) {
     const r0 = Math.min(1, c.reach), k0 = r0 * r0 * (3 - 2 * r0);
-    let room = GRAB_PULL;
-    for (let pass = 0; pass < 2 && room > 1e-4; pass++) {
-      shoulderOf(pose, grab.hand, _sh); gripOf(pose, grab, _g);
+    let room = c.pullMax || GRAB_PULL;
+    for (let pass = 0; pass < pulls.length && room > 1e-4; pass++) {
+      const gp = pulls[pass];
+      shoulderOf(pose, gp.hand, _sh); gripOf(pose, gp, _g);
       const dx = _sh[0] - _g[0], dy = _sh[1] - _g[1], dz = _sh[2] - _g[2], n = Math.hypot(dx, dy, dz) || 1, short = Math.min(room, n - GRAB_REACH * ARM);
-      if (short <= 1e-4) break;
+      if (short <= 1e-4) { if (c.pullMax) continue; break; }
       room -= short;
       // never by twisting a thigh over (J9): the pull is halved until the thighs keep under GRAB_TWIST, or as they were
       const tw0 = Math.max(GRAB_TWIST, thighTwist(pose)), bx = key.boardP[0], by = key.boardP[1], bz = key.boardP[2];
