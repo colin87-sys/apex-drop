@@ -4,7 +4,7 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost, T the snowmobile, Q/E/Z/C the corner grabs).
-import { GESTURE, JIB, CHECK, CONTROLS, LAUNCH, CROUCH, RAILS2 } from '../config.js';
+import { GESTURE, JIB, CHECK, CONTROLS, LAUNCH, CROUCH, RAILS2, SHRED_AIR } from '../config.js';
 import { ilog } from './inputlog.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -145,6 +145,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     pull: 0, push: 0,
     get fingers() { return fingers.size; },
     drain() { return events.splice(0, events.length); },
+    /** (air moves rebuild) a throw-thumb finger that flicked in the air is still down: the stick held after the flick */
+    throwHeld() { for (const f of fingers.values()) if (f.side === 'throw' && f.flicked && f.flickT >= 0 && f.airFlick) return true; return false; },
     /** Throw and Hold: where an unpicked hold-side finger in the air began (the stick's origin), else null. */
     stickAt() { for (const f of fingers.values()) if (throwOn() && f.side === 'hold' && !(f.sk && f.sk.picked) && inAir()) return f.sk ? { x: f.sk.ox, y: f.sk.oy } : { x: f.sx, y: f.sy }; return null; },
     /** Throw and Hold: the winding finger, { x, y, axis, n }, else null. */
@@ -339,7 +341,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.pressDir = null; f.pdWant = null;
     // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
     if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
-    f.flicked = true; f.armed = false; f.flickT = t; f.flickDir = dir; f.flickPress = press0; f.head = Math.atan2(dy, dx);
+    f.flicked = true; f.armed = false; f.flickT = t; f.flickDir = dir; f.flickPress = press0; f.head = Math.atan2(dy, dx); f.airFlick = inAir();
     // the anchor resets to the finger (GESTURE.CARVE_KEEP: on the snow a carve flick keeps its horizontal anchor, so the
     // swipe keeps steering; only the vertical one resets, so a carve that dips down is no press)
     // (not on a kicker's run, where a side flick is the spin's pre-wind and must not bend the line into the lip, unless
@@ -383,16 +385,22 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   function stickStep(f, t) {
     if (!f.sk) f.sk = { ox: f.x, oy: f.y, t0: t, ground: !f.airDown, picked: false, leftAt: -1 };
     const k = f.sk;
-    if (k.picked) return;
+    if (k.picked) {
+      // (air moves rebuild, Shredders air) the thumb dragged on past its grab's swipe is the tweak [ours]
+      if (SHRED_AIR.ON && !k.tweaked && k.dirAt0 != null && Math.hypot(f.x - k.px, f.y - k.py) >= CONTROLS.STICK_PX * 1.6) { k.tweaked = true; emit({ type: 'stick-tweak', id: f.id, t }); }
+      return;
+    }
     const dx = f.x - k.ox, dy = f.y - k.oy, d = Math.hypot(dx, dy);
     if (k.ground) {
       if (t - k.t0 < CONTROLS.STICK_REST_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; }
       if (d < 3) { k.leftAt = -1; return; }
       if (k.leftAt < 0) k.leftAt = t;
       if (d >= CONTROLS.STICK_PX && !k.dirAt && t - k.leftAt > CONTROLS.STICK_REST_SWIPE_MS) { k.ox = f.x; k.oy = f.y; k.leftAt = -1; return; } // a drift
-    } else if (!k.picked && t - f.t0 >= CONTROLS.STICK_PRESS_MS && f.moved < GESTURE.TAP_MOVE_PX) {
-      k.picked = true;
+    } else if (!k.picked && !k.lb && t - f.t0 >= CONTROLS.STICK_PRESS_MS && f.moved < GESTURE.TAP_MOVE_PX) {
       emit({ type: 'stick', id: f.id, dir: 'press', t });
+      // (air moves rebuild, Shredders air) a press then a drag is the other hand's grab set (their LB) [ours]
+      if (SHRED_AIR.ON) { k.lb = true; k.ox = f.x; k.oy = f.y; return; }
+      k.picked = true;
       return;
     }
     if (d >= CONTROLS.STICK_PX) {
@@ -404,7 +412,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       k.picked = true;
       // (move list check) with CONTROLS.STICK_DIAG_SECTOR the four diagonals pick JAPAN, METHOD, CRAIL and SEATBELT
       const dir = CONTROLS.STICK_DIAG_SECTOR > 0 ? flickDirection(dx, dy, CONTROLS.STICK_DIAG_SECTOR) : Math.abs(dy) >= Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : (dx < 0 ? 'left' : 'right');
-      emit({ type: 'stick', id: f.id, dir, t });
+      emit({ type: 'stick', id: f.id, dir, t, ...(k.lb ? { lb: true } : {}) });
+      k.dirAt0 = t; k.px = f.x; k.py = f.y;
       f.ax = f.x; f.ay = f.y; // the steering anchor goes to the finger
     }
   }
@@ -721,6 +730,7 @@ export function attachGestures(canvas, { inAir, mode = null, kickerRun = null, c
     grabCell() { return rec.grabCell || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
     /** Throw and Hold: where the left thumb's stick began (the grab hint sits there), or null. */
     stickAt() { return rec.stickAt(); },
+    throwHeld() { return rec.throwHeld(); },
     /** Throw and Hold: the winding thumb { x, y, axis, n }, or null. */
     windAt() { return rec.windAt(); },
     /** Air plan G1: the screen's size (CSS px), for the place of a tap in the air. */

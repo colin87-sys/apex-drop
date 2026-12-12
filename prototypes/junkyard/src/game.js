@@ -350,6 +350,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }),
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
+    throwHeld: () => gestures.throwHeld(), // (air moves rebuild) the throw thumb kept down after its air flick
     press: () => gestures.press(),
     // trick depth: the press (up: nose, down: tail): the rail stance pad, and on the snow the presses, manuals and
     // butters (stage 2) and the duck (control review C1)

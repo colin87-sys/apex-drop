@@ -26,9 +26,12 @@ const GRAB_NAMES = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'M
   // trick depth A1 and control review C2: grabs by board geometry
   melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF', japan: 'JAPAN',
   // move variants slice 2: the two-hand grabs (AIRFLOW.TWO_HAND_INTO)
-  double: 'DOUBLE HANDER', rocket: 'ROCKET AIR', bloody: 'BLOODY DRACULA' };
+  double: 'DOUBLE HANDER', rocket: 'ROCKET AIR', bloody: 'BLOODY DRACULA',
+  // (air moves rebuild) Shredders' chart names whose shapes we have not ported: they show the nearest shape (see SHRED_GRAB)
+  weddle: 'WEDDLE', methoda: 'METHOD A' };
 /** The grab's display name: a tweaked MELON is a METHOD and a tweaked MUTE a JAPAN (CONTROLS.TWEAK_INTO); other grabs held past TWEAK_AFTER are TWEAKED. */
-export const grabLabel = (grab, tweaked = false, two = false) => {
+export const grabLabel = (grab, tweaked = false, two = false, alias = null) => {
+  if (alias) return `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[alias]}`;
   // (slice 2) with the second hand on it is the two-hand grab's name; a two-hand MUTE never becomes a JAPAN
   const both = two && AIRFLOW.TWO_HAND_INTO[grab];
   if (both) return `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[both]}`;
@@ -79,6 +82,28 @@ export function stickGrab(stick, toeRight = true) {
   }
   return (stick === 'right') === toeRight ? 'mute' : 'melon';
 }
+
+/**
+ * (air moves rebuild) Shredders' grab chart [code: TrickHandler's grab table], on the hold thumb [ours: a phone has no
+ * buttons]. A swipe is RB (the back hand) with the right stick that way; a press then a drag is LB (the front hand).
+ * Sides are the toe side and the heel side (mirrored riding switch, as their goofy mirror). Returns { grab, alias }:
+ * grab our shape, alias the chart's name where we show a stand-in shape (Weddle: the Mute's, Method A: the Method's).
+ */
+export function shredStickGrab(stick, lb, toeRight = true) {
+  const side = stick.includes('left') ? 'left' : stick.includes('right') ? 'right' : '';
+  const edge = side ? ((side === 'right') === toeRight ? 'toe' : 'heel') : '';
+  const v = stick.startsWith('up') ? 'up' : stick.startsWith('down') ? 'down' : '';
+  const k = v && edge ? `${v}-${edge}` : v || edge;
+  const RB = { toe: 'indy', heel: 'stalefish', up: 'tail', down: 'crail', 'up-heel': 'stalefish', 'down-heel': 'stalefish', 'up-toe': 'indy', 'down-toe': 'indy' };
+  const LB = { up: 'seatbelt', down: 'nose', heel: 'melon', 'up-heel': 'melon', 'down-heel': 'japan', 'up-toe': 'methoda', toe: 'weddle', 'down-toe': 'method' };
+  const g = (lb ? LB : RB)[k];
+  if (!g) return null;
+  if (g === 'weddle') return { grab: 'mute', alias: 'weddle', v };
+  if (g === 'methoda') return { grab: 'method', alias: 'methoda', v };
+  return { grab: g, alias: null, v };
+}
+/** [ours] the somersault (the left stick's roll flick) is read off a sideways hold-thumb swipe this long into the air (s) */
+export const ROLL_WINDOW = 0.35;
 
 /**
  * Air plan G1: the PEAKED window of an air of T s whose top is `top` s after the take-off: { top, w } with the top
@@ -176,18 +201,24 @@ export function createTricks(r, emit) {
    * body's real ones (the residuals the landing grades), the list one trick of that turn.
    */
   function shredLand() {
-    const { rot, acc, inv } = shred.land();
+    const { rot, acc, nHalf, flipSign } = shred.land();
     const f = qv(rot, 0, 0, 1), u = qv(rot, 0, 1, 0);
     const stance = st.switchAtTakeoff ? PI : 0;
     if (Math.abs(f.y) < 0.95) { const psi = Math.atan2(f.x, f.z) - stance; st.yaw = psi + 2 * PI * Math.round((st.yaw - psi) / (2 * PI)); }
     const th = Math.atan2(u.z, u.y); st.pitch = th + 2 * PI * Math.round((st.pitch - th) / (2 * PI));
     st.tilt = Math.atan2(u.x, Math.hypot(u.y, u.z)) * (u.y >= 0 ? 1 : -1);
-    const halves = Math.round(Math.abs(acc.spin) / 180), sideRoll = Math.abs(acc.roll) > Math.abs(acc.flip);
+    // (air moves rebuild) their TrickHandler / GetDescription [code]: the flips from the up axis's crossings of 0.05
+    // (half a flip each, NFlips = floor(nHalf / 2)), the spin's half turns rounded; no spin: a Frontflip or Backflip (a
+    // somersault about the travel: TAMEDOG toward the toes, WILDCAT toward the heels [ours: they name it a flip too]);
+    // spun: Cork or Rodeo (a back flip under the spin is the Rodeo [inferred from NFlips' sign]) with its degrees
+    const flips = Math.floor(nHalf / 2), halves = Math.round(Math.abs(acc.spin) / 180), sideRoll = Math.abs(acc.roll) > Math.abs(acc.flip);
+    // front or back: the flick's flip (the left stick forward is the Frontflip [code]; a flip put in mid-air or none: the
+    // body's own turn about its toe axis)
+    const front = flipSign ? flipSign > 0 : acc.flip > 0;
     let t = null;
-    if (inv > 0 && halves <= 1) t = { kind: 'flip', roll: sideRoll, sign: Math.sign(sideRoll ? acc.roll : acc.flip) || -1, target: inv * 2 * PI, progress: inv * 2 * PI };
-    // (a spun flip is named by the flick that threw it, as today's air names it: up a cork, down a rodeo) [ours]
-    else if (inv > 0) t = { kind: st.shredFlick ? (st.shredFlick.startsWith('down') ? 'rodeo' : 'cork') : sideRoll ? 'cork' : 'rodeo', flips: inv, sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
-    else if (halves > 0) t = { kind: 'spin', sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
+    if (flips > 0 && halves <= 1) t = { kind: 'flip', shred: true, roll: sideRoll, sign: sideRoll ? (acc.roll > 0 ? -1 : 1) : front ? 1 : -1, target: flips * 2 * PI, progress: flips * 2 * PI };
+    else if (flips > 0) t = { kind: !sideRoll && !front ? 'rodeo' : 'cork', shred: true, flips, sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
+    else if (halves > 0) t = { kind: 'spin', shred: true, sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
     if (t) {
       t.done = true; t.mult = chainMul(); t.axis = t.kind === 'flip' ? 'pitch' : 'yaw';
       st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; emit({ type: 'chain', steps: st.chain, mult: chainMul() });
@@ -257,6 +288,8 @@ export function createTricks(r, emit) {
       ...(t.tier ? { tier: t.tier.name, hard: !!t.hard } : {}) });
   }
 
+  // their counts: double, triple, quad, then insane [code: GetDescription]
+  const MANY = (n) => (n === 2 ? 'DOUBLE ' : n === 3 ? 'TRIPLE ' : n === 4 ? 'QUAD ' : n >= 5 ? 'INSANE ' : '');
   function nameOf(t) {
     if (t.kind === 'shifty') return 'SHIFTY';
     const halves = t.kind === 'flip' ? 0 : Math.max(1, Math.round(t.target / PI));
@@ -265,12 +298,12 @@ export function createTricks(r, emit) {
     const side = st.switchAtTakeoff && SET.CAB_NAMES && t.sign < 0 ? 'CAB' : `${sw()}${sideName(t.sign)}`;
     if (t.kind === 'spin') return `${hw}${side} ${halves * 180}`;
     // Shredders rebuild: the cork's own flip count names it (TRICK.CORK_FLIPS); before it, from a 1080 the drawn cork went upside down twice
-    const fl = corkFlipsOf(t), dbl = fl === 2 ? 'DOUBLE ' : fl >= 3 ? 'TRIPLE ' : '';
+    const fl = corkFlipsOf(t), dbl = MANY(fl);
     if (t.kind === 'cork') return `${hw}${side} ${dbl}CORK ${halves * 180}`;
     if (t.kind === 'rodeo') return `${hw}${sw()}${dbl}RODEO ${halves * 180}`;
     const n = Math.max(1, Math.round(t.target / (2 * PI)));
     const base = t.roll ? (t.sign < 0 ? 'WILDCAT' : 'TAMEDOG') : t.sign < 0 ? 'BACKFLIP' : 'FRONTFLIP';
-    return `${sw()}${n === 2 ? 'DOUBLE ' : n >= 3 ? 'TRIPLE ' : ''}${base}`;
+    return `${sw()}${MANY(n)}${base}`;
   }
 
   /** Shredders rebuild: the flips a cork or rodeo turning over `D` s makes (1 to CORK_FLIPS_MAX). */
@@ -306,7 +339,7 @@ export function createTricks(r, emit) {
     const whole = (r.time - a.startAt) + remaining(a) / Math.max(a.w || a.rate || 1e-6, 1e-6);
     a.flips = Math.max(a.flips || 1, corkFlipsFor(whole));
   }
-  const corkFlipsOf = (t) => (TRICK.CORK_FLIPS ? t.flips || 1 : Math.round(t.target / PI) >= 6 ? 2 : 1);
+  const corkFlipsOf = (t) => (TRICK.CORK_FLIPS || t.shred ? t.flips || 1 : Math.round(t.target / PI) >= 6 ? 2 : 1);
 
   function shifty(left, flick = null) {
     // quick enough to finish before the landing when it can (never under 0.08 s; A2: never under SHIFTY_MIN, and
@@ -695,7 +728,7 @@ export function createTricks(r, emit) {
       st.flickAt = r.time; // a hold that follows this flick (GESTURE.HOLD_MS later) goes bigger
       if (!st.air0) st.air0 = left + (r.airTime || 0);
       // ?air=shred: the flick is the stick (the air's first sets the take-off momentum; a carve into it at the lip adds the turn)
-      if (shredOn()) { if (!st.shredFlick) st.shredFlick = dir; shred.flick(dir, { carve: opts.thrown && st.set ? st.set.carve || 0 : 0 }); emit({ type: 'shred-flick', dir }); return; }
+      if (shredOn()) { if (!st.shredFlick) st.shredFlick = dir; const L = shred.flick(dir, { len: opts.len }); emit({ type: 'shred-flick', dir, ...(L ? { takeoff: L.name } : {}) }); return; }
       // thrown from the lip: the pop's own direction, a pre-wind, or a flick in the first grace of the air (air plan G1:
       // clamp(GRACE_K T, GRACE_MIN, GRACE_MAX) s, T the air at the take-off; SET.GRACE without GRACE_K)
       const grace = graceOf(st.air0);
@@ -739,8 +772,22 @@ export function createTricks(r, emit) {
       // Throw and Hold (B6): `place.stick` is the left thumb's tap, swipe or press (stickGrab); a swiped or pressed grab
       // is `held` (it lets go when the thumb lifts, and tweaks after TWEAK_AFTER), a tap's is latched to the landing
       const stick = place && place.stick ? place.stick : null;
+      // (air moves rebuild) the Shredders air: the somersault off the lip, then their grab chart
+      let alias = null;
+      if (shredOn() && stick && stick !== 'tap') {
+        if (!place.lb && (stick === 'left' || stick === 'right') && !shred.state.flicked && (r.airTime || 0) <= ROLL_WINDOW + 1e-9) {
+          st.shredFlick = `roll-${stick}`; const L = shred.flick(stick, { roll: true });
+          emit({ type: 'shred-flick', dir: stick, roll: true, takeoff: L && L.name });
+          return false;
+        }
+        if (stick === 'press') return false; // (their one-hand "Air", a button with the stick centred, has no shape here)
+        const c = shredStickGrab(stick, !!place.lb, !st.switchAtTakeoff);
+        if (!c) return false;
+        alias = c.alias; st.grabV = c.v;
+        if (st.latched && st.latched.grab === c.grab && st.alias === alias) return false;
+      }
       // (flashier tricks) the tap's grab is picked for the air once and kept for its regrabs, so a second tap is the same grab
-      let grab = stick ? stickGrab(stick, !st.switchAtTakeoff) : grabOf(null, place, !st.switchAtTakeoff);
+      let grab = stick && shredOn() && stick !== 'tap' ? shredStickGrab(stick, !!place.lb, !st.switchAtTakeoff).grab : stick ? stickGrab(stick, !st.switchAtTakeoff) : grabOf(null, place, !st.switchAtTakeoff);
       if (stick === 'tap' && CONTROLS.AUTO_GRAB) { if (!st.autoGrab) st.autoGrab = auto.pick(air); grab = st.autoGrab; }
       if (st.latched && st.latched.grab === grab) return false;
       // (slice 2) AIRFLOW.MAX_GRABS different grabs an air: the ones that counted (held GRAB_MIN), with the one on now if
@@ -754,9 +801,10 @@ export function createTricks(r, emit) {
       st.two = false; st.twoRefused = null;
       st.latches++;
       st.latched = stick ? { grab, peaked, held: stick !== 'tap' } : { grab, peaked };
+      st.alias = shredOn() ? alias : null; st.tweakAsk = false;
       st.grab = grab; st.grabOn = true;
       if (!TRICK.FILL) st.flickHold = true; // the latch is the hold for going bigger (A2, decision 7: no longer)
-      emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches, place: place && !stick ? { row: place.row, col: place.col } : null, ...(stick ? { stick } : {}) });
+      emit({ type: 'grab-latch', grab, name: grabLabel(grab, false, false, st.alias), peaked, n: st.latches, place: place && !stick ? { row: place.row, col: place.col } : null, ...(stick ? { stick } : {}) });
       return true;
     },
     /**
@@ -781,6 +829,9 @@ export function createTricks(r, emit) {
     grabTwo() {
       if (!st.grab || !(st.latched || (st.grabOn && st.grabBlend >= 0.5))) return false;
       if (st.two) return true;
+      // (air moves rebuild) Shredders: both buttons with the stick up are the Bloody Dracula, down the Rocket Air, else the
+      // Double Hander [code]; our two-hand shapes grow from the tail, nose and indy holds, so the first hand moves there
+      if (shredOn()) { st.grab = st.grabV === 'up' ? 'tail' : st.grabV === 'down' ? 'nose' : 'indy'; st.alias = null; if (st.latched) st.latched.grab = st.grab; }
       const into = AIRFLOW.TWO_HAND_INTO[st.grab];
       if (!into) { if (st.twoRefused !== st.grab) { st.twoRefused = st.grab; refuse('hand'); } return true; }
       st.two = true;
@@ -788,6 +839,8 @@ export function createTricks(r, emit) {
       return true;
     },
     /** Slice 2: the throw thumb's still press went down (true: the lawn dart is asked for) or lifted (false: the tuck). */
+    /** (air moves rebuild) the hold thumb dragged on past its grab: the tweak, in the Shredders air */
+    tweak() { if (shred && st.grab && (st.latched || st.grabHeld)) { if (!st.tweakAsk) emit({ type: 'grab-tweak', grab: st.grab }); st.tweakAsk = true; } },
     stretch(on) { if (shredOn()) return; if (on) { st.dartWant = true; st.dartRefused = false; } else dartEnd(); },
     /** A tap in the air: a shifty, or a flourish (the same twist) while a trick is turning. */
     tap(left) {
@@ -841,7 +894,7 @@ export function createTricks(r, emit) {
     /** The quarters still to turn (radians, signed), 0 when none. */
     quarterLeft() { return st.qGoal === null || st.qGoal === undefined ? 0 : st.qGoal - st.yaw; },
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
-      if (shredOn()) { shred.step(realTime(dt), { hold, ttl: realTime(left) }); shredSync(realTime(dt)); } // (their seconds are real ones)
+      if (shredOn()) { shred.step(realTime(dt), { hold, assist: SHRED_AIR.ASSIST !== false, ttl: realTime(left) }); shredSync(realTime(dt)); } // (their seconds are real ones)
       const a = st.active;
       if (st.qGoal !== null && st.qGoal !== undefined) {
         // (paced to finish 0.05 s before the lock, between QUARTER_RATE_MIN and QUARTER_RATE_MAX rad/s; what does not fit finishes on the rail)
@@ -851,6 +904,7 @@ export function createTricks(r, emit) {
       }
       // air plan G1: a latched grab is a hold of its own grab, and the hold after a flick (it goes bigger)
       const finger = hold;
+      if (shredOn()) hold = false; // (air moves rebuild) in the Shredders air a held finger is the stick (the tuck), never a grab
       if (st.latched) { hold = true; grab = st.latched.grab; if (!TRICK.FILL) st.flickHold = true; }
       // controls fix: the hold after a flick begins HOLD_MS after it, so it counts as the flick's hold within
       // FLICK_HOLD_WINDOW (it used to need the hold on the same step as the flick, which a finger never gives)
@@ -992,14 +1046,16 @@ export function createTricks(r, emit) {
       // (two-thumb bot test, 9 Dec) a grab the AUTO_LEVEL lets go (the thumb still on it) counts however brief: latched
       // late on a short air it was on screen, and the player did nothing wrong. A tap or flick that ends it still needs GRAB_MIN
       if (st.grabT < TRICK.GRAB_MIN && !(auto && st.grabT > 0)) { st.grabHeld = false; st.grabT = 0; st.two = false; return; } // too brief to count (a tap or flick ended it)
-      const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
+      // (air moves rebuild) Shredders tweaks only on a twist the player puts in (TweakValue >= 0.2, about 20 degrees [code]):
+      // the hold thumb dragged on past the grab (tweak()) [ours]; never by time
+      const tweaked = shred ? !!st.tweakAsk && st.grabT >= TRICK.GRAB_MIN : st.grabT >= TRICK.TWEAK_AFTER;
       const peaked = !!(st.latched && st.latched.peaked && st.latched.grab === st.grab) || !!st.closingPeaked;
       st.closingPeaked = false;
       // (slice 2) the same grab again this air: no second entry, its time adds to the first (tweaked or two-hand if
       // either hold was); a new grab: its own entry
-      let g = st.list.find((t) => t.kind === 'grab' && t.grab === st.grab);
-      if (g) { g.time += st.grabT; g.tweaked = g.tweaked || tweaked; g.two = g.two || st.two; if (peaked) g.peaked = true; g.name = grabLabel(g.grab, g.tweaked, g.two); }
-      else { g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, two: st.two, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked, st.two), ...(peaked ? { peaked: true } : {}) }; st.list.push(g); }
+      let g = st.list.find((t) => t.kind === 'grab' && t.grab === st.grab && (t.alias || null) === (st.alias || null));
+      if (g) { g.time += st.grabT; g.tweaked = g.tweaked || tweaked; g.two = g.two || st.two; if (peaked) g.peaked = true; g.name = grabLabel(g.grab, g.tweaked, g.two, g.two ? null : g.alias); }
+      else { g = { kind: 'grab', grab: st.grab, alias: st.alias || null, time: st.grabT, tweaked, two: st.two, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked, st.two, st.two ? null : st.alias), ...(peaked ? { peaked: true } : {}) }; st.list.push(g); }
       emit({ type: 'grab', name: g.name, time: g.time });
       st.grabHeld = false; st.grabT = 0; st.two = false;
     },

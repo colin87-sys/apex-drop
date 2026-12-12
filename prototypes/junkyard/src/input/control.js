@@ -50,7 +50,7 @@
 // Pipe plan P4 (2.6): on the way up a wall, a flick away from it (on a wall on the rider's left: right or down-right;
 // on the right: left or down-left) or straight down is `push` (that direction), one step: the push-off (down: a
 // cutback). It is not a carve, a pre-wind or a slash there.
-import { BOOST, SET, AIRFLOW, PIPE, CONTROLS, CROUCH } from '../config.js';
+import { BOOST, SET, AIRFLOW, PIPE, CONTROLS, CROUCH, SHRED_AIR } from '../config.js';
 import { placeOf } from './gestures.js';
 import { ilog } from './inputlog.js';
 
@@ -66,7 +66,7 @@ export function createControl(source) {
       // Throw and Hold (PLAN-popular-tricks D1): on when the config and the source (the game) both ask for it
       const throwMode = !!(CONTROLS.THROW && source.throwOn && source.throwOn());
       const wind = [];
-      let stickUp = false, still = false, stillUp = false;
+      let stickUp = false, still = false, stillUp = false, stickTweak = false, flickLen = null;
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false, sled = false;
       const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
       let releaseMs, airRelease = false, switchUp = false, railSpin = null, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
@@ -78,7 +78,8 @@ export function createControl(source) {
         if (throwMode && r.mode === 'AIR') {
           // in the air the right thumb throws (flick, wind) and the left thumb is the stick (tap, swipe, press)
           if (e.type === 'wind') { wind.push(e.axis); continue; }
-          if (e.type === 'stick') { grabTap = { stick: e.dir, side: 'hold' }; c.lastTouch = r.time; continue; }
+          if (e.type === 'stick') { grabTap = { stick: e.dir, side: 'hold', ...(e.lb ? { lb: true } : {}) }; c.lastTouch = r.time; continue; }
+          if (e.type === 'stick-tweak') { stickTweak = true; continue; }
           if (e.type === 'stick-up') { stickUp = true; continue; }
           // (slice 2) the throw thumb put down and kept still (CONTROLS.STILL_MS), and its lift
           if (e.type === 'still') { still = true; continue; }
@@ -114,7 +115,7 @@ export function createControl(source) {
           else if (r.mode === 'AIR') tap = true;
           else { pop = true; popTap = true; }
         } else if (e.type === 'flick') {
-          if (r.mode === 'AIR') { if (!(throwMode && e.side === 'hold')) flick = e.dir; }
+          if (r.mode === 'AIR') { if (!(throwMode && e.side === 'hold')) { flick = e.dir; flickLen = Number.isFinite(e.dx) ? Math.hypot(e.dx, e.dy) : null; } }
           else if (r.mode === 'GRIND') {
             const rail = r.grind && r.grind.kind === 'rail';
             // Throw and Hold on a rail (coin, 7 Dec): the hold thumb's side swipe is a lean (the slides), never a hop off; the
@@ -148,10 +149,13 @@ export function createControl(source) {
         pressDir: pd,
         popPress, switchUp, railSpin, airRelease, releaseMs, butter, preFlick, release, pressKick, grabTap, push,
         grabCell: source.grabCell ? source.grabCell() : null,
-        hold: source.holding && !(throwMode && r.mode === 'AIR') ? source.holding() : false,
+        // (air moves rebuild) Throw and Hold in the air: the throw thumb kept down after its flick holds the stick (the
+        // Shredders air's tuck); before this the hold was always off in the air, so no held flick ever tucked
+        hold: throwMode && r.mode === 'AIR' ? !!(SHRED_AIR.ON && source.throwHeld && source.throwHeld()) : source.holding ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
         // control review C2: with grabDir in the source, tricks.js names the grab by board geometry (grabOf)
-        ...(throwMode ? { throwMode: true, wind, stickUp, still, stillUp } : {}),
+        ...(throwMode ? { throwMode: true, wind, stickUp, still, stillUp, stickTweak } : {}),
+        flickLen,
         ...(source.grabDir ? { grabDir: source.grabDir(), grabPlace: source.grabPlace ? source.grabPlace() : null } : {}),
       };
     },

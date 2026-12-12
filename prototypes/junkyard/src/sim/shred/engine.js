@@ -55,14 +55,42 @@ export const JUMP = { // 8095_JumpSettings.json [data]
   SpaceRestoreMomentumLeanMax: 2, UpRestoreAlign: [-0.25, 0.25], UpRestoreAlignLand: [-0.5, 0],
 };
 const MOI_MIN = V(0.3, 0.3, 0.3), MOI_MAX = V(25, 25, 25), MAX_WM_DIFF = 800, MIN_TTL = 0.1; // ctors [code]
-const MAX_AV = 7 * R2D; // Unity Rigidbody.maxAngularVelocity default 7 rad/s [inferred: no value in their data]
+// SnowboardPhysics.Awake sets the rigid body's maxAngularVelocity to 5000 rad/s [code]: in effect no cap, so a long air
+// keeps turning into doubles and triples (the Unity default 7 rad/s held every flip to one turn a second)
+const MAX_AV = 5000 * R2D;
 // 8099_TakeoffSettings.json [data]: per flick category, the left / right stick flick tables and the nudges (x flip, y spin, z roll)
 export const TAKEOFF = {
   Scale: V(1, 1.2, 1.1),
+  NoFlick: { LSFS: V(0, 0, 0), RSFS: V(0, 0, 0), LN: V(800, 300, 0), RN: V(200, 500, 0) },
+  RightHalfFlick: { LSFS: V(0, 0, 0), RSFS: V(300, 450, 0), LN: V(700, 250, 0), RN: V(0, 250, 0) },
   RightFullFlick: { LSFS: V(0, 0, 0), RSFS: V(250, 530, 0), LN: V(500, 350, 300), RN: V(0, 770, 0) },
   LeftFullFlick: { LSFS: V(400, 0, -600), RSFS: V(0, 0, 0), LN: V(900, 50, -1350), RN: V(0, 100, 0) },
+  LeftFullRollFlick: { LSFS: V(400, 0, -500), RSFS: V(0, 0, 0), LN: V(0, 0, -1100), RN: V(0, 300, 0) },
   BothFullFlick: { LSFS: V(950, 0, -750), RSFS: V(60, 950, 0), LN: V(950, 0, -750), RN: V(275, 350, 0) },
+  BothHalfFlick: { LSFS: V(750, 0, -900), RSFS: V(300, 550, 0), LN: V(200, 50, -200), RN: V(100, 50, 0) },
+  LeftFullRightHalfFlick: { LSFS: V(1250, 0, -1250), RSFS: V(300, 250, 0), LN: V(275, 0, 275), RN: V(0, 150, 0) },
+  LeftFullRollRightHalfFlick: { LSFS: V(400, 0, -1250), RSFS: V(150, 150, 0), LN: V(0, 0, 350), RN: V(0, 150, 0) },
+  LeftHalfRightFullFlick: { LSFS: V(150, 0, -150), RSFS: V(150, 800, 0), LN: V(50, 0, -50), RN: V(59, 700, 0) },
 };
+/**
+ * TakeoffInput.FinalizeTakeoff [code]: the flick category from the two sticks (none / half / full each; a left full
+ * flick sideways is a roll), its table, and the momentum (x flip, y spin, z roll) from the sticks at the take-off.
+ * l = { x, z, cat, roll } the left stick, r = { x, y, cat } the right; cat 0 none, 1 half, 2 full. lStr = rStr = 1
+ * [inferred: their flick strength is 1 for a clean flick].
+ */
+export function finalizeTakeoff(l, r) {
+  const lc = l.cat | 0, rc = r.cat | 0;
+  let name;
+  if (lc === 2) name = rc === 2 ? 'BothFullFlick' : rc === 1 ? (l.roll ? 'LeftFullRollRightHalfFlick' : 'LeftFullRightHalfFlick') : l.roll ? 'LeftFullRollFlick' : 'LeftFullFlick';
+  else if (lc === 1) name = rc === 2 ? 'LeftHalfRightFullFlick' : rc === 1 ? 'BothHalfFlick' : 'NoFlick'; // (LeftHalfFlick is never read [code])
+  else name = rc === 2 ? 'RightFullFlick' : rc === 1 ? 'RightHalfFlick' : 'NoFlick';
+  const T = TAKEOFF[name], ld = lc ? l : V(), rd = rc ? r : V();
+  const spin = T.RSFS.y * (rd.x || 0) + T.RN.y * (rd.x || 0);
+  const flip = T.LSFS.x * (ld.z || 0) + T.RSFS.x * (rd.y || 0) + T.LN.x * (ld.z || 0) + T.RN.x * (rd.y || 0);
+  const roll = T.LSFS.z * (ld.x || 0) + T.LN.z * (ld.x || 0);
+  const type = name === 'NoFlick' ? TYPE.None : lc && rc ? TYPE.BothFlick : lc ? TYPE.LeftFlick : TYPE.RightFlick;
+  return { name, spin: spin * TAKEOFF.Scale.y, flip: flip * TAKEOFF.Scale.x, roll: roll * TAKEOFF.Scale.z, type };
+}
 // 8100_PoseWeights.json and 8098_IKRigSettings.json [data] (W3 section 2.2 and 3.2)
 const PW = { MinPoseTime: 0.1, MaxSyncTime: 0.5, MinBoardTime: 0.1, MinPosTime: 0.1, MinArmTime: 0.1, BipRotError: 0.3, SpineError: 0.2,
   BipError: 0.2, BipErrorScale: 1, BoardPosError: 0.3, BoardRotError: 0.3, ArmError: 0.15, ArmErrorScale: 2, MaxUpperArmAngles: 150,
@@ -76,6 +104,21 @@ const INAIR = { TakeoffOffset: 0.3, TakeoffFadeout: 0.5, TakeoffSpinOffset: 0.1,
 export const PREP_TTL = 0.4;
 /** [ours] a flick counts as a stick push this long even when the finger lifts at once (a swipe takes about this long) */
 export const FLICK_STICK = 0.12;
+/** [ours] a sideways swipe at least this long (px) is a full right-stick flick, a shorter one a half */
+export const FULL_FLICK_PX = 70;
+/**
+ * [ours] the phone's swipes as their two sticks. The throw thumb: up or down is the left stick pushed forward or back
+ * (stick forward is the Frontflip [code: Rewired's default sign]), sideways the right stick (the spin; half or full by
+ * the swipe's length), a diagonal both sticks. The hold thumb's sideways swipe off the lip is the left stick's roll flick
+ * (the somersault about the travel, toward the side swiped).
+ */
+export function sticksOf(dir, o = {}) {
+  const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
+  const v = dir.startsWith('up') ? 1 : dir.startsWith('down') ? -1 : 0;
+  if (o.roll) return { l: { x: h, z: 0, cat: 2, roll: true }, r: { x: 0, y: 0, cat: 0 } };
+  const rcat = h ? (o.len == null || o.len >= FULL_FLICK_PX || v ? 2 : 1) : 0;
+  return { l: { x: 0, z: v, cat: v ? 2 : 0 }, r: { x: h, y: 0, cat: rcat } };
+}
 const TYPE = { None: 0, RightFlick: 2, LeftFlick: 3, BothFlick: 4 };
 
 // ---- the library ----
@@ -218,24 +261,19 @@ export function createShredAir(jobs) {
     for (const o of [PO.CustomMOI, PO.CustomMOI + 1, PO.CustomMOI + 2, PO.CustomMOIStrength, PO.BrakeStrength, PO.RestoreStrength, PO.IntentionStrength]) next[o] = T[o];
   }
 
-  /** The take-off momentum for the air's first flick (RideToJumpHandler.Takeoff, TakeoffInput.FinalizeTakeoff [code]) */
-  function takeoffL(dir, carve) {
-    const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
-    const vz = dir.startsWith('up') ? -1 : dir.startsWith('down') ? 1 : 0; // up: the backflip (the stick pulled back)
-    let spin = 0, flip = 0, roll = 0, type;
-    if (vz === 0) { // right stick full flick sideways: (RSFS.y v.x + LN.y TurningInputSmooth.x) rStr + RN.y BoardControlX
-      const T = TAKEOFF.RightFullFlick; type = TYPE.RightFlick;
-      const ti = carve || h; // [ours] the carve into the spin at the lip, else the flick's own side, is the left stick's turn
-      spin = T.RSFS.y * h + T.LN.y * ti; flip = 0; roll = T.LN.z * ti;
-    } else if (h === 0) { // left stick full flick forward or back: LSFS.x dirZ lStr + LN.x RawTurningInput.z
-      const T = TAKEOFF.LeftFullFlick; type = TYPE.LeftFlick;
-      flip = T.LSFS.x * vz + T.LN.x * vz; roll = 0; spin = 0;
-    } else { // [inferred] a diagonal is both sticks (BothFullFlick table; that branch's form was not fully decoded): the
-      // right stick's spin form plus the left stick's flip form, each on its own axis
-      const T = TAKEOFF.BothFullFlick; type = TYPE.BothFlick;
-      spin = T.RSFS.y * h + T.LN.y * h; flip = T.LSFS.x * vz + T.LN.x * vz; roll = T.LSFS.z * 0 + T.LN.z * 0;
-    }
-    return { spin: spin * TAKEOFF.Scale.y, flip: flip * TAKEOFF.Scale.x, roll: roll * TAKEOFF.Scale.z, type };
+  /**
+   * [ours: Shredders has no assist; its players hold the stick themselves] The auto-tuck: hold the stick (the tuck: the
+   * lower MOI and the FlipInput poses) while the turn, carried on at its rate to the touchdown, falls short of the
+   * whole turn it can reach (a flip or somersault 360, a spin 180); let go once it will get there. The next whole turn
+   * counts as in reach when held it needs at most half again of what open would turn.
+   */
+  const AXIS = { spin: 'y', flip: 'x', roll: 'z' };
+  function assistWants() {
+    const m = s.main || 'spin', unit = m === 'spin' ? 180 : 360;
+    const w = Math.abs(s.localAV[AXIS[m]] || 0), ttl = Math.max(0, s.ttl), acc = Math.abs(s.acc[m]);
+    const proj = acc + w * ttl, lo = Math.floor(proj / unit) * unit, hi = lo + unit;
+    const target = hi - proj <= 0.5 * w * ttl ? hi : lo;
+    return target > 0 && proj < target - 0.03 * unit;
   }
 
   const api = {
@@ -251,8 +289,8 @@ export function createShredAir(jobs) {
       s.dirs = { spin: 1, flip: 1, roll: 1 }; s.type = TYPE.None; s.flicked = false; s.flickT = -1;
       s.space = { up: V(0, 1, 0), fwd: V(0, 0, 1), right: V(1, 0, 0) };
       s.takeoffAxis = o.takeoffNormal || V(0, 1, 0); s.landNormal = o.landNormal || V(0, 1, 0);
-      s.stick = V(); s.stickDir = null; s.av = V(); s.localAV = V();
-      s.acc = { spin: 0, flip: 0, roll: 0 }; s.inv = 0; s.wasInv = false; s.minUpY = 1;
+      s.stick = V(); s.stickDir = null; s.flickStick = null; s.held = false; s.assistHeld = false; s.main = null; s.takeoffName = null; s.flipSign = 0; s.rollSign = 0; s.av = V(); s.localAV = V();
+      s.acc = { spin: 0, flip: 0, roll: 0 }; s.inv = 0; s.wasInv = false; s.nHalf = 0; s.below = false; s.minUpY = 1;
       s.job = 'air'; s.prepT = 0; s.prepTTL = 0; s.sub = 0;
       for (const j of [air, prep]) { j.weights.fill(0); j.times.fill(0); j.InitializeTime = true; }
       if (!followed) { // the follower starts from the air's own first pose
@@ -266,13 +304,13 @@ export function createShredAir(jobs) {
      * flick or the prepare-land, where the stick is let go to land.
      */
     flick(dir, o = {}) {
-      const h = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
-      const vz = dir.startsWith('up') ? -1 : dir.startsWith('down') ? 1 : 0;
-      s.stickDir = V(h, 0, vz); s.stickT = s.t;
-      if (s.flicked) return;
+      const st = sticksOf(dir, o);
+      // the stick held after it: x the spin (right stick x) or the roll (left stick x), z the flip (left stick z)
+      s.flickStick = o.roll ? { x: 0, y: 0, z: 0, r: st.l.x } : { x: st.r.x, y: 0, z: st.l.z, r: 0 }; s.stickT = s.t;
+      if (s.flicked) return null;
       s.flicked = true; s.flickT = s.t;
-      const L = takeoffL(dir, o.carve || 0);
-      s.type = L.type;
+      const L = finalizeTakeoff(st.l, st.r);
+      s.type = L.type; s.takeoffName = L.name; s.flipSign = Math.sign(L.flip); s.rollSign = Math.sign(L.roll); s.main = o.roll ? 'roll' : L.spin && Math.abs(L.spin) >= Math.abs(L.flip) * 0.5 ? 'spin' : L.flip ? 'flip' : 'spin';
       // L = RotationAxis spin + FlipAxis flip + bf roll, the axes from the board at the flick [code]
       const up = V(0, 1, 0), bfw = qrot(s.rot, V(0, 0, 1)), f = Math.sign(dot(s.space.fwd, bfw)) || 1;
       const bf = nrm(V(bfw.x * f, 0, bfw.z * f)), flipAxis = nrm(crs(up, bf));
@@ -280,6 +318,7 @@ export function createShredAir(jobs) {
       s.worldL = Lw; s.startWorldL = { ...Lw };
       const loc = V(dot(Lw, s.space.right), dot(Lw, up), dot(Lw, s.space.fwd));
       s.dirs = { spin: loc.y >= 0 ? 1 : -1, flip: loc.x >= 0 ? 1 : -1, roll: loc.z >= 0 ? 1 : -1 }; // SetupData [code]
+      return L;
     },
     /** One sim step in the air. i: { hold, ttl (s to the predicted touchdown), landNormal } */
     step(dt, i = {}) {
@@ -288,7 +327,10 @@ export function createShredAir(jobs) {
       if (i.landNormal) s.landNormal = i.landNormal;
       // the stick: the last flick's way while the finger stays down after it (their players hold the stick through the
       // trick and let go to stop adding turn); a lifted finger is a centred stick [ours: a phone has no stick]
-      if (!i.hold && s.t - (s.stickT ?? s.flickT) > FLICK_STICK) s.stickDir = null;
+      // (air moves rebuild) i.assist: the auto-tuck holds the stick for the rider while it brings the turn to a whole one
+      s.assistHeld = !!(i.assist && s.flickStick && assistWants());
+      s.held = !!(s.flickStick && (i.hold || s.assistHeld || s.t - (s.stickT ?? s.flickT) <= FLICK_STICK));
+      s.stickDir = s.held ? s.flickStick : null;
       s.stick = s.job === 'air' && s.stickDir ? s.stickDir : V();
       // their pose job: scoring, blend, time to pose, follower, at 60 Hz (their fixed step [inferred: DECOMPILE_NOTES])
       // [ours] stepped with every sim step, not held for 60 Hz ticks: a pose that moves on only some frames judders on a
@@ -299,7 +341,7 @@ export function createShredAir(jobs) {
     /** A smack in the air: the body's spin stops (its momentum and the stick's spin), the restore levels it [ours] */
     smack() { s.worldL = V(); s.startWorldL = V(); s.irv = 0; },
     /** What the landing and the view read: the board's rotation in jump space and the counts of the turn. */
-    land() { s.on = false; return { rot: s.rot, acc: { ...s.acc }, inv: s.inv }; },
+    land() { s.on = false; return { rot: s.rot, acc: { ...s.acc }, inv: s.inv, nHalf: s.nHalf, main: s.main, takeoff: s.takeoffName, flipSign: s.flipSign || 0, rollSign: s.rollSign || 0 }; },
   };
 
   // the in-air context [W2: code where named; the body-angle fields are inferred from the orientation cells' keys]
@@ -360,7 +402,7 @@ export function createShredAir(jobs) {
     const cm = V(T[PO.CustomMOI], T[PO.CustomMOI + 1], T[PO.CustomMOI + 2]);
     let m = scl(lerpV(PHYS.DefaultMOI, cm, clamp01(J.PoseMOIStrength)), PHYS.MoiScaler);
     m = lerpV(m, cm, clamp01(T[PO.CustomMOIStrength]));
-    const tgt = clampV(add(m, V(-ti.z * s.dirs.flip * fS * wF, -ti.x * s.dirs.spin * sS * wS, -ti.z * s.dirs.roll * rS * wR)), MOI_MIN, MOI_MAX);
+    const tgt = clampV(add(m, V(-ti.z * s.dirs.flip * fS * wF, -ti.x * s.dirs.spin * sS * wS, -(ti.r || 0) * s.dirs.roll * rS * wR /* the left stick's x is the roll [inferred: the decode wrote it as the flip's z] */)), MOI_MIN, MOI_MAX);
     // 3.3 smoothing
     s.moi = s.moi ? lerpV(s.moi, tgt, clamp01(dt / Math.max(s.resp.pose, J.MinMOILerpSpeed))) : tgt;
     // 3.6 momentum to angular velocity: AV = R ((R^T L) / MOI)
@@ -409,6 +451,9 @@ export function createShredAir(jobs) {
     s.minUpY = Math.min(s.minUpY, uy);
     // (a cork's tilted spin dips the up axis below level without turning over: count only a real upside down)
     if (uy < -0.5 && !s.wasInv) { s.inv++; s.wasInv = true; } else if (uy > 0.5) s.wasInv = false;
+    // their flip counter [code]: half a flip each time the up axis crosses 0.05 (TrickHandler; NFlips = floor(nHalf / 2))
+    const below = uy < 0.05;
+    if (below !== s.below) { s.nHalf++; s.below = below; }
   }
 
   return api;
