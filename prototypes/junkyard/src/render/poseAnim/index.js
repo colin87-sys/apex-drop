@@ -441,8 +441,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     const air = s.mode === 'AIR';
     const tr = s.trick || {};
     const SHP = air && tr.shred ? tr.shred.pose : null; // ?air=shred
-    const SHP_LOCK = shpLock = !!(SHP && SHP.lockL && (SHP.lockLW > 0.01 || SHP.lockRW > 0.01));
-    if (SHP_LOCK) { LOCK_L.grip = SHP.lockL; LOCK_R.grip = SHP.lockR; }
+    shpLock = !!(SHP && SHP.lockL && (SHP.lockLW > 0.01 || SHP.lockRW > 0.01));
+    if (shpLock) { LOCK_L.grip = SHP.lockL; LOCK_R.grip = SHP.lockR; }
     if (V && (air || cap)) { calmFor = 0; X.calmFor = 0; } // (B0: the calm ride is on the snow only)
     let phase = 'ride';
     if (cap === 'press' && s.pressSide) {
@@ -637,14 +637,24 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           setT({ hipY: 0.18, lean: 0.35, bend: 0.3 });
         }
       }
+    } else if (SHP) {
+      // ?air=shred, the clean layer: in the air only Shredders' data moves the rider. Their followed pose is the body and
+      // board, their arm targets the hands, their hand locks the grip; nothing of ours (pop, spin and flip shapes, grabs,
+      // variants, drift, prepare-land, balance, look) runs on top. POSES.AIR only fills the channels their pose has none
+      // for (the knees' direction, the head), which their pose then overrides where it can
+      mix(POSES.AIR, 1);
+      for (const n of SHRED_KEYS) want[n] = SHP[n];
+      mixArms(want, convArms(SHP.armL, SHP.armR, _h), 1);
+      want.reach = shpLock ? SHP.lockLW : 0; want.reach2 = shpLock ? SHP.lockRW : 0;
+      held = null; owed = null; tweakMix.on = false; twoT = 9; twoWas = false; twoWantT = 0; vRel = null; vSet = null;
+      info.grab = tr.grab || null;
+      phase = shpLock ? 'grab' : 'shred';
     } else {
       // the air: the pop, then the tuck; spins and flips their own shapes; grabs; the reach for the landing
       mix(POSES.AIR, 1);
       // (P7) the arms: Shredders' ArmIdleAir, four keys looping (forward and up, out, back down)
       mixArms(want, sampleArms(SHRED.idle, time / ARM_LOOP.IDLE, true, _h), 1);
       phase = 'air';
-      // ?air=shred: the body is their followed pose (src/sim/shred), the grabs ours on top of it
-      if (SHP) { for (const n of SHRED_KEYS) want[n] = SHP[n]; mixArms(want, convArms(SHP.armL, SHP.armR, _h), 1); phase = 'shred'; }
       const active = tr.active && tr.active !== 'shifty' ? tr.active : null;
       // (slice 4, M4) the plain air's sub-branch: while nothing turns and no grab is held, out before the landing
       if (V && vAir && !active && !SHP) airVariant(s, outOf(s) * (1 - clamp(ch.x.reach, 0, 1)));
@@ -722,11 +732,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         if (!vRel) { const r = V.pick('release', airCtx(s, tr)); vInfo.release = V.last.release ?? null; vInfo.n = V.n; if (r) { vRel = r; relT = 0; } }
       }
       if (!g && held && ch.x.reach < 0.02) held = null;
-      // ?air=shred: while their grab job (ActionTrick) is on, their grab poses carry the body, board and both hands
-      // (Bloody Dracula: 8104); our fitted grab would overwrite their hand targets with the one-hand reach
-      const theirGrab = !!(SHP && tr.shred && tr.shred.job === 'grab');
-      if (theirGrab) { want.reach = 0; want.reach2 = 0; tweakMix.on = false; twoT = 9; twoWas = false; twoWantT = 0; info.grab = g; phase = 'grab'; }
-      else if (held) {
+      if (held) {
         grabT += dt;
         const on = g === held;
         mix(POSES.GRAB, on ? 1 : 0.6);
@@ -817,8 +823,6 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
         }
         phase = 'grab';
       } else { want.reach = 0; want.reach2 = 0; tweakMix.on = false; twoT = 9; twoWas = false; twoWantT = 0; }
-      // ?air=shred: their hand layer locks each hand onto the board (HandLockPosition / HandLockStrength)
-      if (SHP_LOCK) { want.reach = SHP.lockLW; want.reach2 = SHP.lockRW; }
       // the pop's first moment: up tall, arms overhead
       // (slice 5) getting off a rail (not a spin out) or popping out of a press: the sub-branch's share of the pop
       const vo = railOff ? (tr.active === 'spin' ? null : vOff) : vPo;
