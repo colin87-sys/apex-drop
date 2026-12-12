@@ -350,6 +350,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }),
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
+    throwHeld: () => gestures.throwHeld(), // (air moves rebuild) the throw thumb kept down after its air flick
     press: () => gestures.press(),
     // trick depth: the press (up: nose, down: tail): the rail stance pad, and on the snow the presses, manuals and
     // butters (stage 2) and the duck (control review C1)
@@ -445,6 +446,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   // before the first ride of a visit (and from the title's RIDER chip): RIDE saves the pick and starts the run. Not on
   // pages driven by tools (webdriver, ?drive=1, ?play=1, fast-forwards) unless ?riders=1; ?riders=0 never opens it.
   const riderSelect = createRiderSelect({ scene, current: riderId, onRide: (id) => { setRider(id); start(); }, onBack: () => {} });
+  game.anim = anim; // (tools: the pose animator's info)
   game.riderSelect = riderSelect; game.setRider = setRider; Object.defineProperty(game, 'riderId', { get: () => riderId });
   const autoRiders = params.get('riders') === '1' || (params.get('riders') !== '0' && titleMode && !navigator.webdriver && params.get('drive') !== '1');
   if (autoRiders) {
@@ -1041,11 +1043,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
             // (move list check: the diagonals, small, when the stick reads them)
             ...(CONTROLS.STICK_DIAG_SECTOR > 0 ? Object.fromEntries(['up-left', 'up-right', 'down-left', 'down-right'].map((d) => [d, GRAB_SHORT[stickGrab(d, toeRight)]])) : {}) } };
         } else if (st.latches && st.grab && game.stickOrigin) {
-          stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER), labels: { up: '', down: '', left: '', right: '' } };
+          stickHint = { at: game.stickOrigin, sel: null, name: grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER, !!st.two), labels: { up: '', down: '', left: '', right: '' } };
         }
         // (Opus check: the trick line follows the tweak too, so a melon kept down reads "BS 540 · METHOD" like the stick's chip)
         if (st.latched && st.grab && game.airGrab) {
-          const nm = grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER);
+          const nm = grabLabel(st.grab, st.grabT >= TRICK.TWEAK_AFTER, !!st.two);
           if (nm !== game.airGrab) { game.airGrab = nm; hud.trickName(game.airName ? `${game.airName} · ${nm}` : nm, '#B6F01E', '', 1400); }
         }
         const wa = gestures.windAt(), a = st.active && !st.active.done ? st.active : null;
@@ -1057,7 +1059,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         }
       } else game.stickOrigin = null;
       hud.windPips(windHud);
-      hud.grabHint(stickHint || (on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) }
+      hud.grabHint(stickHint || (on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER, !!st.two) }
         : railAt ? { at: railAt, sel: gestures.pressDir(), labels: RAIL_PAD, name: STYLE_NAMES[jr.stance] || '' } : null));
       // the press, live: POP while crouching (its underline fills with the charge), the manual or the rail press as it counts
       let live = null;

@@ -105,6 +105,10 @@ async function buildView() {
     if (params.get('air') === 'shred' || (params.get('air') !== 'old' && (airSaved === 'shred' || (airSaved !== 'old' && globalThis.JJ_AIR_SHRED === true)))) {
       const [{ setShredLib }, lib] = await Promise.all([import('./sim/shred/index.js'), import('./sim/shred/airLibData.js')]);
       setShredLib(lib.default); SHRED_AIR.ON = true;
+      // (air moves rebuild) the Shredders air looks up at the rider from below the jump, as their air camera does: the held
+      // air camera is on with it unless ?aircam=std (or a saved choice) asked otherwise
+      let acSaved = null; try { acSaved = localStorage.getItem('junkyard-jam-aircam'); } catch (e) { /* no storage */ }
+      if (CAMERA.FLOW && CAMERA.FLOW.HELD && !params.get('aircam') && !acSaved) CAMERA.FLOW.HELD.ON = true;
     }
     const { createGame } = await import('./game.js');
     // ?drive=1: the touches are timed by the driven clock, so a tool's flick lasts the same simulated time as on a phone

@@ -13,6 +13,8 @@ export const POSE_FIELDS = [
   ['ArmTimeAdd', 1, 'lin'], ['BoardRotExtraTime', 1, 'lin'], ['BoardPosExtraTime', 1, 'lin'], ['BipRotTimeAdd', 1, 'lin'],
   ['SyncAll', 1, 'lin'], ['SyncPose', 1, 'lin'], ['SyncArms', 1, 'lin'], ['SyncBoard', 1, 'lin'],
   ['AnimationRelax', 1, 'lin'], ['ArmRelax', 1, 'lin'], ['LockBoardRotStrength', 1, 'lin'],
+  // the hand layer (LerpHand, blend mode 4): where each hand locks onto the board (board frame, their nose +Z) and how hard
+  ['LeftHandLockPosition', 3, 'lin'], ['RightHandLockPosition', 3, 'lin'], ['LeftHandLockStrength', 1, 'lin'], ['RightHandLockStrength', 1, 'lin'],
 ];
 /** name -> offset in the flat pose */
 export const PO = {};
@@ -23,12 +25,14 @@ for (const [name, k, kind] of POSE_FIELDS) { PO[name] = n; for (let i = 0; i < k
 export const POSE_N = n;
 // the arm fields (LerpArms, blend mode 5) and the hand fields (LerpHand, 4)
 export const ARM_SLOTS = [...Array(18)].map((_, i) => PO.LArmTarget + i).concat([PO.ArmTimeAdd, PO.ArmRelax]);
+export const HAND_SLOTS = [...Array(8)].map((_, i) => PO.LeftHandLockPosition + i);
 /** One of their poses (a JSON object) as the flat layout. */
 export function flatPose(p) {
   const out = new Array(POSE_N).fill(0);
   for (const [name, k] of POSE_FIELDS) {
     const m = /^(SpineAngles|LArmAngles|RArmAngles)(\d)$/.exec(name);
     const v = m ? p[m[1]][+m[2]] : p[name];
+    if (v == null) continue;
     if (k === 1) out[PO[name]] = +v || 0;
     else { out[PO[name]] = +v.x || 0; out[PO[name] + 1] = +v.y || 0; out[PO[name] + 2] = +v.z || 0; }
   }

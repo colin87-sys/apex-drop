@@ -431,6 +431,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
   }
 
   const caught = {};
+  let shpLock = false; // ?air=shred: their hand locks on this frame (director -> update)
   function director(dt, s, cap) {
     for (const n of KEYS) want[n] = RIDE[n];
     setT(null);
@@ -440,6 +441,8 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
     const air = s.mode === 'AIR';
     const tr = s.trick || {};
     const SHP = air && tr.shred ? tr.shred.pose : null; // ?air=shred
+    shpLock = !!(SHP && SHP.lockL && (SHP.lockLW > 0.01 || SHP.lockRW > 0.01));
+    if (shpLock) { LOCK_L.grip = SHP.lockL; LOCK_R.grip = SHP.lockR; }
     if (V && (air || cap)) { calmFor = 0; X.calmFor = 0; } // (B0: the calm ride is on the snow only)
     let phase = 'ride';
     if (cap === 'press' && s.pressSide) {
@@ -634,14 +637,24 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
           setT({ hipY: 0.18, lean: 0.35, bend: 0.3 });
         }
       }
+    } else if (SHP) {
+      // ?air=shred, the clean layer: in the air only Shredders' data moves the rider. Their followed pose is the body and
+      // board, their arm targets the hands, their hand locks the grip; nothing of ours (pop, spin and flip shapes, grabs,
+      // variants, drift, prepare-land, balance, look) runs on top. POSES.AIR only fills the channels their pose has none
+      // for (the knees' direction, the head), which their pose then overrides where it can
+      mix(POSES.AIR, 1);
+      for (const n of SHRED_KEYS) want[n] = SHP[n];
+      mixArms(want, convArms(SHP.armL, SHP.armR, _h), 1);
+      want.reach = shpLock ? SHP.lockLW : 0; want.reach2 = shpLock ? SHP.lockRW : 0;
+      held = null; owed = null; tweakMix.on = false; twoT = 9; twoWas = false; twoWantT = 0; vRel = null; vSet = null;
+      info.grab = tr.grab || null;
+      phase = shpLock ? 'grab' : 'shred';
     } else {
       // the air: the pop, then the tuck; spins and flips their own shapes; grabs; the reach for the landing
       mix(POSES.AIR, 1);
       // (P7) the arms: Shredders' ArmIdleAir, four keys looping (forward and up, out, back down)
       mixArms(want, sampleArms(SHRED.idle, time / ARM_LOOP.IDLE, true, _h), 1);
       phase = 'air';
-      // ?air=shred: the body is their followed pose (src/sim/shred), the grabs ours on top of it
-      if (SHP) { for (const n of SHRED_KEYS) want[n] = SHP[n]; mixArms(want, convArms(SHP.armL, SHP.armR, _h), 1); phase = 'shred'; }
       const active = tr.active && tr.active !== 'shifty' ? tr.active : null;
       // (slice 4, M4) the plain air's sub-branch: while nothing turns and no grab is held, out before the landing
       if (V && vAir && !active && !SHP) airVariant(s, outOf(s) * (1 - clamp(ch.x.reach, 0, 1)));
@@ -1244,7 +1257,7 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       if (!POSEANIM.ON) legacyW = 1;
       info.phase = fallback ? 'old' : phase; info.legacy = legacyW;
       if (legacyW >= 0.999) { pose.copy(legacy.pose); return; }
-      let g = held ? GRABS[held] : null;
+      let g = shpLock ? LOCK_L : held ? GRABS[held] : null;
       if (g && tweakMix.on && tweakMix.held === held && g.grip && GRABS[tweakMix.into].grip) {
         const a = g.grip, b = GRABS[tweakMix.into].grip, k = tweakMix.tw, o = gMix.grip;
         gMix.hand = g.hand; gMix.mount = g.mount; gMix.tweak = g.tweak;
@@ -1260,8 +1273,13 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
       }
       ch.x.headY = shownHeadY; ch.x.headP = shownHeadP;
       // (slice 2) the second hand's grip while its reach is in
-      const g2 = held && GRAB_TWO[held] && ch.x.reach2 > 0.01 ? GRAB_TWO[held] : null;
-      ch.x.ground = !air; solvePose(ch.x, mine, g, g2);
+      const g2 = shpLock ? LOCK_R : held && GRAB_TWO[held] && ch.x.reach2 > 0.01 ? GRAB_TWO[held] : null;
+      ch.x.ground = !air; ch.x.pullMax = shpLock ? LOCK_PULL : 0; solvePose(ch.x, mine, g, g2);
+      if (shpLock) { // (debug, ?air=shred) how far each hand is from its lock after the solve
+        riderWorld(mine, 'handL', _vs, _vq); gripOf(mine, LOCK_L, _vg); const gl = Math.hypot(_vs[0] - _vg[0], _vs[1] - _vg[1], _vs[2] - _vg[2]);
+        riderWorld(mine, 'handR', _vs, _vq); gripOf(mine, LOCK_R, _vg); const gr = Math.hypot(_vs[0] - _vg[0], _vs[1] - _vg[1], _vs[2] - _vg[2]);
+        info.lockGap = [+gl.toFixed(3), +gr.toFixed(3), +ch.x.reach.toFixed(2), +ch.x.reach2.toFixed(2)];
+      } else info.lockGap = null;
       headLook(dt, s, air, s.trick || NO_TRICK, cap);
       // (variants, rule 1: never changes contact) the contact guard: while the sim holds the grab, a sub-branch whose
       // body or board takes the grab hand off the grip (the arm cannot reach) is taken back toward the main branch (its
@@ -1290,6 +1308,10 @@ export function createPoseAnim({ legacy = createRiderAnim(), variants = null } =
 
 /** deg/s: the most an arm bone turns (the jank guard: a hand target that swings past the shoulder cannot whip the arm) */
 export const ARM_RATE = 720;
+/** ?air=shred: m the board may move to the locked hands [ours: their FullBodyBipedIK is not decoded] */
+const LOCK_PULL = 0.5;
+/** ?air=shred: the two hands' locks as grabs for solvePose (grip: their lock, board frame from the centre) */
+const LOCK_L = { name: 'lock', hand: 'L', mount: 'toeMid', grip: [0, 0, 0], tweak: [0, 0, 0] }, LOCK_R = { name: 'lock', hand: 'R', mount: 'toeMid', grip: [0, 0, 0], tweak: [0, 0, 0] };
 const BOARD_ANG = new Set(['bPitch', 'bYaw', 'bRoll']);
 const ANGLES = new Set(['yaw', 'roll', 'twist', 'headY', 'bYaw', 'bRoll', 'bPitch', 'bend', 'lean', 'side', 'headP']);
 const ARM_CH = new Set(['hLa', 'hLe', 'hLr', 'hRa', 'hRe', 'hRr']);

@@ -25,6 +25,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+const logGap = (p) => p.on('console', (m) => { if (m.text().startsWith('GAP')) console.log(m.text()); });
 await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch {} });
 const MOVES = {
   'spin-left': { spot: 'big', play: (h) => h.flick(DIRS.left, { at: R0 }) },
@@ -44,6 +45,26 @@ const MOVES = {
   'double-front': { spot: 'huge', play: async (h) => { const f = await h.down(...R0); await h.run(14); await f.flick(DIRS.down, 72, 95); await circle(h, f, 360, 1); await f.up(); } },
   'frontflip-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS.down, { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
   'rodeo-grab': { spot: 'big', play: async (h) => { await h.flick(DIRS['down-right'], { at: R0 }); await h.run(120); await h.tap(W - 40, 120); } },
+  // (air moves rebuild, the Shredders air) swipe up is the Frontflip, down the Backflip; the thumb kept down tucks;
+  // the left thumb's sideways swipe off the lip is the somersault; the grab chart on the left thumb
+  'n-frontflip': { spot: 'big', play: (h) => h.flick(DIRS.up, { at: R0 }) },
+  'n-backflip': { spot: 'big', play: (h) => h.flick(DIRS.down, { at: R0 }) },
+  'n-frontflip-hold': { spot: 'big', play: (h) => h.flick(DIRS.up, { at: R0, hold: 1500 }) },
+  'n-double-front': { spot: 'huge', play: (h) => h.flick(DIRS.up, { at: R0, hold: 2600 }) },
+  'n-double-back': { spot: 'huge', play: (h) => h.flick(DIRS.down, { at: R0, hold: 2600 }) },
+  'n-spin-left': { spot: 'big', play: (h) => h.flick(DIRS.left, { at: R0 }) },
+  'n-spin-hold': { spot: 'big', play: (h) => h.flick(DIRS.right, { at: R0, hold: 1500 }) },
+  'n-cork': { spot: 'big', play: (h) => h.flick(DIRS['up-left'], { at: R0 }) },
+  'n-double-cork': { spot: 'huge', play: (h) => h.flick(DIRS['up-left'], { at: R0 }) },
+  'n-tamedog': { spot: 'big', play: async (h) => { const b = await h.down(...L0); await h.run(30); await b.glide(L0[0] + 70, L0[1], 110, 5); await h.run(60); await b.up(); } },
+  'n-wildcat': { spot: 'big', play: async (h) => { const b = await h.down(...L0); await h.run(30); await b.glide(L0[0] - 70, L0[1], 110, 5); await h.run(60); await b.up(); } },
+  'n-double-tamedog': { spot: 'huge', play: async (h) => { const b = await h.down(...L0); await h.run(30); await b.glide(L0[0] + 70, L0[1], 110, 5); await h.run(60); await b.up(); } },
+  'n-tail-front': { spot: 'big', play: async (h) => { await h.flick(DIRS.up, { at: R0 }); await h.run(150); const b = await h.down(...L0); await h.run(30); await b.glide(L0[0], L0[1] - 60, 110, 5); await h.run(900); await b.up(); } },
+  // (the cork + Bloody Dracula slice) a cork thrown off the lip, the tail grabbed with the hold thumb, then the second hand
+  'n-cork-bloody': { spot: 'big', play: async (h) => { await h.flick(DIRS['up-left'], { at: R0 }); await h.run(150); const b = await h.down(...L0); await h.run(30); await b.glide(L0[0], L0[1] - 60, 110, 5); await h.run(200); await h.tap(W - 60, 300); await h.run(1100); await b.up(); } },
+  'n-bloody-front': { spot: 'big', play: async (h) => { await h.flick(DIRS.up, { at: R0 }); await h.run(150); const b = await h.down(...L0); await h.run(30); await b.glide(L0[0], L0[1] - 60, 110, 5); await h.run(200); await h.tap(W - 60, 300); await h.run(800); await b.up(); } },
+  'n-nose-spin': { spot: 'big', play: async (h) => { await h.flick(DIRS.left, { at: R0 }); await h.run(100); const b = await h.down(...L0); await h.run(260); await b.glide(L0[0], L0[1] + 60, 110, 5); await h.run(800); await b.up(); } },
+  'n-indy-tweak': { spot: 'big', play: async (h) => { await h.run(400); const b = await h.down(...L0); await h.run(30); await b.glide(L0[0] + 60, L0[1], 110, 5); await h.run(250); await b.glide(L0[0] + 120, L0[1] + 10, 200, 5); await h.run(600); await b.up(); } },
   'grab-tap': { spot: 'big', play: async (h) => { await h.run(250); await h.tap(W - 40, 120); } },
   'grab-drag': { spot: 'big', play: async (h) => { await h.run(250); const b = await h.down(...L0); await h.run(100); await b.glide(L0[0], L0[1] - 60, 200); await h.run(700); await b.up(); } },
 };
@@ -67,13 +88,18 @@ const t0 = await page.evaluate((from) => {
 }, spot.from);
 await page.close();
 // second pass: reload and stop 1.2 s before the lip, so the clip shows the run-in
-const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errs.push(e.message));
+const p2 = await ctx.newPage(); p2.on('pageerror', (e) => errs.push(e.message)); logGap(p2);
 await p2.goto(`${origin}/?line=main&${spot.url}&tricks=0&drive=1&air=${process.env.AIR||"shred"}`, { waitUntil: 'load' });
 await p2.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 240000, polling: 200 });
 const cdp2 = await ctx.newCDPSession(p2); const h2 = hands(p2, cdp2);
 await p2.evaluate((t) => { const g = window.__game, r = g.rider; g.hud.hidePrompt(); g.start(); while (r.time < t - 1.2) window.__tick(1, { dt: 1 / 60, render: false }); }, t0);
 // recording clock: every 1/60 s step, a frame each 1/30 s
-const shoot = async () => { await p2.evaluate(() => window.__tick(1, { dt: 1 / 60, render: true })); await p2.screenshot({ path: path.join(frames, `f${String(n++).padStart(5, '0')}.png`) }); };
+// CLOSE=1: a fixed-distance side camera on the rider (3.5 m off, square to the travel), to see the hands and arms
+const CLOSE = +(process.env.CLOSE || 0);
+const shoot = async () => { await p2.evaluate((close) => {
+  if (close) { const r = window.__game.rider, hd = Math.atan2(r.vx, r.vz), x = r.x, y = r.y + 1.0, z = -r.z;
+    window.__game.camHold = { pos: [x + Math.cos(hd) * 3.5 * close, y + 0.6, z + Math.sin(hd) * 3.5 * close], at: [x, y, z] }; }
+  window.__tick(1, { dt: 1 / 60, render: true }); const a = window.__game.anim; if (a && a.info && a.info.lockGap) console.log('GAP', JSON.stringify(a.info.lockGap)); }, CLOSE); await p2.screenshot({ path: path.join(frames, `f${String(n++).padStart(5, '0')}.png`) }); };
 h2.run = async (ms) => {
   acc += ms;
   while (acc >= 1000 / 60 - 1e-6) { acc -= 1000 / 60; if (n % 1 === 0 && stepN++ % 2 === 1) await shoot(); else await p2.evaluate(() => window.__tick(1, { dt: 1 / 60, render: false })); }

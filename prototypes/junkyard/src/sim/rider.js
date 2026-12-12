@@ -3431,7 +3431,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         input = { ...input, flick: null, wind: null };
       }
     }
-    if (input.flick) tricks.flick(input.flick, airLeft());
+    if (input.flick) tricks.flick(input.flick, airLeft(), input.flickLen != null ? { len: input.flickLen } : {});
+    if (input.stickTweak) tricks.tweak(); // (air moves rebuild) the hold thumb dragged on past its grab
     else if (input.pop || input.tap) tricks.tap(airLeft());
     if (input.wind) for (const ax of input.wind) tricks.wind(ax, airLeft()); // Throw and Hold: the winding thumb
     // air plan G1: a tap with a place latches that quarter's grab (from GRAB_FROM s after the take-off); near the top

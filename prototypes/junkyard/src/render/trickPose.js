@@ -31,7 +31,19 @@
 //   the same REF_DT ahead of the sim's angle. At 60 frames a second nothing changes, bit for bit.
 // - Handplant (pipe plan P4, clip C9): the figure rolls over the lip about the travel axis, PLANT_ROLL toward the
 //   wall's side (lip.side), in over PLANT_IN and back over PLANT_OUT. Drawn only: the sim's angles are untouched.
-import { qaxis, qmul } from '../vendor/apex/ik.js';
+import { qaxis, qmul, qinv } from '../vendor/apex/ik.js';
+/** ?air=shred touchdown [ours: their land job (8064) is not ported]: the body's last air turn eases into the ground
+ * pose's over SHRED_LAND s by the shortest arc, never a jump */
+const SHRED_LAND = 0.3;
+/** q = slerp(identity, r, w), shortest arc */
+function qpow(r, w, o) {
+  let x = r[0], y = r[1], z = r[2], ww = r[3];
+  if (ww < 0) { x = -x; y = -y; z = -z; ww = -ww; }
+  const a = Math.acos(Math.min(1, ww)), sa = Math.sin(a);
+  if (sa < 1e-6) { o[0] = 0; o[1] = 0; o[2] = 0; o[3] = 1; return o; }
+  const k = Math.sin(w * a) / sa;
+  o[0] = x * k; o[1] = y * k; o[2] = z * k; o[3] = Math.cos(w * a); return o;
+}
 
 // (Shredders pace) their air turn is angular momentum over the body's moment of inertia, w = L / I, I set by the pose
 // (animation/raw/poseanim: JumpCommon and JumpPoseData, the MOI of each pose, x flip, y spin, z roll): the take-off pose
@@ -108,6 +120,7 @@ export function createTrickPose(C = TRICK_POSE) {
   let c = 0, cV = 0, wasAir = false, t = 0, omPrev = 0, plant = 0, plantV = 0, plantSide = 1;
   const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false, plant: 0 };
   const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
+  const shredQ = [0, 0, 0, 1], landR = [0, 0, 0, 1]; let shredWas = false, landT = -1; // ?air=shred touchdown
 
   /**
    * One axis in the air: follow the sim's angle S (rate omSim) toward its end. `n`: the equal steps the frame is taken
@@ -180,6 +193,7 @@ export function createTrickPose(C = TRICK_POSE) {
         // filter's angles follow the sim's so the touchdown's unwind starts from where the body is
         const q = out.q, sq = s.shred.q;
         q[0] = sq[0]; q[1] = sq[1]; q[2] = sq[2]; q[3] = sq[3];
+        shredQ[0] = sq[0]; shredQ[1] = sq[1]; shredQ[2] = sq[2]; shredQ[3] = sq[3]; shredWas = true; landT = -1;
         Y.phi = Y.S = s.yaw; P.phi = P.S = s.pitch; Y.om = P.om = K.om = 0; K.phi = 0; kMem = null; rollMix = 0; c = cV = 0;
         Y.Sprev = P.Sprev = null; wasAir = true;
         out.omega = s.shred.omega; out.alpha = 0; out.corkC = 0; out.phiYaw = s.yaw; out.phiPitch = s.pitch;
@@ -305,6 +319,13 @@ export function createTrickPose(C = TRICK_POSE) {
       qmul(q, qaxis(1, 0, 0, (1 - rollMix) * P.phi + K.phi, _a), q);
       if (rollMix) qmul(q, qaxis(0, 0, 1, C.ROLL_SIGN * rollMix * P.phi, _a), q);
       if (s.switch) qmul(q, qaxis(0, 1, 0, PI, _b), q);
+      // ?air=shred touchdown: the residual from the body's last air turn, eased out
+      if (!inAir && shredWas) {
+        if (landT < 0) { qmul(shredQ, qinv(q, _b), landR); landT = 0; }
+        landT += dt;
+        const u = Math.min(1, landT / SHRED_LAND), w = 1 - u * u * (3 - 2 * u);
+        if (w > 0) qmul(qpow(landR, w, _b), q, q); else shredWas = false;
+      } else if (inAir) shredWas = false;
       const pom = P.om + K.om, om = Math.abs(pom) > Math.abs(Y.om) ? pom : Y.om;
       out.omega = om / DEG;
       out.alpha = dt > 0 ? (Math.abs(om) - Math.abs(omPrev)) / dt / DEG : 0;
