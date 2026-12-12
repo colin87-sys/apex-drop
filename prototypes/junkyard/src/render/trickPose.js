@@ -175,6 +175,17 @@ export function createTrickPose(C = TRICK_POSE) {
       const rdt = s.rdt > 0 ? s.rdt : dt;
       const n = rdt > 0 ? Math.max(1, Math.ceil(rdt / C.REF_DT - C.REF_TOL)) : 1, h = dt / n;
       const lead = rdt > 0 ? Math.max(0, C.REF_DT / rdt - 1 / n) : 0;
+      if (inAir && s.shred) {
+        // ?air=shred: the body is the sim's rigid body (Shredders' air physics), shown as it is: no filter of ours. The
+        // filter's angles follow the sim's so the touchdown's unwind starts from where the body is
+        const q = out.q, sq = s.shred.q;
+        q[0] = sq[0]; q[1] = sq[1]; q[2] = sq[2]; q[3] = sq[3];
+        Y.phi = Y.S = s.yaw; P.phi = P.S = s.pitch; Y.om = P.om = K.om = 0; K.phi = 0; kMem = null; rollMix = 0; c = cV = 0;
+        Y.Sprev = P.Sprev = null; wasAir = true;
+        out.omega = s.shred.omega; out.alpha = 0; out.corkC = 0; out.phiYaw = s.yaw; out.phiPitch = s.pitch;
+        out.forced = false; out.residual = 0; out.plant = 0; out.spinning = s.shred.omega > 57;
+        return out;
+      }
       if (inAir) {
         if (!wasAir) {
           // take-off: the sim's angle starts at 0 (flat); what is left of a landing unwind carries on from there

@@ -1877,3 +1877,11 @@ export const RAILS2 = {
   TURNS_COUNTED: 2, // turns that count toward the rail multiplier on one rail
 };
 export function setRails2(on) { RAILS2.ON = !!on; return RAILS2.ON; }
+
+/**
+ * ?air=shred (or window.JJ_AIR_SHRED = true before the module loads): Shredders' air movement, decoded from their game
+ * (src/sim/shred). The rotation is a rigid body on angular momentum over the blended pose's moment of inertia, the body's
+ * shape their pose scoring, blend and per-part follower. Off: today's air, unchanged. main.js loads the pose library
+ * (src/sim/shred/airLibData.js) and turns this on before the game is made.
+ */
+export const SHRED_AIR = { ON: false };

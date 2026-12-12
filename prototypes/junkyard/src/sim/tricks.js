@@ -14,7 +14,8 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, paceMul, grabLastOf, realTime } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR, CONTROLS, SHRED_AIR, AIR, paceMul, grabLastOf, realTime } from '../config.js';
+import { newShredAir, channelsOf } from './shred/index.js';
 import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
@@ -152,6 +153,47 @@ export function createTricks(r, emit) {
     dart: null, dartWant: false, dartRefused: false,
     throw: false, // Throw and Hold: the rider throws (set by the rider each step); false: every rule below is today's
   };
+  // ?air=shred (SHRED_AIR): Shredders' air movement turns the body (src/sim/shred); the trick lifecycle below then starts
+  // nothing (a flick sets the take-off momentum or holds the stick), and the landing names what the body turned
+  const shred = SHRED_AIR.ON ? newShredAir() : null;
+  const shredOn = () => !!(shred && shred.state.on);
+  const shredPose = {};
+  /** The tricks' angles (yaw, pitch, tilt: radians, from the take-off stance) from the body's rotation, each step. */
+  function shredSync(dt) {
+    const s = shred.state, av = s.av;
+    st.yaw += av.y * (PI / 180) * dt; st.pitch += av.x * (PI / 180) * dt; // (world up and the travel's right: + turns right, + flips forward)
+    const u = qv(s.rot, 0, 1, 0);
+    st.tilt = Math.atan2(u.x, u.y);
+  }
+  /** The board's axes in jump space (x right of the travel, y up, z the travel). */
+  function qv(q, x, y, z) {
+    const [qx, qy, qz, qw] = q, ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z, iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z;
+    return { x: ix * qw - iw * qx - iy * qz + iz * qy, y: iy * qw - iw * qy - iz * qx + ix * qz, z: iz * qw - iw * qz - ix * qy + iy * qx };
+  }
+  /**
+   * The landing reads what the body turned [ours: their trick naming was not decoded]: the half turns about its own
+   * up axis, the times it went upside down, and whether the flip was over the nose or the side. The angles become the
+   * body's real ones (the residuals the landing grades), the list one trick of that turn.
+   */
+  function shredLand() {
+    const { rot, acc, inv } = shred.land();
+    const f = qv(rot, 0, 0, 1), u = qv(rot, 0, 1, 0);
+    const stance = st.switchAtTakeoff ? PI : 0;
+    if (Math.abs(f.y) < 0.95) { const psi = Math.atan2(f.x, f.z) - stance; st.yaw = psi + 2 * PI * Math.round((st.yaw - psi) / (2 * PI)); }
+    const th = Math.atan2(u.z, u.y); st.pitch = th + 2 * PI * Math.round((st.pitch - th) / (2 * PI));
+    st.tilt = Math.atan2(u.x, Math.hypot(u.y, u.z)) * (u.y >= 0 ? 1 : -1);
+    const halves = Math.round(Math.abs(acc.spin) / 180), sideRoll = Math.abs(acc.roll) > Math.abs(acc.flip);
+    let t = null;
+    if (inv > 0 && halves <= 1) t = { kind: 'flip', roll: sideRoll, sign: Math.sign(sideRoll ? acc.roll : acc.flip) || -1, target: inv * 2 * PI, progress: inv * 2 * PI };
+    // (a spun flip is named by the flick that threw it, as today's air names it: up a cork, down a rodeo) [ours]
+    else if (inv > 0) t = { kind: st.shredFlick ? (st.shredFlick.startsWith('down') ? 'rodeo' : 'cork') : sideRoll ? 'cork' : 'rodeo', flips: inv, sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
+    else if (halves > 0) t = { kind: 'spin', sign: Math.sign(acc.spin) || 1, target: halves * PI, progress: halves * PI };
+    if (t) {
+      t.done = true; t.mult = chainMul(); t.axis = t.kind === 'flip' ? 'pitch' : 'yaw';
+      st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; emit({ type: 'chain', steps: st.chain, mult: chainMul() });
+      st.list.push(t); st.completedAt = r.time;
+    }
+  }
   /** The pace multipliers in force (1 unless the rider throws; CONTROLS.PACE picks which): spins and flips. */
   const pm = () => paceMul(st.throw);
   const chainMul = () => 1 + CHAIN.STEP * st.chain;
@@ -626,6 +668,7 @@ export function createTricks(r, emit) {
       st.latched = null; st.latches = 0; st.peaked = false; st.lastRot = null; st.autoGrab = null;
       st.grabOn = false; st.two = false; st.twoRefused = null; st.letGoAt = -1e9; // (slice 2)
       st.dart = null; st.dartWant = false; st.dartRefused = false;
+      st.shredFlick = null; if (shred) shred.takeoff({ switch: st.switchAtTakeoff, air: 1 });
     },
     /** The tier word a take-off with this set gives its best trick (for the HUD): null with no set. */
     tierName() {
@@ -641,7 +684,7 @@ export function createTricks(r, emit) {
      */
     touched() { st.yawSign = st.pitchSign = 0; st.axisN = { yaw: 0, pitch: 0 }; st.minTier = Math.max(st.minTier, SET.TOUCH_MIN_TIER); },
     /** The predicted air at the take-off (s): the chain sizes each flick trick to a share of it. */
-    setAir(t) { st.air0 = Math.max(0, t || 0); },
+    setAir(t) { st.air0 = Math.max(0, t || 0); if (shredOn()) shred.state.air0 = realTime(st.air0); },
     /**
      * A flick in the air (or popping off a rail with one). With nothing turning: start a trick sized to the air
      * left, at most the chain's share of the air. While a trick turns: buffer the flick (it starts the moment the
@@ -651,6 +694,8 @@ export function createTricks(r, emit) {
       const a = st.active;
       st.flickAt = r.time; // a hold that follows this flick (GESTURE.HOLD_MS later) goes bigger
       if (!st.air0) st.air0 = left + (r.airTime || 0);
+      // ?air=shred: the flick is the stick (the air's first sets the take-off momentum; a carve into it at the lip adds the turn)
+      if (shredOn()) { if (!st.shredFlick) st.shredFlick = dir; shred.flick(dir, { carve: opts.thrown && st.set ? st.set.carve || 0 : 0 }); emit({ type: 'shred-flick', dir }); return; }
       // thrown from the lip: the pop's own direction, a pre-wind, or a flick in the first grace of the air (air plan G1:
       // clamp(GRACE_K T, GRACE_MIN, GRACE_MAX) s, T the air at the take-off; SET.GRACE without GRACE_K)
       const grace = graceOf(st.air0);
@@ -719,6 +764,7 @@ export function createTricks(r, emit) {
      * that axis goes bigger if it fits; if not, the soft tick once for that trick (never a bail).
      */
     wind(axis, left) {
+      if (shredOn()) return;
       const a = st.active;
       if (!st.throw || !a || a.done || a.kind === 'shifty' || a.checked || a.axis !== axis) return;
       dartEnd(); // (slice 2) winding ends a stretch
@@ -742,7 +788,7 @@ export function createTricks(r, emit) {
       return true;
     },
     /** Slice 2: the throw thumb's still press went down (true: the lawn dart is asked for) or lifted (false: the tuck). */
-    stretch(on) { if (on) { st.dartWant = true; st.dartRefused = false; } else dartEnd(); },
+    stretch(on) { if (shredOn()) return; if (on) { st.dartWant = true; st.dartRefused = false; } else dartEnd(); },
     /** A tap in the air: a shifty, or a flourish (the same twist) while a trick is turning. */
     tap(left) {
       if (TRICK.FILL) return; // A2 (decision 9): a shifty is only the opposite flick; a tap in the air grabs or lands
@@ -756,6 +802,7 @@ export function createTricks(r, emit) {
      * at worst SKETCHY and never bails; the chain drops a step. Returns true when a trick was cancelled.
      */
     smack() {
+      if (shredOn()) shred.smack(); // (the body's spin stops; the restore levels it) [ours]
       const a = st.active;
       const cancelled = !!(a && !a.done && a.kind !== 'shifty');
       if (cancelled) { st.list = st.list.filter((t) => t !== a); st.active = null; }
@@ -794,6 +841,7 @@ export function createTricks(r, emit) {
     /** The quarters still to turn (radians, signed), 0 when none. */
     quarterLeft() { return st.qGoal === null || st.qGoal === undefined ? 0 : st.qGoal - st.yaw; },
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
+      if (shredOn()) { shred.step(realTime(dt), { hold, ttl: realTime(left) }); shredSync(realTime(dt)); } // (their seconds are real ones)
       const a = st.active;
       if (st.qGoal !== null && st.qGoal !== undefined) {
         // (paced to finish 0.05 s before the lock, between QUARTER_RATE_MIN and QUARTER_RATE_MAX rad/s; what does not fit finishes on the rail)
@@ -968,6 +1016,8 @@ export function createTricks(r, emit) {
      */
     land(opts = {}) {
       api.closeGrab();
+      const shredLanded = shredOn();
+      if (shredLanded) shredLand();
       let yawRes = st.yaw - Math.round(st.yaw / PI) * PI;
       const onCol = opts.on ? columnOf(opts.on.stance || '5050') : 0;
       if (onCol) {
@@ -975,8 +1025,12 @@ export function createTricks(r, emit) {
         if (Math.abs(q) < Math.abs(yawRes)) yawRes = q;
       }
       const pitchRes = st.pitch - Math.round(st.pitch / (2 * PI)) * 2 * PI;
-      const off = Math.max(Math.abs(yawRes), Math.abs(pitchRes), Math.abs(st.tilt));
-      const e = clamp(off / (PI / 2), 0, 1);
+      // ?air=shred: their LandAnalyzer grades the lean and tilt only; the twist (yaw) just picks regular or switch and
+      // LandRotationUpdater turns the board straight over 0.3 s [code: W4 section 5]. A perfect landing still needs the
+      // board within acos(0.9) = 25.8 degrees of straight (EvalPerfectLanding |flatFwd.z| > 0.9)
+      const off = shredLanded ? Math.max(Math.abs(pitchRes), Math.abs(st.tilt)) : Math.max(Math.abs(yawRes), Math.abs(pitchRes), Math.abs(st.tilt));
+      let e = clamp(off / (PI / 2), 0, 1);
+      if (shredLanded && Math.abs(yawRes) > Math.acos(0.9)) e = Math.max(e, AIR.PERFECT_E);
       const halfTurns = Math.round(st.yaw / PI);
       const switched = Math.abs(halfTurns) % 2 === 1;
       const a = st.active;
@@ -1061,7 +1115,10 @@ export function createTricks(r, emit) {
         target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched,
         flips: a && (a.kind === 'cork' || a.kind === 'rodeo') && TRICK.CORK_FLIPS ? a.flips || 1 : 0, corkFrom: a ? a.corkFrom || 0 : 0, roll: !!(a && a.kind === 'flip' && a.roll),
         // (Shredders pace) the turn's whole length in real s, for the view's MOI pace (trickPose shredPace)
-        dur: a && a.endAt != null && a.startAt != null ? realTime(a.endAt - a.startAt) : 0 };
+        dur: a && a.endAt != null && a.startAt != null ? realTime(a.endAt - a.startAt) : 0,
+        // ?air=shred: the board's rotation in the rider's frame (x toes, y up, z tail: jump space with z flipped), the body's
+        // rate (deg/s) and their followed pose as our channels
+        ...(shredOn() ? { shred: { q: [-shred.state.rot[0], -shred.state.rot[1], shred.state.rot[2], shred.state.rot[3]], omega: Math.hypot(shred.state.av.x, shred.state.av.y, shred.state.av.z), pose: channelsOf(shred.state.pose, shredPose) } } : {}) };
     },
   };
   return api;
